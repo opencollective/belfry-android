@@ -196,7 +196,8 @@ class HomepageShotsTest : DemoShots() {
     @Test fun event() {
         val swap = home.world.value.calendar.first { it.d == HomeSeed.SWAP_D }
         val answers = listOf(Demo.lena to Rsvp.ACCEPTED, Demo.tomas to Rsvp.ACCEPTED, Demo.ines to Rsvp.ACCEPTED, Demo.kofi to Rsvp.TENTATIVE).mapIndexed { i, (who, r) ->
-            HomeSeed.sign(who, DemoShots.NOW - 20 * 3600 + i * 600, EventActions.rsvp(swap, r, who.pubkey))
+            // answered before the chat's messages, so the chat under the half level ends with what people said
+            HomeSeed.sign(who, DemoShots.NOW - 3 * 86400L + 3600 + i * 600, EventActions.rsvp(swap, r, who.pubkey))
         }
         home.demoAddEvents(answers)
         settleHome()
@@ -383,10 +384,10 @@ internal object HomeSeed {
         lists("ev-$SWAP_D", NOW - 3 * DAY + 5, listOf(listOf("name", "Seed swap"), listOf("about", "Bring seeds in paper envelopes, labelled.")), listOf(maya), listOf(maya, lena, tomas, ines, kofi))
         post(maya, NOW - 3 * DAY + 60, Actions.postMessage(Demo.GARDEN, "Seed swap on Sunday, all welcome: https://${Demo.DOMAIN}/events/seed-swap")
             .let { it.copy(tags = it.tags + listOf(listOf("a", "31923:${maya.pubkey}:$SWAP_D", mr))) })
-        say(ines, "ev-$SWAP_D", NOW - 2 * DAY, "I have too many bean seeds from last year, I'll bring a box.")
-        say(kofi, "ev-$SWAP_D", NOW - DAY, "Can I bring seedlings too, or only seeds?")
-        say(maya, "ev-$SWAP_D", NOW - DAY + 600, "Seedlings are welcome! Put a label on the pot.")
-        say(lena, "ev-$SWAP_D", NOW - 3 * H, "I'll bring tomato seeds and a few spare envelopes.")
+        say(ines, "ev-$SWAP_D", NOW - 2 * DAY, "I'll bring a box of bean seeds.")
+        say(kofi, "ev-$SWAP_D", NOW - DAY, "Seedlings too, or only seeds?")
+        say(maya, "ev-$SWAP_D", NOW - DAY + 600, "Seedlings are welcome! 🌱")
+        say(lena, "ev-$SWAP_D", NOW - 3 * H, "Tomato seeds from me 🍅")
 
         store.addEvents(events)
         store.set(Session.K_GROUPS_KEY, groups.pubkey)
