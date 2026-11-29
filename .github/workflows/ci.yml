@@ -135,7 +135,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: screenshots
-          path: app/build/outputs/roborazzi/*.png
+          path: |
+            app/build/outputs/roborazzi/*.png
+            app/build/outputs/roborazzi/home/*
           if-no-files-found: warn
       - name: Upload the debug APK
         uses: actions/upload-artifact@v4
