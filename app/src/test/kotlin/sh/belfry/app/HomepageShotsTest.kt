@@ -131,14 +131,13 @@ class HomepageShotsTest : DemoShots() {
 
     /** The Townsquare's link preview, built the composer's way (the demo's page, Android's encoder), sent by Kofi. */
     private fun kofiPreview() {
-        val text = "Found this, it is what our shed could become: ${DemoPreviews.PICTURE}"
+        val text = DemoPreviews.PICTURE
         val p = runBlocking { home.linkPreviews.build(DemoPreviews.PICTURE, PreviewMode.PLAIN, AndroidPictureEncoder) } ?: error("no preview")
         val d = Actions.postMessage(Demo.GENERAL, text)
-        val msg = Demo.kofi.signNow(EventTemplate(d.kind, d.content, d.tags + p.tags(), HomeSeed.at(8, 47)))
-        val reactions = listOf(Demo.tomas to "👍", Demo.lena to "👍", Demo.ines to "💡").mapIndexed { i, (who, e) ->
-            HomeSeed.sign(who, HomeSeed.at(8, 50 + i), Actions.react(Demo.GENERAL, msg.id, Demo.kofi.pubkey, e))
-        }
-        home.demoAddEvents(listOf(msg) + reactions)
+        // the page's description shortened (as a page with a one-line og:description would give), so the whole feed fits
+        val tags = p.tags().map { if (it.size >= 5 && it[0] == "preview") it.toMutableList().also { t -> t[3] = HomeSeed.PREVIEW_TEXT } else it }
+        val msg = Demo.kofi.signNow(EventTemplate(d.kind, d.content, d.tags + tags, HomeSeed.at(8, 47)))
+        home.demoAddEvents(listOf(msg))
         settleHome()
     }
 
@@ -147,16 +146,13 @@ class HomepageShotsTest : DemoShots() {
         compose.waitForIdle()
     }
 
-    /** 1. The Townsquare, lively: a photo, a link preview, a thread, reactions; the places bar below. */
+    /**
+     * 1. The Townsquare, lively: a photo, a link preview, a thread, reactions. The channel screen alone (no places bar
+     * under it), so the photo message, the preview, the thread and Maya's message all fit in one window.
+     */
     @Test fun town() {
         kofiPreview()
-        home("town", act = { townReady() }) { HomeScreen(shell(ShellState.Place.TOWN)) }
-    }
-
-    /** The same without the places bar (to compare; not one of the ten). */
-    @Test fun townAlone() {
-        kofiPreview()
-        home("x-town-alone", act = { townReady() }) { ChannelScreen(Demo.GENERAL, onMenu = {}) }
+        home("town", act = { townReady() }) { ChannelScreen(Demo.GENERAL, onMenu = {}) }
     }
 
     /** 2. A thread open: Tomás's question, four replies, a reaction. */
@@ -246,8 +242,9 @@ class HomepageShotsTest : DemoShots() {
  * Scout. Me = Sam Carter. Times are relative to [DemoShots.NOW] (Tuesday 10 November 2026, 10:30 UTC).
  */
 internal object HomeSeed {
-    const val SWAP_D = "2026-swap-home"
+    const val SWAP_D = "2026-sd7x2q" // a Belfry event: <year>-<6>, group ev-<d>, opens half
     const val PHOTO_ALT = "New beds"
+    const val PREVIEW_TEXT = "A garage, a list, and half the town's drills."
     private val NOW = DemoShots.NOW
     private const val H = 3600L
     private const val DAY = 86400L
@@ -349,8 +346,8 @@ internal object HomeSeed {
         say(scout, Demo.GENERAL, at(19, 5, 1), "Pantry list is updated: rice and lentils are low.")
         // ---- today ----
         val photoUrl = blob(store, "photo:beds", "seedlings-1.jpg")
-        val photo = raw(lena, at(8, 12), 9, listOf(listOf("h", Demo.GENERAL), listOf("t", "garden"), listOf("imeta", "url $photoUrl", "m image/jpeg", "dim 640x400", "alt $PHOTO_ALT")),
-            "The new beds are in. Tomatoes go on the left 🌱 #garden")
+        val photo = raw(lena, at(8, 12), 9, listOf(listOf("h", Demo.GENERAL), listOf("t", "garden"), listOf("imeta", "url $photoUrl", "m image/jpeg", "dim 640x267", "alt $PHOTO_ALT")),
+            "The new beds are in 🌱 #garden")
         react(maya, at(8, 15), Demo.GENERAL, photo, "❤️"); react(ines, at(8, 16), Demo.GENERAL, photo, "❤️"); react(me, at(8, 20), Demo.GENERAL, photo, "❤️")
         react(tomas, at(8, 22), Demo.GENERAL, photo, "🌱")
         // (Kofi's link preview, 8:47, is added by the test: it is built by the session's own preview builder)
@@ -361,7 +358,7 @@ internal object HomeSeed {
         post(me, at(9, 40), Actions.postThreadReply(Demo.GENERAL, ladder, "I'll be there from 10 to help carry."))
         post(tomas, at(9, 44), Actions.postThreadReply(Demo.GENERAL, ladder, "Perfect, thank you all!"))
         react(tomas, at(9, 45), Demo.GENERAL, r1, "🙏", kind = 1111)
-        val dinner = say(maya, Demo.GENERAL, at(10, 5), "Dinner on Thursday: dal, rice and flatbread. 12 seats, sign up in #kitchen 🍲")
+        val dinner = say(maya, Demo.GENERAL, at(10, 5), "Dinner on Thursday, see #kitchen 🍲")
         react(ines, at(10, 7), Demo.GENERAL, dinner, "🎉"); react(lena, at(10, 8), Demo.GENERAL, dinner, "🎉"); react(kofi, at(10, 9), Demo.GENERAL, dinner, "🎉")
         react(me, at(10, 10), Demo.GENERAL, dinner, "😋")
 
@@ -389,6 +386,7 @@ internal object HomeSeed {
         say(ines, "ev-$SWAP_D", NOW - 2 * DAY, "I have too many bean seeds from last year, I'll bring a box.")
         say(kofi, "ev-$SWAP_D", NOW - DAY, "Can I bring seedlings too, or only seeds?")
         say(maya, "ev-$SWAP_D", NOW - DAY + 600, "Seedlings are welcome! Put a label on the pot.")
+        say(lena, "ev-$SWAP_D", NOW - 3 * H, "I'll bring tomato seeds and a few spare envelopes.")
 
         store.addEvents(events)
         store.set(Session.K_GROUPS_KEY, groups.pubkey)
