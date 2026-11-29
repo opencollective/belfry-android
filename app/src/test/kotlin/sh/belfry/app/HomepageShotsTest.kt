@@ -384,10 +384,11 @@ internal object HomeSeed {
         lists("ev-$SWAP_D", NOW - 3 * DAY + 5, listOf(listOf("name", "Seed swap"), listOf("about", "Bring seeds in paper envelopes, labelled.")), listOf(maya), listOf(maya, lena, tomas, ines, kofi))
         post(maya, NOW - 3 * DAY + 60, Actions.postMessage(Demo.GARDEN, "Seed swap on Sunday, all welcome: https://${Demo.DOMAIN}/events/seed-swap")
             .let { it.copy(tags = it.tags + listOf(listOf("a", "31923:${maya.pubkey}:$SWAP_D", mr))) })
-        say(ines, "ev-$SWAP_D", NOW - 2 * DAY, "I'll bring a box of bean seeds.")
-        say(kofi, "ev-$SWAP_D", NOW - DAY, "Seedlings too, or only seeds?")
-        say(maya, "ev-$SWAP_D", NOW - DAY + 600, "Seedlings are welcome! 🌱")
-        say(lena, "ev-$SWAP_D", NOW - 3 * H, "Tomato seeds from me 🍅")
+        // all four this morning: no day line between them, so the half level's chat shows three or four
+        say(ines, "ev-$SWAP_D", at(7, 55), "I'll bring a box of bean seeds.")
+        say(kofi, "ev-$SWAP_D", at(8, 20), "Seedlings too, or only seeds?")
+        say(maya, "ev-$SWAP_D", at(8, 35), "Seedlings are welcome! 🌱")
+        say(lena, "ev-$SWAP_D", at(9, 10), "Tomato seeds from me 🍅")
 
         store.addEvents(events)
         store.set(Session.K_GROUPS_KEY, groups.pubkey)
