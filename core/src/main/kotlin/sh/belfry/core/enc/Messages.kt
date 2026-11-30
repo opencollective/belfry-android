@@ -19,7 +19,9 @@ object EncMessages {
         val seal = EncJson.signedJson(sealFor(device, Enc.withId(rumor), K, f, 0))
         return people.mapIndexed { i, a ->
             val once = f?.oneTime ?: Keys.generateSecret()
-            val tags = listOf(listOf("p", a), listOf("d", EncKeys.alias(K, a))) + (if (a == me) listOf(Enc.SILENT) else emptyList())
+            val receipt = rumor.kind == Enc.RECEIPT_KIND // receipts.md §3: every copy silent and marked
+            val tags = listOf(listOf("p", a), listOf("d", EncKeys.alias(K, a))) +
+                (if (receipt) listOf(Enc.SILENT, Enc.RECEIPT) else if (a == me) listOf(Enc.SILENT) else emptyList())
             Enc.signWith(once, Enc.MSG, f?.at ?: Enc.now(), tags, Nip44.encrypt(seal, Enc.conv(once, K), f.nonceOf(100 + i)), f?.aux)
         }
     }
@@ -27,15 +29,16 @@ object EncMessages {
     /** §6 group: one 8572 by the sender's account (unsigned: the signer signs it), tags h, d = K, and p per mention (§17.14). */
     fun groupMessage(device: ByteArray, rumor: Event, K: String, group: String, f: Fixed? = null, mentions: List<String> = emptyList()): EventTemplate {
         val seal = sealFor(device, Enc.withId(rumor), K, f, 0)
-        val tags = listOf(listOf("h", group), listOf("d", K)) + mentions.distinct().filter { Enc.isKey(it) }.map { listOf("p", it) }
+        val tags = listOf(listOf("h", group), listOf("d", K)) + mentions.distinct().filter { Enc.isKey(it) }.map { listOf("p", it) } +
+            (if (rumor.kind == Enc.RECEIPT_KIND) listOf(Enc.SILENT, Enc.RECEIPT) else emptyList()) // receipts.md §3
         return EventTemplate(Enc.MSG, EncJson.signedJson(seal), tags, f?.at ?: Enc.now())
     }
 
     /** The key a message names: its d (people: an alias, group: K). */
     fun named(e: Event): String? = Enc.one(e, "d")
 
-    /** An 8572 tagged `["silent", "1"]` (my own copy, a receipt: receipts.md §3): never shown or counted while it waits. */
-    fun isSilent(e: Event): Boolean = e.kind == Enc.MSG && e.tags.any { it == Enc.SILENT }
+    /** An 8572 carrying a receipt (receipts.md §3): never shown or counted while it waits. */
+    fun isReceipt(e: Event): Boolean = e.kind == Enc.MSG && Enc.isReceiptCopy(e)
 
     private fun openSeal(k: String, sealJson: String): Opened {
         val seal = EncJson.event(sealJson) ?: throw EncException("the seal is not an event")

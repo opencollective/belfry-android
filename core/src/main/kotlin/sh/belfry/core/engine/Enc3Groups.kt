@@ -369,7 +369,7 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
         var opening = 0
         var unreadable = 0
         for (e in msgs.values) {
-            if (hOf(e) != h || EncMessages.isSilent(e)) continue // a receipt waiting is never counted (receipts.md §3)
+            if (hOf(e) != h || EncMessages.isReceipt(e)) continue // a receipt waiting is never counted (receipts.md §3)
             val K = EncMessages.named(e) ?: continue
             if ("$h/$K" in noEntry) unreadable++ else opening++
         }

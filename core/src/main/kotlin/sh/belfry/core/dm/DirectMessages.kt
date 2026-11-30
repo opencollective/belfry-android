@@ -721,7 +721,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
      * Format 3 (SPEC 19.83): 8572s for me judged again later (their key or the author's lists not here yet; never marked
      * seen on that), by id, kept across restarts (catch-up is ordinary since, §17.11), at most [MAX_KEPT3]; and what
      * each one shows meanwhile: [K3_OPENING] (no key here yet), [K3_UNREADABLE] (no copy for this device), [K3_PLACED]
-     * (its key is here: a placeholder in its conversation), [K3_SILENT] (a silent copy: nothing shown).
+     * (its key is here: a placeholder in its conversation), [K3_SILENT] (a receipt's copy: nothing shown).
      */
     private val kept3 = LinkedHashMap<String, Event>()
     private val kept3State = HashMap<String, Int>()
@@ -885,8 +885,9 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                     sh.belfry.core.sealed.Sealing.Verdict.KEEP, sh.belfry.core.sealed.Sealing.Verdict.LOCKED ->
                         synchronized(lock) {
                             backlog.removeAll { it.id == e.id }
-                            // a silent wrap (my own copy, a receipt: receipts.md §3) waiting for its key is never counted
-                            if (got.verdict == sh.belfry.core.sealed.Sealing.Verdict.LOCKED && !GiftWrap.isSilent(e)) { locked[e.id] = e.createdAt; capLocked() } else locked.remove(e.id)
+                            // a wrap carrying a receipt (receipts.md §3) waiting for its key is never counted; my own
+                            // silent copy of a message is (Xavier, 2026-11-22)
+                            if (got.verdict == sh.belfry.core.sealed.Sealing.Verdict.LOCKED && !Enc.isReceiptCopy(e)) { locked[e.id] = e.createdAt; capLocked() } else locked.remove(e.id)
                             // to my letterbox, this device without its secret: not kept, not seen; read again
                             // from the relay when keys arrive (fourth review 2b)
                             if (got.stored) { kept[e.id] = e; capKept() } else kept.remove(e.id)
@@ -958,8 +959,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             is Enc3.Opened3.Wait -> synchronized(lock) {
                 backlog.removeAll { it.id == e.id }
                 kept3[e.id] = e
-                // a silent copy (my own, a receipt: receipts.md §3) shows nothing while it waits: no placeholder, no count
-                val silent = EncMessages.isSilent(e)
+                // a copy carrying a receipt (receipts.md §3) shows nothing while it waits: no placeholder, no count
+                val silent = EncMessages.isReceipt(e)
                 kept3State[e.id] = when { silent -> K3_SILENT; got.unreadable -> K3_UNREADABLE; got.conv != null -> K3_PLACED; else -> K3_OPENING }
                 // its conversation is known (its key is here): "Opening this message…" there until it opens
                 if (!silent && got.conv != null && "p:" + e.id !in items) items["p:" + e.id] = Dm("p:" + e.id, got.conv, "", false, e.createdAt, 14, "", opening = true)

@@ -520,7 +520,7 @@ class Enc3PeopleTest {
         assertEquals("found it", b.snapshot().thread(conv(alice)).single().text)
     }
 
-    @Test fun aSilentCopyWaitingShowsNothingAndAReceiptOpenedIsNeverAMessage() = runBlocking<Unit> {
+    @Test fun aReceiptsCopyWaitingShowsNothingAndOpenedIsNeverAMessage() = runBlocking<Unit> {
         // receipts.md §3: a receipt (rumor 8576) from my own new tablet, its copy for me silent, its list not here yet
         val (a, b) = devices(listOf(aliceList, bobList))
         a.dm.send(conv(bob), "hello")
@@ -529,7 +529,7 @@ class Enc3PeopleTest {
         val tablet = LocalSigner.random()
         val rumor = GiftWrap.rumor(8576, bob.pubkey, listOf(listOf("p", alice.pubkey), listOf("delivered", "${nowMs / 1000}"), listOf("read", "${nowMs / 1000}")), "", nowMs / 1000)
         val m = EncMessages.peopleMessage(Hex.decode(tablet.secretHex), rumor, K.pub, listOf(bob.pubkey), bob.pubkey).single()
-        assertTrue(EncMessages.isSilent(m))
+        assertTrue(EncMessages.isReceipt(m), "every copy of a receipt is silent and marked")
         b.receive(listOf(m))
         val s1 = b.snapshot()
         assertEquals(listOf("hello"), s1.thread(conv(alice)).map { it.text }, "no Opening placeholder")
