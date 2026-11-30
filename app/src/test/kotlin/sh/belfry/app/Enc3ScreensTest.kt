@@ -86,6 +86,10 @@ class Enc3ScreensTest : DemoShots() {
         compose.onNodeWithText(WhoText.THIS_DEVICE).assertExists()
         assertEquals(1, count("enc3-who-here"))
         assertEquals(2, count("enc3-who-mine"))
+        // UI-67: the same row as Me › Devices: a red trash on each other device, one last-seen line, never "Added"
+        assertEquals(2, count("enc3-who-mine-trash"))
+        assertEquals(0, count("enc3-who-here-trash"))
+        assertEquals(0, compose.onAllNodesWithText("Added", substring = true).fetchSemanticsNodes().size)
         // Maya: a person and a count, nothing else
         assertEquals(1, count("enc3-who-other"))
         compose.onNodeWithText("2 devices").assertExists()

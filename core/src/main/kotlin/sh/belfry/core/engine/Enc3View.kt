@@ -25,8 +25,8 @@ interface Enc3View {
     /** My own current list, or null when this device has none yet ("isn't set up"). */
     fun mine(): MyDevices?
 
-    /** My own sessions (`/me/sessions`): their names. Empty when the belfry can't say. */
-    suspend fun sessions(): List<SessionInfo>
+    /** My own sessions (`/me/sessions`): their names and last activity. Null when the belfry can't say (not "none"). */
+    suspend fun sessions(): List<SessionInfo>?
 
     // ---- private groups (SPEC 19.88) ----
 
@@ -49,8 +49,14 @@ data class MyDevices(val devices: List<String>, val readers: List<String>, val a
 /** One row of "Who can read this" for another person: a count only, never which devices (Xavier, 23 Nov). */
 data class OtherReader(val account: String, val count: Int?)
 
-/** One row of mine: a device by its name, or my agent (ACCOUNT = the agent's key, named by the screen). */
-data class MyReader(val key: String, val name: String?, val here: Boolean, val agent: Boolean, val addedAt: Long?)
+/**
+ * One row of mine: a device with its SESSION from /me/sessions (null: none behind it, or KNOWN false: the belfry hasn't
+ * answered yet), or my agent (KEY = the agent's key, named by the screen).
+ */
+data class MyReader(val key: String, val session: SessionInfo?, val known: Boolean, val here: Boolean, val agent: Boolean, val addedAt: Long?) {
+    /** The row's name (UI-67); null while /me/sessions hasn't answered (the row shows a placeholder bar). */
+    val name: String? get() = if (agent) null else MyDeviceText.name(session, known)
+}
 
 /** Everything "Who can read this" shows for one conversation (the web's `WhoCanRead`, enc-v3). */
 data class WhoCanRead(
@@ -64,15 +70,16 @@ data class WhoCanRead(
     companion object {
         /**
          * Who can read CONV: OTHERS (the conversation's other people, sorted by NAME), each with a count; my devices
-         * by their names from SESSIONS (matched by their client key; "A device" when the belfry doesn't name it),
-         * this device first, then by the date each was added; my agents (readers) after them.
+         * with their sessions from SESSIONS (matched by their client key; null = not answered yet), this device first,
+         * then by the date each was added; my agents (readers) after them.
          */
-        fun of(view: Enc3View, mail: Boolean, others: List<String>, sessions: List<SessionInfo>, name: (String) -> String): WhoCanRead {
+        fun of(view: Enc3View, mail: Boolean, others: List<String>, sessions: List<SessionInfo>?, name: (String) -> String): WhoCanRead {
             val mine = view.mine()
-            val byKey = sessions.filter { !it.clientPubkey.isNullOrEmpty() }.associateBy { it.clientPubkey!! }
+            val byKey = MyDeviceText.byClientKey(sessions.orEmpty())
+            val known = sessions != null
             val devs = mine?.devices.orEmpty().sortedWith(compareBy<String> { if (it == mine?.here) 0 else 1 }.thenBy { mine?.added?.get(it) ?: 0L })
-            val rows = devs.map { k -> MyReader(k, WhoText.deviceName(byKey[k]), k == mine?.here, false, mine?.added?.get(k)) } +
-                mine?.readers.orEmpty().map { k -> MyReader(k, null, false, true, mine?.added?.get(k)) }
+            val rows = devs.map { k -> MyReader(k, byKey[k], known, k == mine?.here, false, mine?.added?.get(k)) } +
+                mine?.readers.orEmpty().map { k -> MyReader(k, null, known, false, true, mine?.added?.get(k)) }
             return WhoCanRead(
                 mail = mail,
                 others = if (mail) emptyList() else others.sortedBy { name(it).lowercase() }.map { OtherReader(it, view.count(it)) },
@@ -127,6 +134,51 @@ object WhoText {
     const val FULL_TEXT = "Remove one to read encrypted messages here."
 }
 
+/**
+ * UI-67 (Xavier, open-belfry/server docs/requirements/ui-rules.md; the lead's rulings 2026-11-30, the same on iOS and
+ * the web): every list of my devices (Me › Devices, Who can read this) names a device and says one thing under it,
+ * from here only. The name: the device the belfry has for the session, else the app's name ("Chat" is the belfry's
+ * chat in a browser); never "A device". The line: last seen / active only, never "Added".
+ */
+object MyDeviceText {
+    const val SIGNED_OUT = "A signed-out device"
+    const val SIGNED_OUT_LINE = "No longer signed in"
+    const val ACTIVE_NOW = "Active now"
+    const val NEVER_USED = "Never used"
+    const val CHAT = "Chat in a browser"
+    /** A session that names neither its device nor its app (rare): still never "A device". */
+    const val UNNAMED = "An unnamed app"
+    /** "Active now" while the last activity is at most this old (seconds). */
+    const val ACTIVE_FOR = 5 * 60L
+
+    fun byClientKey(rows: List<SessionInfo>): Map<String, SessionInfo> =
+        rows.filter { !it.clientPubkey.isNullOrEmpty() }.associateBy { it.clientPubkey!! }
+
+    /** KNOWN false: /me/sessions hasn't answered (null: the row shows a placeholder bar). S null once known: signed out. */
+    fun name(s: SessionInfo?, known: Boolean): String? {
+        if (!known) return null
+        if (s == null) return SIGNED_OUT
+        s.device?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+        val app = s.applicationName.trim()
+        return when {
+            app.equals("Chat", ignoreCase = true) -> CHAT
+            app.isNotEmpty() -> app
+            s.chat -> CHAT
+            else -> UNNAMED
+        }
+    }
+
+    /** "Active now" / "Last seen today at 9:42" / "Never used" / "No longer signed in"; null while not known. */
+    fun line(s: SessionInfo?, known: Boolean, now: Long, zone: java.time.ZoneId, h24: Boolean = true): String? {
+        if (!known) return null
+        if (s == null) return SIGNED_OUT_LINE
+        val at = sh.belfry.core.enc.EncDeviceText.isoSeconds(s.lastActivity) ?: return NEVER_USED
+        if (now - at <= ACTIVE_FOR) return ACTIVE_NOW
+        val day = sh.belfry.core.enc.EncDeviceText.dayWord(at, now, zone).let { if (it == "Today" || it == "Yesterday") it.lowercase() else it }
+        return "Last seen $day at ${sh.belfry.core.enc.EncDeviceText.clock(at, zone, h24)}"
+    }
+}
+
 /** The real view over this session's [Enc3] (null in the demo and for a guest's session). */
 internal class RealEnc3View(
     private val e: Enc3,
@@ -153,7 +205,7 @@ internal class RealEnc3View(
         for (l in c.lists) for (k in l.receivers) if (k !in added) added[k] = l.createdAt
         return MyDevices(cur.devices, cur.readers, added, e.device.pubkey)
     }
-    override suspend fun sessions(): List<SessionInfo> = try { mySessions() } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { emptyList() }
+    override suspend fun sessions(): List<SessionInfo>? = try { mySessions() } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { null }
 }
 
 /**
@@ -165,7 +217,8 @@ class DemoEnc3View(
     val encryptedConvs: Map<String, Long> = emptyMap(),
     val counts: Map<String, Int> = emptyMap(),
     val myDevices: MyDevices? = null,
-    val mySessions: List<SessionInfo> = emptyList(),
+    /** Null: the belfry hasn't answered (UI-67's placeholder rows). */
+    val mySessions: List<SessionInfo>? = emptyList(),
     override val format3: Boolean = true,
     /** SPEC 19.88: private groups drawn as format 3, the ones that can't be checked, their key changes and waits. */
     val privateGroups: Set<String> = emptySet(),
@@ -181,5 +234,5 @@ class DemoEnc3View(
     override fun firstKeyAt(conv: String): Long? = encryptedConvs[conv]
     override fun count(account: String): Int? = counts[account]
     override fun mine(): MyDevices? = myDevices
-    override suspend fun sessions(): List<SessionInfo> = mySessions
+    override suspend fun sessions(): List<SessionInfo>? = mySessions
 }

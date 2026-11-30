@@ -113,14 +113,15 @@ internal fun ColumnScope.WhoCanReadBody(conv: String) {
     val world = LocalWorld.current
     val dms = sh.belfry.app.ui.nav.LocalDms.current
     val view = session.enc3View ?: return
-    var sessions by remember { mutableStateOf<List<SessionInfo>>(emptyList()) }
-    LaunchedEffect(Unit) { sessions = view.sessions() }
+    // null until the belfry answers (UI-67: a placeholder bar meanwhile)
+    var sessions by remember { mutableStateOf<List<SessionInfo>?>(null) }
+    LaunchedEffect(Unit) { try { view.sessions()?.let { sessions = it } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { } }
     val mail = conv.startsWith("m:")
     val others = if (mail) emptyList() else MailThreads.peers(conv).filter { it != world.me }
     val who = WhoCanRead.of(view, mail, others, sessions) { world.displayName(it) }
     val mailName = if (mail) dms.convName(conv, world).ifEmpty { dms.mailAddress(conv) } else ""
     // SPEC 19.85: a trash icon on each other device of mine and my agent (asks first; revoke with by = this device)
-    WhoContent(who, world, mailName, onRemove = { r -> session.enc3RemoveListed(r.key, r.agent); sessions = view.sessions() })
+    WhoContent(who, world, mailName, onRemove = { r -> session.enc3RemoveListed(r.key, r.agent); view.sessions()?.let { sessions = it } })
 }
 
 /** Drawn from a [WhoCanRead] (the screenshot tests draw it directly). */
@@ -129,9 +130,7 @@ internal fun ColumnScope.WhoContent(who: WhoCanRead, world: World, mailName: Str
     val c = Belfry.colors
     var removing by remember { mutableStateOf<sh.belfry.core.engine.MyReader?>(null) }
     var removeError by remember { mutableStateOf<String?>(null) }
-    val trash: (sh.belfry.core.engine.MyReader, String) -> (@Composable () -> Unit)? = { d, name ->
-        if (onRemove == null || d.here) null else ({ IconAction(BelfryIcons.Trash, "Remove $name", { removeError = null; removing = d }) })
-    }
+    val remove: (sh.belfry.core.engine.MyReader) -> (() -> Unit)? = { d -> if (onRemove == null || d.here) null else ({ removeError = null; removing = d }) }
     val first = who.others.map { o -> (world.realName(o.account).ifEmpty { world.displayName(o.account) }).split(' ').first() }
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(BelfryIcons.Shield, contentDescription = null, tint = c.text, modifier = Modifier.size(28.dp))
@@ -154,14 +153,7 @@ internal fun ColumnScope.WhoContent(who: WhoCanRead, world: World, mailName: Str
     val me = world.realName(world.me).ifEmpty { world.displayName(world.me) }
     WhoHead(WhoText.you(me), end = who.myCount?.let { WhoText.devices(it) })
     WhoCard {
-        for (d in who.mine) {
-            if (d.agent) {
-                WhoRow(title = world.displayName(d.key), sub = WhoText.YOUR_AGENT + (d.addedAt?.let { " · access given " + addedDay(world, it) } ?: ""), tag = "enc3-who-agent", trailing = trash(d, world.displayName(d.key)))
-            } else {
-                WhoRow(title = d.name ?: "A device", mark = if (d.here) WhoText.THIS_DEVICE else null,
-                    sub = d.addedAt?.let { "Added " + addedDay(world, it) }, tag = if (d.here) "enc3-who-here" else "enc3-who-mine", trailing = trash(d, d.name ?: "this device"))
-            }
-        }
+        for (d in who.mine) MyReaderRow(d, world, remove(d))
         if (who.notSetUp) WhoRow(title = null, sub = WhoText.NOT_SET_UP, tag = "enc3-who-not-set-up")
     }
     removeError?.let { Text(it, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.text, modifier = Modifier.padding(top = 6.dp, start = 4.dp)) }
@@ -184,6 +176,18 @@ internal fun ColumnScope.WhoContent(who: WhoCanRead, world: World, mailName: Str
         Text(WhoText.HOW_2, fontSize = 14.sp, lineHeight = 20.sp, color = c.text)
     }
     Spacer(Modifier.height(12.dp))
+}
+
+/** One row of mine in Who can read this (conversation and group): a device ([MyDeviceRow], UI-67) or my agent. */
+@Composable
+internal fun MyReaderRow(d: sh.belfry.core.engine.MyReader, world: World, onRemove: (() -> Unit)?) {
+    if (d.agent) {
+        val name = world.displayName(d.key)
+        MyAgentRow(name = name, sub = WhoText.YOUR_AGENT + (d.addedAt?.let { " · access given " + addedDay(world, it) } ?: ""), tag = "enc3-who-agent",
+            onRemove = onRemove, removeLabel = "Remove $name")
+    } else {
+        MyDeviceRow(session = d.session, known = d.known, here = d.here, tag = if (d.here) "enc3-who-here" else "enc3-who-mine", onRemove = onRemove)
+    }
 }
 
 internal fun addedDay(world: World, at: Long): String =

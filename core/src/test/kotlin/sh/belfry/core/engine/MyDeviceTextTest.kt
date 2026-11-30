@@ -1,0 +1,61 @@
+package sh.belfry.core.engine
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import sh.belfry.core.net.SessionInfo
+import java.time.Instant
+import java.time.ZoneOffset
+
+/** UI-67: one name and one line for every row of my devices (Me › Devices, Who can read this). */
+class MyDeviceTextTest {
+    private val zone = ZoneOffset.UTC
+    private val now = Instant.parse("2026-11-30T15:00:00Z").epochSecond
+    private fun s(app: String = "Belfry", device: String? = null, last: String? = null, key: String? = null, chat: Boolean = true) =
+        SessionInfo(app, device, "", "bk", "2026-11-01", last, key, chat)
+
+    @Test fun theNameIsTheDeviceElseTheAppNeverADevice() {
+        assertEquals("Pixel 8", MyDeviceText.name(s(device = " Pixel 8 "), true))
+        assertEquals("Belfry", MyDeviceText.name(s(device = "  "), true))
+        assertEquals(MyDeviceText.CHAT, MyDeviceText.name(s(app = "Chat"), true))
+        assertEquals("Chat in a browser", MyDeviceText.name(s(app = "chat"), true))
+        assertEquals(MyDeviceText.CHAT, MyDeviceText.name(s(app = ""), true))
+        assertEquals(MyDeviceText.UNNAMED, MyDeviceText.name(s(app = "", chat = false), true))
+        // a listed device with no session behind it
+        assertEquals("A signed-out device", MyDeviceText.name(null, true))
+        // /me/sessions not answered yet: no name (a placeholder bar)
+        assertNull(MyDeviceText.name(s(device = "Pixel 8"), false))
+        assertNull(MyDeviceText.name(null, false))
+        for (x in listOf(s(), s(app = ""), s(app = "", chat = false), null)) assertFalse(MyDeviceText.name(x, true) == "A device")
+    }
+
+    @Test fun theLineIsLastSeenOrActiveOnly() {
+        assertEquals("Active now", MyDeviceText.line(s(last = "2026-11-30T14:56:00Z"), true, now, zone))
+        assertEquals("Active now", MyDeviceText.line(s(last = "2026-11-30T14:55:00Z"), true, now, zone)) // exactly 5 minutes
+        assertEquals("Last seen today at 14:54", MyDeviceText.line(s(last = "2026-11-30T14:54:59Z"), true, now, zone))
+        assertEquals("Last seen today at 2:54 PM", MyDeviceText.line(s(last = "2026-11-30T14:54:00Z"), true, now, zone, h24 = false))
+        assertEquals("Last seen yesterday at 9:05", MyDeviceText.line(s(last = "2026-11-29T09:05:00Z"), true, now, zone))
+        assertEquals("Last seen 2 Oct at 18:30", MyDeviceText.line(s(last = "2026-10-02T18:30:00+00:00"), true, now, zone))
+        assertEquals("Never used", MyDeviceText.line(s(last = null), true, now, zone))
+        assertEquals("No longer signed in", MyDeviceText.line(null, true, now, zone))
+        assertNull(MyDeviceText.line(s(last = "2026-11-30T14:56:00Z"), false, now, zone))
+        assertFalse(MyDeviceText.line(s(last = "2026-10-02T18:30:00Z"), true, now, zone)!!.contains("Added"))
+    }
+
+    @Test fun whoCanReadCarriesEachDevicesSessionOrSaysNotKnownYet() {
+        val here = "a1".repeat(32); val mac = "b2".repeat(32); val gone = "c3".repeat(32); val agent = "d4".repeat(32)
+        val mine = MyDevices(listOf(here, mac, gone), listOf(agent), mapOf(here to 1L, mac to 2L, gone to 3L, agent to 4L), here)
+        val sessions = listOf(s(device = "Pixel 8", key = here), s(app = "Chat", key = mac))
+        val known = runBlocking { WhoCanRead.of(DemoEnc3View(myDevices = mine, mySessions = sessions), false, emptyList(), sessions) { it } }
+        assertEquals(listOf("Pixel 8", "Chat in a browser", "A signed-out device", null), known.mine.map { it.name })
+        assertTrue(known.mine[0].here)
+        assertTrue(known.mine.last().agent)
+        val notYet = WhoCanRead.of(DemoEnc3View(myDevices = mine, mySessions = null), false, emptyList(), null) { it }
+        assertTrue(notYet.mine.none { it.known })
+        assertTrue(notYet.mine.all { it.name == null })
+        assertNull(runBlocking { DemoEnc3View(myDevices = mine, mySessions = null).sessions() })
+    }
+}

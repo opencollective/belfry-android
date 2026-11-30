@@ -102,8 +102,9 @@ internal fun ColumnScope.GroupWhoBody(groupId: String) {
     val session = LocalSession.current
     val world = LocalWorld.current
     val view = session.enc3View ?: return
-    var sessions by remember { mutableStateOf<List<SessionInfo>>(emptyList()) }
-    LaunchedEffect(Unit) { sessions = view.sessions() }
+    // null until the belfry answers (UI-67: a placeholder bar meanwhile)
+    var sessions by remember { mutableStateOf<List<SessionInfo>?>(null) }
+    LaunchedEffect(Unit) { try { view.sessions()?.let { sessions = it } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { } }
     val g = world.group(groupId)
     // the belfry's own keys (the groups key posts e-mail and answers here) are senders, not people of the group
     val members = g?.members.orEmpty() - setOfNotNull(world.ctx.groupsKey, world.ctx.belfryKey)
@@ -113,7 +114,7 @@ internal fun ColumnScope.GroupWhoBody(groupId: String) {
         mine = WhoCanRead.of(view, false, emptyList(), sessions) { world.displayName(it) }, others = others,
         mail = world.messages(groupId).any { it.special is Special.InboxCard },
     )
-    GroupWhoContent(who, world, onRemove = { r -> session.enc3RemoveListed(r.key, r.agent); sessions = view.sessions() })
+    GroupWhoContent(who, world, onRemove = { r -> session.enc3RemoveListed(r.key, r.agent); view.sessions()?.let { sessions = it } })
 }
 
 /** Drawn from a [GroupWho] (the screenshot tests draw it directly). */
@@ -136,11 +137,7 @@ internal fun ColumnScope.GroupWhoContent(who: GroupWho, world: World, onRemove: 
     val me = world.realName(world.me).ifEmpty { world.displayName(world.me) }
     WhoHead(WhoText.you(me), end = who.mine.myCount?.let { WhoText.devices(it) })
     WhoCard {
-        for (d in who.mine.mine) {
-            val trash: (@Composable () -> Unit)? = if (onRemove == null || d.here) null else ({ IconAction(BelfryIcons.Trash, "Remove ${d.name ?: "this device"}", { removing = d }) })
-            if (d.agent) WhoRow(title = world.displayName(d.key), sub = WhoText.YOUR_AGENT, tag = "enc3-who-agent", trailing = trash)
-            else WhoRow(title = d.name ?: "A device", mark = if (d.here) WhoText.THIS_DEVICE else null, sub = d.addedAt?.let { "Added " + addedDay(world, it) }, tag = if (d.here) "enc3-who-here" else "enc3-who-mine", trailing = trash)
-        }
+        for (d in who.mine.mine) MyReaderRow(d, world, if (onRemove == null || d.here) null else ({ removing = d }))
         if (who.mine.notSetUp) WhoRow(title = null, sub = WhoText.NOT_SET_UP, tag = "enc3-who-not-set-up")
     }
     if (!who.cant) {

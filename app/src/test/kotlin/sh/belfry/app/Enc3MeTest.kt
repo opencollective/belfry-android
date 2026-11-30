@@ -22,6 +22,8 @@ import sh.belfry.app.ui.theme.BelfryTheme
 import sh.belfry.core.enc.DeviceCard
 import sh.belfry.core.enc.Enc3DeviceState
 import sh.belfry.core.enc.EncDeviceText
+import sh.belfry.core.engine.DemoEnc3View
+import sh.belfry.core.engine.MyDeviceText
 import sh.belfry.core.engine.Demo
 import sh.belfry.core.engine.WhoText
 import sh.belfry.core.mail.MailThreads
@@ -62,13 +64,46 @@ class Enc3MeTest : DemoShots() {
         compose.onNodeWithText("Belfry on Pixel 8").assertIsDisplayed()
         compose.onNodeWithText("Belfry on Boox Tab").assertExists()
         compose.onNodeWithText(WhoText.THIS_DEVICE).assertExists()
-        compose.onNodeWithText(EncDeviceText.NEW).assertExists() // the tablet, added an hour ago
+        // UI-67: no "New" chip, no "Added", one line each (the fixture's sessions were never used)
+        assertEquals(0, compose.onAllNodesWithText(EncDeviceText.NEW).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("Added", substring = true).fetchSemanticsNodes().size)
+        assertEquals(3, compose.onAllNodesWithText(MyDeviceText.NEVER_USED).fetchSemanticsNodes().size)
         assertEquals(1, count("enc3-device-here"))
         assertEquals(0, count("enc3-device-here-trash"))
         assertEquals(2, count("enc3-device-row-trash"))
         assertEquals(1, count("enc3-device-agent"))
         compose.onNodeWithText(agentName).assertExists()
         assertTrue(compose.onAllNodesWithText(EncDeviceText.AGENT, substring = true).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    /** UI-67: a listed device with no session behind it keeps its trash icon; Active now / Last seen from last_activity. */
+    @Test fun aSignedOutDeviceAndLastSeenLines() {
+        Enc3Fixture.install(session, emptyMap())
+        session.demoEnc3View = DemoEnc3View(myDevices = (session.demoEnc3View as DemoEnc3View).myDevices, mySessions = listOf(
+            Enc3Fixture.sessions[0].copy(lastActivity = java.time.Instant.ofEpochSecond(DemoShots.NOW - 60).toString()),
+            Enc3Fixture.sessions[2].copy(lastActivity = "2026-11-09T18:05:00Z"),
+        ))
+        session.demoEnc3Device(mine())
+        show { Enc3DevicesScreen() }
+        waitForText(MyDeviceText.SIGNED_OUT)
+        compose.onNodeWithText(MyDeviceText.SIGNED_OUT_LINE).assertExists()
+        compose.onNodeWithText(MyDeviceText.ACTIVE_NOW).assertExists()
+        compose.onNodeWithText("Last seen yesterday at", substring = true).assertExists()
+        assertEquals(2, count("enc3-device-row-trash"))
+        compose.onNodeWithContentDescription("Remove ${MyDeviceText.SIGNED_OUT}").performClick()
+        waitForText(EncDeviceText.removeTitle(MyDeviceText.SIGNED_OUT))
+    }
+
+    /** UI-67: while /me/sessions hasn't answered, a placeholder bar instead of a name. */
+    @Test fun noNameBeforeTheBelfryAnswers() {
+        Enc3Fixture.install(session, emptyMap())
+        session.demoEnc3View = DemoEnc3View(myDevices = (session.demoEnc3View as DemoEnc3View).myDevices, mySessions = null)
+        session.demoEnc3Device(mine())
+        show { Enc3DevicesScreen() }
+        assertEquals(1, count("enc3-device-here-placeholder"))
+        assertEquals(2, count("enc3-device-row-placeholder"))
+        assertEquals(0, compose.onAllNodesWithText("Safari on Mac").fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText(MyDeviceText.SIGNED_OUT).fetchSemanticsNodes().size)
     }
 
     @Test fun theTrashAsksFirstThenRevokes() {

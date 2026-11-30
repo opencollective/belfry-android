@@ -47,7 +47,7 @@ import sh.belfry.app.ui.nav.LocalWorld
 import sh.belfry.app.ui.nav.Routes
 import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.enc.EncDeviceText
-import sh.belfry.core.engine.WhoText
+import sh.belfry.core.engine.MyDeviceText
 import sh.belfry.core.net.SessionInfo
 
 /*
@@ -81,33 +81,34 @@ internal fun Enc3RemoveSheet(r: Enc3Removing, onConfirm: suspend () -> Unit, onD
 
 /** My sessions (names, last active), read when the screen opens and after each removal. */
 @Composable
-private fun rememberMySessions(round: Int): List<SessionInfo> {
+private fun rememberMySessions(round: Int): List<SessionInfo>? {
     val session = LocalSession.current
-    var rows by remember { mutableStateOf<List<SessionInfo>>(emptyList()) }
+    // null until the belfry answers (UI-67: the rows show a placeholder bar, never a name guessed meanwhile)
+    var rows by remember { mutableStateOf<List<SessionInfo>?>(null) }
     LaunchedEffect(round) {
-        rows = try { session.enc3View?.sessions().orEmpty() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+        val v = session.enc3View
+        try { (if (v == null) emptyList() else v.sessions())?.let { rows = it } } catch (e: CancellationException) { throw e } catch (e: Exception) { }
         try { session.enc3Names() } catch (e: CancellationException) { throw e } catch (e: Exception) { }
     }
     return rows
 }
 
-private fun byClientKey(rows: List<SessionInfo>): Map<String, SessionInfo> =
-    rows.filter { !it.clientPubkey.isNullOrEmpty() }.associateBy { it.clientPubkey!! }
 
 /**
  * Me › Devices on a format-3 belfry (encrypted/devices, devices-agent): every device on my current list (the list says
  * which exist; `/me/sessions` names them and says when each was last active), This device first and marked in words, then
  * the newest; my agent when it reads (a reader on my list). A trash icon on every other row asks first; This device has
- * none (signing out is Me's). A tap opens One device (my agent: its profile, where its access is).
+ * none (signing out is Me's). Rows are [MyDeviceRow] (UI-67): they open nothing (Encrypted v42; One device superseded).
  */
 @Composable
 fun Enc3DevicesScreen() {
     val session = LocalSession.current
     val world = LocalWorld.current
-    val nav = LocalNav.current
     val st by rememberEnc3Device()
     var round by remember { mutableIntStateOf(0) }
-    val byKey = byClientKey(rememberMySessions(round))
+    val sessions = rememberMySessions(round)
+    val known = sessions != null
+    val byKey = MyDeviceText.byClientKey(sessions.orEmpty())
     var removing by remember { mutableStateOf<Enc3Removing?>(null) }
     var done by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -120,27 +121,22 @@ fun Enc3DevicesScreen() {
         ActionGroup(Modifier.testTag("enc3-devices")) {
             for (k in list) {
                 val s = byKey[k]
-                val name = WhoText.deviceName(s)
                 val isHere = k == here
-                DeviceRow(
-                    icon = deviceIcon(s?.device ?: s?.applicationName), title = name,
-                    marks = listOfNotNull(WhoText.THIS_DEVICE.takeIf { isHere }, EncDeviceText.NEW.takeIf { !isHere && EncDeviceText.isNew(st.added[k], now) }),
-                    sub = EncDeviceText.deviceLine(st.added[k], EncDeviceText.isoSeconds(s?.lastActivity), now, zone),
+                MyDeviceRow(
+                    session = s, known = known, here = isHere,
                     tag = if (isHere) "enc3-device-here" else "enc3-device-row",
-                    onClick = { nav.go(Routes.device(k)) },
-                    trash = if (isHere) null else ({ error = null; done = null; removing = Enc3Removing(k, s?.let { WhoText.deviceName(it) }, false) }),
-                    trashLabel = "Remove $name",
+                    onRemove = { error = null; done = null; removing = Enc3Removing(k, MyDeviceText.name(s, known), false) },
                 )
             }
             for (a in st.readers) {
                 val name = world.displayName(a)
-                DeviceRow(
-                    icon = BelfryIcons.User, title = name, marks = emptyList(), sub = EncDeviceText.agentLine(st.added[a], now, zone),
-                    tag = "enc3-device-agent", onClick = { nav.go(Routes.profile(a)) },
-                    trash = { error = null; done = null; removing = Enc3Removing(a, name, true) }, trashLabel = EncDeviceText.agentRemoveTitle(name).removeSuffix("?"),
+                MyAgentRow(
+                    name = name, sub = EncDeviceText.agentLine(st.added[a], now, zone),
+                    tag = "enc3-device-agent",
+                    onRemove = { error = null; done = null; removing = Enc3Removing(a, name, true) }, removeLabel = EncDeviceText.agentRemoveTitle(name).removeSuffix("?"),
                 )
             }
-            if (st.devices.isEmpty()) DeviceRow(icon = BelfryIcons.Lock, title = null, marks = emptyList(), sub = EncDeviceText.NOT_SET_UP, tag = "enc3-devices-not-set-up")
+            if (st.devices.isEmpty()) WhoRow(title = null, sub = EncDeviceText.NOT_SET_UP, tag = "enc3-devices-not-set-up")
         }
         if (st.devices.size > 1) Hint(EncDeviceText.DEVICES_FOOT, Modifier.padding(top = 10.dp))
         if (st.readers.isNotEmpty()) Hint(EncDeviceText.AGENT_FOOT, Modifier.padding(top = 4.dp))
@@ -162,42 +158,6 @@ fun Enc3DevicesScreen() {
     }
 }
 
-/** A row of Me › Devices: the icon, the name with its marks (words in a frame), the line under it, the trash icon. */
-@Composable
-private fun DeviceRow(
-    icon: ImageVector, title: String?, marks: List<String>, sub: String, tag: String,
-    onClick: (() -> Unit)? = null, trash: (() -> Unit)? = null, trashLabel: String = "",
-) {
-    val c = Belfry.colors
-    Row(
-        Modifier.fillMaxWidth().background(c.surface)
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-            .padding(start = 14.dp, end = if (trash != null) 2.dp else 14.dp, top = 10.dp, bottom = 10.dp).testTag(tag),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = null, tint = c.text, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            if (title != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                for (m in marks) Mark(m)
-            }
-            if (sub.isNotEmpty()) Text(sub, fontSize = 13.sp, lineHeight = 18.sp, color = c.muted)
-        }
-        if (trash != null) IconAction(BelfryIcons.Trash, trashLabel, trash, modifier = Modifier.testTag("$tag-trash"))
-    }
-}
-
-/** "This device", "New": words in a frame, never a colour alone (e-ink). */
-@Composable
-private fun Mark(text: String) {
-    val c = Belfry.colors
-    Text(
-        text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.text,
-        modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(6.dp)).background(c.surface2).padding(horizontal = 6.dp, vertical = 1.dp),
-    )
-}
-
 /**
  * One device (encrypted/device): its own name, Added, Last active, Earlier messages (Shared / Not shared: was its card
  * answered "shared"), then Remove this device (asks first; revoke with `by` = this device). This device: no Remove.
@@ -208,8 +168,9 @@ fun Enc3OneDeviceScreen(key: String) {
     val world = LocalWorld.current
     val nav = LocalNav.current
     val st by rememberEnc3Device()
-    val s = byClientKey(rememberMySessions(0))[key]
-    val name = WhoText.deviceName(s)
+    val sessions = rememberMySessions(0)
+    val s = sessions?.let { MyDeviceText.byClientKey(it)[key] }
+    val name = MyDeviceText.name(s, sessions != null).orEmpty()
     val here = key == st.here
     val now = session.now()
     val zone = world.ctx.zone
@@ -232,7 +193,7 @@ fun Enc3OneDeviceScreen(key: String) {
         }
         ErrorLine(error)
     }
-    if (removing) Enc3RemoveSheet(Enc3Removing(key, s?.let { WhoText.deviceName(it) }, false), onConfirm = {
+    if (removing) Enc3RemoveSheet(Enc3Removing(key, name.ifEmpty { null }, false), onConfirm = {
         try {
             session.enc3RemoveListed(key, false)
             removing = false
