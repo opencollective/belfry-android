@@ -64,7 +64,7 @@ fun TasksTab(groupId: String) {
         EmptyState("No to-dos yet.", icon = BelfryIcons.Check)
     } else {
         ActionGroup {
-            // tick box · title · ›: the row opens the to-do (claim, assign, discuss: TodoScreen)
+            // tick box · title · ›: the row opens the to-do (assign, discuss: TodoScreen); swiped right it is assigned (TodoListRow)
             (todo + done).forEach { t -> TodoListRow(groupId, t) }
         }
     }

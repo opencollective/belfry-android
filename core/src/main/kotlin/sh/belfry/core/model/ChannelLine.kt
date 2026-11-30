@@ -103,7 +103,8 @@ fun World.todoWho(t: Task, now: Long = 0): String {
 
 /**
  * Who a to-do of GROUP_ID can be given to (SPEC 19.40): the channel's people and the belfry's
- * members (an open channel is every member's), not reading guests; me first, then by name.
+ * members (an open channel is every member's), not reading guests, never the community's groups key;
+ * me first, then by name.
  */
 fun World.todoAssignees(groupId: String): List<String> {
     val keys = LinkedHashSet<String>()
@@ -111,6 +112,8 @@ fun World.todoAssignees(groupId: String): List<String> {
     keys.addAll(memberKeys())
     keys.removeAll(readingOnly)
     keys.remove(me)
+    // the belfry's groups key (the mail bridge posts as it) is never a person to give a to-do to
+    ctx.groupsKey?.let(keys::remove)
     return listOf(me) + keys.sortedBy { displayName(it).lowercase() }
 }
 

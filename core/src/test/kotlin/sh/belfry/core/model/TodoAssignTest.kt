@@ -5,6 +5,7 @@ import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import sh.belfry.core.model.TodoAssign.Button as B
 
 /** Claim, assign, unassign a to-do (SPEC 19.40): what each writes, and what everyone reads. */
 class TodoAssignTest {
@@ -73,6 +74,65 @@ class TodoAssignTest {
         val inChannel = Event("e".repeat(64), bob, t0 + 1, 9, listOf(listOf("h", g)), "hi")
         val list = world(listOf(made, inChannel)).todoAssignees(g)
         assertEquals(ana, list.first())
+        assertEquals(setOf(ana, bob), list.toSet())
+    }
+
+    /** The screen's buttons (IOS-31): nobody → Assign to me · Assign to…; someone else → Take it over · Reassign…; me → Reassign…; done → none. */
+    @Test fun theButtons() {
+        assertEquals(listOf(B.TO_ME, B.TO_SOMEONE), TodoAssign.buttons(null, ana, done = false))
+        assertEquals(listOf(B.TAKE_OVER, B.REASSIGN), TodoAssign.buttons(bob, ana, done = false))
+        assertEquals(listOf(B.REASSIGN), TodoAssign.buttons(ana, ana, done = false))
+        assertEquals(emptyList(), TodoAssign.buttons(bob, ana, done = true))
+        assertEquals("Assign to me", TodoAssign.label(B.TO_ME))
+        assertEquals("Unassign me", TodoAssign.unassign(true, "Ana"))
+        assertEquals("Unassign Bob", TodoAssign.unassign(false, "Bob"))
+    }
+
+    /** "On it since <day> · assigned by <name>": by "you" when I gave it, nothing when they took it themselves. */
+    @Test fun theOnItLine() {
+        val given = signed(Actions.assignTask(g, made.id, bob, ana), ana, t0 + 2)
+        val w = world(listOf(made, given))
+        val t = w.tasks(g).single()
+        assertEquals("On it since " + TodoShape.dayLabel(t0 + 2, ZoneId.of("UTC"), t0 + 10) + " · assigned by you", w.todoOnItLine(t, t0 + 10))
+        val taken = signed(Actions.assignTask(g, made.id, bob, bob), bob, t0 + 3)
+        val w2 = world(listOf(made, given, taken))
+        assertEquals("On it since " + TodoShape.dayLabel(t0 + 3, ZoneId.of("UTC"), t0 + 10), w2.todoOnItLine(w2.tasks(g).single(), t0 + 10))
+        assertNull(world(listOf(made)).todoOnItLine(task(emptyList()), t0))
+    }
+
+    /** The people list: me first, searchable by name ("me" finds me), and how many open to-dos each has here. */
+    @Test fun thePeopleList() {
+        val inChannel = Event("e".repeat(64), bob, t0 + 1, 9, listOf(listOf("h", g)), "hi")
+        val given = signed(Actions.assignTask(g, made.id, bob, ana), ana, t0 + 2)
+        val bobsName = Event("d".repeat(64), bob, t0, 0, emptyList(), """{"name":"Bob Okafor"}""")
+        val w = world(listOf(made, inChannel, given, bobsName))
+        assertEquals(ana, w.todoPeople(g, "").first())
+        assertEquals(listOf(ana), w.todoPeople(g, "me"))
+        assertEquals(listOf(bob), w.todoPeople(g, "oka"))
+        assertEquals(emptyList(), w.todoPeople(g, "zzzz"))
+        assertEquals("On 1 to-do here", w.todoPersonLine(g, bob))
+        assertNull(w.todoPersonLine(g, ana))
+        assertEquals("On 2 to-dos here", TodoAssign.onTodos(2))
+        assertEquals("Search people in #garden", TodoAssign.search("garden"))
+    }
+
+    /** The list's swipe to the right: under a quarter nothing, then "Me", past 60 % "Someone else…". */
+    @Test fun theSwipe() {
+        assertEquals(TodoAssign.Swipe.NONE, TodoAssign.swipe(20f, 400f))
+        assertEquals(TodoAssign.Swipe.ME, TodoAssign.swipe(150f, 400f))
+        assertEquals(TodoAssign.Swipe.ELSE, TodoAssign.swipe(300f, 400f))
+        assertEquals(TodoAssign.Swipe.NONE, TodoAssign.swipe(300f, 0f))
+    }
+
+    /** The belfry's groups key posting in the channel (the mail bridge) is never in the people list. */
+    @Test fun neverTheGroupsKey() {
+        val relay = "9".repeat(64)
+        val bridged = Event("8".repeat(64), relay, t0 + 1, 9, listOf(listOf("h", g)), "an e-mail came in")
+        val inChannel = Event("e".repeat(64), bob, t0 + 2, 9, listOf(listOf("h", g)), "hi")
+        val w = World(listOf(made, bridged, inChannel), emptyList(), WorldContext(me = ana, domain = "belfry.example", communityName = "Belfry", zone = ZoneId.of("UTC"), groupsKey = relay), null)
+        val list = w.todoAssignees(g)
+        assertEquals(false, relay in list)
+        assertEquals(false, relay in w.todoPeople(g, ""))
         assertEquals(setOf(ana, bob), list.toSet())
     }
 }
