@@ -43,6 +43,7 @@ import sh.belfry.app.ui.nav.LocalWorld
 import sh.belfry.app.ui.nav.Routes
 import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.model.Actions
+import sh.belfry.core.model.MailAssignText
 import sh.belfry.core.model.GroupLock
 import sh.belfry.core.model.GroupState
 import sh.belfry.core.model.groupState
@@ -305,6 +306,11 @@ internal fun InboxActionsSheet(
     val canSend = world.canAdmin(groupId)
     val mineNow = state.assignee == world.me
     val closed = state.status == CardStatus.CLOSED
+    var picking by remember { mutableStateOf(false) }
+    if (picking) {
+        MailAssignSheet(groupId, m.id, card.subject, state.assignee) { picking = false; onDismiss() }
+        return
+    }
     BelfrySheet(onDismiss = onDismiss, title = "E-mail from $first") {
         Column(Modifier.padding(bottom = 16.dp)) {
             ActionGroup {
@@ -316,15 +322,35 @@ internal fun InboxActionsSheet(
                     sub = if (canSend) "Goes out as ${world.mailAddress(groupId)}" else REPLY_NOT_ALLOWED,
                     enabled = canSend,
                 )
-                BusyRow(
-                    if (mineNow) "Let it go" else "Take it",
+                // CH-92: assigned like a to-do (Assign to me / Assign to…, Take it over / Reassign…, Unassign)
+                val who = state.assignee
+                val mayAssign = world.mayAssignMail(groupId)
+                if (mayAssign && !mineNow) BusyRow(
+                    if (who == null) MailAssignText.ASSIGN_ME else MailAssignText.TAKE_OVER,
                     onClick = {
-                        session.send(Actions.assignCard(groupId, m.id, if (mineNow) "" else world.me))
+                        session.send(Actions.assignCard(groupId, m.id, world.me))
                         onDismiss()
                     },
-                    modifier = Modifier.testTag("inbox-take"),
+                    modifier = Modifier.testTag("inbox-assign-me"),
                     icon = BelfryIcons.User,
-                    sub = if (mineNow) "It is yours now" else state.assignee?.let { "Now with " + world.displayName(it) } ?: "Nobody has it yet",
+                    sub = MailAssignText.rowLine(who, world.me) { world.displayName(it) },
+                )
+                if (mayAssign) ActionRow(
+                    if (who == null) MailAssignText.ASSIGN_TO else MailAssignText.REASSIGN,
+                    onClick = { picking = true },
+                    modifier = Modifier.testTag("inbox-assign-to"),
+                    icon = BelfryIcons.Users,
+                    sub = if (mineNow) MailAssignText.YOU_HAVE_IT else null,
+                    chevron = true,
+                )
+                if (mayAssign && who != null) BusyRow(
+                    MailAssignText.UNASSIGN,
+                    onClick = {
+                        session.send(Actions.assignCard(groupId, m.id, ""))
+                        onDismiss()
+                    },
+                    modifier = Modifier.testTag("inbox-unassign"),
+                    icon = BelfryIcons.Close,
                 )
                 BusyRow(
                     if (closed) "Reopen" else "Close",

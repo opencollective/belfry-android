@@ -2380,7 +2380,7 @@ Nothing new on the wire. Behaviour:
 - **Pull-down** (tap the title or drag down): about + "who can write / who can read" line (the
   address), the pinned message, then the rows; a channel that takes e-mails gets an "E-mails" row
   first → `ChannelPlaceKey.EMAILS`: Open / Mine (on me, not closed) / Answered / Closed, each row
-  subject, sender · time, who has it, Claim (= the existing `assigned` label to me).
+  subject, sender · time, who has it (no Claim button since CH-92, below: the row swipes or long-presses to assign).
 - **Activity previews** (`core/model/Previews.kt`): in a channel's whole feed (not a topic), one
   line per to-do step (made, took, assigned, finished, reopened; the same person's steps on one
   to-do within 120 s make one line), per RSVP to an event announced there (or a meeting made
@@ -3960,3 +3960,19 @@ its NIP-11 document (zooid signs every metadata event with it; NIP-11 `pubkey` i
   across restarts, daily, back-off, forgotten), `Enc3GroupsTest` (a member-signed newest 39002 never decides; only
   member-signed → held; relay key unknown or another → held even when ever encrypted; `GroupTrust` table),
   `RelayKeySessionTest` (read in the background, kept, a restart knows it). Never run against a real relay.
+
+### E-mails assigned like to-dos (Android, CH-92, 2026-11-30; canvas One shape v6 one-shape/mail-assign-list, -thread, -thread-taken, -picker, -swipe-me, -swipe-else; supersedes inbox-emails's Claim)
+Nothing new on the wire: who has a thread is the latest kind 1985 `["L","belfry/inbox"] ["l","assigned","belfry/inbox"]`
+with `e` = the thread's root and `p` = who has it (no `p` = nobody), as SPEC 19.6 / 19.33; latest wins (time, then id).
+- **No Claim button anywhere.** The thread shows "Who has it" under its header (face, name or "Nobody has it yet ·
+  Take it, or ask someone", "Has it since <time> · assigned by <name>"), and the header's row always has who has it
+  ("Nobody yet" or the first name). Actions as for a to-do: nobody → Assign to me / Assign to…; someone else → Take it
+  over / Reassign…; me → Reassign…; Unassign in the header's ⋯ (Android's overflow).
+- The people list: Me first, then the channel's people and agents (`World.mailAssignees` = the to-dos' list), searchable;
+  each says "Has N e-mails here" (threads not closed) or "Agent"; whoever has it now is shown "Has it now", not offered;
+  a tap locks the list with "Assigning…" on that row, then the sheet closes.
+- A list row, in Android's idiom: drag it toward the end, a little → "Me" (let go: assigned to me), further →
+  "Someone else…" (let go: the people list). A long press gives the same two choices as a menu, and both are
+  accessibility actions (nothing depends on the gesture). The thread's activity line: "<who> assigned it to <name>",
+  "took it", "unassigned it". Who may assign: the inbox's team (admins of the channel, who may answer it), not while locked.
+  Words: `core/model/MailAssign.kt` `MailAssignText`.

@@ -446,6 +446,14 @@ minSdk 26, JDK 17.
   `EventShape.joinWord` / `JOIN_EARLY`); `QrSheet` = the code, the address on one line, `kit/CopyIconButton`.
   Pictures `WebParityShotsTest` (by hand).
 
+- E-mails assigned like to-dos (CH-92; SPEC "E-mails assigned like to-dos"; canvas one-shape/mail-assign-*): no Claim
+  button anywhere. Rules and words `core/model/MailAssign.kt` (`World.mailHolder`, `mailAssignees`, `mailsOn`,
+  `MailAssignText`); the wire stays `Actions.assignCard`. App: `ui/cards/MailAssignParts.kt` (`WhoHasIt` on top of the
+  thread, `MailAssignSheet`, `World.mayAssignMail`), shared kit pieces `ui/kit/PeoplePicker.kt` (`PeoplePickerSheet`:
+  Me first, search, "Assigning…" lock; for to-dos too) and `ui/kit/AssignSwipe.kt` (`AssignSwipeRow`: drag toward the
+  end = Me / Someone else…, long press menu, accessibility actions). Tests `MailAssignTest` (core and app), pictures
+  `MailAssignShotsTest` (by hand).
+
 ## UI rules (the owner's, not negotiable)
 
 - Every button disables itself the moment it is tapped and shows progress until its work is done.

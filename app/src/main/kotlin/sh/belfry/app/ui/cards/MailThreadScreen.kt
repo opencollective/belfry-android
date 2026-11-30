@@ -47,6 +47,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,6 +102,8 @@ import sh.belfry.core.model.Actions
 import sh.belfry.core.model.CardStatus
 import sh.belfry.core.model.ComposerDraft
 import sh.belfry.core.model.InboxThread
+import sh.belfry.core.model.MailAssign
+import sh.belfry.core.model.MailAssignText
 import sh.belfry.core.model.MailInbox
 import sh.belfry.core.model.MailItem
 import sh.belfry.core.model.Message
@@ -152,12 +156,15 @@ fun MailThreadScreen(groupId: String, t: InboxThread, onClose: (() -> Unit)? = n
     LaunchedEffect(reopen) { if (reopen != null && reopen in t.ids) { ReplyQueue.reopen = null; compose = ComposeOpen(null) } }
     val now = session.now()
     val counts = remember(t, replies) { threadCounts(world, groupId, t, replies) }
+    val mayAssign = world.mayAssignMail(groupId)
+    var picking by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().background(c.bg).imePadding().testTag("mail-thread")) {
-        MailHeader(t, counts, level, onLevel = { level = it }, onBack = if (onClose == null) ({ nav.back() }) else null, onClose = onClose)
+        MailHeader(groupId, t, counts, level, mayAssign, onLevel = { level = it }, onBack = if (onClose == null) ({ nav.back() }) else null, onClose = onClose)
         UndoSendHost(groupId)
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(vertical = 8.dp)) {
             if (level != MailLevel.TINY) {
+                item(key = "<who>") { WhoHasIt(groupId, t, mayAssign, onPick = { picking = true }) }
                 topPanel(groupId, t, level, counts, admin && !locked, canMail, onLevel = { level = it }, onReply = { compose = ComposeOpen(null) }, onFull = { full = it })
             }
             for ((i, x) in flow.withIndex()) {
@@ -189,6 +196,7 @@ fun MailThreadScreen(groupId: String, t: InboxThread, onClose: (() -> Unit)? = n
     }
     full?.let { m -> m.original?.let { FullMailSheet(m.subject, it) { full = null } } }
     compose?.let { open -> MailComposeSheet(groupId, t, open.draft) { compose = null } }
+    if (picking) MailAssignSheet(groupId, t) { picking = false }
 }
 
 /** The compose sheet is open: a new reply all, or an internal draft continued. */
@@ -227,16 +235,23 @@ private fun stateWord(s: CardStatus): String = when (s) { CardStatus.OPEN -> "Op
 
 /** Two lines at most: the subject, then the icon row. Tap (or pull) opens and closes; no button in it. */
 @Composable
-private fun MailHeader(t: InboxThread, n: ThreadCounts, level: MailLevel, onLevel: (MailLevel) -> Unit, onBack: (() -> Unit)?, onClose: (() -> Unit)?) {
+private fun MailHeader(groupId: String, t: InboxThread, n: ThreadCounts, level: MailLevel, mayAssign: Boolean, onLevel: (MailLevel) -> Unit, onBack: (() -> Unit)?, onClose: (() -> Unit)?) {
     val c = Belfry.colors
     val world = LocalWorld.current
+    val session = LocalSession.current
+    var more by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val sender = t.lastIn?.name?.ifEmpty { null } ?: t.name.ifEmpty { t.address }
     val items = buildList {
         add(RowItem("lead", BelfryIcons.Mail, "From " + firstWord(sender, t.address), "From $sender", lead = true))
         add(RowItem("state", null, stateWord(t.state.status), "State: " + stateWord(t.state.status)))
-        t.state.assignee?.let { a ->
-            val who = if (a == world.me) "You" else world.displayName(a)
-            add(RowItem("owner", BelfryIcons.User, firstWord(who, who), if (a == world.me) "You have it" else "$who has it"))
+        // who has it, always (CH-92, mail-assign-thread): "Nobody yet" or their first name
+        when (val a = t.state.assignee) {
+            null -> add(RowItem("owner", BelfryIcons.User, MailAssignText.NOBODY_SHORT, MailAssignText.NOBODY))
+            else -> {
+                val who = if (a == world.me) "You" else world.displayName(a)
+                add(RowItem("owner", BelfryIcons.User, firstWord(who, who), if (a == world.me) MailAssignText.YOU_HAVE_IT else "$who has it", strong = true))
+            }
         }
         if (n.people > 0) add(RowItem("people", BelfryIcons.Users, n.people.toString(), "${n.people} ${if (n.people == 1) "person" else "people"}"))
         if (n.todos > 0) add(RowItem("todos", BelfryIcons.Check, n.todos.toString(), "${n.todos} open ${if (n.todos == 1) "to-do" else "to-dos"}"))
@@ -246,7 +261,21 @@ private fun MailHeader(t: InboxThread, n: ThreadCounts, level: MailLevel, onLeve
     sh.belfry.app.ui.kit.OneHeader(
         t.subject.ifEmpty { "(no subject)" }, items,
         navigation = if (onBack != null) ({ BackButton(onBack) }) else null,
-        actions = { if (onClose != null) IconAction(BelfryIcons.Close, "Close the thread", onClose) },
+        actions = {
+            // Unassign is in ⋯ (mail-assign-thread-taken), only while someone has it
+            val a = t.state.assignee
+            if (mayAssign && a != null) Box {
+                IconAction(BelfryIcons.More, "More", { more = true }, Modifier.testTag("mail-more-menu"))
+                DropdownMenu(expanded = more, onDismissRequest = { more = false }, containerColor = c.bg) {
+                    DropdownMenuItem(
+                        text = { Text(MailAssignText.UNASSIGN) },
+                        onClick = { more = false; scope.launch { runCatching { session.send(Actions.assignCard(groupId, t.id, "")) } } },
+                        leadingIcon = { Icon(BelfryIcons.Close, null) }, modifier = Modifier.testTag("mail-unassign"),
+                    )
+                }
+            }
+            if (onClose != null) IconAction(BelfryIcons.Close, "Close the thread", onClose)
+        },
         onPull = { onLevel(if (level == MailLevel.TINY) MailLevel.FULL else MailLevel.entries[(level.ordinal + 1).coerceAtMost(2)]) },
         onPush = { onLevel(if (level == MailLevel.FULL) MailLevel.TINY else MailLevel.entries[(level.ordinal - 1).coerceAtLeast(0)]) },
         pulled = level != MailLevel.TINY,
@@ -401,10 +430,9 @@ private fun FieldText(label: String, value: String, modifier: Modifier = Modifie
     )
 }
 
-/** To-dos, photos, files, people, notifications, settings; then Claim / Take it, Mark answered, Close. */
+/** To-dos, photos, files, people, notifications, settings; then Mark answered, Close. */
 @Composable
 private fun ThreadRows(groupId: String, t: InboxThread, n: ThreadCounts, admin: Boolean) {
-    val world = LocalWorld.current
     val session = LocalSession.current
     val nav = LocalNav.current
     var notify by remember { mutableStateOf(false) }
@@ -418,14 +446,9 @@ private fun ThreadRows(groupId: String, t: InboxThread, n: ThreadCounts, admin: 
             ActionRow("Settings", onClick = { nav.go(Routes.channelPlace(groupId, ChannelPlaceKey.SETTINGS)) }, icon = BelfryIcons.Settings, chevron = true)
         }
         if (admin) {
-            val a = t.state.assignee
             val closed = t.state.status == CardStatus.CLOSED
+            // who has it is "Who has it" on top (CH-92): no Claim / Take it / Let it go here
             ActionGroup {
-                when {
-                    a == null -> BusyRow("Claim", onClick = { session.send(Actions.assignCard(groupId, t.id, world.me)) }, icon = BelfryIcons.User, sub = "Nobody has it yet", modifier = Modifier.testTag("mail-claim"))
-                    a != world.me -> BusyRow("Take it", onClick = { session.send(Actions.assignCard(groupId, t.id, world.me)) }, icon = BelfryIcons.User, sub = world.displayName(a) + " has it", modifier = Modifier.testTag("mail-claim"))
-                    else -> BusyRow("Let it go", onClick = { session.send(Actions.assignCard(groupId, t.id, "")) }, icon = BelfryIcons.User, sub = "You have it", modifier = Modifier.testTag("mail-claim"))
-                }
                 if (t.state.status == CardStatus.OPEN) BusyRow("Mark answered", onClick = { session.send(Actions.markAnswered(groupId, t.id)) }, icon = BelfryIcons.Check, modifier = Modifier.testTag("mail-answered"))
                 BusyRow(if (closed) "Reopen" else "Close", onClick = { session.send(Actions.setCardStatus(groupId, t.id, !closed)) }, icon = if (closed) BelfryIcons.Retry else BelfryIcons.Close, modifier = Modifier.testTag("mail-close"))
             }
@@ -467,16 +490,10 @@ private fun bold(name: String, rest: String): AnnotatedString = buildAnnotatedSt
 /** A `belfry/inbox` label as a line, or null when it says nothing new. */
 private fun labelLine(world: World, e: Event): Pair<androidx.compose.ui.graphics.vector.ImageVector, AnnotatedString>? {
     val l = e.tags.firstOrNull { it.size >= 3 && it[0] == "l" && it[2] == World.INBOX_NS }?.get(1) ?: return null
-    val who = if (e.pubkey == world.me) "You" else world.displayName(e.pubkey)
+    val by = world.realAuthor(e)
+    val who = if (by == world.me) "You" else world.displayName(by)
     return when (l) {
-        "assigned" -> {
-            val p = e.tag("p")?.takeIf { it.isNotEmpty() }
-            when {
-                p == null -> BelfryIcons.User to bold(who, "let it go")
-                p == e.pubkey -> BelfryIcons.User to bold(who, "took it")
-                else -> BelfryIcons.User to bold(who, "gave it to " + if (p == world.me) "you" else world.displayName(p))
-            }
-        }
+        "assigned" -> BelfryIcons.User to bold(who, MailAssignText.labelWords(by, MailAssign.holderOf(e), world.me) { world.displayName(it) })
         "answered" -> BelfryIcons.Check to bold("", "Marked answered")
         "closed" -> BelfryIcons.Close to bold(who, "closed it")
         "open" -> BelfryIcons.Retry to bold(who, "reopened it")

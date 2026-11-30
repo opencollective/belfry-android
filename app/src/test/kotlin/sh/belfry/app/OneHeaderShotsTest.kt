@@ -10,6 +10,8 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
@@ -85,17 +87,18 @@ class OneHeaderShotsTest : DemoShots() {
         assertEquals(Routes.channelPlace(Demo.HELLO, ChannelPlaceKey.EMAILS), nav.went.last())
     }
 
-    /** The e-mails as a list like the to-dos: Open / Mine / Answered / Closed, Claim in one tap. */
+    /** The e-mails as a list like the to-dos: Open / Mine / Answered / Closed, who has each one (no Claim button, CH-92). */
     @Test fun emailsList() {
         demoShot("oneshape-emails") { EmailsScreen(Demo.HELLO) }
         compose.onAllNodesWithTag("emails-row").fetchSemanticsNodes().isNotEmpty().let { assertTrue(it) }
     }
 
-    /** Claim locks and then the row says "You have it". */
+    /** A long press offers Assign to me (CH-92; the swipe does the same), then the row says "You have it". */
     @Test fun emailsClaim() {
         started()
         compose.setContent { sh.belfry.app.ui.theme.BelfryTheme { InDemo { EmailsScreen(Demo.HELLO) } } }
-        compose.onAllNodesWithTag("emails-claim")[0].performClick()
+        compose.onAllNodesWithTag("emails-swipe")[0].performTouchInput { longClick() }
+        compose.onNodeWithTag("emails-swipe-me").performClick()
         compose.waitUntil(10_000) { world.mailThreads(Demo.HELLO).list.any { it.state.assignee == session.me } }
     }
 
