@@ -567,6 +567,8 @@ object DmReader {
             return Dm(rid, conv, rumor.pubkey, mine, rumor.createdAt, DmFiles.KIND, "", file = f, group = rumor.tag("group"))
         }
         if (rumor.kind != 1301) return null
+        // format 3 (the web's 7401a37, iOS): my copy of an answer sent as a shared inbox (its card shows in the channel)
+        if (mine && rumor.tag("e") != null) return null
         val bridged = bridge != null && rumor.pubkey == bridge && !rumor.tag("mail-from").isNullOrEmpty()
         var d = Dm(
             rid = rid, conv = conv, mine = mine, at = rumor.createdAt, kind = 1301, text = "",
@@ -1095,7 +1097,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 is EncWrite.V3 -> {
                     val plan = w.plan as? EncPlan.People
                     if (plan == null) { hold(rumor, to, self, conv, DmSnapshot.enc3Why(EncWrite.Hold(sh.belfry.core.enc.HoldReason.NOT_LISTED))); return false }
-                    deliverEnc(rumor, to, self, conv, plan); return true
+                    deliverEnc(mail3(rumor), to, self, conv, plan); return true
                 }
             }
         }
@@ -1139,6 +1141,25 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     }
 
     private val heldWhyNow = HashMap<String, String?>()
+
+    /**
+     * Format 3 e-mail out (§10; the web's `mailRumor3`, 7401a37): a 1301 names the belfry key in exactly one p tag. One
+     * written before format 3 was known (none) gets it now: a new rumor, and its row, held record and reason follow the
+     * new id. Anything else, or no belfry key known, is returned as is.
+     */
+    private suspend fun mail3(r: Event): Event {
+        if (r.kind != 1301) return r
+        val pk = host.belfryKey() ?: return r
+        val ps = r.tags.filter { it.firstOrNull() == "p" }
+        if (ps.size == 1 && ps[0].getOrNull(1) == pk) return r
+        val n = GiftWrap.rumor(r.kind, r.pubkey, r.tags.filter { it.firstOrNull() != "p" } + listOf(listOf("p", pk)), r.content, r.createdAt)
+        synchronized(lock) {
+            items.remove(r.id)?.let { items[n.id] = it.copy(rid = n.id) }
+            held.remove(r.id)?.let { held[n.id] = Held(n, it.to, it.self, it.conv) }
+            heldWhyNow.remove(r.id)?.let { heldWhyNow[n.id] = it }
+        }
+        return n
+    }
 
     private fun nameOf(pk: String): String = host.realName(pk).ifEmpty { "They" }
 
@@ -1234,12 +1255,15 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                     is EncWrite.Hold -> { update(rid) { it.copy(heldWhy = DmSnapshot.enc3Why(w)) }; continue }
                     is EncWrite.V3 -> {
                         val plan = w.plan as? EncPlan.People ?: continue
-                        try { deliverEnc(h.rumor, h.to, h.self, h.conv, plan) } catch (e: DmException) {
-                            if (e.message == DmSnapshot.HELD_TOO_LONG) update(rid) { it.copy(heldWhy = "too_long") }
+                        // a mail written before format 3 was known gets the belfry's p now (a new id: its row and record follow)
+                        val r = mail3(h.rumor)
+                        val id = r.id
+                        try { deliverEnc(r, h.to, h.self, h.conv, plan) } catch (e: DmException) {
+                            if (e.message == DmSnapshot.HELD_TOO_LONG) update(id) { it.copy(heldWhy = "too_long") }
                             continue
                         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { continue }
-                        synchronized(lock) { held.remove(rid) }
-                        update(rid) { it.copy(heldSince = null, heldWhy = null) }
+                        synchronized(lock) { held.remove(id) }
+                        update(id) { it.copy(heldSince = null, heldWhy = null) }
                         continue
                     }
                 }

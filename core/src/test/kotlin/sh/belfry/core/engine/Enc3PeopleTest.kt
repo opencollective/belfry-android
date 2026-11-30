@@ -11,6 +11,7 @@ import sh.belfry.core.dm.DirectMessages
 import sh.belfry.core.dm.DmException
 import sh.belfry.core.dm.DmHost
 import sh.belfry.core.dm.DmSnapshot
+import sh.belfry.core.dm.DmReader
 import sh.belfry.core.dm.GiftWrap
 import sh.belfry.core.enc.Devices
 import sh.belfry.core.enc.Enc
@@ -603,6 +604,50 @@ class Enc3PeopleTest {
         assertTrue(o.rumor.hasTag("p", belfry))
         assertEquals(Verdict.OK, EncMessages.acceptPeopleMessage(msg, o.seal, o.rumor, EncKeys.peopleId(listOf(alice.pubkey, belfry)), Devices.Listed(chain!!)))
         assertEquals(0, a.signer.calls)
+    }
+
+    /** The web's tag list for the same mail (7401a37): email-id, mail-from, rcpt-to, subject, then exactly one p = the belfry. */
+    @Test fun mailOutTagsAreTheWebsInOrder() = runBlocking<Unit> {
+        val (a, _) = devices(listOf(aliceList))
+        a.dm.myAddressProvider = { "alice@belfry.example" }
+        a.dm.send("m:someone@example.org", "Dear someone", subject = "Hello")
+        val env = a.queued.map { it.signed!! }.single { it.kind == Enc.KEY && it.tag("p") == belfry }
+        val opened = EncKeys.openPeopleEnvelope(belfrySecret, env)!!
+        val r = EncMessages.openPeopleMessage(opened.rumor.content, a.queued.map { it.signed!! }.single { it.kind == Enc.MSG && it.tag("p") == belfry }).rumor
+        assertEquals(listOf("email-id", "mail-from", "rcpt-to", "subject", "p"), r.tags.map { it[0] })
+        assertEquals(listOf("mail-from", "alice@belfry.example"), r.tags[1])
+        assertEquals(listOf("rcpt-to", "someone@example.org"), r.tags[2])
+        assertEquals(listOf("subject", "Hello"), r.tags[3])
+        assertEquals(listOf("p", belfry), r.tags[4])
+        assertEquals(alice.pubkey, r.pubkey)
+    }
+
+    /** A mail written while the format was unknown (no p) gets the belfry's p when it goes as format 3; its row follows. */
+    @Test fun aHeldMailGetsTheBelfrysPWhenItGoes() = runBlocking<Unit> {
+        val (a, _) = devices(listOf(aliceList))
+        a.dm.myAddressProvider = { "alice@belfry.example" }
+        a.format = null
+        val thread = a.dm.send("m:someone@example.org", "Dear someone", subject = "Hello")
+        assertTrue(a.queued.none { it.kind == Enc.MSG }, "held while the format is unknown")
+        val before = a.snapshot().thread(thread).single().rid
+        a.format = 3
+        a.dm.retryHeldNow()
+        val msg = a.queued.map { it.signed!! }.single { it.kind == Enc.MSG && it.tag("p") == belfry }
+        val env = a.queued.map { it.signed!! }.single { it.kind == Enc.KEY && it.tag("p") == belfry }
+        val r = EncMessages.openPeopleMessage(EncKeys.openPeopleEnvelope(belfrySecret, env)!!.rumor.content, msg).rumor
+        assertEquals(listOf(listOf("p", belfry)), r.tags.filter { it[0] == "p" })
+        val d = a.snapshot().thread(thread).single()
+        assertNotEquals(before, d.rid, "a new rumor")
+        assertEquals(r.id, d.rid, "its row follows")
+        assertTrue(d.enc)
+    }
+
+    /** My own copy of an answer sent as a shared inbox (a 1301 of mine with an e) is never filed as my mail. */
+    @Test fun myCopyOfASharedInboxAnswerIsNotMyMail() {
+        val card = GiftWrap.rumor(1301, alice.pubkey, listOf(listOf("email-id", "e2"), listOf("mail-from", "garden@belfry.example"), listOf("rcpt-to", "lou@example.org"), listOf("subject", "Re: Plots"), listOf("e", "c".repeat(64)), listOf("p", belfry)), "Subject: Re: Plots\r\n\r\nYes.\r\n", nowMs / 1000)
+        assertNull(DmReader.fromRumor(card, alice.pubkey, null, "https://blossom.example", emptyList()))
+        val own = GiftWrap.rumor(1301, alice.pubkey, card.tags.filter { it[0] != "e" }, card.content, nowMs / 1000)
+        assertNotNull(DmReader.fromRumor(own, alice.pubkey, null, "https://blossom.example", emptyList()), "my own mail is")
     }
 
     @Test fun theBelfryKeyIsAPersonOfAMailOnlyWhenItGoesAsFormat3() = runBlocking<Unit> {
