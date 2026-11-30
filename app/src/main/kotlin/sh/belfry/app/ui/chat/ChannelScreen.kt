@@ -186,7 +186,10 @@ fun ChannelScreen(
     val feedNow = now - now % 60
     // format 3, a private group (SPEC 19.88): who joined, was removed, can read from here or no longer can
     val encLines = remember(feedWorld, groupId) { sh.belfry.app.ui.people.groupFeedLines(session, feedWorld, groupId) }
-    val rows = remember(feedWorld, groupId, chat.topic, openRoots, encLines) { feedWorld.feedRowsWithPreviews(groupId, chat.topic, openRoots, encLines) }
+    // CH-85: four or more similar activity lines in a row by one author are one line (core ActivityRuns)
+    val rows = remember(feedWorld, groupId, chat.topic, openRoots, encLines) { sh.belfry.core.model.ActivityRuns.fold(feedWorld.feedRowsWithPreviews(groupId, chat.topic, openRoots, encLines)) }
+    // which runs are open while the channel shows (folded again once it is left) and the activity line held
+    val activityLines = rememberActivityLines(groupId)
     val threads = feedWorld.threadsOf(groupId)
     val reversed = rows.asReversed()
     val list = rememberLazyListState()
@@ -200,13 +203,15 @@ fun ChannelScreen(
     LaunchedEffect(focusMessage) {
         if (focusMessage == null) return@LaunchedEffect
         delay(3_000)
-        if (rowsNow.none { it.item.key == focusMessage } && worldNow.replyRoot(groupId, focusMessage) == null) { unavailable = true; onFocusDone() }
+        if (sh.belfry.core.model.ActivityRuns.indexOf(rowsNow, focusMessage) < 0 && worldNow.replyRoot(groupId, focusMessage) == null) { unavailable = true; onFocusDone() }
     }
     // it stays at the top until the feed is scrolled
     LaunchedEffect(unavailable) { if (unavailable) { snapshotFlow { list.isScrollInProgress }.first { it }; unavailable = false } }
     LaunchedEffect(focus, rows.size) {
         if (focus != null) {
-            val i = reversed.indexOfFirst { it.item.key == focus }
+            // an activity line's link may name its event, or a line inside a folded run (opened to show it)
+            val i = sh.belfry.core.model.ActivityRuns.indexOf(reversed, focus)
+            sh.belfry.core.model.ActivityRuns.runOf(reversed, focus)?.let { activityLines.open[it.key] = true }
             // a thread reply: its thread, the reply centred and flashed
             val root = if (i < 0) world.replyRoot(groupId, focus) else null
             if (root != null) {
@@ -343,7 +348,7 @@ fun ChannelScreen(
                 CompositionLocalProvider(LocalWorld provides feedWorld) {
                     LazyColumn(Modifier.fillMaxSize(), state = list, reverseLayout = true, contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp + TYPING_ROOM)) {
                         items(reversed, key = { it.item.key }, contentType = { it.item::class }) { row ->
-                            FeedRowView(groupId, row, chat, threads[row.item.key], highlight == row.item.key, feedNow, row.item.key in afterPending, row.item.key in pinnedIds, todos[row.item.key], openThread)
+                            FeedRowView(groupId, row, chat, threads[row.item.key], highlight == row.item.key, feedNow, row.item.key in afterPending, row.item.key in pinnedIds, todos[row.item.key], openThread, activityLines)
                         }
                     }
                 }
@@ -463,6 +468,15 @@ fun ChannelScreen(
         onOpenThread = { m -> openThread(m.id) },
         onEdit = startEdit,
     )
+    // CH-86: holding an activity line; its Reply is a message here, naming the line's author
+    ActivityLineSheet(groupId, activityLines) { l ->
+        val t = composer.value.text.trimEnd()
+        if (l.who != world.me) {
+            val name = world.displayName(l.who)
+            composer.set((if (t.isEmpty()) "" else "$t ") + "@$name ", composer.picked.toList() + (name to l.who), composer.pickedChannels.toList())
+        }
+        composer.focus?.invoke()
+    }
     if (chat.plusOpen) PlusSheet(groupId, admin, composer, onClose = { chat.plusOpen = false }, onTodo = { chat.newTodo = true }, onRecord = { chat.recorderOpen = true })
     if (chat.recorderOpen) RecorderSheet(groupId, onClose = { chat.recorderOpen = false })
     if (chat.newTodo) {
@@ -473,7 +487,7 @@ fun ChannelScreen(
 }
 
 @Composable
-private fun FeedRowView(groupId: String, row: FeedRow, chat: ChatState, thread: sh.belfry.core.model.ThreadInfo?, highlight: Boolean, now: Long, ownBlock: Boolean, pinned: Boolean, todo: Task?, openThread: (String) -> Unit) {
+private fun FeedRowView(groupId: String, row: FeedRow, chat: ChatState, thread: sh.belfry.core.model.ThreadInfo?, highlight: Boolean, now: Long, ownBlock: Boolean, pinned: Boolean, todo: Task?, openThread: (String) -> Unit, lines: ActivityLinesState) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val nav = LocalNav.current
@@ -518,7 +532,8 @@ private fun FeedRowView(groupId: String, row: FeedRow, chat: ChatState, thread: 
             }
             is FeedItem.BelfryJoined -> BelfryJoinRow(item.j)
             is FeedItem.MailThread -> MailThreadRow(item.t, privateGroup = LocalSession.current.enc3View?.groupPrivate(groupId) == true) { openThread(item.t.id) }
-            is FeedItem.Preview -> ActivityPreviewRow(groupId, item.p, now)
+            is FeedItem.Preview -> ActivityPreviewRow(groupId, item.p, now, lines = lines)
+            is FeedItem.Run -> ActivityRunRow(groupId, item, lines)
             is FeedItem.Answer -> sh.belfry.app.ui.cards.AnswerLine(item)
             is FeedItem.EncLine -> sh.belfry.app.ui.people.GroupLineRow(groupId, item.line)
             is FeedItem.Activity -> {

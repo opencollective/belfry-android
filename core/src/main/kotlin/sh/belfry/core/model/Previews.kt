@@ -21,6 +21,13 @@ data class ActivityPreview(
     val ref: String,
     val title: String,
     val at: Long,
+    /**
+     * The event behind the line (CH-86): a reaction to the line is a kind 7 with `e` = [eventId], `k` = [eventKind],
+     * `p` = [signer], as a message's (SPEC 8). Empty when the line has no single event.
+     */
+    val eventId: String = "",
+    val eventKind: Int = 0,
+    val signer: String = "",
 )
 
 /** A channel's previews, compared by value ([World.feedKey]: the feed redraws only when one changes). */
@@ -62,7 +69,7 @@ private fun World.readPreviews(groupId: String): List<ActivityPreview> {
             val verb = Previews.TODO_VERBS[s.what] ?: continue
             if (s.who == lastWho && s.at - lastAt <= Previews.MERGE_S) continue
             lastWho = s.who; lastAt = s.at
-            out.add(ActivityPreview("pv:${t.id}:$i", PreviewKind.TODO, s.who, verb, t.id, t.title, s.at))
+            out.add(ActivityPreview("pv:${t.id}:$i", PreviewKind.TODO, s.who, verb, t.id, activityTitle(t.title), s.at, s.id, s.kind, s.who))
         }
     }
     // events and proposals announced here by a card: the card itself, then the RSVPs and votes
@@ -77,7 +84,7 @@ private fun World.readPreviews(groupId: String): List<ActivityPreview> {
             PreviewKind.PROPOSAL -> "opened a proposal"
             else -> "set up an event"
         }
-        out.add(ActivityPreview(m.id, kind, m.pubkey, verb, ref, title, m.at))
+        out.add(ActivityPreview(m.id, kind, m.pubkey, verb, ref, activityTitle(title), m.at, m.id, m.ev.kind, m.pubkey))
     }
     // the event's own chat draws its answers as plain lines (FeedItem.Answer), never as previews
     val ownEvent = calEventFor(groupId)?.coord
@@ -87,14 +94,14 @@ private fun World.readPreviews(groupId: String): List<ActivityPreview> {
         val kind = if (e.meeting) PreviewKind.MEETING else PreviewKind.EVENT
         for ((pk, r) in e.rsvps) {
             val ev = e.rsvpEvents[pk] ?: continue
-            out.add(ActivityPreview("pv:rsvp:${ev.id}", kind, pk, Previews.rsvpVerb(r), e.coord, e.title, ev.createdAt))
+            out.add(ActivityPreview("pv:rsvp:${ev.id}", kind, pk, Previews.rsvpVerb(r), e.coord, activityTitle(e.title), ev.createdAt, ev.id, ev.kind, ev.pubkey))
         }
     }
     for (p in proposalsIn(groupId)) {
         // each voter's latest answer, at its time (what they voted is not said in the line)
         val latest = HashMap<String, sh.belfry.core.nostr.Event>()
         for (e in groupEventsSorted(p.groupId)) if (e.kind == 1018) latest[e.pubkey] = e
-        for ((pk, ev) in latest) out.add(ActivityPreview("pv:vote:${ev.id}", PreviewKind.PROPOSAL, pk, "voted", p.groupId, p.title, ev.createdAt))
+        for ((pk, ev) in latest) out.add(ActivityPreview("pv:vote:${ev.id}", PreviewKind.PROPOSAL, pk, "voted", p.groupId, activityTitle(p.title), ev.createdAt, ev.id, ev.kind, ev.pubkey))
     }
     return out.sortedWith(compareBy<ActivityPreview> { it.at }.thenBy { it.key })
 }

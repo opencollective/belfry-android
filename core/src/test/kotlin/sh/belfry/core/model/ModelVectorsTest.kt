@@ -198,6 +198,7 @@ class ModelVectorsTest {
                         }
                         is FeedItem.Preview -> throw AssertionError("$name: World.feed never holds previews")
                         is FeedItem.EncLine -> throw AssertionError("$name: World.feed never holds format-3 lines")
+                        is FeedItem.Run -> throw AssertionError("$name: World.feed never holds folded runs")
                     }
                     assertEquals(x["at"].long(), item.at, name)
                 }
