@@ -37,7 +37,7 @@ class UpdateBarInsetsTest : Shots() {
 
     @Test
     fun theBarStartsBelowTheStatusBarAndTheCameraCutout() {
-        Updater.showForTest(Release("9.9.9", "https://github.com/opencollective/belfry-android/releases/download/v9.9.9/belfry-9.9.9.apk", null))
+        Updater.showForTest(Release("9.9.9", "https://github.com/open-belfry/android/releases/download/v9.9.9/belfry-9.9.9.apk", null))
         UpdateBarState.hiddenNow.value = ""
         var view: View? = null
         compose.setContent {

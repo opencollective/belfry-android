@@ -459,7 +459,11 @@ minSdk 26, JDK 17.
 
 ## Rules
 
-- Push freely to `opencollective/belfry-android`. Ask before: GitHub secrets, store submissions,
+- Push freely to `opencollective/belfry-android` (moving to `open-belfry/android`, Xavier 2026-11-30;
+  the other new homes: `open-belfry/server`, `open-belfry/chat`, `open-belfry/ios`). The updater asks
+  GitHub by repository id (1452303510, kept by a transfer) and follows downloads under both the old
+  and the new address (`AppUpdate.DOWNLOADS`): never narrow that list before every installed app has
+  a release that knows the new one. Ask before: GitHub secrets, store submissions,
   other repos, anything on the Belfry servers. Never write to the live communities (belfry.sh,
   enspiral.eu) from tests: use the demo mode.
 - Never print or commit secrets. Commit messages end with the Co-Authored-By / Claude-Session

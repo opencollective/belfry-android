@@ -177,7 +177,7 @@ fun UpdateRows() {
             state is Updater.State.Failed -> (state as Updater.State.Failed).message
             release != null -> UpdateText.available(release.version)
             checked -> "You have the latest version (${BuildConfig.VERSION_NAME})."
-            else -> "From github.com/opencollective/belfry-android"
+            else -> "From github.com/open-belfry/android"
         },
         modifier = Modifier.testTag("me-updates"),
         trailing = {

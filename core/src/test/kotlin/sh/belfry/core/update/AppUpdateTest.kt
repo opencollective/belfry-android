@@ -7,11 +7,43 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 
 class AppUpdateTest {
-    private fun release(tag: String, draft: Boolean = false, url: String? = null) = """
+    private val OLD = "https://github.com/opencollective/belfry-android/releases/download"
+    private val NEW = "https://github.com/open-belfry/android/releases/download"
+
+    private fun release(tag: String, draft: Boolean = false, url: String? = null, base: String = OLD) = """
         {"tag_name":"$tag","draft":$draft,"prerelease":true,"body":"<b>ignored</b>","assets":[
-          {"name":"belfry-${tag.removePrefix("v")}.apk","browser_download_url":"${url ?: "https://github.com/opencollective/belfry-android/releases/download/$tag/belfry-${tag.removePrefix("v")}.apk"}"},
-          {"name":"belfry-${tag.removePrefix("v")}.apk.sha256","browser_download_url":"https://github.com/opencollective/belfry-android/releases/download/$tag/belfry-${tag.removePrefix("v")}.apk.sha256"}]}
+          {"name":"belfry-${tag.removePrefix("v")}.apk","browser_download_url":"${url ?: "$base/$tag/belfry-${tag.removePrefix("v")}.apk"}"},
+          {"name":"belfry-${tag.removePrefix("v")}.apk.sha256","browser_download_url":"$base/$tag/belfry-${tag.removePrefix("v")}.apk.sha256"}]}
     """.trimIndent()
+
+    @Test fun askedByRepositoryIdWhichSurvivesTheMove() {
+        assertEquals("https://api.github.com/repositories/1452303510/releases?per_page=10", AppUpdate.API)
+        assertEquals("open-belfry/android", AppUpdate.REPO)
+    }
+
+    @Test fun downloadsFromTheOldAndTheNewAddress() {
+        val old = AppUpdate.latest("[${release("v0.10.1")}]")!!
+        assertTrue(old.apkUrl.startsWith("$OLD/v0.10.1/"))
+        val new = AppUpdate.latest("[${release("v0.10.1", base = NEW)}]")!!
+        assertEquals("$NEW/v0.10.1/belfry-0.10.1.apk", new.apkUrl)
+        assertEquals("$NEW/v0.10.1/belfry-0.10.1.apk.sha256", new.sha256Url)
+        // after the move GitHub lists the new address; the newest wins across both
+        val both = AppUpdate.latest("[${release("v0.10.0")},${release("v0.11.0", base = NEW)}]")!!
+        assertEquals("0.11.0", both.version)
+        // look-alikes of either address are refused
+        assertNull(AppUpdate.latest("[${release("v0.12.0", base = "https://github.com/open-belfry/android-evil/releases/download")}]"))
+        assertNull(AppUpdate.latest("[${release("v0.12.0", base = "https://github.com/open-belfry/androids/releases/download")}]"))
+        assertNull(AppUpdate.latest("[${release("v0.12.0", base = "https://github.com/someone/android/releases/download")}]"))
+    }
+
+    @Test fun aPendingUpdateFromEitherAddress() {
+        for (base in listOf(OLD, NEW)) {
+            val r = AppUpdate.latest("[${release("v0.10.1", base = base)}]")!!
+            assertEquals(r, AppUpdate.pendingFrom(AppUpdate.pendingOf(r)))
+        }
+        assertNull(AppUpdate.pendingFrom("0.10.1 $NEW/v0.10.1/belfry-0.10.1.apk https://evil.example/belfry-0.10.1.apk.sha256"))
+        assertNull(AppUpdate.pendingFrom("0.10.1 https://github.com/open-belfry/androidx/releases/download/v0.10.1/belfry-0.10.1.apk -"))
+    }
 
     @Test fun versionsCompareAsNumbers() {
         assertTrue(AppUpdate.isNewer("0.4.10", "0.4.9"))

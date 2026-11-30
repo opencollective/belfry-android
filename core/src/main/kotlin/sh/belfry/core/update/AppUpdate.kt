@@ -10,9 +10,9 @@ import okhttp3.Request
 
 /**
  * Is there a newer Belfry for Android? (Xavier, #issues 2026-11-13: "Add a way to auto update the
- * android app (check if there is a newer apk)".) The releases of opencollective/belfry-android on
- * GitHub (release.yml attaches belfry-<version>.apk and its .sha256 to each tag, as
- * pre-releases). Only that repository's download links are followed; versions compare as
+ * android app (check if there is a newer apk)".) The releases of open-belfry/android (formerly
+ * opencollective/belfry-android; asked by repository id, which a transfer keeps) on GitHub (release.yml attaches belfry-<version>.apk and its .sha256 to each tag, as
+ * pre-releases). Only that repository's download links (old or new address) are followed; versions compare as
  * numbers (0.4.10 > 0.4.9); drafts are skipped. Nothing from a release's text is shown: the app
  * says only the version number.
  */
@@ -31,9 +31,17 @@ class RateLimited : Exception("GitHub asked to wait")
 enum class InstallStep { INSTALL, ASK, ASK_AGAIN, WEB }
 
 object AppUpdate {
-    const val REPO = "opencollective/belfry-android"
-    const val API = "https://api.github.com/repos/$REPO/releases?per_page=10"
-    const val DOWNLOADS = "https://github.com/$REPO/releases/download/"
+    /** The repository's new home (Xavier, 2026-11-30); it moves from opencollective/belfry-android. */
+    const val REPO = "open-belfry/android"
+    /** GitHub's id of the repository: it survives a transfer, so the check works before and after the move. */
+    const val REPO_ID = 1452303510L
+    const val API = "https://api.github.com/repositories/$REPO_ID/releases?per_page=10"
+    /** Download links followed: the old address (until the move) and the new one. */
+    val DOWNLOADS = listOf(
+        "https://github.com/opencollective/belfry-android/releases/download/",
+        "https://github.com/$REPO/releases/download/",
+    )
+    fun isOurDownload(url: String) = DOWNLOADS.any { url.startsWith(it) }
     /** Where the APK can always be downloaded by hand (belfry-agent's page follows the newest release). */
     const val WEB = "https://belfry.sh/android"
     /** How long a trip to the setting counts as "for this update" (the app may be killed meanwhile). */
@@ -66,7 +74,7 @@ object AppUpdate {
                 val o = a as? JsonObject ?: return@mapNotNull null
                 val name = (o["name"] as? JsonPrimitive)?.content ?: return@mapNotNull null
                 val url = (o["browser_download_url"] as? JsonPrimitive)?.content ?: return@mapNotNull null
-                if (url.startsWith(DOWNLOADS) && url.endsWith("/$name")) name to url else null
+                if (isOurDownload(url) && url.endsWith("/$name")) name to url else null
             }.toMap()
             val apk = assets["belfry-$version.apk"] ?: return@mapNotNull null
             Release(version, apk, assets["belfry-$version.apk.sha256"])
@@ -105,8 +113,8 @@ object AppUpdate {
         val p = s?.trim()?.split(" ") ?: return null
         if (p.size != 3) return null
         val v = parts(p[0])?.joinToString(".") ?: return null
-        val apk = p[1].takeIf { it.startsWith(DOWNLOADS) && it.endsWith("/belfry-$v.apk") } ?: return null
-        val sha = p[2].takeIf { it != "-" }?.also { if (!it.startsWith(DOWNLOADS) || !it.endsWith("/belfry-$v.apk.sha256")) return null }
+        val apk = p[1].takeIf { isOurDownload(it) && it.endsWith("/belfry-$v.apk") } ?: return null
+        val sha = p[2].takeIf { it != "-" }?.also { if (!isOurDownload(it) || !it.endsWith("/belfry-$v.apk.sha256")) return null }
         return Release(v, apk, sha)
     }
 }
