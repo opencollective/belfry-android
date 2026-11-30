@@ -108,6 +108,29 @@ class SendMarkTest {
     }
 
     @Test
+    fun aGroupOrChannelWhereNobodyHasItYetSaysWaitingThenNotPickedUp() {
+        // Messages canvas v29, n-messages-ticks "AS BUILT ON THE WEB" (chat 9bb62c2)
+        for (place in listOf(SendPlace.GROUP, SendPlace.CHANNEL)) {
+            val people = listOf(Recipient("Ana"), Recipient("Ben", writes = true), Recipient("Lou"), Recipient("Mia"), Recipient("Noa"), Recipient("Ola"), Recipient("Pia"))
+            val f = DetailsFacts(MarkFacts(place, people = people), "Message", "Today", 100, arrivedAt = 101, now = 101 + 119)
+            val d = SendDetailsBuilder.of(f, ::t, ::sec)
+            // no "0 of 7"
+            assertEquals(SendStep("Delivered", StepState.WAITING, "waiting"), d.steps[2], "$place")
+            assertEquals(SendStep("Read", StepState.NOT_YET, null), d.steps[3], "$place")
+            // two minutes on, someone waited for has sent receipts before
+            assertEquals(SendStep("Delivered", StepState.WAITING, "waiting", SendDetailsText.NOT_PICKED_UP), SendDetailsBuilder.of(f.copy(now = 101 + 120), ::t, ::sec).steps[2], "$place")
+            // nobody waited for has ever sent one: no line
+            val silent = f.copy(mark = MarkFacts(place, people = people.map { it.copy(writes = false) }), now = 101 + 600)
+            assertNull(SendDetailsBuilder.of(silent, ::t, ::sec).steps[2].sub, "$place")
+            // someone has it: the step counts, no line
+            val one = f.copy(mark = MarkFacts(place, people = listOf(Recipient("Ana", 150)) + people.drop(1)), now = 101 + 600)
+            val d1 = SendDetailsBuilder.of(one, ::t, ::sec).steps[2]
+            assertEquals("Delivered to 1 of 7", d1.label)
+            assertNull(d1.sub, "$place")
+        }
+    }
+
+    @Test
     fun noPeopleListOnAFailedOrWaitingMessage() {
         val people = listOf(Recipient("Ana"), Recipient("Ben"), Recipient("Lou"))
         for (m in listOf(MarkFacts(SendPlace.CHANNEL, failed = true, people = people), MarkFacts(SendPlace.CHANNEL, waiting = true, people = people))) {

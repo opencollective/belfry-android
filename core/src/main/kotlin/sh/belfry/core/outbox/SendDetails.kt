@@ -245,8 +245,9 @@ object SendDetailsBuilder {
             else -> null
         }
         val late = f.now != null && arrived && f.now - (f.arrivedAt ?: f.writtenAt) >= SendDetailsText.PICKUP_S
-        val single = m.people.singleOrNull()
-        val dSub = if (dState == StepState.WAITING && late && single != null && single.writes && single.deliveredAt == null) SendDetailsText.NOT_PICKED_UP else null
+        // "Not picked up yet" (Messages canvas v29, as built on the web, chat 9bb62c2): nobody has it 2 minutes after the belfry
+        // took it, and someone waited for has sent receipts before; one person, a group or a channel alike
+        val dSub = if (dState == StepState.WAITING && late && delivered.isEmpty() && m.people.any { it.writes }) SendDetailsText.NOT_PICKED_UP else null
         steps.add(SendStep(dLabel, dState, dRight, dSub))
         if (failed) return // the board: after a failure, the step after it and no further
         if (!m.receiptsOn) {
