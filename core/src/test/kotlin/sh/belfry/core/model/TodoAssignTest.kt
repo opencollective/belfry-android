@@ -5,6 +5,7 @@ import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import sh.belfry.core.model.TodoAssign.Button as B
 
 /** Claim, assign, unassign a to-do (SPEC 19.40): what each writes, and what everyone reads. */
 class TodoAssignTest {
@@ -78,7 +79,6 @@ class TodoAssignTest {
 
     /** The screen's buttons (IOS-31): nobody → Assign to me · Assign to…; someone else → Take it over · Reassign…; me → Reassign…; done → none. */
     @Test fun theButtons() {
-        val B = TodoAssign.Button
         assertEquals(listOf(B.TO_ME, B.TO_SOMEONE), TodoAssign.buttons(null, ana, done = false))
         assertEquals(listOf(B.TAKE_OVER, B.REASSIGN), TodoAssign.buttons(bob, ana, done = false))
         assertEquals(listOf(B.REASSIGN), TodoAssign.buttons(ana, ana, done = false))
