@@ -67,6 +67,7 @@ in the real world.
 | Application form never for a member; `not_guest` → a member, no error | done | `World.mayApply`. |
 | Groups relay: metadata without `since`, a member's first full catch-up | done | Fixes "only #general" after a member link and channels named by their id. |
 | To-dos: claim, assign to…, unassign; rows with a chevron open the to-do's screen (SPEC 19.40) | done, Android ahead of the web | `assign` / `unassign` with `p` are new wire actions: the web and iOS don't read them yet (the web ignores them; it still shows the claimer). |
+| A done to-do (CH-87, canvas todos/done-android): a Done card (who did it, the day) instead of Who is on it, no reassigning anywhere, the timeline newest first (made / edited / assigned / taken / done / reopened), the discussion still open, ⋯ Reopen | done | Android first; `core/model/TodoTimeline.kt` (unit-tested). Unassigning and letting go make no timeline step (not on the board). |
 | Member link used with an account (signed in) | done | The join sheet says "join <community> as <role>" to a guest of this belfry; a member just gets the channel. A guest without an e-mail (`email_needed`) still has to save it from the bar. |
 
 ## Round 5 (Android branch `r5`, 2026-11-17)

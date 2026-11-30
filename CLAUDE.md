@@ -270,6 +270,11 @@ minSdk 26, JDK 17.
   `TodoListRow` is a `SwipeToDismissBox` that never dismisses: right a little = me, past 60 % = the people list, nothing to the
   left; the same two as accessibility actions. "Claim" is no longer a word on to-dos. Tests `TodoAssignTest` (core and app),
   pictures `TodoAssignShotsTest`.
+- A done to-do (CH-87; To-dos canvas todos/done-android): `TodoScreen` shows `DoneCard` (who marked it done, "Did it on Friday,
+  Nov 27") where `WhoIsOnIt` stands, no assign buttons, no Unassign (⋯ = Reopen / Delete), no due date; it opens Full: What we need,
+  `TodoTimelineList` (newest first, "Friday, Nov 27 at 18:20"), the source row, then Discussion = comments only. Every rule and word in
+  `core/model/TodoTimeline.kt` (`TodoTimeline.of` from the 2100 + 2101s + the author's 1010s, `World.todoTimelineLines`, `todoDoneBy`).
+  The list's swipe and its accessibility actions were already off on done rows. Tests `TodoTimelineTest` (core), `TodoDoneTest` (app).
 
 - Faces of e-mail correspondents (SPEC 19.60, canvas home/messages): `core/model/MailFace.kt` (hash, initials,
   colour, cache times) + `ui/people/MailFaces.kt` (`MailFaceView` with the envelope corner, `MailFaceCache`:
