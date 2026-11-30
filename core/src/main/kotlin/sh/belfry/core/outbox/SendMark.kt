@@ -16,7 +16,7 @@ enum class SendMark {
     TWO_FIRST_BLUE,
     /** Everyone has read it (an e-mail: every recipient opened it). */
     TWO_BLUE,
-    /** Not sent (UI-66: a refusal, or past its time; an e-mail the belfry reported failed). */
+    /** Not sent (UI-66: a refusal, or past its time; an e-mail the belfry reported failed; never one only unconfirmed). */
     FAILED;
 
     /** The message stays faded while it shows this mark. */
@@ -55,7 +55,10 @@ data class MarkFacts(
     val place: SendPlace,
     /** Not accepted by the relay yet (in the outbox, sending, held). */
     val waiting: Boolean = false,
-    /** The screens say "Not sent" (UI-66), a direct message refused for good, an e-mail reported failed. */
+    /**
+     * The screens say "Not sent" (UI-66), a direct message refused for good, an e-mail reported failed. Never an e-mail the
+     * belfry has not confirmed yet: the relay took it, so it stays at one tick (the lead, receipts.md 439d45b).
+     */
     val failed: Boolean = false,
     /** The other people (an e-mail: its recipients), never me, never agents or reading guests. */
     val people: List<Recipient> = emptyList(),

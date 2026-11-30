@@ -40,8 +40,8 @@ import java.time.ZoneId
 /**
  * What the mark of my direct message or e-mail D is made of (MSG-80…; receipts.md §1, §4), from what this device
  * knows: in the outbox or held = the clock; UI-66's "Not sent" (a refusal, past its time; never offline), a DM refused
- * for good, an e-mail the belfry reported failed or did not confirm = the red !; an e-mail reported delivered = two
- * ticks; else one. Null for someone else's message.
+ * for good, an e-mail the belfry reported failed = the red !; an e-mail reported delivered = two ticks; else one (also
+ * an e-mail the belfry has not confirmed yet: its details offer Try again and Discard). Null for someone else's message.
  */
 @Composable
 internal fun rememberDmMark(d: Dm, dms: DmSnapshot, world: World): MarkFacts? {
@@ -60,13 +60,14 @@ internal fun rememberDmMark(d: Dm, dms: DmSnapshot, world: World): MarkFacts? {
             nowS = session.now()
         }
     }
-    return dmMarkFacts(d, dms, world, online, notSentLine = line?.retry == true, unconfirmed = mail == MailConfirm.State.UNCONFIRMED)
+    return dmMarkFacts(d, dms, world, notSentLine = line?.retry == true)
 }
 
 /** The pure part of [rememberDmMark]. */
-internal fun dmMarkFacts(d: Dm, dms: DmSnapshot, world: World, online: Boolean, notSentLine: Boolean, unconfirmed: Boolean): MarkFacts {
+internal fun dmMarkFacts(d: Dm, dms: DmSnapshot, world: World, notSentLine: Boolean): MarkFacts {
     val report = if (d.isMail) dms.report(d.emailId) else null
-    val failed = d.failed != null || (d.isMail && report?.status == Report.FAILED) || (unconfirmed && online) || notSentLine
+    // an e-mail the belfry has not confirmed yet stays at one tick: the relay took it (the lead, receipts.md 439d45b)
+    val failed = d.failed != null || (d.isMail && report?.status == Report.FAILED) || notSentLine
     val waiting = d.pending || d.heldSince != null
     val peers = dms.peers(d.conv).filter { it != dms.me }
     val place = when {

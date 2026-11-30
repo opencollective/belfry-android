@@ -157,6 +157,23 @@ class SendMarkTest {
     }
 
     @Test
+    fun anUnconfirmedEmailStaysAtOneTickWithTryAgainAndDiscard() {
+        // the lead (receipts.md 439d45b): the relay took it, so never a red !
+        val facts = MarkFacts(SendPlace.EMAIL, people = listOf(Recipient("Lou")))
+        assertEquals(SendMark.ONE, SendMarks.of(facts))
+        val d = SendDetailsBuilder.of(
+            DetailsFacts(facts, "E-mail to Lou", "Today", 100, 110, unconfirmed = true, tries = 1, connection = "Wi-Fi, good"),
+            ::t, ::sec,
+        )
+        assertEquals("At the belfry", d.title)
+        assertEquals(SendStep("The belfry has not confirmed yet", StepState.WAITING, "waiting"), d.steps[2])
+        assertEquals(StepState.DONE, d.steps[1].state)
+        assertTrue(d.actions && d.canRetry)
+        // not yet unconfirmed: nothing to do
+        assertFalse(SendDetailsBuilder.of(DetailsFacts(facts, "E-mail to Lou", "Today", 100, 110), ::t, ::sec).actions)
+    }
+
+    @Test
     fun detailsNeverCarryKeysAddressesOrTheText() {
         val f = DetailsFacts(
             MarkFacts(SendPlace.DM, failed = true, people = listOf(lina)), "Message to Lina", "Today", 100,

@@ -34,6 +34,8 @@ data class MailItem(
     val cc: List<MailPerson> = emptyList(),
     /** out: the internal draft it sent (`["draft", id]`). */
     val draftId: String? = null,
+    /** out: `["email-id", id]`, the id the belfry's reports (7679 / 8577) name: the sender's mark (receipts.md §4). */
+    val emailId: String? = null,
 )
 
 /** An address on a card's `to` / `cc` tag: an outsider is an address only, with the name their mail gave. */

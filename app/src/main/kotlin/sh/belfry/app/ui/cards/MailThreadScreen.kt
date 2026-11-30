@@ -554,7 +554,12 @@ private fun SentMail(world: World, m: MailItem) {
     val c = Belfry.colors
     val by = m.by?.let { if (it == world.me) "You" else world.displayName(it) } ?: "The team"
     Column(Modifier.fillMaxWidth().testTag("sent-mail")) {
-        ActivityLine(BelfryIcons.Send, bold(by, "replied all"), ChatFormat.time(world, m.m.at))
+        // its mark (receipts.md §4): only on the sender's devices, which hold the reports for its email-id
+        val id = m.emailId
+        val trailing: (@Composable () -> Unit)? = if (id != null) ({
+            MailSendMark(id, MailInbox.names(recipients(m)), recipients(m), c.muted, "send-mark-card-" + m.m.id)
+        }) else null
+        ActivityLine(BelfryIcons.Send, bold(by, "replied all"), ChatFormat.time(world, m.m.at), trailing)
         val shape = RoundedCornerShape(12.dp)
         Column(
             Modifier.padding(start = 40.dp, end = 12.dp, bottom = 4.dp).widthIn(max = 600.dp).fillMaxWidth().clip(shape)

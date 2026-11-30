@@ -59,7 +59,7 @@ data class DetailsFacts(
     val mailStatus: String? = null,
     val mailWords: String? = null,
     val mailAt: Long? = null,
-    /** E-mail: out for [MailConfirm.CONFIRM_S] with no answer from the belfry while online. */
+    /** E-mail: out for [MailConfirm.CONFIRM_S] with no answer from the belfry while online: one tick, Try again / Discard offered. */
     val unconfirmed: Boolean = false,
     /** Try again can do something (MSG-82: a message with no send job left that can't be written again: Discard only). */
     val retryable: Boolean = true,
@@ -77,7 +77,8 @@ object SendDetailsText {
     const val RECEIPTS_OFF = "Read receipts are off"
     const val LARGE = "No receipts in a channel of more than 100 people"
     const val OPENED_CAVEAT = "Mail programs may fetch or block pictures on their own, so this can be wrong"
-    const val UNCONFIRMED = "The belfry didn't say it sent the e-mail within 2 minutes"
+    /** The Delivered step of an e-mail the relay took, with no report from the belfry 2 minutes later (still one grey tick). */
+    const val UNCONFIRMED = "The belfry has not confirmed yet"
     const val PEOPLE = "People"
     const val RECIPIENTS = "Recipients"
     const val TRIES = "Tries"
@@ -160,7 +161,9 @@ object SendDetailsBuilder {
         }
 
         val total = maxOf(f.tries, 0)
-        val actions = mark == SendMark.FAILED || (mark == SendMark.CLOCK && total > 0)
+        // the lead (receipts.md, 439d45b): an unconfirmed e-mail stays at one tick, with Try again (the same events) and Discard
+        val unconfirmed = m.place == SendPlace.EMAIL && f.unconfirmed && mark == SendMark.ONE
+        val actions = mark == SendMark.FAILED || (mark == SendMark.CLOCK && total > 0) || unconfirmed
         val facts = ArrayList<Pair<String, String>>()
         if (actions) {
             facts.add(SendDetailsText.TRIES to SendDetailsText.tries(total, f.byYou))
@@ -263,7 +266,7 @@ object SendDetailsBuilder {
         val reportFailed = f.mailStatus == REPORT_FAILED && arrived
         val step = when {
             reportFailed -> SendStep(if (one != null) "Refused by $one's mail" else "Refused by their mail", StepState.FAILED, at, words ?: "No reason given")
-            f.unconfirmed && arrived -> SendStep(if (one != null) "Delivered to $one's mail" else "Delivered", StepState.FAILED, null, SendDetailsText.UNCONFIRMED)
+            f.unconfirmed && arrived && delivered == 0 -> SendStep(SendDetailsText.UNCONFIRMED, StepState.WAITING, SendDetailsText.WAITING)
             delivered > 0 -> SendStep(if (one != null) "Delivered to $one's mail" else "Delivered to $delivered of $n", StepState.DONE, at ?: time(f.arrivedAt ?: f.writtenAt))
             f.mailStatus == REPORT_DELAYED && arrived -> SendStep(if (one != null) "Delivered to $one's mail" else "Delivered", StepState.WAITING, SendDetailsText.WAITING,
                 words ?: "Delayed: the mail server tries again")

@@ -1123,7 +1123,8 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         if (e.pubkey != key || !e.hasTag("client", "belfry-mail-out")) return null
         return MailItem(m, false, e.t("mail-to") ?: "", "", e.t("subject") ?: "", e.t("message-id")?.takeIf { it.isNotEmpty() },
             true, e.t("sent-by")?.takeIf { it.isNotEmpty() }, null,
-            MailInbox.people(e.tags, "to"), MailInbox.people(e.tags, "cc"), e.t("draft")?.takeIf { it.isNotEmpty() })
+            MailInbox.people(e.tags, "to"), MailInbox.people(e.tags, "cc"), e.t("draft")?.takeIf { it.isNotEmpty() },
+            e.t("email-id")?.takeIf { it.isNotEmpty() })
     }
 
     private val mailCache: ConcurrentHashMap<String, MailThreadIndex> = seeded(prev) { it.mailCache }

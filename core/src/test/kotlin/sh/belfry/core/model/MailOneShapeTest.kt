@@ -42,6 +42,16 @@ class MailOneShapeTest {
     private fun world(events: List<Event>) = World(base + events, emptyList(), WorldContext(me = me, domain = "belfry.example", groupsKey = gk))
 
     @Test
+    fun theSentCardsEmailIdIsRead() {
+        // the server puts ["email-id", id] on the sent card (receipts.md §4): the sender's mark follows that id's reports
+        val tagged = ev(gk, 1300, 9, sent.tags + listOf(listOf("email-id", "e-123")), "Hi Lou, yes")
+        val out = world(listOf(card, tagged)).mailThreads(g).list.single().mails.single { !it.incoming }
+        assertEquals("e-123", out.emailId)
+        val older = world(listOf(card, sent)).mailThreads(g).list.single().mails.single { !it.incoming }
+        assertEquals(null, older.emailId)
+    }
+
+    @Test
     fun toAndCcAreRead() {
         val t = world(listOf(card)).mailThreads(g).list.single()
         val m = t.mails.single()

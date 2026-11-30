@@ -250,8 +250,9 @@ minSdk 26, JDK 17.
   messages (DMs, private groups, channels, Notes, e-mail; never cards, activity lines or others' messages) one mark after
   the time, no words: clock (not accepted by the relay yet) · one grey tick (the relay said OK) · two grey (delivered; for
   now only an e-mail whose 7679 says delivered) · first / both blue (read / opened: nothing feeds them yet) · red ! (UI-66's
-  "Not sent": refused, past its time, never offline; a DM refused for good; an e-mail reported failed or not confirmed in
-  2 minutes). Notes: clock, one tick or !. The rules and every word are pure core: `core/outbox/SendMark.kt` (`SendMark`,
+  "Not sent": refused, past its time, never offline; a DM refused for good; an e-mail reported failed). An e-mail the belfry has not
+  confirmed 2 minutes after the relay took it stays at one tick (the lead, receipts.md 439d45b): its Delivered step reads
+  "The belfry has not confirmed yet", with Try again (the same events, `Session.retryMail`) and Discard (warns first). Notes: clock, one tick or !. The rules and every word are pure core: `core/outbox/SendMark.kt` (`SendMark`,
   `MarkFacts`, `Recipient`, `SendMarks.of / label / title`) and `SendDetails.kt` (`DetailsFacts` → `SendDetailsBuilder.of` →
   steps, the second group Tries / Last try / Connection only after an error or tries, People / Recipients, whether Try
   again / Discard / Copy details show; `SendDetailsText` holds the words; refusals in plain words via `SendDetailsText.refusal`,
@@ -260,12 +261,13 @@ minSdk 26, JDK 17.
   = the only tap target, small glyph, Compose widens its touch area to 48 dp; `MailDiscardConfirm`), `ui/chat/SendDetailsSheet.kt`
   (`SendDetailsSheet` / `SendDetailsContent`, `connectionWords`), `ui/chat/ChannelSendMark.kt` (in `MessageRow`: after the
   time, or at the end of a grouped row), `ui/people/DmSendMark.kt` (`rememberDmMark`, `DmSendMark`; the bubble fades to .6 on
-  clock / !), the shared inbox's `SentMailBar` in `InboxReply.kt`. Try again counts taps (`SendTrace.tappedTryAgain`,
+  clock / !), the shared inbox's `SentMailBar` and `MailSendMark` in `InboxReply.kt` (also on the sent card, `SentMail` in
+  `MailThreadScreen`: the card's `["email-id", id]` = `MailItem.emailId`; `core/dm/MailMarks.facts` shows a mark only where
+  this account has a report or a send for that id, so only on the sender's devices). Try again counts taps (`SendTrace.tappedTryAgain`,
   `Session.triesByYou`; e-mail: `MailOut.tries - 1`); `Session.tryAgainDm`; MSG-82: a DM with no send job left is written
   again on Try again (`DirectMessages.canRetry`; a file or e-mail without one offers only Discard). `Report.at` = the
-  report's created_at. Tests `SendMarkTest` (core), `SendFailuresTest` (app), pictures `TicksShotsTest`. Not built: receipts
-  on the wire (38576 / 8576 / 8577), the Read receipts setting, a mark on the shared inbox's sent e-mail cards (the card
-  carries no email-id).
+  report's created_at. Tests `SendMarkTest`, `MailMarksTest`, `MailOneShapeTest` (core), `SendFailuresTest` (app), pictures `TicksShotsTest`.
+  Not built: receipts on the wire (38576 / 8576 / 8577), the Read receipts setting.
 
 - Typing indicators (SPEC 19.51, docs/typing.md): pure rules `core/typing/Typing.kt` (`TypingSender`
   when to send, `TypingBoard` who shows, `TypingState.who`), `engine/SessionTyping.kt` (subscriptions,
