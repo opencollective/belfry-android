@@ -61,8 +61,9 @@ class ActivityRunsTest : DemoShots() {
         assertEquals(1, count("run-caret-open"))
         assertEquals(4, count("run-item"))
         for (t in ActivityRunsFixture.TITLES) assertTrue(t, has(t, substring = true))
-        // opened, each line has its own chips (🎉 2 👏 1 on the first, 👍 1 on the third)
-        assertEquals(3, count("line-chip"))
+        // opened, each line has its own chips (🎉 2 👏 1 on the first, 👍 1 on the third), plus Aroha's plain line's 🎉
+        assertEquals(4, count("line-chip"))
+        assertEquals(3, compose.onAllNodes(hasTestTag("line-chip") and hasAnyAncestor(hasTestTag("run-lines")), useUnmergedTree = true).fetchSemanticsNodes().size)
         // a line opens its to-do
         compose.onNodeWithText("Weed the herb bed", substring = true).performClick()
         assertTrue(nav.went.toString(), Routes.todo(F.G, F.todos[2].id) in nav.went)
@@ -113,7 +114,7 @@ class ActivityRunsTest : DemoShots() {
         compose.waitUntil(5_000) { settle(); world.reactionsOf(F.G, F.shears.id).any { it.emoji == e && it.mine != null } }
         // the wire: kind 7, h, e = the line's event, p = its author, k = its kind (a message reaction's shape)
         val r = world.all.last { it.kind == 7 && it.pubkey == session.me && it.content == e }
-        assertEquals(listOf(listOf("h", F.G), listOf("e", F.shears.id), listOf("p", Demo.aroha.pubkey), listOf("k", "2100")), r.tags)
+        assertEquals(listOf(listOf("h", F.G), listOf("e", F.shears.id), listOf("p", Demo.aroha.pubkey), listOf("k", "2100")), r.tags.take(4))
         assertEquals(0, compose.onAllNodesWithTag("line-menu").fetchSemanticsNodes().size)
     }
 
