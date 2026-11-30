@@ -18,6 +18,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +41,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import sh.belfry.app.ui.kit.ActionGroup
+import sh.belfry.app.ui.kit.rememberBusy
 import sh.belfry.app.ui.kit.BelfryIcons
 import sh.belfry.app.ui.kit.BelfrySheet
 import sh.belfry.app.ui.kit.BusyRow
@@ -195,6 +197,39 @@ internal fun UndoSendHost(groupId: String, second: suspend () -> Unit = { delay(
     val sent = ReplyQueue.sent
     if (sent != null) {
         val r = dms.report(sent.first)
+        // UI-69: out → "Sent to the belfry, waiting for its answer" → no report within 30 s: "The belfry did not confirm"
+        val out = dms.mailOut[sent.first]
+        var nowS by remember(sent) { mutableLongStateOf(session.now()) }
+        val mail = dms.mailState(sent.first, nowS)
+        LaunchedEffect(sent, out?.sentAt, mail) {
+            val at = out?.sentAt
+            if (mail == sh.belfry.core.outbox.MailConfirm.State.WAITING && at != null) {
+                delay(((at + sh.belfry.core.outbox.MailConfirm.CONFIRM_S - session.now()).coerceAtLeast(0) * 1000) + 200)
+                nowS = session.now()
+            }
+        }
+        var why by remember(sent) { mutableStateOf(false) }
+        var confirm by remember(sent) { mutableStateOf(false) }
+        val busy = rememberBusy()
+        val emailId = sent.first
+        val retry: suspend () -> Unit = { session.retryMail(emailId) }
+        val discard: suspend () -> Unit = { session.discardMail(emailId); ReplyQueue.sent = null }
+        if (why) sh.belfry.app.ui.chat.SendWhySheet({
+            val o = session.dms.value.mailOut[emailId]
+            val rr = session.dms.value.report(emailId)
+            val failedWords = rr?.takeIf { it.status == Report.FAILED }?.details
+            if (o == null && failedWords == null) null
+            else sh.belfry.core.outbox.SendWhy.email(o?.sentAt, o?.tries ?: 1, sent.second, o?.confirmed ?: true, failedWords, session.now(), java.time.ZoneId.systemDefault(), sh.belfry.app.ui.chat.SEND_APP)
+        }, retry, discard) { why = false }
+        if (confirm) sh.belfry.app.ui.chat.MailDiscardConfirm(sent.second, discard) { confirm = false }
+        if (mail != null) {
+            val unconfirmed = mail == sh.belfry.core.outbox.MailConfirm.State.UNCONFIRMED
+            NoticeBar(
+                sh.belfry.core.outbox.MailConfirm.words(mail), if (unconfirmed) (if (busy.busy) "…" else "Try again") else null, "mail-try", danger = unconfirmed,
+                onText = { why = true }, action2 = if (unconfirmed) "Discard" else null, tag2 = "mail-discard", onAction2 = { confirm = true },
+            ) { busy.run(block = retry) }
+            return
+        }
         val text = when (r?.status) {
             Report.DELIVERED -> "E-mail sent to ${sent.second}"
             Report.FAILED -> "Not delivered" + (if (r.details.isNotEmpty()) ": ${r.details}" else "")
@@ -207,19 +242,38 @@ internal fun UndoSendHost(groupId: String, second: suspend () -> Unit = { delay(
                 if (ReplyQueue.sent === sent) ReplyQueue.sent = null
             }
         }
-        NoticeBar(text, if (r?.status == Report.QUEUED) null else "OK", "undo-ok", danger = r?.status == Report.FAILED) { ReplyQueue.sent = null }
+        NoticeBar(text, if (r?.status == Report.QUEUED) null else "OK", "undo-ok", danger = r?.status == Report.FAILED,
+            onText = if (r?.status == Report.FAILED) ({ why = true }) else null) { ReplyQueue.sent = null }
     }
 }
 
 @Composable
-private fun NoticeBar(text: String, action: String?, tag: String, danger: Boolean = false, onAction: () -> Unit) {
+private fun NoticeBar(
+    text: String, action: String?, tag: String, danger: Boolean = false,
+    /** A tap on the words (Why, UI-66). */
+    onText: (() -> Unit)? = null,
+    action2: String? = null, tag2: String = "", onAction2: () -> Unit = {},
+    onAction: () -> Unit,
+) {
     val c = Belfry.colors
     Column {
         Row(
             Modifier.fillMaxWidth().background(c.accent).padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 40.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(text, Modifier.weight(1f).padding(vertical = 6.dp), fontSize = 14.sp, lineHeight = 19.sp, color = c.onAccent, fontWeight = if (danger) FontWeight.SemiBold else FontWeight.Normal)
+            Text(
+                text, Modifier.weight(1f).then(if (onText != null) Modifier.clickable(role = Role.Button, onClickLabel = "Why", onClick = onText).testTag("$tag-why") else Modifier).padding(vertical = 6.dp),
+                fontSize = 14.sp, lineHeight = 19.sp, color = c.onAccent, fontWeight = if (danger) FontWeight.SemiBold else FontWeight.Normal,
+            )
+            if (action2 != null) {
+                Text(
+                    action2,
+                    Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onAction2).testTag(tag2).padding(horizontal = 12.dp, vertical = 8.dp),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = c.onAccent,
+                )
+            }
             if (action != null) {
                 Text(
                     action,

@@ -68,6 +68,37 @@ data class Report(val status: String, val details: String) {
     }
 }
 
+/**
+ * An e-mail of mine on its way (UI-69): the events that went out for it, as they went out (Try again publishes
+ * exactly these again: same ids, so the belfry can never send it twice), when they were accepted ([sentAt],
+ * seconds; null while in the outbox), how often ([tries]), and whether the belfry answered (a 7679 report).
+ * [to]: the address it goes to (shown only in Discard's warning). Kept until the belfry's final answer or Discard.
+ */
+data class MailOut(
+    val emailId: String,
+    val rid: String,
+    val to: String,
+    val wraps: List<Event> = emptyList(),
+    val sentAt: Long? = null,
+    val tries: Int = 0,
+    val confirmed: Boolean = false,
+) {
+    fun toJson(): JsonObject = buildJsonObject {
+        put("email_id", JsonPrimitive(emailId)); put("rid", JsonPrimitive(rid)); put("to", JsonPrimitive(to))
+        put("wraps", JsonArray(wraps.map { it.toJson() }))
+        if (sentAt != null) put("sent_at", JsonPrimitive(sentAt))
+        put("tries", JsonPrimitive(tries)); put("confirmed", JsonPrimitive(confirmed))
+    }
+
+    companion object {
+        fun fromJson(o: JsonObject): MailOut? = MailOut(
+            emailId = o.s("email_id") ?: return null, rid = o.s("rid") ?: return null, to = o.s("to") ?: "",
+            wraps = o["wraps"].arr()?.mapNotNull { it.obj()?.let { e -> Event.fromJson(e) } } ?: emptyList(),
+            sentAt = o["sent_at"].long(), tries = o["tries"].int() ?: 0, confirmed = o["confirmed"].bool() ?: false,
+        )
+    }
+}
+
 /** One direct message or e-mail, decrypted. */
 data class Dm(
     /** The rumor's id (the same in every copy). */
@@ -333,7 +364,16 @@ class DmSnapshot(
     val openingCount: Int = 0,
     /** Format 3 (§9): messages for me whose envelopes have no copy for this device: "Can't be read on this device". */
     val unreadableCount: Int = 0,
+    /** My e-mails between "out" and the belfry's answer (UI-69), by email-id. */
+    val mailOut: Map<String, MailOut> = emptyMap(),
 ) {
+    /** Where my e-mail EMAIL_ID stands between "out" and the belfry's answer, at NOW_S (null: nothing to say). */
+    fun mailState(emailId: String?, nowS: Long): sh.belfry.core.outbox.MailConfirm.State? {
+        val o = emailId?.let { mailOut[it] } ?: return null
+        if (reports[emailId]?.status.let { it != null && it != Report.QUEUED }) return null
+        return sh.belfry.core.outbox.MailConfirm.state(o.sentAt, o.confirmed, nowS)
+    }
+
     private val reactsByTarget: Map<String, List<DmReaction>> by lazy { reactions.groupBy { it.target } }
 
     /** The reactions to message RID, most given first; one per person per emoji (as the web). */
@@ -445,6 +485,7 @@ class DmSnapshot(
             else -> HELD_FIRST
         }
         val r = report(d.emailId)
+        if (d.isMail) mailState(d.emailId, now)?.let { return sh.belfry.core.outbox.MailConfirm.words(it) }
         if (d.isMail && r != null) return when (r.status) {
             Report.DELIVERED -> "Delivered"
             Report.FAILED -> "Not delivered" + (if (r.details.isNotEmpty()) ": ${r.details}" else "")
@@ -630,6 +671,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     /** Told when a conversation is read up to a time (Session moves the shared read state). */
     @Volatile var onRead: ((conv: String, at: Long) -> Unit)? = null
     private val channelSends = HashSet<String>() // email-ids sent as a shared inbox, still without a report
+    /** My e-mails between "out" and the belfry's answer, by email-id (UI-69; kept: [K_MAILOUT]). */
+    private val mailOut = LinkedHashMap<String, MailOut>()
     private val backlog = ArrayList<Event>()
     private val busy = Mutex()
     /** Sealed wraps kept for later (locked here, or the author's chain not loaded yet), by id. */
@@ -741,6 +784,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         capLocked()
         parseJsonOrNull(store.get(K_KEPT3) ?: "").arr()?.forEach { el -> el.obj()?.let { Event.fromJson(it) }?.let { kept3[it.id] = it } }
         heldFrom(store.get(K_ENCOUT), encOut)
+        parseJsonOrNull(store.get(K_MAILOUT) ?: "").arr()?.forEach { el -> el.obj()?.let(MailOut::fromJson)?.let { mailOut[it.emailId] = it } }
         backlog.addAll(kept.values) // tried again at each start
         backlog.addAll(kept3.values)
         // a message marked pending whose wraps are gone from the outbox is out
@@ -766,6 +810,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 val kept3Ids = kept3.keys.toList()
                 if (kept3Ids != kept3Written) { store.set(K_KEPT3, JsonArray(kept3.values.map { it.toJson() }).toString()); kept3Written = kept3Ids }
                 store.set(K_ENCOUT, heldJson(encOut))
+                store.set(K_MAILOUT, JsonArray(mailOut.values.map { it.toJson() }).toString())
                 store.set(K_REFUSED, buildJsonObject {
                     for ((rid, h) in refused) put(rid, buildJsonObject {
                         put("rumor", h.rumor.toJson()); put("to", JsonArray(h.to.map { JsonPrimitive(it) })); put("self", JsonPrimitive(h.self)); put("conv", JsonPrimitive(h.conv))
@@ -781,7 +826,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 }.toString())
             }
             DmSnapshot(items.values.toList(), HashMap(reports), readState, host.me, host.now(), reacts.values.toList(), locked.size,
-                openingCount = kept3State.values.count { it == K3_OPENING }, unreadableCount = kept3State.values.count { it == K3_UNREADABLE })
+                openingCount = kept3State.values.count { it == K3_OPENING }, unreadableCount = kept3State.values.count { it == K3_UNREADABLE },
+                mailOut = HashMap(mailOut))
         }
         _snapshot.value = snap
     }
@@ -1408,7 +1454,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val rumor = GiftWrap.rumor(1301, me, listOf(listOf("email-id", emailId), listOf("mail-from", myAddress), listOf("rcpt-to", to), listOf("subject", subj)) + belfryPerson(), built.raw, host.now())
         val refs = if (before != null) listOfNotNull(before.references, before.messageId).joinToString(" ").ifEmpty { null } else null
         set(Dm(rumor.id, target, me, true, rumor.createdAt, 1301, text, subject = subj, emailId = emailId, raw = built.raw, messageId = built.messageId, references = refs, inReplyTo = before?.messageId, verified = true, pending = true))
-        synchronized(lock) { reports[emailId] = Report(Report.QUEUED, "Waiting for the connection…") }
+        synchronized(lock) { reports[emailId] = Report(Report.QUEUED, "Waiting for the connection…"); if (!host.localOnly) putMailOut(MailOut(emailId, rumor.id, to)) }
         publish()
         try {
             if (!deliver(rumor, listOf(bridge), conv = target)) {
@@ -1612,7 +1658,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val tags = listOf(listOf("email-id", emailId), listOf("mail-from", from)) + rcpts.map { listOf("rcpt-to", it) } +
             listOf(listOf("subject", subject), listOf("e", cardId)) + listOfNotNull(draftId?.let { listOf("draft", it) }) + belfryPerson()
         val rumor = GiftWrap.rumor(1301, me, tags, built.raw, host.now())
-        synchronized(lock) { reports[emailId] = Report(Report.QUEUED, "Sending…"); channelSends.add(emailId) }
+        synchronized(lock) { reports[emailId] = Report(Report.QUEUED, "Sending…"); channelSends.add(emailId); if (!host.localOnly) putMailOut(MailOut(emailId, rumor.id, rcpts.firstOrNull() ?: to)) }
         publish()
         if (host.localOnly) {
             synchronized(lock) { reports[emailId] = Report(Report.DELIVERED, ""); channelSends.remove(emailId) }
@@ -1627,7 +1673,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 if (h != null) synchronized(lock) { reports[emailId] = Report(Report.QUEUED, EncText.held(h, ::nameOf)) }
             }
         } catch (e: Exception) {
-            synchronized(lock) { reports[emailId] = Report(Report.FAILED, "It could not be prepared."); channelSends.remove(emailId) }
+            synchronized(lock) { reports[emailId] = Report(Report.FAILED, "It could not be prepared."); channelSends.remove(emailId); mailOut.remove(emailId) }
             publish()
             throw DmException(if (e is SignerTimeout) "Your signer did not answer. Check your connection and try again." else "The e-mail could not be prepared. Try again.")
         }
@@ -1707,6 +1753,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     fun onSent(item: OutboxItem) {
         item.signed?.let { w -> synchronized(lock) { sealQ.remove(w.id) } }
         val rid = item.dm ?: return
+        mailWent(item, rid)
         // format 3: every copy out, nothing to make again
         if (host.outbox().none { it.dm == rid && it.localId != item.localId }) synchronized(lock) { if (encOut.remove(rid) != null) encKeys.remove(rid) }
         val me = host.me
@@ -1720,8 +1767,77 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 synchronized(lock) { reports[d.emailId] = Report(Report.FAILED, "Demo mode sends no e-mail.") }
             } else {
                 synchronized(lock) { reports[d.emailId] = Report(Report.QUEUED, "Sent: waiting for the delivery report…") }
-                for (wait in longArrayOf(3_000, 10_000, 30_000, 90_000)) host.later(wait) { checkReports() }
+                for (wait in longArrayOf(3_000, 10_000, 28_000, 90_000)) host.later(wait) { checkReports() }
             }
+        }
+        publish()
+    }
+
+    /** Under [lock]: at most [MAX_MAILOUT] e-mails kept on their way (the oldest go). */
+    private fun putMailOut(o: MailOut) {
+        mailOut[o.emailId] = o
+        while (mailOut.size > MAX_MAILOUT) mailOut.remove(mailOut.keys.first())
+    }
+
+    /**
+     * ITEM of my e-mail RID went out (UI-69): its event is kept as it went out; once nothing for someone else waits
+     * any more, the e-mail is out: "Sent to the belfry, waiting for its answer" from now.
+     */
+    private fun mailWent(item: OutboxItem, rid: String) {
+        val me = host.me
+        val out = synchronized(lock) {
+            val o = mailOut.values.firstOrNull { it.rid == rid } ?: return
+            val w = item.signed
+            val wraps = if (w != null && o.wraps.none { it.id == w.id }) o.wraps + w else o.wraps
+            val left = host.outbox().any { q -> q.dm == rid && q.localId != item.localId && q.tags.any { it.size >= 2 && it[0] == "p" && it[1] != me } }
+            val next = if (left || o.sentAt != null) o.copy(wraps = wraps) else o.copy(wraps = wraps, sentAt = host.now(), tries = o.tries + 1)
+            mailOut[o.emailId] = next
+            next.sentAt != null && o.sentAt == null
+        }
+        if (out) {
+            // a shared-inbox reply has no row of its own: its checks start here
+            if (synchronized(lock) { items[rid] } == null) for (wait in longArrayOf(3_000, 10_000, 28_000, 90_000)) host.later(wait) { checkReports() }
+            publish()
+        }
+    }
+
+    /**
+     * Try again on an e-mail the belfry did not confirm (UI-69): the events that went out for it are published
+     * again exactly as they were (same ids; a relay that has them says duplicate, which counts as out), never a
+     * new event, so the belfry cannot send the e-mail twice.
+     */
+    suspend fun retryMail(emailId: String) {
+        val o = synchronized(lock) { mailOut[emailId] } ?: return
+        if (o.wraps.isEmpty()) return
+        synchronized(lock) {
+            mailOut[emailId] = o.copy(sentAt = null, confirmed = false)
+            reports[emailId] = Report(Report.QUEUED, "Sending…")
+            if (o.emailId in reports && items[o.rid] == null) channelSends.add(emailId)
+        }
+        update(o.rid) { it.copy(pending = true, failed = null) }
+        publish()
+        for (w in o.wraps) host.enqueueSigned(Target.MAIN, w, o.rid)
+    }
+
+    /** Discard on my e-mail EMAIL_ID (UI-69): taken away here only (it may have gone out): its row, its waiting events, its state. */
+    suspend fun discardMail(emailId: String) {
+        val rid = synchronized(lock) {
+            val r = mailOut.remove(emailId)?.rid ?: items.values.firstOrNull { it.emailId == emailId }?.rid
+            reports.remove(emailId)
+            channelSends.remove(emailId)
+            r
+        }
+        if (rid != null) discard(rid) else publish()
+    }
+
+    /** Discard on my message RID that did not go (UI-66): its waiting copies in the outbox and its row, here only. */
+    suspend fun discard(rid: String) {
+        for (q in host.outbox().filter { it.dm == rid }) host.dropOutbox(q.localId)
+        synchronized(lock) {
+            val d = items.remove(rid)
+            refused.remove(rid); held.remove(rid); encOut.remove(rid); encKeys.remove(rid)
+            d?.emailId?.let { mailOut.remove(it); reports.remove(it) }
+            mailOut.values.filter { it.rid == rid }.forEach { mailOut.remove(it.emailId) }
         }
         publish()
     }
@@ -1757,7 +1873,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val bridge = host.bridgeKey() ?: return
         if (host.localOnly) return
         val open = synchronized(lock) {
-            items.values.filter { it.mine && it.emailId != null && (reports[it.emailId]?.status ?: Report.QUEUED) == Report.QUEUED }.map { it.emailId!! } + channelSends
+            (items.values.filter { it.mine && it.emailId != null && (reports[it.emailId]?.status ?: Report.QUEUED) == Report.QUEUED }.map { it.emailId!! } + channelSends +
+                mailOut.values.filter { !it.confirmed && it.sentAt != null }.map { it.emailId }).distinct()
         }
         if (open.isEmpty()) return
         val filter = buildJsonObject {
@@ -1786,6 +1903,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 synchronized(lock) {
                     reports[r] = Report(status, details)
                     if (status != Report.QUEUED) channelSends.remove(r)
+                    // the belfry answered (UI-69): no "did not confirm"; a final answer ends the e-mail's way out
+                    mailOut[r]?.let { if (status == Report.QUEUED) mailOut[r] = it.copy(confirmed = true) else mailOut.remove(r) }
                 }
                 changed = true
             } catch (x: Exception) {
@@ -1850,6 +1969,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         const val K_REFUSED = "dm-refused"
         const val K_KEPT3 = "dm-enc3-kept"
         const val K_ENCOUT = "dm-enc3-out"
+        const val K_MAILOUT = "dm-mail-out"
+        const val MAX_MAILOUT = 30
         const val MAX_KEPT3 = 500
         private const val K3_OPENING = 0
         private const val K3_UNREADABLE = 1

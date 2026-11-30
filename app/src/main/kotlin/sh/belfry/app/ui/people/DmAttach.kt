@@ -101,7 +101,6 @@ object DmGroups {
 internal fun FilesBubble(g: DmGroup, dms: DmSnapshot, world: World, group: Boolean, onMenu: (rid: String, emojiOnly: Boolean) -> Unit, caption: @Composable (Dm) -> Unit) {
     val c = Belfry.colors
     val session = LocalSession.current
-    val retry = rememberBusy()
     val head = g.first
     val pending = g.files.any { it.pending }
     val failed = g.files.firstOrNull { it.failed != null }
@@ -116,22 +115,22 @@ internal fun FilesBubble(g: DmGroup, dms: DmSnapshot, world: World, group: Boole
         }
         Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(ChatFormat.time(world, head.at), fontSize = 11.sp, color = c.muted)
-            // one line for the whole block (canvas v109: one Retry for pictures sent together)
+            // one line for the whole block (canvas v109: one Try again for pictures sent together; UI-66)
             val pendingOne = g.files.firstOrNull { it.pending && it.failed == null }
             val line = if (head.mine && pendingOne != null) rememberSendLine(pendingOne.rid, 0) else null
-            val text = failed?.let { "Not sent: ${it.failed}" } ?: line?.text
+            val text = if (failed != null) "Not sent" else line?.text
             if (text != null) {
+                var why by remember(head.rid) { mutableStateOf(false) }
+                val whoseRid = failed?.rid ?: pendingOne?.rid ?: head.rid
+                val tryAgain: suspend () -> Unit = { if (failed != null) g.files.filter { it.failed != null }.forEach { session.retryDm(it.rid) } else session.sendNow() }
+                val discard: suspend () -> Unit = { g.files.filter { it.failed != null || it.pending }.forEach { session.discardDm(it.rid) } }
+                val retryOn = failed != null || line?.retry == true
                 Spacer(Modifier.width(8.dp))
-                Text(text, fontSize = 11.sp, color = if (failed != null) c.danger else c.muted, modifier = Modifier.weight(1f, fill = false).testTag("dm-files-line"))
-            }
-            if (failed != null || line?.retry == true) {
-                Spacer(Modifier.width(6.dp))
-                if (retry.busy) Spinner(size = 12.dp) else Text(
-                    "Retry", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (failed != null) c.danger else c.text,
-                    modifier = Modifier.clickable(role = Role.Button) {
-                        retry.run { if (failed != null) g.files.filter { it.failed != null }.forEach { session.retryDm(it.rid) } else session.sendNow() }
-                    }.padding(horizontal = 4.dp, vertical = 2.dp).testTag("dm-files-retry"),
+                sh.belfry.app.ui.chat.SendStatusLine(
+                    text, retryOn, onWhy = { why = true }, onTryAgain = if (retryOn) tryAgain else null, onDiscard = if (retryOn) discard else null,
+                    modifier = Modifier.weight(1f, fill = false), fontSize = 12.sp, tag = "dm-files-line",
                 )
+                if (why) sh.belfry.app.ui.chat.SendWhySheet({ session.dmSendWhy(whoseRid, sh.belfry.app.ui.chat.SEND_APP) }, tryAgain, discard) { why = false }
             }
         }
         if (chips.isNotEmpty()) DmReactionChips(head, chips, onAdd = { onMenu(head.rid, true) })

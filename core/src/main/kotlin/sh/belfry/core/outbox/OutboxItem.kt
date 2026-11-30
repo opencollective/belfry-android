@@ -93,6 +93,12 @@ data class OutboxItem(
      * confirmed out ([sh.belfry.core.engine.Enc3.unconfirmed]); the session makes lost ones again first.
      */
     val encKey: String? = null,
+    /**
+     * The event as it was signed for its first try (a channel message, a reply, a file's message; UI-66): every later
+     * try, Try again included, publishes exactly this event again (same id, same signature), never a new signature.
+     * Null until a plain item is signed; never set for [signed] items (already signed) or a private group's 8572s.
+     */
+    val signedOnce: Event? = null,
 ) {
     /** The item as it shows in the log before it is signed: id = localId, no signature. */
     fun asEvent(me: String): Event = signed ?: Event(localId, me, createdAt, kind, tags, content, "")
@@ -115,6 +121,7 @@ data class OutboxItem(
         if (notListedAt != 0L) put("not_listed_at", JsonPrimitive(notListedAt))
         if (byDevice) put("by_device", JsonPrimitive(true))
         if (encKey != null) put("enc_key", JsonPrimitive(encKey))
+        if (signedOnce != null) put("signed_once", signedOnce.toJson())
     }
 
     companion object {
@@ -136,6 +143,7 @@ data class OutboxItem(
             notListedAt = o["not_listed_at"].long() ?: 0,
             byDevice = (o["by_device"] as? JsonPrimitive)?.content == "true",
             encKey = o.s("enc_key"),
+            signedOnce = o["signed_once"]?.let { Event.fromJson(it) },
         )
     }
 }

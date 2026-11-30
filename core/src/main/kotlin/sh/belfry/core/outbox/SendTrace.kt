@@ -7,20 +7,58 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.ArrayDeque
 
-/** A send that is not out yet: since when (ms, [SendTrace]'s clock) and what it is doing now. */
-data class SendProgress(val since: Long, val step: String)
+/**
+ * A send that is not out yet: since when (ms, [SendTrace]'s clock) and what it is doing now; and the
+ * facts "Why" shows (UI-66): when the current (or last) try began ([tryAt], [tryWall]), whether one
+ * is running ([trying]), how many tries ended without going out ([tries]; [round]: since the last
+ * Try again), whether the screens say "Not sent" now ([gaveUp]), the first and last tries' words.
+ * Never any content.
+ */
+data class SendProgress(
+    val since: Long,
+    val step: String,
+    val tryAt: Long = since,
+    val trying: Boolean = true,
+    val tries: Int = 0,
+    val round: Int = 0,
+    val gaveUp: Boolean = false,
+    /** The current try uploads a file: it has [SendState.UPLOAD_TRY_MS]. */
+    val upload: Boolean = false,
+    /** Wall clock (ms) of the first try and of the current / last one. */
+    val firstWall: Long = 0,
+    val tryWall: Long = 0,
+    /** How the first and the last try that did not go ended (the relay's words, or the error), as they came. */
+    val firstSaid: String? = null,
+    val lastSaid: String? = null,
+    /** When the last try ended (ms, the trace's clock). */
+    val endedAt: Long = since,
+)
 
-/** The line under a message that is not out yet; [retry]: show Retry next to it. */
+/** The line under a message that is not out yet; [retry]: show Try again · Discard next to it ("Not sent"). */
 data class SendLine(val text: String, val retry: Boolean = false)
 
 /**
- * What a send that is not out says (SPEC 19.50): "Sending…"; after [STILL_MS] "Still sending…"
- * and what it is doing; after [NOT_YET_MS] "Not sent yet" with Retry. Offline: waiting for the
- * connection. Refused for good: "Not sent" (the screens add Retry there too).
+ * What a send that is not out says (SPEC 19.50, UI-66, canvas messages/send-not-sent and
+ * send-waiting-why): "Sending…", from the second try "Sending… · try 2" (and an upload's progress).
+ * Every try has [TRY_MS] (15 s, the board's "each given 15 seconds"; [UPLOAD_TRY_MS] while a file
+ * uploads); past it, or once [GIVE_UP_TRIES] tries ended without going out, the line says
+ * "Not sent" with Try again · Discard and stays so until Try again (the outbox goes on trying in the
+ * background exactly as before: an item that goes out leaves). Offline: waiting for the connection.
+ * Refused for good: "Not sent".
  */
 object SendState {
     const val STILL_MS = 5_000L
+    /** A send nothing works on (between tries, or never started) says "Not sent" after this. */
     const val NOT_YET_MS = 30_000L
+    /** How long one try has before the line says "Not sent" (canvas messages/send-why-android: "each given 15 seconds"). */
+    const val TRY_MS = 15_000L
+    /** While a file uploads, a try has longer (iOS 84b7f14: 2 minutes). */
+    const val UPLOAD_TRY_MS = 120_000L
+    /** After this many tries that did not go (since the last Try again) the line says "Not sent" (canvas: "refused your message, twice"). */
+    const val GIVE_UP_TRIES = 2
+    /** Two ends closer than this are one try (the wraps of one direct message fail in the same pass). */
+    const val SAME_TRY_MS = 1_000L
+    const val NOT_SENT = "Not sent"
     const val STEP_PREPARE = "preparing"
     const val STEP_SIGN = "signing"
     const val STEP_UPLOAD = "uploading"
@@ -43,29 +81,42 @@ object SendState {
 
     private fun mb(n: Long): String = String.format(java.util.Locale.ROOT, "%.1f", n / 1_000_000.0)
 
-    fun line(failed: Boolean, tries: Int, p: SendProgress?, nowMs: Long, online: Boolean): SendLine {
-        if (failed) return SendLine("Not sent", retry = true)
+    /** The time limit of P's current try. */
+    fun limitMs(p: SendProgress): Long = if (p.upload) UPLOAD_TRY_MS else TRY_MS
+
+    /** P is past its time: its try ran longer than its limit, or nothing has worked on it for [NOT_YET_MS]. */
+    fun overdue(p: SendProgress, nowMs: Long): Boolean =
+        if (p.trying) nowMs - p.tryAt >= limitMs(p) else nowMs - p.endedAt >= NOT_YET_MS
+
+    /** The screens say "Not sent" for P now (sticky until Try again: [SendTrace.restart]). */
+    fun notSent(p: SendProgress?, nowMs: Long): Boolean = p != null && (p.gaveUp || overdue(p, nowMs))
+
+    /**
+     * TRIES: the outbox item's own count (0 for a direct message). IDLE_SINCE: since when the screen
+     * shows this send with no progress at all (nothing in the outbox works on it: held behind
+     * another one); after [NOT_YET_MS] it says "Not sent" too, never "Sending…" for ever.
+     */
+    fun line(failed: Boolean, tries: Int, p: SendProgress?, nowMs: Long, online: Boolean, idleSince: Long? = null): SendLine {
+        if (failed || p?.gaveUp == true) return SendLine(NOT_SENT, retry = true)
         if (!online) return SendLine("Waiting for the connection…")
         // tried before and not going now (after a restart, the demo's held one): it waits for the connection
-        if (p == null) return SendLine(if (tries > 0) "Waiting for the connection…" else "Sending…")
-        val first = if (tries > 0) "Sending again…" else "Sending…"
-        val waited = nowMs - p.since
-        return when {
-            waited < STILL_MS -> SendLine(first)
-            waited < NOT_YET_MS -> SendLine("Still sending… · ${shown(p.step)}")
-            else -> SendLine("Not sent yet", retry = true)
+        if (p == null) {
+            if (tries > 0) return SendLine("Waiting for the connection…")
+            if (idleSince != null && nowMs - idleSince >= NOT_YET_MS) return SendLine(NOT_SENT, retry = true)
+            return SendLine("Sending…")
         }
+        if (overdue(p, nowMs)) return SendLine(NOT_SENT, retry = true)
+        val n = maxOf(p.tries, tries) + 1
+        val up = if (p.step.startsWith(STEP_UPLOAD) && p.step != STEP_UPLOAD) " · " + p.step else ""
+        return SendLine((if (n >= 2) "Sending… · try $n" else "Sending…") + up)
     }
 
     /** In how many ms [line] says something else without any news (null: never). */
-    fun nextChangeMs(p: SendProgress?, nowMs: Long): Long? {
-        p ?: return null
-        val waited = nowMs - p.since
-        return when {
-            waited < STILL_MS -> STILL_MS - waited
-            waited < NOT_YET_MS -> NOT_YET_MS - waited
-            else -> null
-        }
+    fun nextChangeMs(p: SendProgress?, nowMs: Long, idleSince: Long? = null): Long? {
+        if (p == null) return idleSince?.let { NOT_YET_MS - (nowMs - it) }?.takeIf { it > 0 }
+        if (p.gaveUp) return null
+        val left = if (p.trying) limitMs(p) - (nowMs - p.tryAt) else NOT_YET_MS - (nowMs - p.endedAt)
+        return left.takeIf { it > 0 }
     }
 }
 
@@ -85,6 +136,8 @@ class SendTrace(private val nowMs: () -> Long, private val wallMs: () -> Long = 
     private val runs = HashMap<String, Run>()
     private val lines = ArrayDeque<String>()
     private val _progress = MutableStateFlow<Map<String, SendProgress>>(emptyMap())
+    /** Sends refused for good, as the trace last saw them (Why's when and tries). */
+    private val ended = LinkedHashMap<String, SendProgress>()
 
     /** Sends not out yet, by message (a direct message's id, else the outbox item's local id). */
     val progress: StateFlow<Map<String, SendProgress>> = _progress
@@ -92,6 +145,7 @@ class SendTrace(private val nowMs: () -> Long, private val wallMs: () -> Long = 
     /** ID is now at STEP (started now if it was not going). LABEL says what it is ("DM", "message"…). */
     fun step(id: String, label: String, step: String) = synchronized(lock) {
         val now = nowMs()
+        val fresh = id !in runs
         val r = runs.getOrPut(id) { Run(label, now, wallMs()) }
         // the upload's progress: the same step goes on, only its words change (shown at most every 0.1 MB)
         if (step.startsWith(SendState.STEP_UPLOAD) && r.step?.startsWith(SendState.STEP_UPLOAD) == true) {
@@ -103,12 +157,21 @@ class SendTrace(private val nowMs: () -> Long, private val wallMs: () -> Long = 
         r.step = step
         r.stepAt = now
         val p = _progress.value
-        val since = p[id]?.since ?: now
-        _progress.value = p + (id to SendProgress(since, step))
+        val old = p[id]
+        val up = step.startsWith(SendState.STEP_UPLOAD)
+        val next = when {
+            old == null -> SendProgress(now, step, tryAt = now, upload = up, firstWall = r.wallAt, tryWall = r.wallAt)
+            fresh -> old.copy(step = step, tryAt = now, trying = true, upload = up, tryWall = r.wallAt) // a new try
+            else -> old.copy(step = step, upload = old.upload || up)
+        }
+        _progress.value = p + (id to next)
     }
 
-    /** ID's attempt ended (OUTCOME: "OK", "failed", "retry: <reason class>"); LEFT: it still waits (shown, its time goes on). */
-    fun end(id: String, outcome: String, left: Boolean) = synchronized(lock) {
+    /**
+     * ID's attempt ended (OUTCOME: "OK", "refused", "retry: <reason class>"); LEFT: it still waits (shown, its time goes on).
+     * SAID: the relay's words or the error, as they came (kept for "Why", never shown in the diagnostics' lines).
+     */
+    fun end(id: String, outcome: String, left: Boolean, said: String? = null) = synchronized(lock) {
         val now = nowMs()
         val r = runs.remove(id)
         if (r != null) {
@@ -117,16 +180,39 @@ class SendTrace(private val nowMs: () -> Long, private val wallMs: () -> Long = 
             push("$at ${r.label} · " + (r.parts + "→ $outcome ${secs(now - r.startedAt)}").joinToString(" · "))
         }
         val p = _progress.value
+        val cur = p[id]
+        if (cur != null && outcome == "refused") {
+            ended[id] = counted(cur, now, said) // refused for good: what Why tells
+            while (ended.size > KEEP_ENDED) ended.remove(ended.keys.first())
+        }
         _progress.value = when {
             !left -> p - id
-            outcome.startsWith("retry") -> p[id]?.let { p + (id to it.copy(step = SendState.STEP_AGAIN)) } ?: p
-            else -> p
+            cur == null -> p
+            outcome.startsWith("retry") -> p + (id to counted(cur, now, said).copy(step = SendState.STEP_AGAIN))
+            else -> p + (id to cur.copy(trying = false, endedAt = now))
         }
     }
+
+    /** CUR after a try that did not go (SAID: how it ended), at NOW. */
+    private fun counted(cur: SendProgress, now: Long, said: String?): SendProgress {
+        val same = cur.tries > 0 && now - cur.endedAt < SendState.SAME_TRY_MS
+        val over = cur.trying && now - cur.tryAt >= SendState.limitMs(cur)
+        val tries = if (same) cur.tries else cur.tries + 1
+        val round = if (same) cur.round else cur.round + 1
+        return cur.copy(
+            trying = false, tries = tries, round = round, endedAt = now,
+            gaveUp = cur.gaveUp || over || round >= SendState.GIVE_UP_TRIES,
+            firstSaid = if (cur.tries == 0) said else cur.firstSaid, lastSaid = said ?: cur.lastSaid,
+        )
+    }
+
+    /** What the trace knew of ID when it was refused for good (for "Why"; this run of the app only). */
+    fun last(id: String): SendProgress? = synchronized(lock) { _progress.value[id] ?: ended[id] }
 
     /** Send FROM is now known as TO (a file's local id → its rumor's id): its run and its time go on. */
     fun rename(from: String, to: String) = synchronized(lock) {
         runs.remove(from)?.let { runs[to] = it }
+        ended.remove(from)?.let { ended[to] = it }
         val p = _progress.value
         p[from]?.let { _progress.value = (p - from) + (to to it) }
     }
@@ -134,19 +220,24 @@ class SendTrace(private val nowMs: () -> Long, private val wallMs: () -> Long = 
     /** Forgets ID (out, discarded). */
     fun forget(id: String) = synchronized(lock) {
         runs.remove(id)
+        ended.remove(id)
         if (id in _progress.value) _progress.value = _progress.value - id
     }
 
     /** Keeps only the sends in IDS (what is left in the outbox). */
     fun keepOnly(ids: Set<String>) = synchronized(lock) {
+        ended.keys.retainAll(ids)
         val p = _progress.value
         if (p.keys.any { it !in ids }) _progress.value = p.filterKeys { it in ids }
     }
 
-    /** Everything that waits starts counting again (Retry, back online): a fresh 30 s. */
+    /**
+     * Everything that waits starts counting again (Try again, back online): a fresh limit, "Not sent"
+     * cleared, the tries since the last Try again back to 0 (the total and the first try's facts kept).
+     */
     fun restart() = synchronized(lock) {
         val now = nowMs()
-        _progress.value = _progress.value.mapValues { it.value.copy(since = now) }
+        _progress.value = _progress.value.mapValues { it.value.copy(since = now, tryAt = now, endedAt = now, round = 0, gaveUp = false) }
     }
 
     /** A line of its own (a slow signer request, a dropped socket). */
@@ -170,6 +261,7 @@ class SendTrace(private val nowMs: () -> Long, private val wallMs: () -> Long = 
 
     companion object {
         const val KEEP = 20
+        const val KEEP_ENDED = 50
 
         fun secs(ms: Long): String = String.format(java.util.Locale.ROOT, "%.1fs", ms / 1000.0)
 

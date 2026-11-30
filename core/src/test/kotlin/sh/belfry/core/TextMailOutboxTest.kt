@@ -278,18 +278,26 @@ class TextMailOutboxTest {
         val p = sh.belfry.core.outbox.SendProgress(1_000, "signing")
         assertEquals("Sending…", S.line(false, 0, null, 0, true).text)
         assertEquals("Sending…", S.line(false, 0, p, 5_999, true).text)
-        assertEquals("Still sending… · waiting for the server", S.line(false, 0, p, 6_000, true).text)
+        // UI-66: a try has 15 s, then "Not sent" with Try again · Discard
+        assertEquals("Sending…", S.line(false, 0, p, 15_999, true).text)
+        assertEquals(sh.belfry.core.outbox.SendLine("Not sent", retry = true), S.line(false, 0, p, 16_000, true))
         assertEquals("connecting", S.shown("checking the connection"))
         assertEquals("encrypting", S.shown("preparing"))
         assertEquals("uploading 2.2 of 4.8 MB", S.shown(S.uploading(2_200_000, 4_800_000)))
         assertEquals("waiting for the server", S.shown("waiting for the relay"))
-        assertEquals(sh.belfry.core.outbox.SendLine("Not sent yet", retry = true), S.line(false, 0, p, 31_000, true))
+        // an upload has 2 minutes and shows its progress
+        val up = p.copy(step = S.uploading(2_200_000, 4_800_000), upload = true)
+        assertEquals("Sending… · uploading 2.2 of 4.8 MB", S.line(false, 0, up, 30_000, true).text)
+        assertEquals("Not sent", S.line(false, 0, up, 121_000, true).text)
         assertEquals("Waiting for the connection…", S.line(false, 1, p, 31_000, false).text)
-        assertEquals("Sending again…", S.line(false, 1, p, 2_000, true).text)
+        assertEquals("Sending… · try 2", S.line(false, 1, p, 2_000, true).text)
         assertEquals("Waiting for the connection…", S.line(false, 1, null, 2_000, true).text)
-        assertEquals(4_000L, S.nextChangeMs(p, 2_000))
-        assertEquals(25_000L, S.nextChangeMs(p, 6_000))
+        // nothing works on it (held behind another one): "Not sent" after 30 s, never "Sending…" for ever
+        assertEquals("Sending…", S.line(false, 0, null, 30_999, true, idleSince = 1_000).text)
+        assertEquals("Not sent", S.line(false, 0, null, 31_000, true, idleSince = 1_000).text)
+        assertEquals(14_000L, S.nextChangeMs(p, 2_000))
         assertEquals(null, S.nextChangeMs(p, 40_000))
+        assertEquals(29_000L, S.nextChangeMs(null, 2_000, idleSince = 1_000))
         var now = 0L
         val t = sh.belfry.core.outbox.SendTrace({ now }, { 0L }, java.time.ZoneOffset.UTC)
         t.step("x", "DM", "preparing"); now = 2_100
