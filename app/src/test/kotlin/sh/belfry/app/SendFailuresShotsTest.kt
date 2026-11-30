@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -40,7 +42,7 @@ class SendFailuresShotsTest : DemoShots() {
         SendFailuresFixture.notSent(session)
         demoScreenShot("send-why-android", act = {
             compose.waitUntil(5_000) { compose.onAllNodesWithText("Try again", substring = true).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("send-line-why", useUnmergedTree = true).performClick()
+            compose.onNode(hasTestTag("send-line-why") and hasText("Not sent"), useUnmergedTree = true).performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithText("Copy details").fetchSemanticsNodes().isNotEmpty() }
         }) { ChannelScreen(Demo.GENERAL, onMenu = {}) }
     }

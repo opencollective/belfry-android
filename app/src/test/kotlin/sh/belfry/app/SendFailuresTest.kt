@@ -1,5 +1,7 @@
 package sh.belfry.app
 
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -30,10 +32,11 @@ class SendFailuresTest : DemoShots() {
     @Test fun notSentOpensWhyWithItsWordsAndNoMessageInTheDetails() {
         SendFailuresFixture.notSent(session)
         show()
-        waitForTag("send-line-why")
+        waitForTag("send-line-try")
         compose.onNodeWithTag("send-line-try", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("send-line-discard", useUnmergedTree = true).assertExists()
-        compose.onNodeWithTag("send-line-why", useUnmergedTree = true).performClick()
+        // the demo's waiting message has a line too: ours is the one that says Not sent
+        compose.onNode(hasTestTag("send-line-why") and hasText("Not sent"), useUnmergedTree = true).performClick()
         waitForText("The relay refused your message, twice. Nothing went out.")
         waitForText("rate-limited: slow down")
         waitForText("2, each given 30 seconds")
