@@ -1637,6 +1637,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
          */
         internal fun isEveryday(e: Event, h: String?): Boolean {
             if (e.kind == 1059 || e.kind == 4) return true
+            if (e.kind == 8576 || e.kind == 38576) return true // receipts (receipts.md): never anything outside their channel
             if (h.isNullOrEmpty() || typeOfId(h) != ChannelType.CHANNEL) return false
             return when (e.kind) {
                 9 -> e.tags.none { it.isNotEmpty() && (it[0] == "pod" || it[0] == "proposal" || it[0] == "a" || it[0] == "card" || it[0] == "by") } && !e.content.contains("/events/")

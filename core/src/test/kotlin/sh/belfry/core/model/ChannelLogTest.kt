@@ -28,6 +28,15 @@ class ChannelLogTest {
     private fun h(vararg more: List<String>): List<List<String>> = listOf(listOf("h", g)) + more
 
     @Test
+    fun receiptsAreNeverALine() {
+        // receipts.md §2, §3: the group receipt (38576, or the 30078 fallback) and a private group's 8576
+        assertNull(line(ev(member, now, 38576, h(listOf("d", g), listOf("delivered", "$now"), listOf("read", "$now")))))
+        assertNull(line(ev(member, now, 30078, h(listOf("d", "belfry:receipt:$g"), listOf("read", "off")))))
+        assertNull(line(ev(member, now, 8576, h(listOf("delivered", "$now")))))
+        assertNotNull(line(ev(member, now, 30078, h(listOf("d", "belfry:web:$g")))), "other settings stay")
+    }
+
+    @Test
     fun everyKindHasItsWords() {
         fun words(kind: Int, tags: List<List<String>>, content: String = "") = line(ev(member, now, kind, tags, content))!!.let { it.icon + " " + it.text }
         assertEquals("💬 posted a message", words(9, h(), "Hello   there"))

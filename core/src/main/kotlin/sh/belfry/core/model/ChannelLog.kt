@@ -39,9 +39,14 @@ object ChannelLog {
         return if (x.length > n) x.substring(0, n - 1) + "…" else x
     }
 
+    /** Receipts (receipts.md §2, §3: 38576, a private group's 8576, the 30078 fallback) are never a line of the log. */
+    fun isReceipt(e: Event): Boolean =
+        e.kind == 8576 || e.kind == 38576 || (e.kind == 30078 && e.t("d")?.startsWith("belfry:receipt:") == true)
+
     /** The line for one event; null for what the log leaves out. TITLES: to-do id → title; NAME: a person's name. */
     fun item(e: Event, titles: Map<String, String>, pod: Boolean = false, name: (String) -> String): LogItem? {
         fun t(k: String) = e.t(k)
+        if (isReceipt(e)) return null
         val toMessage = t("e")?.let { LogGo.Message(it) }
         return when (e.kind) {
             9 -> {
