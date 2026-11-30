@@ -48,6 +48,7 @@ import sh.belfry.core.model.MailAssignText
 import sh.belfry.core.model.World
 import sh.belfry.core.model.isAgent
 import sh.belfry.core.model.isLocked
+import sh.belfry.core.model.readOnlyClosed
 import sh.belfry.core.model.mailAssignees
 import sh.belfry.core.model.mailHolder
 import sh.belfry.core.model.mailsOn
@@ -55,8 +56,19 @@ import sh.belfry.core.model.mailsOn
 // CH-92: e-mails assigned like to-dos (canvas one-shape/mail-assign-*). The wire is the existing
 // `assigned` label (`Actions.assignCard`: e = the thread's root, p = who has it, none = nobody).
 
-/** Who may assign a thread here: the inbox's team (who may answer it), not while the channel is locked. */
-fun World.mayAssignMail(groupId: String): Boolean = canAdmin(groupId) && !isLocked(groupId)
+/**
+ * Who may assign a thread here (the lead's ruling, 2026-11-30, all three platforms: "reuse the same assignment
+ * mechanism"): like a to-do, anyone who can write in the channel, to anyone in it. Not while it is locked, not in a
+ * closed channel I only read, not in a private group I'm not in (or as a guest there). Answering by e-mail keeps its
+ * own rule (the inbox's team).
+ */
+fun World.mayAssignMail(groupId: String): Boolean {
+    if (isLocked(groupId)) return false
+    val g = group(groupId) ?: return false
+    if (readOnlyClosed(g)) return false
+    if (g.isPrivate && (amGuest || (me !in g.members && me !in g.admins))) return false
+    return true
+}
 
 /**
  * "Assign to": me first, then the channel's people and agents; each with how many e-mails here

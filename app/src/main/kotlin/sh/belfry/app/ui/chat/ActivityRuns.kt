@@ -238,32 +238,12 @@ fun LineReactions(groupId: String, l: ActivityPreview, lines: ActivityLinesState
     val session = LocalSession.current
     val reactions: List<Reaction> = world.reactionsOf(groupId, l.eventId)
     if (reactions.isEmpty()) return
-    FlowRow(modifier.padding(top = 2.dp, bottom = 2.dp).testTag("line-reactions"), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (r in reactions) {
-            val busy = rememberBusy()
-            val mine = r.mine != null
-            val shape = RoundedCornerShape(99.dp)
-            Row(
-                Modifier.clip(shape).background(if (mine) c.surface2 else c.surface).border(1.dp, if (mine) c.text else c.line, shape)
-                    .clickable(enabled = !busy.busy, role = Role.Button, onClickLabel = "React with ${r.emoji}") {
-                        if (session.reading) session.askToJoin() else busy.run { session.toggleReaction(groupId, l.eventId, l.signer, r.emoji, l.eventKind) }
-                    }
-                    .testTag("line-chip")
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(r.emoji, fontSize = 14.sp)
-                Spacer(Modifier.width(5.dp))
-                Text(r.who.size.toString(), fontSize = 13.sp, fontWeight = if (mine) FontWeight.SemiBold else FontWeight.Normal, color = c.text)
-            }
-        }
-        val shape = RoundedCornerShape(99.dp)
-        Box(
-            Modifier.clip(shape).border(1.dp, c.line, shape)
-                .clickable(role = Role.Button, onClickLabel = "Add a reaction") { if (session.reading) session.askToJoin() else lines.held = l }
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-        ) { Icon(BelfryIcons.SmilePlus, contentDescription = "Add a reaction", tint = c.muted, modifier = Modifier.size(17.dp)) }
-    }
+    ReactionChips(
+        reactions, chipTag = "line-chip",
+        onToggle = { r -> if (session.reading) session.askToJoin() else session.toggleReaction(groupId, l.eventId, l.signer, r.emoji, l.eventKind) },
+        onAdd = { if (session.reading) session.askToJoin() else lines.held = l },
+        modifier = modifier.padding(top = 2.dp, bottom = 2.dp).testTag("line-reactions"),
+    )
 }
 
 /** The line as the menu shows it, under the reactions: "Ben finished Fix the gate latch · 10:05". */

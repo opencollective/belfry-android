@@ -261,45 +261,13 @@ fun MessageRow(
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun Reactions(groupId: String, m: Message, reactions: List<Reaction>, chat: ChatState) {
-    val c = Belfry.colors
     val session = LocalSession.current
-    // MSG-23: holding a chip shows who reacted, on that emoji's tab
-    var held by remember { mutableStateOf<String?>(null) }
-    held?.let { e -> WhoReactedSheet(reactions.map { WhoReacted.of(it) }, e, onDismiss = { held = null }) }
-    FlowRow(Modifier.padding(top = 4.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (r in reactions) {
-            val busy = rememberBusy()
-            val mine = r.mine != null
-            val shape = RoundedCornerShape(99.dp)
-            Row(
-                Modifier
-                    .clip(shape)
-                    .background(if (mine) c.surface2 else c.surface)
-                    .border(1.dp, if (mine) c.text else c.line, shape)
-                    .combinedClickable(
-                        enabled = !busy.busy, role = Role.Button, onClickLabel = "React with ${r.emoji}",
-                        onLongClickLabel = "See who reacted", onLongClick = { held = r.emoji },
-                    ) {
-                        busy.run { session.toggleReaction(groupId, m.id, m.pubkey, r.emoji, m.ev.kind) }
-                    }
-                    .testTag("reaction-chip")
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(r.emoji, fontSize = 14.sp)
-                Spacer(Modifier.width(5.dp))
-                Text(r.who.size.toString(), fontSize = 13.sp, fontWeight = if (mine) FontWeight.SemiBold else FontWeight.Normal, color = c.text)
-            }
-        }
-        if (reactions.isNotEmpty()) {
-            val shape = RoundedCornerShape(99.dp)
-            Box(
-                Modifier.clip(shape).border(1.dp, c.line, shape).clickable(role = Role.Button, onClickLabel = "Add a reaction") { if (session.reading) session.askToJoin() else chat.menu(m, emojiOnly = true) }.padding(horizontal = 8.dp, vertical = 4.dp),
-            ) {
-                Icon(BelfryIcons.SmilePlus, contentDescription = "Add a reaction", tint = c.muted, modifier = Modifier.size(17.dp))
-            }
-        }
-    }
+    ReactionChips(
+        reactions, chipTag = "reaction-chip",
+        onToggle = { r -> session.toggleReaction(groupId, m.id, m.pubkey, r.emoji, m.ev.kind) },
+        onAdd = { if (session.reading) session.askToJoin() else chat.menu(m, emojiOnly = true) },
+        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+    )
 }
 
 /**
