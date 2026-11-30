@@ -520,6 +520,28 @@ class Enc3PeopleTest {
         assertEquals("found it", b.snapshot().thread(conv(alice)).single().text)
     }
 
+    @Test fun aSilentCopyWaitingShowsNothingAndAReceiptOpenedIsNeverAMessage() = runBlocking<Unit> {
+        // receipts.md §3: a receipt (rumor 8576) from my own new tablet, its copy for me silent, its list not here yet
+        val (a, b) = devices(listOf(aliceList, bobList))
+        a.dm.send(conv(bob), "hello")
+        b.receive(a.publish())
+        val K = b.e3.keysOf(conv(alice)).single()
+        val tablet = LocalSigner.random()
+        val rumor = GiftWrap.rumor(8576, bob.pubkey, listOf(listOf("p", alice.pubkey), listOf("delivered", "${nowMs / 1000}"), listOf("read", "${nowMs / 1000}")), "", nowMs / 1000)
+        val m = EncMessages.peopleMessage(Hex.decode(tablet.secretHex), rumor, K.pub, listOf(bob.pubkey), bob.pubkey).single()
+        assertTrue(EncMessages.isSilent(m))
+        b.receive(listOf(m))
+        val s1 = b.snapshot()
+        assertEquals(listOf("hello"), s1.thread(conv(alice)).map { it.text }, "no Opening placeholder")
+        assertEquals(0, s1.openingCount); assertEquals(0, s1.unreadableCount)
+        assertEquals(1, s1.unreadTotal, "only Alice's message is unread")
+        // the list that adds the tablet arrives: it opens, and a receipt is never a message
+        val b2 = list(bob.pubkey, 2, bobList, listOf(bobPhone.pubkey, tablet.pubkey), at = nowMs / 1000 - 60)
+        relay += b2; b.e3.offer(listOf(b2))
+        b.dm.process()
+        assertEquals(listOf("hello"), b.snapshot().thread(conv(alice)).map { it.text })
+    }
+
     @Test fun noEntryForThisDeviceIsCantBeRead() = runBlocking<Unit> {
         // Alice knows Bob only with his laptop: this phone of Bob's gets no entry
         val laptop = LocalSigner.random()

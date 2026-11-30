@@ -34,6 +34,9 @@ object EncMessages {
     /** The key a message names: its d (people: an alias, group: K). */
     fun named(e: Event): String? = Enc.one(e, "d")
 
+    /** An 8572 tagged `["silent", "1"]` (my own copy, a receipt: receipts.md §3): never shown or counted while it waits. */
+    fun isSilent(e: Event): Boolean = e.kind == Enc.MSG && e.tags.any { it == Enc.SILENT }
+
     private fun openSeal(k: String, sealJson: String): Opened {
         val seal = EncJson.event(sealJson) ?: throw EncException("the seal is not an event")
         if (!Enc.valid(seal) || seal.kind != Enc.SEAL) throw EncException("the seal is not signed")
