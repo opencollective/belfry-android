@@ -159,10 +159,11 @@ fun MessageMenuContent(groupId: String, m: Message, chat: ChatState, onReply: ((
 
     if (pending != null) {
         ActionGroup {
-            if (pending.status == OutboxStatus.FAILED) {
-                BusyRow("Try sending again", onClick = { session.retry(pending.localId); close() }, icon = BelfryIcons.Retry)
+            // UI-66: the same words as the line under it; Try again publishes the same event
+            if (pending.status == OutboxStatus.FAILED || pending.tries > 0) {
+                BusyRow("Try again", onClick = { session.tryAgain(pending.localId); close() }, icon = BelfryIcons.Retry)
             }
-            BusyRow("Discard, don't send", onClick = { session.discard(pending.localId); close() }, icon = BelfryIcons.Trash, danger = true)
+            BusyRow("Discard", onClick = { session.discard(pending.localId); close() }, icon = BelfryIcons.Trash, danger = true)
         }
         if (m.text.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))

@@ -1953,6 +1953,65 @@ class Session(
         rebuild()
     }
 
+    /**
+     * Try again on a send that says "Not sent" (UI-66): a refused item goes back in the queue ([retry]), and every
+     * waiting send gets a fresh time limit and a pass at once ([sendNow]). What goes out is the SAME event as before:
+     * a pre-signed item as it is, a plain one as signed for its first try ([OutboxItem.signedOnce]).
+     */
+    suspend fun tryAgain(localId: String) {
+        val item = store.outbox().firstOrNull { it.localId == localId }
+        if (item?.status == OutboxStatus.FAILED) retry(localId)
+        sendNow()
+    }
+
+    /** What "Why" says about the outbox item LOCAL_ID (UI-66; null: it is out). No content, no key. */
+    fun sendWhy(localId: String, app: String): sh.belfry.core.outbox.SendWhy? {
+        val item = store.outbox().firstOrNull { it.localId == localId } ?: return null
+        val id = item.dm ?: item.localId
+        val p = trace.last(id)
+        val nowMs = Relay.nowMs()
+        val online = _status.value.online || localOnly
+        val failed = item.status == OutboxStatus.FAILED || (online && SendState.notSent(p, nowMs)) // offline is not a failure
+        val what = if (item.attachments.isNotEmpty()) sh.belfry.core.outbox.SendWhat.FILE else sh.belfry.core.outbox.SendWhat.MESSAGE
+        val f = sh.belfry.core.outbox.SendFacts(what, failed, item.error, p, item.tries, online, item.createdAt, item.target == Target.API, item.content)
+        return sh.belfry.core.outbox.SendWhy.of(f, nowMs, System.currentTimeMillis(), zone, app)
+    }
+
+    /** What "Why" says about my direct message RID (UI-66). */
+    fun dmSendWhy(rid: String, app: String): sh.belfry.core.outbox.SendWhy? {
+        val d = dms.value.items.firstOrNull { it.rid == rid } ?: return null
+        val p = trace.last(rid)
+        val nowMs = Relay.nowMs()
+        val q = store.outbox().filter { it.dm == rid }
+        val online = _status.value.online || localOnly
+        val failed = d.failed != null || (online && (SendState.notSent(p, nowMs) || (q.isEmpty() && d.pending)))
+        val what = if (d.isFile) sh.belfry.core.outbox.SendWhat.FILE else sh.belfry.core.outbox.SendWhat.DM
+        val error = d.failed ?: q.firstOrNull { it.error != null }?.error
+        val f = sh.belfry.core.outbox.SendFacts(what, failed, error, p, q.maxOfOrNull { it.tries } ?: 0, online, d.at, text = d.text)
+        return sh.belfry.core.outbox.SendWhy.of(f, nowMs, System.currentTimeMillis(), zone, app)
+    }
+
+    /** Discard on my direct message RID that did not go (UI-66): its waiting wraps and its row, here only. */
+    suspend fun discardDm(rid: String) {
+        dm.discard(rid)
+        trace.forget(rid)
+        countOutbox()
+        rebuild()
+    }
+
+    /** Try again on an e-mail the belfry did not confirm (UI-69): the SAME events published again (same ids). */
+    suspend fun retryMail(emailId: String) {
+        guard()
+        dm.retryMail(emailId)
+    }
+
+    /** Discard on an e-mail of mine (UI-69): it may have gone out already; this only removes it here. */
+    suspend fun discardMail(emailId: String) {
+        dm.discardMail(emailId)
+        countOutbox()
+        rebuild()
+    }
+
     /** The bytes of an attachment still waiting in the outbox (`world.pending(id).attachments[i].blobKey`). */
     fun blob(blobKey: String): ByteArray? = store.blob(blobKey)
 
@@ -1980,11 +2039,12 @@ class Session(
                 }
                 val before = items.associateBy { it.localId }
                 val signedNow = HashMap<String, Event>()
+                val signedPlain = HashMap<String, Event>() // signed for a first try: kept for every later one (UI-66)
                 val handled = HashSet<String>()
                 val result = Outbox.run(items, clock()) { item ->
                     val id = item.dm ?: item.localId
                     val label = SendTrace.label(item)
-                    val outcome = sendOne(item, signedNow) { step -> trace.step(id, label, step) }
+                    val outcome = sendOne(item, signedNow, signedPlain) { step -> trace.step(id, label, step) }
                     if (outcome is SendOutcome.Ok) { handled.add(item.localId); sent(item, outcome.event ?: item.signed) }
                     val cls = (outcome as? SendOutcome.Error)?.let { Outbox.classify(it.message, item, clock()) }
                     val said = when (cls) {
@@ -1993,11 +2053,15 @@ class Session(
                         ErrorClass.RETRY -> "retry (" + (outcome as SendOutcome.Error).message.substringBefore(':').take(24) + ")"
                     }
                     val others = item.dm != null && store.outbox().any { it.dm == item.dm && it.localId != item.localId && it.status == OutboxStatus.QUEUED }
-                    trace.end(id, said, left = cls == ErrorClass.RETRY || others)
+                    trace.end(id, said, left = cls == ErrorClass.RETRY || others, said = (outcome as? SendOutcome.Error)?.message)
                     outcome
                 }
-                for (s in result.sent) if (s.item.localId !in handled) sent(s.item, signedNow[s.item.localId] ?: s.item.signed) // duplicates: out already
-                for (left in result.items) if (before[left.localId] != left) store.putOutbox(left)
+                for (s in result.sent) if (s.item.localId !in handled) sent(s.item, signedNow[s.item.localId] ?: s.item.signed ?: s.item.signedOnce) // duplicates: out already
+                for (left0 in result.items) {
+                    // a plain item signed in this pass keeps that event for its next tries (never signed again, UI-66)
+                    val left = signedPlain[left0.localId]?.takeIf { left0.signedOnce == null && left0.signed == null }?.let { left0.copy(signedOnce = it) } ?: left0
+                    if (before[left.localId] != left) store.putOutbox(left)
+                }
                 for (f in result.failed) {
                     dm.onFailed(f)
                     // format 3: an envelope refused for good goes; the copies under its key make it again (envelopesFirst)
@@ -2042,7 +2106,7 @@ class Session(
         markDirty()
     }
 
-    private suspend fun sendOne(item: OutboxItem, signedNow: MutableMap<String, Event>, step: (String) -> Unit = {}): SendOutcome {
+    private suspend fun sendOne(item: OutboxItem, signedNow: MutableMap<String, Event>, signedPlain: MutableMap<String, Event>? = null, step: (String) -> Unit = {}): SendOutcome {
         if (item.target == Target.API) { step(SendState.STEP_SIGN); return sendApi(item) }
         envelopesFirst(item)?.let { return it }
         if (item.kind == DmFiles.KIND && item.dm != null && item.signed == null) return sendDmFile(item, step)
@@ -2066,6 +2130,13 @@ class Session(
             is sh.belfry.core.enc.EncWrite.V3 -> plan = w.plan as? sh.belfry.core.enc.EncPlan.Group ?: return SendOutcome.Error(heldError(sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.GROUP_UNKNOWN)))
             is sh.belfry.core.enc.EncWrite.Hold -> return SendOutcome.Error(heldError(w))
             else -> {}
+        }
+        // signed for an earlier try (UI-66): the very same event again, never signed anew (same id, same signature);
+        // only once the group's write decision above still says clear (never in clear where format 3 now holds or seals)
+        if (plan == null) item.signedOnce?.let { ev ->
+            signedNow[item.localId] = ev
+            if (localOnly) return SendOutcome.Ok(ev)
+            return publish(item.target, ev, step)
         }
         var content = item.content
         val tags = ArrayList<Tag>(item.tags)
@@ -2111,6 +2182,7 @@ class Session(
             return SendOutcome.Error(e.message ?: "the signer refused")
         }
         signedNow[item.localId] = ev
+        signedPlain?.put(item.localId, ev)
         if (localOnly) return SendOutcome.Ok(ev)
         return publish(item.target, ev, step)
     }

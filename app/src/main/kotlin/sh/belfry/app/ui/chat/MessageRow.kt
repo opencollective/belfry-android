@@ -233,26 +233,8 @@ fun MessageRow(
                     }
                 }
             } else if (pending != null) {
-                if (pending.status == OutboxStatus.FAILED) {
-                    val busy = rememberBusy()
-                    Row(Modifier.padding(top = 2.dp)) {
-                        Text("Not sent" + (pending.error?.let { ": $it" } ?: "") + " · ", fontSize = 13.sp, color = c.danger, modifier = Modifier.weight(1f, fill = false), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            if (busy.busy) "Retrying…" else "Retry", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.danger,
-                            modifier = Modifier.clickable(enabled = !busy.busy, role = Role.Button) { busy.run { session.retry(pending.localId) } },
-                        )
-                    }
-                } else {
-                    val line = rememberSendLine(pending.localId, pending.tries)
-                    val busy = rememberBusy()
-                    Row(Modifier.padding(top = 2.dp)) {
-                        Text(line.text + if (line.retry) " · " else "", fontSize = 13.sp, color = c.faint, modifier = Modifier.weight(1f, fill = false).testTag("send-line"), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (line.retry) Text(
-                            if (busy.busy) "Retrying…" else "Retry", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.text,
-                            modifier = Modifier.clickable(enabled = !busy.busy, role = Role.Button) { busy.run { session.sendNow() } }.testTag("send-retry"),
-                        )
-                    }
-                }
+                // UI-66: Sending… / Sending… · try 2 / Not sent · Try again · Discard; the words open Why
+                PendingSendLine(pending)
             }
         }
     }

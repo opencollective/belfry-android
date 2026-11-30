@@ -15,9 +15,10 @@ import sh.belfry.core.outbox.SendLine
 import sh.belfry.core.outbox.SendState
 
 /**
- * The line under a message of mine that is not out yet (SPEC 19.50): "Sending…", after 5 s
- * "Still sending… · <step>", after 30 s "Not sent yet" with Retry. ID: a direct message's id, else
- * the outbox item's local id. Redraws only when the words change (no ticking clock).
+ * The line under a message of mine that is not out yet (SPEC 19.50, UI-66): "Sending…", from the
+ * second try "Sending… · try 2", past a try's time limit (or after two tries that did not go, or
+ * 30 s with nothing working on it) "Not sent" with Try again · Discard. ID: a direct message's id,
+ * else the outbox item's local id. Redraws only when the words change (no ticking clock).
  */
 @Composable
 fun rememberSendLine(id: String, tries: Int): SendLine {
@@ -25,13 +26,15 @@ fun rememberSendLine(id: String, tries: Int): SendLine {
     val sending by session.sending.collectAsState()
     val online = LocalStatus.current.online
     val p = sending[id]
+    // since when this line shows with nothing working on it (held behind another send)
+    val idleSince = remember(id, p == null) { if (p == null) Relay.nowMs() else null }
     var now by remember { mutableLongStateOf(Relay.nowMs()) }
-    LaunchedEffect(p) {
+    LaunchedEffect(p, idleSince) {
         while (true) {
             now = Relay.nowMs()
-            val wait = SendState.nextChangeMs(p, now) ?: break
+            val wait = SendState.nextChangeMs(p, now, idleSince) ?: break
             delay(wait + 50)
         }
     }
-    return SendState.line(failed = false, tries = tries, p = p, nowMs = now, online = online)
+    return SendState.line(failed = false, tries = tries, p = p, nowMs = now, online = online, idleSince = idleSince)
 }
