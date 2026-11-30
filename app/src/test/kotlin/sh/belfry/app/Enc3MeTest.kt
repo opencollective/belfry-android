@@ -88,7 +88,7 @@ class Enc3MeTest : DemoShots() {
         waitForText(MyDeviceText.SIGNED_OUT)
         compose.onNodeWithText(MyDeviceText.SIGNED_OUT_LINE).assertExists()
         compose.onNodeWithText(MyDeviceText.ACTIVE_NOW).assertExists()
-        compose.onNodeWithText("Last seen yesterday at", substring = true).assertExists()
+        compose.onNodeWithText("Active yesterday at", substring = true).assertExists()
         assertEquals(2, count("enc3-device-row-trash"))
         compose.onNodeWithContentDescription("Remove ${MyDeviceText.SIGNED_OUT}").performClick()
         waitForText(EncDeviceText.removeTitle(MyDeviceText.SIGNED_OUT))

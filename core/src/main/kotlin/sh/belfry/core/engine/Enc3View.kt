@@ -168,14 +168,26 @@ object MyDeviceText {
         }
     }
 
-    /** "Active now" / "Last seen today at 9:42" / "Never used" / "No longer signed in"; null while not known. */
+    /**
+     * The lead's wording, the same on all three (2026-11-30): "Active now" (at most 5 minutes) · "Active 12 minutes ago" /
+     * "Active 2 hours ago" (today) · "Active yesterday at 9:05" · "Active 26 Nov at 23:35" · "Never used"; with no
+     * session, "No longer signed in"; null while not known.
+     */
     fun line(s: SessionInfo?, known: Boolean, now: Long, zone: java.time.ZoneId, h24: Boolean = true): String? {
         if (!known) return null
         if (s == null) return SIGNED_OUT_LINE
         val at = sh.belfry.core.enc.EncDeviceText.isoSeconds(s.lastActivity) ?: return NEVER_USED
-        if (now - at <= ACTIVE_FOR) return ACTIVE_NOW
-        val day = sh.belfry.core.enc.EncDeviceText.dayWord(at, now, zone).let { if (it == "Today" || it == "Yesterday") it.lowercase() else it }
-        return "Last seen $day at ${sh.belfry.core.enc.EncDeviceText.clock(at, zone, h24)}"
+        val ago = now - at
+        if (ago <= ACTIVE_FOR) return ACTIVE_NOW
+        val d = java.time.Instant.ofEpochSecond(at).atZone(zone).toLocalDate()
+        val today = java.time.Instant.ofEpochSecond(now).atZone(zone).toLocalDate()
+        val clock = sh.belfry.core.enc.EncDeviceText.clock(at, zone, h24)
+        return when (d) {
+            today -> if (ago < 3600) (ago / 60).let { "Active $it minute${if (it == 1L) "" else "s"} ago" }
+                else (ago / 3600).let { "Active $it hour${if (it == 1L) "" else "s"} ago" }
+            today.minusDays(1) -> "Active yesterday at $clock"
+            else -> "Active ${sh.belfry.core.enc.EncDeviceText.day(at, zone)} at $clock"
+        }
     }
 }
 

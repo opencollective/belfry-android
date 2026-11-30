@@ -35,10 +35,17 @@ class MyDeviceTextTest {
     @Test fun theLineIsLastSeenOrActiveOnly() {
         assertEquals("Active now", MyDeviceText.line(s(last = "2026-11-30T14:56:00Z"), true, now, zone))
         assertEquals("Active now", MyDeviceText.line(s(last = "2026-11-30T14:55:00Z"), true, now, zone)) // exactly 5 minutes
-        assertEquals("Last seen today at 14:54", MyDeviceText.line(s(last = "2026-11-30T14:54:59Z"), true, now, zone))
-        assertEquals("Last seen today at 2:54 PM", MyDeviceText.line(s(last = "2026-11-30T14:54:00Z"), true, now, zone, h24 = false))
-        assertEquals("Last seen yesterday at 9:05", MyDeviceText.line(s(last = "2026-11-29T09:05:00Z"), true, now, zone))
-        assertEquals("Last seen 2 Oct at 18:30", MyDeviceText.line(s(last = "2026-10-02T18:30:00+00:00"), true, now, zone))
+        assertEquals("Active now", MyDeviceText.line(s(last = "2026-11-30T15:02:00Z"), true, now, zone)) // a clock ahead
+        assertEquals("Active 5 minutes ago", MyDeviceText.line(s(last = "2026-11-30T14:54:59Z"), true, now, zone))
+        assertEquals("Active 12 minutes ago", MyDeviceText.line(s(last = "2026-11-30T14:48:00Z"), true, now, zone))
+        assertEquals("Active 59 minutes ago", MyDeviceText.line(s(last = "2026-11-30T14:00:01Z"), true, now, zone))
+        assertEquals("Active 1 hour ago", MyDeviceText.line(s(last = "2026-11-30T14:00:00Z"), true, now, zone))
+        assertEquals("Active 2 hours ago", MyDeviceText.line(s(last = "2026-11-30T12:10:00Z"), true, now, zone))
+        assertEquals("Active 15 hours ago", MyDeviceText.line(s(last = "2026-11-30T00:00:00Z"), true, now, zone))
+        assertEquals("Active yesterday at 9:05", MyDeviceText.line(s(last = "2026-11-29T09:05:00Z"), true, now, zone))
+        assertEquals("Active yesterday at 11:35 PM", MyDeviceText.line(s(last = "2026-11-29T23:35:00Z"), true, now, zone, h24 = false))
+        assertEquals("Active 26 Nov at 23:35", MyDeviceText.line(s(last = "2026-11-26T23:35:00Z"), true, now, zone))
+        assertEquals("Active 2 Oct at 18:30", MyDeviceText.line(s(last = "2026-10-02T18:30:00+00:00"), true, now, zone))
         assertEquals("Never used", MyDeviceText.line(s(last = null), true, now, zone))
         assertEquals("No longer signed in", MyDeviceText.line(null, true, now, zone))
         assertNull(MyDeviceText.line(s(last = "2026-11-30T14:56:00Z"), false, now, zone))
