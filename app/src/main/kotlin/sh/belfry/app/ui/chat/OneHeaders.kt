@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -89,48 +90,32 @@ fun threadTitle(world: World, root: Message?): String {
 }
 
 /**
- * The bell at a channel's top right (Xavier, 22 Nov): off by default; on = every message of this
- * channel is pushed (level `all`), off = back to the default. The state is the belfry's (read with
- * the notification settings); the bell locks with a spinner while it saves and goes back if the
- * belfry refuses. The glyph changes (outline / filled), not only its colour (e-ink).
+ * The bell at a channel's top right (CH-61 as changed, board channels/bell-android): it opens the "Notify me about #x"
+ * sheet (the same as the pull-down's Notifications row) and never toggles by itself. Filled when the choice is
+ * Everything (level `all`); the glyph changes (outline / filled), not only its colour (e-ink). The level is read again
+ * when the sheet closes.
  */
 @Composable
 fun ChannelBell(groupId: String, channelName: String, modifier: Modifier = Modifier, initial: NotificationSettings? = null) {
     val c = Belfry.colors
     val session = LocalSession.current
     val context = LocalContext.current
-    var on by remember(groupId) { mutableStateOf(initial?.let { it.level(groupId) == PushLevel.ALL }) }
-    LaunchedEffect(groupId) {
-        if (on == null) try { on = session.notificationSettings().level(groupId) == PushLevel.ALL } catch (e: CancellationException) { throw e } catch (e: Exception) { }
+    var everything by remember(groupId) { mutableStateOf(initial?.let { it.level(groupId) == PushLevel.ALL }) }
+    var open by remember { mutableStateOf(false) }
+    var round by remember { mutableIntStateOf(0) }
+    LaunchedEffect(groupId, round) {
+        if (round > 0 || everything == null) try { everything = session.notificationSettings().level(groupId) == PushLevel.ALL } catch (e: CancellationException) { throw e } catch (e: Exception) { }
     }
-    val pushState by AndroidPush.state.collectAsState()
-    val turnOn = rememberTurnOnNotifications()
-    val busy = rememberBusy()
-    val now = on == true
-    val label = if (now) "Notifications for every message in $channelName" else "Notify me about every message in $channelName"
+    val now = everything == true
     IconButton(
-        onClick = {
-            busy.run({ }) {
-                val want = !(on ?: false)
-                on = want
-                try {
-                    val s = session.setNotifications(NotificationSettings.setLevel(groupId, if (want) PushLevel.ALL else PushLevel.DEFAULT))
-                    on = s.level(groupId) == PushLevel.ALL
-                    if (want && pushState == PushState.NEEDS_PERMISSION) turnOn()
-                } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                    on = !want
-                }
-            }
-        },
-        enabled = !busy.busy,
+        onClick = { open = true },
         modifier = modifier.testTag("channel-bell").semantics {
-            role = Role.Switch
-            contentDescription = label
-            stateDescription = if (now) "On" else "Off"
+            contentDescription = "Notifications for $channelName"
+            stateDescription = if (now) "Everything" else "Not every message"
         },
     ) {
-        if (busy.busy) Spinner(size = 18.dp, color = c.text)
-        else Icon(if (now) BelfryIcons.BellFilled else BelfryIcons.Bell, contentDescription = null, tint = c.text, modifier = Modifier.size(22.dp))
+        Icon(if (now) BelfryIcons.BellFilled else BelfryIcons.Bell, contentDescription = null, tint = c.text, modifier = Modifier.size(22.dp))
     }
+    if (open) sh.belfry.app.ui.info.NotifySheet(groupId, onDismiss = { open = false; round++ })
     LaunchedEffect(Unit) { AndroidPush.refreshState(context, session) }
 }
