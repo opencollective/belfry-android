@@ -55,6 +55,15 @@ object Enc {
     const val SKEW = 300L
 
     val SILENT: Tag = listOf("silent", "1")
+    /** receipts.md §3: on every outer event that carries a receipt (rumor 8576), beside [SILENT]. */
+    val RECEIPT: Tag = listOf("receipt", "1")
+    const val RECEIPT_KIND = 8576
+
+    /**
+     * A copy carrying a receipt (a 1059 wrap or an 8572 tagged [SILENT] and [RECEIPT]): while it can't be opened it
+     * shows nothing and counts nowhere. A silent copy without [RECEIPT] (my own copy of a message) keeps being counted.
+     */
+    fun isReceiptCopy(e: Event): Boolean = e.tags.any { it == SILENT } && e.tags.any { it == RECEIPT }
 
     fun isKey(v: String?): Boolean = v != null && Hex.isKey(v)
 

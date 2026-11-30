@@ -103,8 +103,9 @@ object Sealing {
      * LB, the wrap signed by a one-time key, tagged `p` (their account) and `lb`. SILENT: the wrap
      * addresses only its own sender (RECIPIENT is my own account: the self-copy, a note to myself, an
      * 8563), so it also carries `["silent", "1"]` (§4 "Silent wraps"); never on a wrap to someone else.
+     * RECEIPT: it carries a receipt (receipts.md §3): silent and `["receipt", "1"]`, whoever it is for.
      */
-    fun seal(rumor: Event, device: LocalSigner, recipient: String, lb: String, now: Long = unixNow(), silent: Boolean = false): Event {
+    fun seal(rumor: Event, device: LocalSigner, recipient: String, lb: String, now: Long = unixNow(), silent: Boolean = false, receipt: Boolean = rumor.kind == 8576): Event {
         require(Hex.isKey(recipient) && Hex.isKey(lb))
         val json = rumor.copy(sig = "").toJsonString()
         if (!fits(rumor)) throw TooLarge()
@@ -112,7 +113,7 @@ object Sealing {
         val seal = device.signNow(EventTemplate(SEAL, sealed, emptyList(), GiftWrap.backdate(now)))
         val oneTime = LocalSigner.random()
         val content = oneTime.nip44EncryptNow(lb, seal.toJsonString())
-        return oneTime.signNow(EventTemplate(WRAP, content, listOfNotNull(listOf("p", recipient), listOf("lb", lb), GiftWrap.SILENT.takeIf { silent }), GiftWrap.backdate(now)))
+        return oneTime.signNow(EventTemplate(WRAP, content, listOfNotNull(listOf("p", recipient), listOf("lb", lb), GiftWrap.SILENT.takeIf { silent || receipt }, GiftWrap.RECEIPT.takeIf { receipt }), GiftWrap.backdate(now)))
     }
 
     /**
