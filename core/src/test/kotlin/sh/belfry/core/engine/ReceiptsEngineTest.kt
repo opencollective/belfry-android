@@ -88,7 +88,7 @@ class ReceiptsEngineTest {
     private fun tag(tags: List<List<String>>, k: String) = tags.firstOrNull { it[0] == k }?.get(1)
 
     @Test
-    fun theGroupWriterIsOffUntilItsGateIsOn() = runBlocking {
+    fun theGroupWriterIsOffUntilItsGateIsOn() = runBlocking<Unit> {
         val host = FakeHost(base + bobSays + mine)
         val r = receipts(MemoryStore(), host)
         r.offer(listOf(bobSays))
@@ -97,7 +97,7 @@ class ReceiptsEngineTest {
     }
 
     @Test
-    fun theGroupWriterWritesA38576WhenAValueMovesAndNeverTheSameTwice() = runBlocking {
+    fun theGroupWriterWritesA38576WhenAValueMovesAndNeverTheSameTwice() = runBlocking<Unit> {
         ReceiptGates.groupWriter = true
         val store = MemoryStore()
         val host = FakeHost(base + bobSays + mine)
@@ -134,7 +134,7 @@ class ReceiptsEngineTest {
     }
 
     @Test
-    fun myOwnMessageOrAReceiptNeverTriggersAWrite() = runBlocking {
+    fun myOwnMessageOrAReceiptNeverTriggersAWrite() = runBlocking<Unit> {
         ReceiptGates.groupWriter = true
         val host = FakeHost(base + bobSays + mine)
         val r = receipts(MemoryStore(), host)
@@ -144,7 +144,7 @@ class ReceiptsEngineTest {
     }
 
     @Test
-    fun aPrivateGroupsReceiptIsAn8576BehindThePrivateGate() = runBlocking {
+    fun aPrivateGroupsReceiptIsAn8576BehindThePrivateGate() = runBlocking<Unit> {
         ReceiptGates.groupWriter = true
         val host = FakeHost(base + bobSays + mine, isPrivate = true)
         val r = receipts(MemoryStore(), host)
@@ -160,7 +160,7 @@ class ReceiptsEngineTest {
     }
 
     @Test
-    fun overAHundredMembersNothingIsWritten() = runBlocking {
+    fun overAHundredMembersNothingIsWritten() = runBlocking<Unit> {
         ReceiptGates.groupWriter = true
         val many = ev(relay, 11, 39002, listOf(listOf("d", g), listOf("p", me)) + (1..101).map { listOf("p", it.toString().padStart(64, '0')) })
         val host = FakeHost(base + many + bobSays + mine)
@@ -171,7 +171,7 @@ class ReceiptsEngineTest {
     }
 
     @Test
-    fun thePeopleWriterSendsAn8576WhenSomeoneElsesMessageArrives() = runBlocking {
+    fun thePeopleWriterSendsAn8576WhenSomeoneElsesMessageArrives() = runBlocking<Unit> {
         val conv = "n:$bob"
         fun snap(vararg d: Dm) = DmSnapshot(d.toList(), emptyMap(), ReadState.EMPTY, me)
         val first = Dm("r1", conv, bob, false, now - 60, 14, "Hi")
