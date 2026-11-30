@@ -77,6 +77,13 @@ class PersonActivityTest {
         assertEquals("#garden · since 47 min", Profiles.todoSub(w, w.personTodos(bob, now).onIt.single(), now))
     }
 
+    @Test fun aLineWithoutMarkdownMarks() {
+        val w = world(base)
+        assertEquals("Does anyone want a box of very ripe pears?", Profiles.oneLine(w, "Does anyone want a box of *very* ripe pears?"))
+        assertEquals("a bold and italic word", Profiles.oneLine(w, "a **bold** and _italic_ word"))
+        assertEquals("see example.org for 2*3*4", Profiles.oneLine(w, "see https://example.org/a?key=x for 2*3*4"))
+    }
+
     @Test fun times() {
         val z = ZoneId.of("UTC")
         assertEquals("Just now", Profiles.whenText(now - 10, now, z))

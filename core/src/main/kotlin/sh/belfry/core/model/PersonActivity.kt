@@ -132,6 +132,9 @@ object Profiles {
     fun oneLine(w: World, text: String): String {
         var t = w.plainRefs(text, "")
         t = t.replace(Regex("\\*\\*|__|~~|`"), "")
+        // single-mark emphasis (*very*, _very_): the word stays, the marks go
+        t = t.replace(Regex("(?<![\\w*])\\*(?=\\S)([^*\\n]+?)(?<=\\S)\\*(?![\\w*])"), "$1")
+        t = t.replace(Regex("(?<![\\w_])_(?=\\S)([^_\\n]+?)(?<=\\S)_(?![\\w_])"), "$1")
         t = t.replace(Regex("nostr:[a-z0-9]+"), "")
         t = t.replace(Regex("https?://([^/\\s]+)\\S*"), "$1")
         t = t.replace(Regex("\\s+"), " ").trim()
