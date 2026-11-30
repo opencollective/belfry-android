@@ -59,7 +59,8 @@ import sh.belfry.app.ui.signin.openInBrowser
 import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.engine.ActionException
 
-const val SOURCE_URL = "https://github.com/open-belfry/android"
+/** The old address until the repository moves to open-belfry/android; switched in the release after the move (the lead, 2026-11-30). */
+const val SOURCE_URL = "https://github.com/opencollective/belfry-android"
 
 /** You: your card, your address and key, the devices signed in as you, the app, sign out. */
 @Composable
