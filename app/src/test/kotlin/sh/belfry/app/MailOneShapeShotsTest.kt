@@ -54,11 +54,12 @@ class MailOneShapeShotsTest : DemoShots() {
         compose.onNodeWithTag("mail-cc", useUnmergedTree = true).assertExists()
     }
 
-    /** email-thread-open: the whole thread, From / To / Cc folded on one line, the rows, Take it, Mark answered, Close. */
+    /** email-thread-open: the whole thread, From / To / Cc folded on one line, the rows, Mark answered, Close. */
     @Test fun open() {
         demoShot("mail-open") { MailThreadScreen(hello, lou(), startLevel = MailLevel.FULL) }
         compose.onNodeWithTag("mail-fields").assertExists()
-        compose.onNodeWithTag("mail-claim").assertExists()
+        // CH-92: who has it is "Who has it" on top, no Claim / Take it row
+        compose.onNodeWithTag("mail-who").assertExists()
     }
 
     /** email-compose: Reply all, From fixed, To the sender, Cc the others (never our own address). */

@@ -451,6 +451,13 @@ minSdk 26, JDK 17.
   channel (`MessageRow` `Reactions`) and a DM (`DmReactionChips`). Tabs per emoji ("👍 · 4") on the one held; one emoji =
   no tabs. Rows newest first, me "You"; words and order in `core/model/WhoReacted.kt` (`ago`: Just now / 12 min ago /
   2 h ago / Yesterday / Nov 27). Channel times are `Reaction.at` (each person's kind 7 created_at). Tests `WhoReactedTest`.
+- E-mails assigned like to-dos (CH-92; SPEC "E-mails assigned like to-dos"; canvas one-shape/mail-assign-*): no Claim
+  button anywhere. Rules and words `core/model/MailAssign.kt` (`World.mailHolder`, `mailAssignees`, `mailsOn`,
+  `MailAssignText`); the wire stays `Actions.assignCard`. App: `ui/cards/MailAssignParts.kt` (`WhoHasIt` on top of the
+  thread, `MailAssignSheet`, `World.mayAssignMail`), shared kit pieces `ui/kit/PeoplePicker.kt` (`PeoplePickerSheet`:
+  Me first, search, "Assigning…" lock; for to-dos too) and `ui/kit/AssignSwipe.kt` (`AssignSwipeRow`: drag toward the
+  end = Me / Someone else…, long press menu, accessibility actions). Tests `MailAssignTest` (core and app), pictures
+  `MailAssignShotsTest` (by hand).
 
 ## UI rules (the owner's, not negotiable)
 

@@ -1,7 +1,6 @@
 package sh.belfry.app.ui.chat
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,12 +15,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -29,8 +29,8 @@ import androidx.compose.ui.unit.sp
 import sh.belfry.app.ui.kit.Avatar
 import sh.belfry.app.ui.kit.BackButton
 import sh.belfry.app.ui.kit.BelfryIcons
-import sh.belfry.app.ui.kit.BusyButton
-import sh.belfry.app.ui.kit.ButtonKind
+import sh.belfry.app.ui.kit.AssignSwipeRow
+import sh.belfry.app.ui.kit.Spinner
 import sh.belfry.app.ui.kit.EmptyState
 import sh.belfry.app.ui.kit.Hairline
 import sh.belfry.app.ui.kit.Tabs
@@ -43,6 +43,9 @@ import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.model.Actions
 import sh.belfry.core.model.CardStatus
 import sh.belfry.core.model.InboxThread
+import sh.belfry.core.model.MailAssignText
+import sh.belfry.app.ui.cards.MailAssignSheet
+import sh.belfry.app.ui.cards.mayAssignMail
 import sh.belfry.core.model.World
 
 /** The four lists of a channel's e-mails (one-shape/inbox-emails), like the to-dos'. */
@@ -60,8 +63,8 @@ fun World.mailTab(groupId: String, tab: MailTab): List<InboxThread> {
 
 /**
  * A channel's e-mails, pushed from its pull-down's "E-mails" row: Open / Mine / Answered / Closed,
- * each row the subject, sender · time, and who has it; Claim takes one tap (it locks, then the row
- * says "You have it"). A row opens its thread.
+ * each row the subject, sender · time, and who has it (CH-92, one-shape/mail-assign-list: no Claim
+ * button; swipe the row toward the end, or long-press it, to assign). A row opens its thread.
  */
 @Composable
 fun EmailsScreen(groupId: String) {
@@ -97,20 +100,42 @@ private fun MailListRow(groupId: String, t: InboxThread, onOpen: () -> Unit) {
     val session = LocalSession.current
     val who = t.name.ifEmpty { t.address }
     val owner = t.state.assignee
-    Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Open the e-mail", onClick = onOpen).padding(horizontal = 16.dp, vertical = 12.dp).testTag("emails-row")) {
-        Text(t.subject.ifEmpty { "(no subject)" }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text("$who · ${ChatFormat.short(world, t.last, session.now())}", fontSize = 14.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (owner != null) {
-                Avatar(world.face(owner), size = 20.dp)
-                Spacer(Modifier.width(6.dp))
-                Text(if (owner == world.me) "You have it" else "${world.displayName(owner)} has it", fontSize = 14.sp, fontWeight = if (owner == world.me) FontWeight.SemiBold else FontWeight.Normal, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            } else {
-                Text("Nobody has it yet", fontSize = 14.sp, color = c.muted, modifier = Modifier.weight(1f))
-                if (t.state.status != CardStatus.CLOSED) {
-                    BusyButton("Claim", onClick = { session.send(Actions.assignCard(groupId, t.id, world.me)) }, kind = ButtonKind.Ghost, small = true, modifier = Modifier.testTag("emails-claim"))
+    var picking by remember { mutableStateOf(false) }
+    // CH-92: no Claim button; the row swipes (a little: me, further: someone else) or long-presses
+    AssignSwipeRow(
+        enabled = world.mayAssignMail(groupId) && t.state.status != CardStatus.CLOSED,
+        onOpen = onOpen,
+        onMe = { session.send(Actions.assignCard(groupId, t.id, world.me)) },
+        onElse = { picking = true },
+        meWord = MailAssignText.SWIPE_ME, elseWord = MailAssignText.SWIPE_ELSE,
+        menuMe = if (owner == null) MailAssignText.ASSIGN_ME else MailAssignText.TAKE_OVER,
+        menuElse = if (owner == null) MailAssignText.ASSIGN_TO else MailAssignText.REASSIGN,
+        openLabel = "Open the e-mail",
+        tag = "emails-swipe",
+    ) { assigning ->
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).testTag("emails-row")) {
+            Text(t.subject.ifEmpty { "(no subject)" }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("$who · ${ChatFormat.short(world, t.last, session.now())}", fontSize = 14.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                when {
+                    assigning -> {
+                        Spinner(size = 16.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(MailAssignText.ASSIGNING, fontSize = 14.sp, color = c.text, modifier = Modifier.weight(1f).testTag("emails-assigning"))
+                    }
+                    owner != null -> {
+                        Avatar(world.face(owner), size = 20.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            MailAssignText.rowLine(owner, world.me) { world.realName(it).ifEmpty { world.displayName(it) } },
+                            fontSize = 14.sp, fontWeight = if (owner == world.me) FontWeight.SemiBold else FontWeight.Normal, color = c.text,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).testTag("emails-who"),
+                        )
+                    }
+                    else -> Text(MailAssignText.NOBODY, fontSize = 14.sp, color = c.muted, modifier = Modifier.weight(1f).testTag("emails-who"))
                 }
             }
         }
     }
+    if (picking) MailAssignSheet(groupId, t) { picking = false }
 }
