@@ -105,8 +105,11 @@ fun World.mailHolder(t: InboxThread): MailHolder {
     return MailHolder(t.state.assignee, l.createdAt, realAuthor(l))
 }
 
-/** Who an e-mail of [groupId] can go to: me first, then the channel's people and agents (as for to-dos). */
-fun World.mailAssignees(groupId: String): List<String> = todoAssignees(groupId)
+/**
+ * Who an e-mail of [groupId] can go to: me first, then the channel's people and agents (as for to-dos),
+ * never the belfry's groups key (the bridge posts the e-mails with it, so it counts among the channel's people).
+ */
+fun World.mailAssignees(groupId: String): List<String> = todoAssignees(groupId).filter { it != ctx.groupsKey }
 
 /** How many threads of [groupId] that are not closed [pubkey] has. */
 fun World.mailsOn(groupId: String, pubkey: String): Int =
