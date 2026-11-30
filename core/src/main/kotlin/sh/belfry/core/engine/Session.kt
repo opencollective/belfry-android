@@ -920,6 +920,19 @@ class Session(
     /** What I have read, on all my devices (SPEC 19.27): unread counts derive from it (`sh.belfry.core.read.Unread`). */
     val readState: StateFlow<ReadState> get() = readSync.state
 
+    private val receipts: SessionReceipts
+    /** Every receipt seen (receipts.md): place (`g:<group>` / `d:<conversation>`) → author → what they reached and when. */
+    val receiptBook: StateFlow<Map<String, Map<String, sh.belfry.core.receipts.Seen>>> get() = receipts.book.state
+    /** My Read receipts (Me › Privacy, receipts.md §5; on by default). */
+    val readReceipts: StateFlow<Boolean> get() = receipts.readReceipts
+
+    /** Me › Privacy › Read receipts: kept on this device at once, on my other devices through `belfry:settings` (guests: here only). */
+    suspend fun setReadReceipts(on: Boolean) = receipts.settings.set(on)
+
+    /** Test seams: the writers' timing (debounce 3 s, 10 s per place, 1 s between places). */
+    internal val groupReceiptWriter: ReceiptWriter get() = receipts.groupWriter
+    internal val dmReceiptWriter: ReceiptWriter get() = receipts.dmWriter
+
     private val pinSync: PinSync
     /** The channels I pinned for myself, on all my devices (docs/one-shape.md §1; newest wins). */
     val pins: StateFlow<PinSync.Pins> get() = pinSync.state
@@ -1032,7 +1045,12 @@ class Session(
         readSync = ReadSync(store, me, clock, scope, ReadHost(), seedD = { dm.legacyMarks() })
         dm.setReadState(readSync.state.value)
         readSync.onChange = { dm.setReadState(it) }
-        dm.onRead = { conv, at -> readSync.mark('d', conv, at) }
+        dm.onRead = { conv, at -> readSync.mark('d', conv, at); receipts.readConv(conv) }
+        receipts = SessionReceipts(store, scope, me, clock, ReceiptHost(), SettingsHost())
+        receipts.offer(all, trigger = false)
+        dm.onReceipt = { conv, author, tags, at -> receipts.dmReceipt(conv, author, tags, at) }
+        dm.receiptsOff = { !receipts.readReceipts.value }
+        jobs += receipts.launchDms(dm.snapshot)
         pinSync = PinSync(store, me, clock, scope, PinHost())
         pinSync.offer(all)
         countOutbox()
@@ -1195,6 +1213,7 @@ class Session(
         dm.offer(fresh)
         readSync.offer(fresh)
         pinSync.offer(fresh)
+        receipts.offer(fresh)
         // a correspondent's (or my own) roster or anchor arrived live: that person's chain read again, debounced (N3)
         if (sealed != null) for (e in fresh) {
             val who = when {
@@ -1639,6 +1658,7 @@ class Session(
     /** Closes the connections and stops the background work. The outbox stays in the store. */
     fun stop() {
         stopped = true
+        receipts.stop()
         connections.stop()
         val all = synchronized(jobs) { jobs.toList().also { jobs.clear() } }
         all.forEach { it.cancel() } // outside the lock: a finished job removes itself
@@ -1736,7 +1756,10 @@ class Session(
                 val since = maxOf(0, latest { (it.kind == sh.belfry.core.enc.Enc.KEY || it.kind == sh.belfry.core.enc.Enc.MSG) && it.sig.isNotEmpty() && it.tag("h") != null } - 3600)
                 listOf(Filters.of(kinds = listOf(sh.belfry.core.enc.Enc.KEY, sh.belfry.core.enc.Enc.MSG), since = since, limit = 2000, tags = mapOf("h" to ids)))
             }.orEmpty()
-            return GroupFilters.of(KINDS_GROUPS, if (localOnly) latest { it.kind in kinds } else mark, full) + enc
+            // receipts in groups (receipts.md §2): one addressable 38576 per person per group, asked whole (the relay serves
+            // only groups I can read; only members' count, decided where they are read)
+            val receiptsF = listOf(Filters.of(kinds = listOf(sh.belfry.core.receipts.Receipts.KIND_GROUP), limit = 3000))
+            return GroupFilters.of(KINDS_GROUPS, if (localOnly) latest { it.kind in kinds } else mark, full) + enc + receiptsF
         }
         val kinds = KINDS_MAIN.toSet()
         val since = maxOf(0, latest { it.kind in kinds } - 3600)
@@ -1748,6 +1771,8 @@ class Session(
             Filters.of(kinds = listOf(30078), since = extras, limit = 2000, tags = mapOf("d" to listOf(World.PROFILE_D))),
             // my read state (SPEC 19.27): one replaceable event, always the exact d
             Filters.of(kinds = listOf(ReadState.KIND), authors = listOf(me), limit = 5, tags = mapOf("d" to listOf(ReadState.READ_D))),
+            // my settings (receipts.md §5): the same pattern
+            Filters.of(kinds = listOf(ReceiptSettings.KIND), authors = listOf(me), limit = 5, tags = mapOf("d" to listOf(ReceiptSettings.D))),
             // the admins' channel order with its pins for everyone (SPEC 19.34, docs/one-shape.md §1): published here
             Filters.of(kinds = listOf(30078), limit = 20, tags = mapOf("d" to listOf(World.ORDER_D))),
             // my own pins (docs/one-shape.md §1): the same pattern
@@ -2717,12 +2742,12 @@ class Session(
 
     /** The channel is on screen, scrolled to the newest message, app in the foreground: read up to its newest message. */
     fun markChannelRead(groupId: String) {
-        Unread.channelMark(_world.value, groupId)?.let { readSync.mark('c', groupId, it) }
+        Unread.channelMark(_world.value, groupId)?.let { readSync.mark('c', groupId, it); receipts.readGroup(groupId) }
     }
 
     /** A thread is on screen: read up to its newest reply (the message itself when there is none). */
     fun markThreadRead(groupId: String, rootId: String) {
-        Unread.threadMark(_world.value, groupId, rootId)?.let { readSync.mark('t', rootId, it) }
+        Unread.threadMark(_world.value, groupId, rootId)?.let { readSync.mark('t', rootId, it); receipts.readGroup(groupId) }
     }
 
     /** The @Mentions list was opened: seen up to its newest mention. */
@@ -2756,6 +2781,48 @@ class Session(
                 store.putOutbox(OutboxItem(
                     localId = newLocalId(), target = Target.MAIN, kind = PinSync.KIND, content = content,
                     tags = listOf(listOf("d", sh.belfry.core.model.OneShape.PINS_D), Actions.CLIENT_TAG), createdAt = lastCreatedAt,
+                ))
+            }
+            countOutbox()
+            requestFlush()
+        }
+    }
+
+    private inner class ReceiptHost : SessionReceipts.Host {
+        override fun world(): World = _world.value
+        override fun dms(): DmSnapshot = dm.snapshot.value
+        override fun read(): ReadState = readSync.state.value
+        // guests write theirs like members; reading guests, guest mode and the demo write none (receipts.md §2)
+        override fun writes(): Boolean = !localOnly && !reading && !stopped
+        override fun privateGroup(groupId: String): Boolean = privateNow(groupId)
+        override fun newestIn(groupId: String): Long = synchronized(logLock) {
+            log.filter { it.kind != sh.belfry.core.receipts.Receipts.KIND_GROUP && it.kind != sh.belfry.core.receipts.Receipts.KIND_PRIVATE && it.tag("h") == groupId }.maxOfOrNull { it.createdAt } ?: 0
+        }
+        override suspend fun enqueueGroup(groupId: String, kind: Int, tags: List<List<String>>): Boolean = withContext(Dispatchers.Default) {
+            enqueueLock.withLock {
+                // a newer receipt replaces mine still waiting for that group (only one counts)
+                for (o in store.outbox()) if (o.kind == kind && o.status == OutboxStatus.QUEUED && o.tags.any { it.size >= 2 && it[0] == "h" && it[1] == groupId }) store.dropOutbox(o.localId)
+                lastCreatedAt = Outbox.nextCreatedAt(lastCreatedAt, clock())
+                store.putOutbox(OutboxItem(localId = newLocalId(), target = Target.GROUPS, kind = kind, content = "", tags = tags + listOf(Actions.CLIENT_TAG), createdAt = lastCreatedAt))
+            }
+            countOutbox()
+            requestFlush()
+            true
+        }
+        override suspend fun sendDm(conv: String, tags: List<List<String>>): Boolean = dm.sendReceipt(conv, tags)
+    }
+
+    private inner class SettingsHost : ReceiptSettings.Host {
+        override fun shared(): Boolean = !localOnly && !reading && !stopped && !(_guest.value != null && _world.value.amGuest)
+        override suspend fun encryptToSelf(text: String): String = signer.nip44Encrypt(me, text)
+        override suspend fun decryptFromSelf(payload: String): String = signer.nip44Decrypt(me, payload)
+        override suspend fun publish(content: String, minCreatedAt: Long) = withContext(Dispatchers.Default) {
+            enqueueLock.withLock {
+                for (o in store.outbox()) if (o.kind == ReceiptSettings.KIND && o.status == OutboxStatus.QUEUED && o.tags.any { it.size >= 2 && it[0] == "d" && it[1] == ReceiptSettings.D }) store.dropOutbox(o.localId)
+                lastCreatedAt = Outbox.nextCreatedAt(maxOf(lastCreatedAt, minCreatedAt - 1), clock())
+                store.putOutbox(OutboxItem(
+                    localId = newLocalId(), target = Target.MAIN, kind = ReceiptSettings.KIND, content = content,
+                    tags = listOf(listOf("d", ReceiptSettings.D), Actions.CLIENT_TAG), createdAt = lastCreatedAt,
                 ))
             }
             countOutbox()

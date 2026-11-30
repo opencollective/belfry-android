@@ -371,6 +371,8 @@ class DmSnapshot(
     val unreadableCount: Int = 0,
     /** My e-mails between "out" and the belfry's answer (UI-69), by email-id. */
     val mailOut: Map<String, MailOut> = emptyMap(),
+    /** Who opened my e-mails (receipts.md §4, the belfry's 8577 opened reports): email-id → address (lower case) → opened_at. */
+    val opened: Map<String, Map<String, Long>> = emptyMap(),
 ) {
     /** Where my e-mail EMAIL_ID stands between "out" and the belfry's answer, at NOW_S (null: nothing to say). */
     fun mailState(emailId: String?, nowS: Long): sh.belfry.core.outbox.MailConfirm.State? {
@@ -677,6 +679,18 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     @Volatile private var readState: ReadState = ReadState.EMPTY
     /** Told when a conversation is read up to a time (Session moves the shared read state). */
     @Volatile var onRead: ((conv: String, at: Long) -> Unit)? = null
+
+    /**
+     * A receipt (kind 8576, receipts.md §3) opened from a people conversation's copy: CONV it belongs to (its p tags plus
+     * its author are exactly that conversation's people; never a new one), its author, tags, created_at. Never shown.
+     */
+    @Volatile var onReceipt: ((conv: String, author: String, tags: List<List<String>>, createdAt: Long) -> Unit)? = null
+
+    /** My read receipts are off (receipts.md §5): my 1301 rumors carry ["receipts", "off"]. */
+    @Volatile var receiptsOff: () -> Boolean = { false }
+
+    /** Who opened my e-mails (8577), by email-id → address → opened_at. */
+    private val opened = HashMap<String, MutableMap<String, Long>>()
     private val channelSends = HashSet<String>() // email-ids sent as a shared inbox, still without a report
     /** My e-mails between "out" and the belfry's answer, by email-id (UI-69; kept: [K_MAILOUT]). */
     private val mailOut = LinkedHashMap<String, MailOut>()
@@ -792,6 +806,9 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         parseJsonOrNull(store.get(K_KEPT3) ?: "").arr()?.forEach { el -> el.obj()?.let { Event.fromJson(it) }?.let { kept3[it.id] = it } }
         heldFrom(store.get(K_ENCOUT), encOut)
         parseJsonOrNull(store.get(K_MAILOUT) ?: "").arr()?.forEach { el -> el.obj()?.let(MailOut::fromJson)?.let { mailOut[it.emailId] = it } }
+        parseJsonOrNull(store.get(K_OPENED) ?: "").obj()?.forEach { (id, v) ->
+            v.obj()?.forEach { (a, t) -> t.long()?.let { opened.getOrPut(id) { HashMap() }[a] = it } }
+        }
         backlog.addAll(kept.values) // tried again at each start
         backlog.addAll(kept3.values)
         // a message marked pending whose wraps are gone from the outbox is out
@@ -818,6 +835,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 if (kept3Ids != kept3Written) { store.set(K_KEPT3, JsonArray(kept3.values.map { it.toJson() }).toString()); kept3Written = kept3Ids }
                 store.set(K_ENCOUT, heldJson(encOut))
                 store.set(K_MAILOUT, JsonArray(mailOut.values.map { it.toJson() }).toString())
+                store.set(K_OPENED, buildJsonObject { for ((id, m) in opened) put(id, buildJsonObject { for ((a, t) in m) put(a, JsonPrimitive(t)) }) }.toString())
                 store.set(K_REFUSED, buildJsonObject {
                     for ((rid, h) in refused) put(rid, buildJsonObject {
                         put("rumor", h.rumor.toJson()); put("to", JsonArray(h.to.map { JsonPrimitive(it) })); put("self", JsonPrimitive(h.self)); put("conv", JsonPrimitive(h.conv))
@@ -834,7 +852,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             }
             DmSnapshot(items.values.toList(), HashMap(reports), readState, host.me, host.now(), reacts.values.toList(), locked.size,
                 openingCount = kept3State.values.count { it == K3_OPENING }, unreadableCount = kept3State.values.count { it == K3_UNREADABLE },
-                mailOut = HashMap(mailOut))
+                mailOut = HashMap(mailOut), opened = opened.mapValues { HashMap(it.value) })
         }
         _snapshot.value = snap
     }
@@ -971,6 +989,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     }
 
     private suspend fun takeEnc3Rumor(rumor: Event) {
+        if (rumor.kind == Enc.RECEIPT_KIND) { receiptRumor(rumor); return }
         if (rumor.kind == 7 || rumor.kind == 5) { synchronized(lock) { reactionRumor(rumor) }; return }
         if (rumor.kind != 14 && rumor.kind != DmFiles.KIND && rumor.kind != 1301) return
         // e-mail in (§10): the belfry key is the sender (service); its mail is placed like the bridge's
@@ -1008,6 +1027,40 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         process()
     }
 
+    /**
+     * A receipt rumor (8576, receipts.md §3): it belongs to the conversation whose people are exactly its p tags plus its
+     * author, and never creates one; never a message, never unread. Handed to [onReceipt].
+     */
+    private fun receiptRumor(rumor: Event) {
+        val me = host.me
+        val p = rumor.tags.filter { it.size >= 2 && it[0] == "p" }.map { it[1] }
+        if (rumor.pubkey != me && me !in p) return
+        val convs = synchronized(lock) { items.values.map { it.conv }.filter { !MailThreads.isMail(it) }.toSet() }
+        val byKey = convs.associateBy { sh.belfry.core.receipts.Receipts.peopleKey(MailThreads.peers(it) + me) }
+        val key = sh.belfry.core.receipts.Receipts.conversation(p, rumor.pubkey, byKey.keys.map { it.split(",") }) ?: return
+        val conv = byKey[key] ?: return
+        if (conv == sh.belfry.core.model.Notes.conv(me)) return // Notes: no receipts
+        onReceipt?.invoke(conv, rumor.pubkey, rumor.tags, rumor.createdAt)
+    }
+
+    private fun receiptsOffTag(): List<List<String>> = if (receiptsOff()) listOf(listOf("receipts", "off")) else emptyList()
+
+    /**
+     * My receipt in people conversation CONV (receipts.md §3): a kind 8576 rumor with the conversation's own p tags and
+     * TAGS, sent the way its messages go (every outer event silent + receipt, a copy for my devices). Nothing while
+     * the conversation is held (a device waiting, a list unknown): false.
+     */
+    suspend fun sendReceipt(conv: String, tags: List<List<String>>): Boolean {
+        if (MailThreads.isMail(conv) || conv == sh.belfry.core.model.Notes.conv(host.me)) return false
+        if (!host.localOnly && host.encWrite(conv) is EncWrite.Hold) return false
+        val to = MailThreads.peers(conv).filter { it != host.me }
+        if (to.isEmpty()) return false
+        val rumor = GiftWrap.rumor(Enc.RECEIPT_KIND, host.me, to.map { listOf("p", it) } + tags, "", host.now())
+        val went = try { deliver(rumor, to, self = true, conv = conv) } catch (e: Exception) { false }
+        if (!went) synchronized(lock) { held.remove(rumor.id) } // a held receipt is dropped, never sent later
+        return went
+    }
+
     /** Messages held on this device (format 3 tries them again when lists change). */
     fun hasHeld(): Boolean = synchronized(lock) { held.isNotEmpty() }
 
@@ -1027,6 +1080,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             }
             return
         }
+        if (rumor.kind == Enc.RECEIPT_KIND) { receiptRumor(rumor); return }
         if (rumor.kind in sh.belfry.core.sealed.Sealing.SHARED_KINDS) synchronized(lock) { sealedRumors[rumor.id] = rumor }
         if (rumor.kind == 7 || rumor.kind == 5) { synchronized(lock) { reactionRumor(rumor) }; return }
         val d = readRumor(rumor) ?: return
@@ -1080,6 +1134,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             if (!late && !clear) synchronized(lock) { reactionRumor(rumor, plain = true) } // after sealing or a key: ignored
             return null
         }
+        if (rumor.kind == Enc.RECEIPT_KIND) { if (!late && !clear) receiptRumor(rumor); return null }
         if (synchronized(lock) { rumor.id in items }) return null // never replaces a message held here
         val d = readRumor(rumor) ?: return null
         return d.copy(plain = true, clear = clear, notSealed = late && d.kind == 14)
@@ -1484,7 +1539,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         )
         val target = if (fresh) MailThreads.mailThreadOf(to, subj) else conv
         val emailId = UUID.randomUUID().toString()
-        val rumor = GiftWrap.rumor(1301, me, listOf(listOf("email-id", emailId), listOf("mail-from", myAddress), listOf("rcpt-to", to), listOf("subject", subj)) + belfryPerson(), built.raw, host.now())
+        val rumor = GiftWrap.rumor(1301, me, listOf(listOf("email-id", emailId), listOf("mail-from", myAddress), listOf("rcpt-to", to), listOf("subject", subj)) + belfryPerson() + receiptsOffTag(), built.raw, host.now())
         val refs = if (before != null) listOfNotNull(before.references, before.messageId).joinToString(" ").ifEmpty { null } else null
         set(Dm(rumor.id, target, me, true, rumor.createdAt, 1301, text, subject = subj, emailId = emailId, raw = built.raw, messageId = built.messageId, references = refs, inReplyTo = before?.messageId, verified = true, pending = true))
         synchronized(lock) { reports[emailId] = Report(Report.QUEUED, "Waiting for the connection…"); if (!host.localOnly) putMailOut(MailOut(emailId, rumor.id, to)) }
@@ -1689,7 +1744,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val emailId = UUID.randomUUID().toString()
         val rcpts = (listOf(to) + cc).map { it.trim().lowercase() }.filter { it.contains('@') }.distinct().take(sh.belfry.core.model.OneShape.MAX_RECIPIENTS)
         val tags = listOf(listOf("email-id", emailId), listOf("mail-from", from)) + rcpts.map { listOf("rcpt-to", it) } +
-            listOf(listOf("subject", subject), listOf("e", cardId)) + listOfNotNull(draftId?.let { listOf("draft", it) }) + belfryPerson()
+            listOf(listOf("subject", subject), listOf("e", cardId)) + listOfNotNull(draftId?.let { listOf("draft", it) }) + belfryPerson() + receiptsOffTag()
         val rumor = GiftWrap.rumor(1301, me, tags, built.raw, host.now())
         synchronized(lock) { reports[emailId] = Report(Report.QUEUED, "Sending…"); channelSends.add(emailId); if (!host.localOnly) putMailOut(MailOut(emailId, rumor.id, rcpts.firstOrNull() ?: to)) }
         publish()
@@ -1927,6 +1982,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     suspend fun checkReports() {
         val bridge = host.bridgeKey() ?: return
         if (host.localOnly) return
+        try { checkOpened(bridge) } catch (e: Exception) { /* next check */ }
         val open = synchronized(lock) {
             (items.values.filter { it.mine && it.emailId != null && (reports[it.emailId]?.status ?: Report.QUEUED) == Report.QUEUED }.map { it.emailId!! } + channelSends +
                 mailOut.values.filter { !it.confirmed && it.sentAt != null }.map { it.emailId }).distinct()
@@ -1954,7 +2010,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 val status = body.s("status") ?: continue
                 if (status !in setOf(Report.DELIVERED, Report.FAILED, Report.DELAYED, Report.QUEUED)) continue
                 // the bridge's own words about a delivery (an SMTP answer); kept short
-                val details = (body.s("details")?.takeIf { it.isNotEmpty() } ?: body.s("smtp_response") ?: "").take(300)
+                val details = (body.s("details")?.takeIf { it.isNotEmpty() } ?: body.s("smtp_response") ?: "").take(1000)
                 synchronized(lock) {
                     reports[r] = Report(status, details, e.createdAt)
                     if (status != Report.QUEUED) channelSends.remove(r)
@@ -1962,6 +2018,51 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                     mailOut[r]?.let { if (status == Report.QUEUED) mailOut[r] = it.copy(confirmed = true) else mailOut.remove(r) }
                 }
                 changed = true
+            } catch (x: Exception) {
+                // not mine
+            }
+        }
+        if (changed) publish()
+    }
+
+    /**
+     * The belfry's opened reports (kind 8577, receipts.md §4) for my delivered e-mails of the last 30 days: read like
+     * the 7679 (`{kinds:[8577], authors:[belfry], "#r":[ids]}`, encrypted to the same key), one per recipient, first
+     * opening only; kept in [DmSnapshot.opened].
+     */
+    private suspend fun checkOpened(bridge: String) {
+        val since = host.now() - OPENED_DAYS * 86400
+        val ids = synchronized(lock) {
+            (items.values.filter { it.mine && it.emailId != null && it.at >= since && reports[it.emailId]?.status == Report.DELIVERED }.map { it.emailId!! } +
+                reports.filter { it.value.status == Report.DELIVERED && (it.value.at ?: 0) >= since }.keys).distinct()
+        }
+        if (ids.isEmpty()) return
+        val filter = buildJsonObject {
+            put("kinds", buildJsonArray { add(JsonPrimitive(sh.belfry.core.receipts.Receipts.KIND_OPENED)) })
+            put("authors", buildJsonArray { listOfNotNull(bridge, host.belfryKey()).distinct().forEach { add(JsonPrimitive(it)) } })
+            put("#r", buildJsonArray { ids.takeLast(50).forEach { add(JsonPrimitive(it)) } })
+        }
+        var changed = false
+        for (e in host.queryMain(filter)) {
+            try {
+                val r = e.tag("r") ?: continue
+                if (r !in ids) continue
+                val peer = e.tag("ephemeral-pubkey") ?: continue
+                val body: JsonObject = if (e.tag("lb") != null || e.pubkey == host.belfryKey() && host.belfryKey() != bridge) {
+                    when (val got = sh.belfry.core.sealed.Sealing.openReport(e, host.belfryKey(), host.sealed?.keys ?: sh.belfry.core.sealed.KeyChain())) {
+                        is sh.belfry.core.sealed.Sealing.Report.Opened -> got.body
+                        sh.belfry.core.sealed.Sealing.Report.Signer -> parseJsonOrNull(host.signer.nip44Decrypt(peer, e.content)).obj() ?: continue
+                        else -> continue
+                    }
+                } else parseJsonOrNull(host.signer.nip44Decrypt(peer, e.content)).obj() ?: continue
+                if (body.s("status") != "opened") continue
+                val who = body.s("recipient")?.trim()?.lowercase()?.takeIf { it.contains('@') } ?: continue
+                val at = body["opened_at"].long() ?: e.createdAt
+                synchronized(lock) {
+                    val m = opened.getOrPut(r) { HashMap() }
+                    if (m[who] == null || at < m[who]!!) { m[who] = at; changed = true }
+                    while (opened.size > MAX_MAILOUT * 4) opened.remove(opened.keys.first())
+                }
             } catch (x: Exception) {
                 // not mine
             }
@@ -2012,6 +2113,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         const val K_ITEMS = "dm-items"
         const val K_SEEN = "dm-seen"
         const val K_REPORTS = "dm-reports"
+        const val K_OPENED = "dm-opened"
+        const val OPENED_DAYS = 30L
         const val K_READ = "dm-read"
         const val K_REACTS = "dm-reactions"
         const val K_GONE = "dm-reactions-gone"

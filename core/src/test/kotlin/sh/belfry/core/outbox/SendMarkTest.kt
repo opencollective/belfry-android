@@ -90,6 +90,21 @@ class SendMarkTest {
     }
 
     @Test
+    fun notPickedUpYetOnlyForSomeoneWhoseAppWritesReceiptsAfterTwoMinutes() {
+        val writes = Recipient("Lina Moreau", writes = true)
+        val f = DetailsFacts(MarkFacts(SendPlace.DM, people = listOf(writes)), "Message to Lina Moreau", "Today", 100, arrivedAt = 101, now = 101 + 119)
+        assertNull(SendDetailsBuilder.of(f, ::t, ::sec).steps[2].sub, "not yet two minutes")
+        assertEquals(SendDetailsText.NOT_PICKED_UP, SendDetailsBuilder.of(f.copy(now = 101 + 120), ::t, ::sec).steps[2].sub)
+        // an app that has sent none: never
+        val silent = f.copy(mark = MarkFacts(SendPlace.DM, people = listOf(lina)), now = 101 + 600)
+        assertNull(SendDetailsBuilder.of(silent, ::t, ::sec).steps[2].sub)
+        // several: the person's row
+        val group = DetailsFacts(MarkFacts(SendPlace.GROUP, people = listOf(Recipient("Ana", 101), Recipient("Ben", writes = true), Recipient("Lou"))),
+            "Message to Ladder crew", "Today", 100, 101, now = 400)
+        assertEquals(listOf("Delivered t101", "Not picked up yet", "Waiting"), SendDetailsBuilder.of(group, ::t, ::sec).people.map { it.state })
+    }
+
+    @Test
     fun severalPeopleListedReadFirst() {
         val people = listOf(Recipient("Lina Moreau"), Recipient("Ana Silva", 140), Recipient("Ben Okafor", 140, 160))
         val d = SendDetailsBuilder.of(DetailsFacts(MarkFacts(SendPlace.GROUP, people = people), "Message to Ladder crew", "Today", 140, 140), ::t, ::sec)

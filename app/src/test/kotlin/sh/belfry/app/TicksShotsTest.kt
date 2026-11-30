@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.junit.Test
+import sh.belfry.core.nostr.withId
 import sh.belfry.app.ui.chat.ChannelScreen
 import sh.belfry.app.ui.chat.SendDetailsContent
 import sh.belfry.app.ui.chat.SendMarkGlyph
@@ -91,6 +92,26 @@ class TicksShotsTest : DemoShots() {
     @Test fun sheetEmailSeveral() = sheet("ticks-sheet-email-several", DetailsFacts(
         MarkFacts(SendPlace.EMAIL, people = listOf(Recipient("Lou", t0, t0 + 1020), Recipient("office@parkfriends.example", t0))),
         "E-mail to Lou and the park office", "Today", t0, t0, mailStatus = SendDetailsBuilder.REPORT_DELIVERED, mailAt = t0))
+
+    /** messages/ticks-setting: Me › Privacy › Read receipts, next to Typing. */
+    @Test fun setting() = demoShot("ticks-setting") { sh.belfry.app.ui.people.PrivacyScreen() }
+
+    /** messages/ticks-sheet-channel-a: "Read by 3 of …" from the members' 38576 in the demo, a row per person. */
+    @Test fun channelReadBy() {
+        val m = myMessage("Who has the key to the shed?")
+        val others = world.group(Demo.GENERAL)!!.members.filter { it != session.me }.take(7)
+        val receipts = others.mapIndexed { i, pk ->
+            val read = if (i < 3) m.at + 60L * (i + 1) else 0L
+            sh.belfry.core.nostr.Event("", pk, m.at + 30 + i, 38576, listOf(listOf("d", Demo.GENERAL), listOf("h", Demo.GENERAL),
+                listOf("delivered", if (i < 6) (m.at + i).toString() else "1"), listOf("read", read.toString())), "").withId()
+        }
+        session.demoAddEvents(receipts)
+        demoScreenShot("ticks-sheet-channel-a", act = {
+            compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("send-mark-" + m.id), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNode(hasTestTag("send-mark-" + m.id), useUnmergedTree = true).performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithText("People", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
+        }) { ChannelScreen(Demo.GENERAL, onMenu = {}) }
+    }
 
     private fun sheet(name: String, f: DetailsFacts) {
         val d = SendDetailsBuilder.of(f, ::time, ::secs)

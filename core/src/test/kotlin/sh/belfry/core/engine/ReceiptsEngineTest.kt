@@ -1,0 +1,228 @@
+package sh.belfry.core.engine
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import sh.belfry.core.dm.Dm
+import sh.belfry.core.dm.DmSnapshot
+import sh.belfry.core.model.World
+import sh.belfry.core.model.WorldContext
+import sh.belfry.core.nostr.Event
+import sh.belfry.core.nostr.withId
+import sh.belfry.core.read.ReadState
+import sh.belfry.core.receipts.ReadValue
+import sh.belfry.core.receipts.Receipt
+import sh.belfry.core.receipts.ReceiptGates
+import sh.belfry.core.receipts.ReceiptPeople
+import sh.belfry.core.store.MemoryStore
+import sh.belfry.core.store.Store
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.fail
+
+/** receipts.md: the book (reading, "up to"), and both writers with their gates switched on (they ship off). */
+class ReceiptsEngineTest {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val me = "a".repeat(64)
+    private val bob = "b".repeat(64)
+    private val carol = "c".repeat(64)
+    private val relay = "d".repeat(64)
+    private val g = "garden"
+    private val now = System.currentTimeMillis() / 1000
+
+    @AfterTest
+    fun tearDown() {
+        ReceiptGates.groupWriter = false
+        ReceiptGates.privateWriter = false
+        scope.cancel()
+    }
+
+    private fun ev(pk: String, at: Long, kind: Int, tags: List<List<String>>, content: String = ""): Event = Event("", pk, at, kind, tags, content).withId()
+
+    private val base = listOf(
+        ev(relay, 10, 39000, listOf(listOf("d", g), listOf("name", "garden"))),
+        ev(relay, 10, 39002, listOf(listOf("d", g), listOf("p", me), listOf("p", bob), listOf("p", carol))),
+    )
+    private val bobSays = ev(bob, now - 30, 9, listOf(listOf("h", g)), "Who has the key?")
+    private val mine = ev(me, now - 20, 9, listOf(listOf("h", g)), "I do")
+
+    private inner class FakeHost(var events: List<Event>, var dms: DmSnapshot = DmSnapshot.empty(me), var isPrivate: Boolean = false) : SessionReceipts.Host {
+        val groupSent = CopyOnWriteArrayList<Pair<Int, List<List<String>>>>()
+        val dmSent = CopyOnWriteArrayList<Pair<String, List<List<String>>>>()
+        var read = ReadState(s = 0)
+        override fun world(): World = World(events, emptyList(), WorldContext(me = me, domain = "belfry.example"))
+        override fun dms(): DmSnapshot = dms
+        override fun read(): ReadState = read
+        override fun writes(): Boolean = true
+        override fun privateGroup(groupId: String): Boolean = isPrivate
+        override fun newestIn(groupId: String): Long = events.filter { it.tag("h") == groupId }.maxOf { it.createdAt }
+        override suspend fun enqueueGroup(groupId: String, kind: Int, tags: List<List<String>>): Boolean { groupSent.add(kind to tags); return true }
+        override suspend fun sendDm(conv: String, tags: List<List<String>>): Boolean { dmSent.add(conv to tags); return true }
+    }
+
+    private object Local : ReceiptSettings.Host {
+        override fun shared(): Boolean = false
+        override suspend fun encryptToSelf(text: String) = text
+        override suspend fun decryptFromSelf(payload: String) = payload
+        override suspend fun publish(content: String, minCreatedAt: Long) {}
+    }
+
+    private fun receipts(store: Store, host: FakeHost): SessionReceipts =
+        SessionReceipts(store, scope, me, { now }, host, Local).also { r ->
+            for (w in listOf(r.groupWriter, r.dmWriter)) { w.debounceMs = 10; w.gapMs = 0; w.spacingMs = 0 }
+        }
+
+    private suspend fun until(what: String, cond: () -> Boolean) {
+        if (withTimeoutOrNull(5_000) { while (!cond()) delay(10); true } != true) fail("timed out waiting for: $what")
+    }
+
+    private fun tag(tags: List<List<String>>, k: String) = tags.firstOrNull { it[0] == k }?.get(1)
+
+    @Test
+    fun theGroupWriterIsOffUntilItsGateIsOn() = runBlocking {
+        val host = FakeHost(base + bobSays + mine)
+        val r = receipts(MemoryStore(), host)
+        r.offer(listOf(bobSays))
+        delay(200)
+        assertTrue(host.groupSent.isEmpty(), "the gate is off: nothing written")
+    }
+
+    @Test
+    fun theGroupWriterWritesA38576WhenAValueMovesAndNeverTheSameTwice() = runBlocking {
+        ReceiptGates.groupWriter = true
+        val store = MemoryStore()
+        val host = FakeHost(base + bobSays + mine)
+        host.read = ReadState(s = 0).mark('c', g, now - 30)
+        val r = receipts(store, host)
+        r.offer(listOf(bobSays))
+        until("a receipt") { host.groupSent.size == 1 }
+        val (kind, tags) = host.groupSent.single()
+        assertEquals(38576, kind)
+        assertEquals(g, tag(tags, "d"))
+        assertEquals(g, tag(tags, "h"))
+        assertEquals((now - 20).toString(), tag(tags, "delivered"))
+        assertEquals((now - 30).toString(), tag(tags, "read"))
+        // the same values again: never sent
+        r.offer(listOf(bobSays))
+        delay(200)
+        assertEquals(1, host.groupSent.size)
+        // ... also after a restart (the last sent is kept)
+        val again = receipts(store, host)
+        again.offer(listOf(bobSays))
+        delay(200)
+        assertEquals(1, host.groupSent.size)
+        // reading moves it forward
+        host.read = host.read.mark('c', g, now - 20)
+        again.readGroup(g)
+        until("a second receipt") { host.groupSent.size == 2 }
+        assertEquals((now - 20).toString(), tag(host.groupSent[1].second, "read"))
+        // my receipts off: ["read","off"], delivered still sent
+        again.settings.set(false)
+        again.readGroup(g)
+        until("off") { host.groupSent.size == 3 }
+        assertEquals("off", tag(host.groupSent[2].second, "read"))
+        assertNotNull(tag(host.groupSent[2].second, "delivered"))
+    }
+
+    @Test
+    fun myOwnMessageOrAReceiptNeverTriggersAWrite() = runBlocking {
+        ReceiptGates.groupWriter = true
+        val host = FakeHost(base + bobSays + mine)
+        val r = receipts(MemoryStore(), host)
+        r.offer(listOf(mine, ev(bob, now, 38576, listOf(listOf("d", g), listOf("h", g), listOf("delivered", "1")))))
+        delay(200)
+        assertTrue(host.groupSent.isEmpty())
+    }
+
+    @Test
+    fun aPrivateGroupsReceiptIsAn8576BehindThePrivateGate() = runBlocking {
+        ReceiptGates.groupWriter = true
+        val host = FakeHost(base + bobSays + mine, isPrivate = true)
+        val r = receipts(MemoryStore(), host)
+        r.offer(listOf(bobSays))
+        delay(200)
+        assertTrue(host.groupSent.isEmpty(), "the private gate is off")
+        ReceiptGates.privateWriter = true
+        r.offer(listOf(bobSays))
+        until("an 8576") { host.groupSent.size == 1 }
+        assertEquals(8576, host.groupSent.single().first)
+        assertNull(tag(host.groupSent.single().second, "d"))
+        assertEquals(g, tag(host.groupSent.single().second, "h"))
+    }
+
+    @Test
+    fun overAHundredMembersNothingIsWritten() = runBlocking {
+        ReceiptGates.groupWriter = true
+        val many = ev(relay, 11, 39002, listOf(listOf("d", g), listOf("p", me)) + (1..101).map { listOf("p", it.toString().padStart(64, '0')) })
+        val host = FakeHost(base + many + bobSays + mine)
+        val r = receipts(MemoryStore(), host)
+        r.offer(listOf(bobSays))
+        delay(200)
+        assertTrue(host.groupSent.isEmpty())
+    }
+
+    @Test
+    fun thePeopleWriterSendsAn8576WhenSomeoneElsesMessageArrives() = runBlocking {
+        val conv = "n:$bob"
+        fun snap(vararg d: Dm) = DmSnapshot(d.toList(), emptyMap(), ReadState.EMPTY, me)
+        val first = Dm("r1", conv, bob, false, now - 60, 14, "Hi")
+        val second = Dm("r2", conv, bob, false, now - 10, 14, "There?")
+        val store = MemoryStore()
+        val host = FakeHost(base, snap(first))
+        val r = receipts(store, host)
+        r.dmsChanged(host.dms) // the first look: nothing moved yet
+        host.dms = snap(first, second)
+        r.dmsChanged(host.dms)
+        delay(200)
+        assertTrue(host.dmSent.isEmpty(), "the gate is off")
+        ReceiptGates.privateWriter = true
+        host.dms = snap(first, second, Dm("r3", conv, bob, false, now - 5, 14, "Hello?"))
+        r.dmsChanged(host.dms)
+        until("an 8576") { host.dmSent.size == 1 }
+        assertEquals(conv, host.dmSent.single().first)
+        assertEquals((now - 5).toString(), tag(host.dmSent.single().second, "delivered"))
+        // equal: never again
+        r.readConv(conv)
+        delay(200)
+        assertEquals(1, host.dmSent.size)
+        // Notes to myself: never
+        assertNull(r.dmValues("n:$me"))
+    }
+
+    @Test
+    fun theBookKeepsTheHighestValuesEverSeenAndOnlyMembersCount() {
+        val host = FakeHost(base + mine)
+        val r = receipts(MemoryStore(), host)
+        r.offer(listOf(
+            ev(bob, now - 5, 38576, listOf(listOf("d", g), listOf("h", g), listOf("delivered", (now - 20).toString()), listOf("read", (now - 20).toString()))),
+            // a racing device's newer, lower copy: not a step back
+            ev(bob, now - 1, 38576, listOf(listOf("d", g), listOf("h", g), listOf("delivered", "100"), listOf("read", "100"))),
+            ev(carol, now - 4, 38576, listOf(listOf("d", g), listOf("h", g), listOf("delivered", (now - 20).toString()), listOf("read", "50"))),
+            // not a member: ignored where it is read
+            ev("e".repeat(64), now - 4, 38576, listOf(listOf("d", g), listOf("h", g), listOf("delivered", now.toString()), listOf("read", now.toString()))),
+        ))
+        assertEquals(Receipt(now - 20, ReadValue.At(now - 20)), r.book.of(ReceiptBook.group(g))[bob]!!.receipt)
+        val f = ReceiptPeople.group(host.world(), g, now - 20, null, r.book.state.value, myOff = false)
+        assertEquals(listOf(true, true), f.people.map { it.deliveredAt != null })
+        assertEquals(listOf(true, false), f.people.map { it.readAt != null })
+        assertEquals(now - 5, f.people.first { it.readAt != null }.readAt, "read at the copy that first reached it")
+        // kept across restarts
+        assertEquals(r.book.state.value, ReceiptBook(MemoryStore().also { it.set(ReceiptBook.K_BOOK, ReceiptBook.serialize(r.book.state.value)) }).state.value)
+    }
+
+    @Test
+    fun aPeopleReceiptIsKeptForItsConversation() {
+        val r = receipts(MemoryStore(), FakeHost(base))
+        r.dmReceipt("n:$bob", bob, listOf(listOf("p", me), listOf("delivered", "10"), listOf("read", "off")), now)
+        assertEquals(Receipt(10, ReadValue.Off), r.book.of(ReceiptBook.conv("n:$bob"))[bob]!!.receipt)
+    }
+}

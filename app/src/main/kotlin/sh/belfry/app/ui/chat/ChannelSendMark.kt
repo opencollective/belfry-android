@@ -1,6 +1,7 @@
 package sh.belfry.app.ui.chat
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,10 +40,16 @@ internal fun rememberChannelMark(groupId: String, m: Message, pending: OutboxIte
     if (m.pubkey != world.me) return null
     if (pending == null && m.special != Special.None) return null
     val line = if (pending != null && pending.status != OutboxStatus.FAILED) rememberSendLine(pending.localId, pending.tries) else null
-    val members = world.group(groupId)?.members?.size ?: 0
+    val session = LocalSession.current
+    val book by session.receiptBook.collectAsState()
+    val receiptsOn by session.readReceipts.collectAsState()
+    // receipts.md §2: the members' 38576 (a private group's 8576), "up to"; a reply follows its thread's entry
+    val got = remember(groupId, m.id, book, receiptsOn, world) {
+        sh.belfry.core.receipts.ReceiptPeople.group(world, groupId, m.at, World.rootOf(m.ev), book, myOff = !receiptsOn)
+    }
     return MarkFacts(
         SendPlace.CHANNEL, waiting = pending != null, failed = pending?.status == OutboxStatus.FAILED || line?.retry == true,
-        large = members > SendMarks.LARGE,
+        people = got.people, receiptsOn = receiptsOn, large = got.large,
     )
 }
 
@@ -65,6 +72,7 @@ internal fun channelDetails(session: Session, world: World, groupId: String, m: 
         error = item?.error ?: if (mark == SendMark.FAILED) p?.lastSaid else null,
         step = p?.step, tries = maxOf(p?.tries ?: 0, item?.tries ?: 0), byYou = localId?.let { session.triesByYou(it) } ?: 0,
         lastTryWall = p?.tryWall ?: 0, online = online, offlineSince = session.offlineSince, connection = connection, text = m.text,
+        now = session.now(),
     )
     return SendDetailsBuilder.of(f, { ChatFormat.time(world, it) }, { SendWhy.clock(it, world.ctx.zone, seconds = true) })
 }

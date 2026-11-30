@@ -64,6 +64,8 @@ data class DetailsFacts(
     /** Try again can do something (MSG-82: a message with no send job left that can't be written again: Discard only). */
     val retryable: Boolean = true,
     val text: String = "",
+    /** Now (seconds), for "Not picked up yet" two minutes after the belfry took it; null: never said. */
+    val now: Long? = null,
 )
 
 /** Every word of the send details (the same on the three apps; Messages canvas "sending shown with ticks"). */
@@ -79,6 +81,10 @@ object SendDetailsText {
     const val OPENED_CAVEAT = "Mail programs may fetch or block pictures on their own, so this can be wrong"
     /** The Delivered step of an e-mail the relay took, with no report from the belfry 2 minutes later (still one grey tick). */
     const val UNCONFIRMED = "The belfry has not confirmed yet"
+    /** receipts.md §2: on the Delivered step, only for someone whose app writes receipts, 2 minutes after the belfry took it. */
+    const val NOT_PICKED_UP = "Not picked up yet: the phone may be off or offline"
+    const val NOT_PICKED_UP_ROW = "Not picked up yet"
+    const val PICKUP_S = 120L
     const val PEOPLE = "People"
     const val RECIPIENTS = "Recipients"
     const val TRIES = "Tries"
@@ -180,7 +186,8 @@ object SendDetailsBuilder {
         }
 
         val several = m.people.size > 1
-        val people = if (several) personLines(m, mail, time) else emptyList()
+        val late = f.now != null && mark != SendMark.CLOCK && mark != SendMark.FAILED && f.now - (f.arrivedAt ?: f.writtenAt) >= SendDetailsText.PICKUP_S
+        val people = if (several) personLines(m, mail, time, late) else emptyList()
         return SendDetails(
             mark = mark, title = SendMarks.title(mark, m), what = f.what + " · " + f.day, steps = steps, facts = facts,
             peopleTitle = if (several) (if (mail) SendDetailsText.RECIPIENTS else SendDetailsText.PEOPLE) else null, people = people,
@@ -234,7 +241,10 @@ object SendDetailsBuilder {
             StepState.WAITING -> SendDetailsText.WAITING
             else -> null
         }
-        steps.add(SendStep(dLabel, dState, dRight))
+        val late = f.now != null && arrived && f.now - (f.arrivedAt ?: f.writtenAt) >= SendDetailsText.PICKUP_S
+        val single = m.people.singleOrNull()
+        val dSub = if (dState == StepState.WAITING && late && single != null && single.writes && single.deliveredAt == null) SendDetailsText.NOT_PICKED_UP else null
+        steps.add(SendStep(dLabel, dState, dRight, dSub))
         if (failed) return // the board: after a failure, the step after it and no further
         if (!m.receiptsOn) {
             steps.add(SendStep("Read", StepState.NOT_YET, null, SendDetailsText.RECEIPTS_OFF))
@@ -295,7 +305,7 @@ object SendDetailsBuilder {
     }
 
     /** People / Recipients: read (opened) first, then delivered, then the others. */
-    private fun personLines(m: MarkFacts, mail: Boolean, time: (Long) -> String): List<PersonLine> =
+    private fun personLines(m: MarkFacts, mail: Boolean, time: (Long) -> String, late: Boolean = false): List<PersonLine> =
         m.people.sortedWith(compareBy({ if (it.readAt != null && m.receiptsOn) 0 else if (it.deliveredAt != null) 1 else 2 }, { it.readAt ?: it.deliveredAt ?: Long.MAX_VALUE }))
             .map { p ->
                 PersonLine(
@@ -304,6 +314,7 @@ object SendDetailsBuilder {
                         p.failed -> "Refused"
                         p.readAt != null && m.receiptsOn -> (if (mail) "Opened " else "Read ") + time(p.readAt)
                         p.deliveredAt != null -> "Delivered " + time(p.deliveredAt)
+                        late && p.writes && !mail -> SendDetailsText.NOT_PICKED_UP_ROW
                         else -> "Waiting"
                     },
                 )

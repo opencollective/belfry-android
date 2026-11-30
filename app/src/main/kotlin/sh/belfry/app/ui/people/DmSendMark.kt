@@ -2,6 +2,7 @@ package sh.belfry.app.ui.people
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -60,11 +61,16 @@ internal fun rememberDmMark(d: Dm, dms: DmSnapshot, world: World): MarkFacts? {
             nowS = session.now()
         }
     }
-    return dmMarkFacts(d, dms, world, notSentLine = line?.retry == true)
+    val book by session.receiptBook.collectAsState()
+    val receiptsOn by session.readReceipts.collectAsState()
+    return dmMarkFacts(d, dms, world, notSentLine = line?.retry == true, book = book, receiptsOn = receiptsOn)
 }
 
 /** The pure part of [rememberDmMark]. */
-internal fun dmMarkFacts(d: Dm, dms: DmSnapshot, world: World, notSentLine: Boolean): MarkFacts {
+internal fun dmMarkFacts(
+    d: Dm, dms: DmSnapshot, world: World, notSentLine: Boolean,
+    book: Map<String, Map<String, sh.belfry.core.receipts.Seen>> = emptyMap(), receiptsOn: Boolean = true,
+): MarkFacts {
     val report = if (d.isMail) dms.report(d.emailId) else null
     // an e-mail the belfry has not confirmed yet stays at one tick: the relay took it (the lead, receipts.md 439d45b)
     val failed = d.failed != null || (d.isMail && report?.status == Report.FAILED) || notSentLine
@@ -77,10 +83,13 @@ internal fun dmMarkFacts(d: Dm, dms: DmSnapshot, world: World, notSentLine: Bool
         else -> SendPlace.DM
     }
     val people = if (d.isMail) {
-        val at = report?.takeIf { it.status == Report.DELIVERED }?.let { it.at ?: d.emailId?.let { id -> dms.mailOut[id] }?.sentAt ?: d.at }
-        listOf(Recipient(dms.convName(d.conv, world), deliveredAt = at, failed = report?.status == Report.FAILED))
-    } else if (place == SendPlace.NOTE) emptyList() else peers.map { Recipient(world.displayName(it)) }
-    return MarkFacts(place, waiting = waiting, failed = failed, people = people)
+        // receipts.md §4: delivered by the 7679, opened by the 8577s (by address)
+        val sentAt = d.emailId?.let { id -> dms.mailOut[id] }?.sentAt ?: d.at
+        val opened = d.emailId?.let { dms.opened[it] }.orEmpty()
+        sh.belfry.core.receipts.ReceiptPeople.email(listOf(dms.mailAddress(d.conv) to dms.convName(d.conv, world)), report?.status, report?.details, report?.at, opened, sentAt)
+    } else if (place == SendPlace.NOTE) emptyList()
+    else sh.belfry.core.receipts.ReceiptPeople.conversation(world, d.conv, peers, d.at, book, myOff = !receiptsOn)
+    return MarkFacts(place, waiting = waiting, failed = failed, people = people, receiptsOn = receiptsOn)
 }
 
 /** "E-mail to Lou (lou@parkfriends.example)", "Message to Lina Moreau", "Note to yourself". */
@@ -117,7 +126,7 @@ internal fun dmDetails(session: Session, rid: String, world: World, facts: MarkF
         arrivedAt = arrivedAt, error = error, step = p?.step, tries = tries, byYou = byYou, lastTryWall = p?.tryWall ?: 0,
         online = online, offlineSince = session.offlineSince, connection = connection,
         mailStatus = report?.status, mailWords = report?.takeIf { it.status != Report.QUEUED }?.details, mailAt = report?.at,
-        unconfirmed = unconfirmed, retryable = retryable, text = d.text,
+        unconfirmed = unconfirmed, retryable = retryable, text = d.text, now = session.now(),
     )
     return SendDetailsBuilder.of(f, { ChatFormat.time(world, it) }, { SendWhy.clock(it, world.ctx.zone, seconds = true) })
 }

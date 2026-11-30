@@ -3,7 +3,10 @@ package sh.belfry.app.ui.people
 import android.content.Context
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -33,7 +36,19 @@ fun PrivacyScreen() {
     val context = LocalContext.current
     val session = LocalSession.current
     var on by remember { mutableStateOf(TypingSetting.on(context)) }
+    val receipts by session.readReceipts.collectAsState()
+    val scope = rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
     Page("Privacy") {
+        // receipts.md §5 (canvas messages/ticks-setting): the account's, on all my devices; off works both ways
+        ActionGroup {
+            SwitchRow(
+                sh.belfry.core.receipts.ReceiptsText.LABEL, receipts,
+                { v -> saving = true; scope.launch { try { session.setReadReceipts(v) } catch (e: Exception) { } finally { saving = false } } },
+                sub = sh.belfry.core.receipts.ReceiptsText.SUB, busy = saving,
+                modifier = Modifier.testTag("privacy-receipts"),
+            )
+        }
         SectionTitle("This phone")
         ActionGroup {
             SwitchRow(

@@ -267,7 +267,31 @@ minSdk 26, JDK 17.
   `Session.triesByYou`; e-mail: `MailOut.tries - 1`); `Session.tryAgainDm`; MSG-82: a DM with no send job left is written
   again on Try again (`DirectMessages.canRetry`; a file or e-mail without one offers only Discard). `Report.at` = the
   report's created_at. Tests `SendMarkTest`, `MailMarksTest`, `MailOneShapeTest` (core), `SendFailuresTest` (app), pictures `TicksShotsTest`.
-  Not built: receipts on the wire (38576 / 8576 / 8577), the Read receipts setting.
+  Receipts and the setting: step 3, below.
+
+- Receipts, step 3 (receipts.md on open-belfry/server main: b3c1fc5, c8b006a, 439d45b; MSG-80…89): the pure rules are
+  `core/receipts/Receipts.kt` (`markFor`, `receiptOf`, `merge`, `movesForward`, `triggers`, `conversation`, `hideWaitingCopy`,
+  `recipients`, `Seen` = per author the values and when each was first reached), a port of the web's `src/core/receiptscore.ts`
+  (open-belfry/chat): change both together. `vectors/receipts.json` is the web's file byte for byte (never edit it; a new copy =
+  update the sha256 pinned in `ReceiptsVectorsTest`, which also checks every `marks` case through the step-1 `SendMarks`).
+  Reading (always on): 38576 on the groups relay (one filter, `{kinds:[38576]}`, no `since`) and a private group's opened 8576
+  come through the log; a people conversation's 8576 rumor through `DirectMessages.receiptRumor` (NIP-17, sealed, 8572; its p
+  set + author must be an existing conversation, never Notes; never a message) → `Session.receiptBook` (`engine/ReceiptBook.kt`,
+  store `receipts-seen`, places `g:<group>` / `d:<conv>`, the highest values ever seen; who counts is decided where it is read:
+  `receipts/ReceiptPeople.kt` — members only, never agents or reading guests, more than 100 = none). E-mail: 8577 opened reports
+  in `DirectMessages.checkOpened` (with every `checkReports`; `DmSnapshot.opened`), a 7679's "Not delivered to a@b: …" lines =
+  per-recipient refusals (`ReceiptPeople.email`, `MailMarks.facts`). The marks and sheets feed `Recipient` (`deliveredAt`,
+  `readAt`, `receiptsOff`, `writes` → "Not picked up yet" 2 minutes after the belfry took it, `SendDetailsText.NOT_PICKED_UP`).
+  The setting: `engine/ReceiptSettings.kt` (30078 `belfry:settings`, NIP-44 to myself through the signer, unknown keys kept;
+  guests / demo: device only) → `Session.readReceipts` / `setReadReceipts`, Me › Privacy (`PrivacyScreen`, words
+  `ReceiptsText`); off = my writers send `["read","off"]`, my 1301s carry `["receipts","off"]` (`DirectMessages.receiptsOff`),
+  no blue on my messages. Writers (`engine/SessionReceipts.kt` + `ReceiptWriter`: 3 s debounce, 10 s per place, 1 s between
+  places, never equal to the last sent, kept in `receipts-sent-groups` / `receipts-sent-dms`; triggered only by others' 9 / 1111
+  of the last 7 days and my reading): the group writer (38576; a private group: 8576 with `h`, sealed like its messages) and the
+  people writer (`DirectMessages.sendReceipt`, nothing while held), **both behind `receipts/ReceiptGates` (`groupWriter`,
+  `privateWriter`), OFF**: the only switches to flip, on the lead's word. Tests `ReceiptsVectorsTest`, `ReceiptsEngineTest`
+  (writers with the gates on), `MailMarksTest`, `SendMarkTest`; pictures `TicksShotsTest` (`setting`, `channelReadBy`).
+  The 38576 subscription is always on (the contract allows "while on screen or not yet blue"): one per person per group.
 
 - Typing indicators (SPEC 19.51, docs/typing.md): pure rules `core/typing/Typing.kt` (`TypingSender`
   when to send, `TypingBoard` who shows, `TypingState.who`), `engine/SessionTyping.kt` (subscriptions,

@@ -1,7 +1,6 @@
 package sh.belfry.core.dm
 
 import sh.belfry.core.outbox.MarkFacts
-import sh.belfry.core.outbox.Recipient
 import sh.belfry.core.outbox.SendPlace
 
 /**
@@ -12,23 +11,25 @@ import sh.belfry.core.outbox.SendPlace
  */
 object MailMarks {
     /**
-     * The facts for EMAIL_ID going to RECIPIENTS (their names or addresses), from this account's SNAPSHOT; null when this
+     * The facts for EMAIL_ID going to RECIPIENTS (address to name), from this account's SNAPSHOT; null when this
      * account knows nothing of it (someone else's reply, or a card from before the email-id tag). In the outbox = the
-     * clock; the relay took it = one tick, also when the belfry has not confirmed yet; delivered = two; failed = the red !.
+     * clock; the relay took it = one tick, also when the belfry has not confirmed yet; delivered = two; opened (8577)
+     * = blue (first tick when some opened it); failed = the red !. RECEIPTS_ON false: no blue (receipts.md §5).
      */
-    fun facts(emailId: String?, recipients: List<String>, snapshot: DmSnapshot): MarkFacts? {
+    fun facts(emailId: String?, recipients: List<Pair<String, String>>, snapshot: DmSnapshot, receiptsOn: Boolean = true): MarkFacts? {
         if (emailId.isNullOrEmpty()) return null
         val r = snapshot.report(emailId)
         val out = snapshot.mailOut[emailId]
         if (r == null && out == null) return null
         val failed = r?.status == Report.FAILED
-        val delivered = r?.takeIf { it.status == Report.DELIVERED }?.let { it.at ?: out?.sentAt ?: 0L }
-        val names = recipients.filter { it.isNotEmpty() }.ifEmpty { listOf(out?.to.orEmpty()) }
+        val rcpts = recipients.filter { it.first.isNotEmpty() || it.second.isNotEmpty() }.ifEmpty { listOf((out?.to.orEmpty()) to (out?.to.orEmpty())) }
+        val people = sh.belfry.core.receipts.ReceiptPeople.email(rcpts, r?.status, r?.details, r?.at, snapshot.opened[emailId].orEmpty(), out?.sentAt ?: 0L)
         return MarkFacts(
             SendPlace.EMAIL,
             waiting = out != null && out.sentAt == null && r?.status != Report.DELIVERED && !failed,
             failed = failed,
-            people = names.map { Recipient(it, deliveredAt = delivered, failed = failed) },
+            people = people,
+            receiptsOn = receiptsOn,
         )
     }
 }

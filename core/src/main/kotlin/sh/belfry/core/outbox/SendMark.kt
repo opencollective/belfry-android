@@ -48,6 +48,8 @@ data class Recipient(
     val readAt: Long? = null,
     val failed: Boolean = false,
     val receiptsOff: Boolean = false,
+    /** Their app has written receipts here before (receipts.md §2: only then "Not picked up yet"). */
+    val writes: Boolean = false,
 )
 
 /** What the mark of one message of mine is computed from: facts the app already has. */

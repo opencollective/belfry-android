@@ -1,0 +1,152 @@
+package sh.belfry.core.engine
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import sh.belfry.core.dm.DmSnapshot
+import sh.belfry.core.mail.MailThreads
+import sh.belfry.core.model.World
+import sh.belfry.core.nostr.Event
+import sh.belfry.core.read.ReadState
+import sh.belfry.core.receipts.ReadValue
+import sh.belfry.core.receipts.Receipt
+import sh.belfry.core.receipts.ReceiptGates
+import sh.belfry.core.receipts.Receipts
+import sh.belfry.core.store.Store
+
+/**
+ * A session's receipts (receipts.md): every receipt seen ([book]: 38576 and a private group's 8576 from the log,
+ * a people conversation's 8576 from the direct messages), my Read receipts setting ([settings]), and my two writers,
+ * each behind its gate ([ReceiptGates]): the group writer (38576; a private group: an 8576 sealed like its messages)
+ * and the people writer (8576). Both ride the outbox; a failure is silent.
+ */
+internal class SessionReceipts(
+    store: Store,
+    private val scope: CoroutineScope,
+    private val me: String,
+    private val clock: () -> Long,
+    private val host: Host,
+    settingsHost: ReceiptSettings.Host,
+) {
+    interface Host {
+        fun world(): World
+        fun dms(): DmSnapshot
+        fun read(): ReadState
+        /** False: nothing is written (guests in guest mode, the demo, a stopped session). */
+        fun writes(): Boolean
+        /** The group is private and written sealed (format 3): its receipt is an 8576. */
+        fun privateGroup(groupId: String): Boolean
+        /** The newest created_at of an event of the group this device has. */
+        fun newestIn(groupId: String): Long
+        /** Queues my receipt for the group (kind and tags as given), replacing one of mine still waiting there. */
+        suspend fun enqueueGroup(groupId: String, kind: Int, tags: List<List<String>>): Boolean
+        suspend fun sendDm(conv: String, tags: List<List<String>>): Boolean
+    }
+
+    val book = ReceiptBook(store)
+    val settings = ReceiptSettings(store, me, scope, settingsHost)
+    val readReceipts: StateFlow<Boolean> get() = settings.readReceipts
+
+    val groupWriter = ReceiptWriter(store, scope, K_SENT_GROUPS, { groupValues(it) }) { g, r -> emitGroup(g, r) }
+    val dmWriter = ReceiptWriter(store, scope, K_SENT_DMS, { dmValues(it) }) { c, r -> host.sendDm(c, Receipts.tags(r)) }
+
+    // the newest message of someone else per conversation, as last seen (a new one moves my delivered)
+    private val dmNewest = HashMap<String, Long>()
+
+    /** Events that arrived in the log: receipts into the book; others' messages move my group receipts (TRIGGER: not at start). */
+    fun offer(fresh: Collection<Event>, trigger: Boolean = true) {
+        val taken = ArrayList<ReceiptBook.Taken>()
+        val moved = HashSet<String>()
+        val weekAgo = clock() - WEEK
+        for (e in fresh) {
+            val h = e.tag("h") ?: continue
+            if (e.kind == Receipts.KIND_GROUP || e.kind == Receipts.KIND_PRIVATE) {
+                Receipts.receiptOf(e.tags)?.let { taken.add(ReceiptBook.Taken(ReceiptBook.group(h), e.pubkey, it, e.createdAt)) }
+            } else if (Receipts.triggers(e.kind, e.pubkey == me) && e.createdAt >= weekAgo) moved.add(h)
+        }
+        book.takeAll(taken)
+        settings.offer(fresh)
+        if (trigger) for (g in moved) groupWriter.changed(g)
+    }
+
+    /** A receipt opened from a people conversation (DirectMessages.onReceipt). */
+    fun dmReceipt(conv: String, author: String, tags: List<List<String>>, createdAt: Long) {
+        Receipts.receiptOf(tags)?.let { book.take(ReceiptBook.conv(conv), author, it, createdAt) }
+    }
+
+    /** The direct messages changed: a newer message from someone else moves my receipt in its conversation. */
+    fun dmsChanged(s: DmSnapshot) {
+        val weekAgo = clock() - WEEK
+        val moved = ArrayList<String>()
+        synchronized(dmNewest) {
+            for (t in s.threads) {
+                if (t.isMail || t.conv == s.notesConv) continue
+                val newest = s.thread(t.conv).lastOrNull { !it.mine && !it.opening }?.at ?: continue
+                val had = dmNewest[t.conv]
+                dmNewest[t.conv] = newest
+                if (had != null && newest > had && newest >= weekAgo) moved.add(t.conv)
+            }
+        }
+        moved.forEach { dmWriter.changed(it) }
+    }
+
+    /** I read in a channel or a thread of GROUP_ID. */
+    fun readGroup(groupId: String) { if (recentFromOthers(groupId)) groupWriter.changed(groupId) }
+
+    /** I read conversation CONV. */
+    fun readConv(conv: String) { if (!MailThreads.isMail(conv)) dmWriter.changed(conv) }
+
+    private fun recentFromOthers(groupId: String): Boolean {
+        val weekAgo = clock() - WEEK
+        return host.world().messages(groupId).any { it.pubkey != me && it.at >= weekAgo }
+    }
+
+    private fun readValue(sec: Char, key: String): ReadValue =
+        if (!settings.readReceipts.value) ReadValue.Off else ReadValue.At(host.read().readUpTo(sec, key, clock()))
+
+    /** What my receipt in GROUP_ID says now (null: nothing to write there). */
+    internal fun groupValues(groupId: String): Receipt? {
+        if (!host.writes()) return null
+        val sealedGroup = host.privateGroup(groupId)
+        if (if (sealedGroup) !ReceiptGates.privateWriter else !ReceiptGates.groupWriter) return null
+        val w = host.world()
+        val g = w.group(groupId) ?: return null
+        if (me !in g.members || g.members.size > Receipts.MAX_MEMBERS) return null
+        if (!recentFromOthers(groupId)) return null
+        val read = host.read()
+        val roots = w.messages(groupId).map { it.id }.toSet()
+        val threads = read.t.filterKeys { it in roots }.entries.sortedByDescending { it.value }.take(Receipts.MAX_THREADS).associate { it.key to it.value }
+        val now = Receipt(host.newestIn(groupId), readValue('c', groupId), if (settings.readReceipts.value) threads else emptyMap())
+        // another device of mine may be ahead: the relay's copy of mine counts too
+        return Receipts.merge(book.of(ReceiptBook.group(groupId))[me]?.receipt, now, nextIsNewer = true)
+    }
+
+    /** What my receipt in people conversation CONV says now (null: nothing to write). */
+    internal fun dmValues(conv: String): Receipt? {
+        if (!host.writes() || !ReceiptGates.privateWriter) return null
+        val s = host.dms()
+        if (MailThreads.isMail(conv) || conv == s.notesConv) return null
+        val list = s.thread(conv)
+        if (list.none { !it.mine && it.at >= clock() - WEEK }) return null
+        val now = Receipt(list.maxOf { it.at }, readValue('d', conv))
+        return Receipts.merge(book.of(ReceiptBook.conv(conv))[me]?.receipt, now, nextIsNewer = true)
+    }
+
+    private suspend fun emitGroup(groupId: String, r: Receipt): Boolean {
+        val sealedGroup = host.privateGroup(groupId)
+        val tags = (if (sealedGroup) listOf(listOf("h", groupId)) else listOf(listOf("d", groupId), listOf("h", groupId))) + Receipts.tags(r)
+        return host.enqueueGroup(groupId, if (sealedGroup) Receipts.KIND_PRIVATE else Receipts.KIND_GROUP, tags)
+    }
+
+    fun stop() { groupWriter.stop(); dmWriter.stop() }
+
+    fun launchDms(flow: StateFlow<DmSnapshot>): kotlinx.coroutines.Job =
+        scope.launch(Dispatchers.Default) { flow.collect { try { dmsChanged(it) } catch (e: Exception) { } } }
+
+    companion object {
+        const val K_SENT_GROUPS = "receipts-sent-groups"
+        const val K_SENT_DMS = "receipts-sent-dms"
+        const val WEEK = 7 * 86400L
+    }
+}

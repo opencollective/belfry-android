@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -215,7 +216,8 @@ private fun SentMailBar(emailId: String, to: String) {
             if (ReplyQueue.sent?.first == emailId) ReplyQueue.sent = null
         }
     }
-    val facts = sh.belfry.core.dm.MailMarks.facts(emailId, listOf(to), dms)
+    val bar = listOf((dms.mailOut[emailId]?.to ?: "") to to)
+    val facts = sh.belfry.core.dm.MailMarks.facts(emailId, bar, dms)
     val mark = facts?.let { sh.belfry.core.outbox.SendMarks.of(it) }
     Column {
         Row(
@@ -223,7 +225,7 @@ private fun SentMailBar(emailId: String, to: String) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("E-mail to $to", Modifier.weight(1f, fill = false).padding(vertical = 6.dp), fontSize = 14.sp, lineHeight = 19.sp, color = c.onAccent)
-            MailSendMark(emailId, to, listOf(to), c.onAccent, "send-mark-mail") { ReplyQueue.sent = null }
+            MailSendMark(emailId, to, bar, c.onAccent, "send-mark-mail") { ReplyQueue.sent = null }
             androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
             if (mark != sh.belfry.core.outbox.SendMark.CLOCK) Text(
                 "OK",
@@ -242,12 +244,13 @@ private fun SentMailBar(emailId: String, to: String) {
  * runs after a Discard.
  */
 @Composable
-internal fun MailSendMark(emailId: String, to: String, recipients: List<String>, grey: androidx.compose.ui.graphics.Color, tag: String = "send-mark-mail", onDiscarded: () -> Unit = {}) {
+internal fun MailSendMark(emailId: String, to: String, recipients: List<Pair<String, String>>, grey: androidx.compose.ui.graphics.Color, tag: String = "send-mark-mail", onDiscarded: () -> Unit = {}) {
     val session = LocalSession.current
     val dms = LocalDms.current
     val world = LocalWorld.current
     val online = sh.belfry.app.ui.nav.LocalStatus.current.online
-    val facts = sh.belfry.core.dm.MailMarks.facts(emailId, recipients, dms) ?: return
+    val receiptsOn by session.readReceipts.collectAsState()
+    val facts = sh.belfry.core.dm.MailMarks.facts(emailId, recipients, dms, receiptsOn) ?: return
     val mark = sh.belfry.core.outbox.SendMarks.of(facts)
     var open by remember(emailId) { mutableStateOf(false) }
     var confirm by remember(emailId) { mutableStateOf(false) }
@@ -272,9 +275,9 @@ internal fun MailSendMark(emailId: String, to: String, recipients: List<String>,
     if (confirm) sh.belfry.app.ui.chat.MailDiscardConfirm(to, { session.discardMail(emailId); onDiscarded() }) { confirm = false }
 }
 
-private fun sentMailDetails(session: Session, world: sh.belfry.core.model.World, emailId: String, to: String, recipients: List<String>, online: Boolean, connection: String): sh.belfry.core.outbox.SendDetails? {
+private fun sentMailDetails(session: Session, world: sh.belfry.core.model.World, emailId: String, to: String, recipients: List<Pair<String, String>>, online: Boolean, connection: String): sh.belfry.core.outbox.SendDetails? {
     val dms = session.dms.value
-    val facts = sh.belfry.core.dm.MailMarks.facts(emailId, recipients, dms) ?: return null
+    val facts = sh.belfry.core.dm.MailMarks.facts(emailId, recipients, dms, session.readReceipts.value) ?: return null
     val r = dms.report(emailId)
     val out = dms.mailOut[emailId]
     val unconfirmed = dms.mailState(emailId, session.now()) == sh.belfry.core.outbox.MailConfirm.State.UNCONFIRMED && online

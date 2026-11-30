@@ -148,6 +148,8 @@ fun MailThreadScreen(groupId: String, t: InboxThread, onClose: (() -> Unit)? = n
     val replies = world.mailThreadReplies(groupId, t)
     val list = rememberLazyListState()
     val flow = remember(t, replies) { threadFlow(t, replies) }
+    // my sent cards' marks (receipts.md §4): their reports and opened reports asked when the thread opens
+    if (admin && t.mails.any { !it.incoming && it.emailId != null }) LaunchedEffect(t.id) { session.checkReports() }
     LaunchedEffect(level, flow.size) { if (level == MailLevel.TINY) list.scrollToItem(flow.size * 2 + 40) else list.scrollToItem(0) }
     // the Undo countdown lives under the header; leaving the thread sends at once
     DisposableEffect(Unit) { onDispose { ReplyQueue.pending?.let { ReplyQueue.fire(session, it) } } }
@@ -557,7 +559,7 @@ private fun SentMail(world: World, m: MailItem) {
         // its mark (receipts.md §4): only on the sender's devices, which hold the reports for its email-id
         val id = m.emailId
         val trailing: (@Composable () -> Unit)? = if (id != null) ({
-            MailSendMark(id, MailInbox.names(recipients(m)), recipients(m), c.muted, "send-mark-card-" + m.m.id)
+            MailSendMark(id, MailInbox.names(recipients(m)), (m.to + m.cc).map { it.address to it.shown }.ifEmpty { listOf(m.address to m.address) }, c.muted, "send-mark-card-" + m.m.id)
         }) else null
         ActivityLine(BelfryIcons.Send, bold(by, "replied all"), ChatFormat.time(world, m.m.at), trailing)
         val shape = RoundedCornerShape(12.dp)
