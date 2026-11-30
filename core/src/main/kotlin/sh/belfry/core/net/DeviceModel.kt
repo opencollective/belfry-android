@@ -31,7 +31,7 @@ object DeviceModel {
     }
 
     private fun clean(s: String): String =
-        s.replace('·', ' ').filter { !it.isISOControl() }.replace(Regex("\\s+"), " ").trim()
+        s.replace('·', ' ').replace(Regex("\\s+"), " ").filter { !it.isISOControl() }.trim() // a tab is a space, other control characters go
 
     /** Adds `device` to a body that makes a session, when the model is known. */
     fun into(b: JsonObjectBuilder) { name?.let { b.put("device", JsonPrimitive(it)) } }
