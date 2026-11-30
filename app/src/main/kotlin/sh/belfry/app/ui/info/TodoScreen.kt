@@ -272,10 +272,9 @@ fun TodoScreen(groupId: String, taskId: String, startLevel: TodoLevel? = null, s
             return@Column
         }
         TodoHeader(groupId, t, level, onLevel = { level = it })
-        if (level != TodoLevel.Tiny) {
-            WhoIsOnIt(groupId, t, onPick = { picking = true })
-            TodoItself(groupId, t, level, onLevel = { level = it }, onDue = { dueSheet = true })
-        }
+        // "Who is on it" at the top at every level (IOS-31); the rest of the to-do folds away
+        WhoIsOnIt(groupId, t, onPick = { picking = true })
+        if (level != TodoLevel.Tiny) TodoItself(groupId, t, level, onLevel = { level = it }, onDue = { dueSheet = true })
         Hairline()
         TodoConversation(groupId, t, Modifier.weight(1f))
         TodoComposer(groupId, t)
@@ -641,7 +640,7 @@ internal fun AssignSheet(groupId: String, t: Task, onDone: () -> Unit) {
 }
 
 /**
- * "Who is on it" (canvas todos/todo-screen-iphone, -assigned), right under the header: their face
+ * "Who is on it" (canvas todos/todo-screen-iphone, -assigned), right under the header at every level: their face
  * and name and since when / by whom, or "Nobody on it yet"; then the buttons (`TodoAssign.buttons`).
  */
 @Composable
