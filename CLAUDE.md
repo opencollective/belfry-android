@@ -246,7 +246,10 @@ minSdk 26, JDK 17.
   "The belfry did not confirm"), `Session.retryMail` (the kept events again, same ids) / `discardMail` (warns first). App:
   `ui/chat/SendWhySheet.kt` (`SendStatusLine`, `SendWhySheet`, `PendingSendLine`, `MailDiscardConfirm`),
   `ui/people/DmSendLine.kt` (`DmStateLine`), the channel reply's `NoticeBar` in `InboxReply.kt`. Tests `SendWhyTest`,
-  `SendFailuresTest` (core and app), pictures `SendFailuresShotsTest`.
+  `SendFailuresTest` (core and app), pictures `SendFailuresShotsTest`. Messages v16 / v17: the failed line ends with a
+  visible "Why?", a red "!" (`NotSentMark`, "Not sent. Show why") stands beside a DM bubble / leads a channel line; only the
+  line and the "!" open Why (never a tap on the bubble: long-press menu and links stay); offline is never "Not sent"; an
+  e-mail with a final failed report is "Not delivered · Discard · Why?" (no Try again).
 
 - Typing indicators (SPEC 19.51, docs/typing.md): pure rules `core/typing/Typing.kt` (`TypingSender`
   when to send, `TypingBoard` who shows, `TypingState.who`), `engine/SessionTyping.kt` (subscriptions,

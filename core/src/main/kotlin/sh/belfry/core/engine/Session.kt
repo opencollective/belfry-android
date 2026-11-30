@@ -1951,9 +1951,10 @@ class Session(
         val id = item.dm ?: item.localId
         val p = trace.last(id)
         val nowMs = Relay.nowMs()
-        val failed = item.status == OutboxStatus.FAILED || SendState.notSent(p, nowMs)
+        val online = _status.value.online || localOnly
+        val failed = item.status == OutboxStatus.FAILED || (online && SendState.notSent(p, nowMs)) // offline is not a failure
         val what = if (item.attachments.isNotEmpty()) sh.belfry.core.outbox.SendWhat.FILE else sh.belfry.core.outbox.SendWhat.MESSAGE
-        val f = sh.belfry.core.outbox.SendFacts(what, failed, item.error, p, item.tries, _status.value.online || localOnly, item.createdAt, item.target == Target.API, item.content)
+        val f = sh.belfry.core.outbox.SendFacts(what, failed, item.error, p, item.tries, online, item.createdAt, item.target == Target.API, item.content)
         return sh.belfry.core.outbox.SendWhy.of(f, nowMs, System.currentTimeMillis(), zone, app)
     }
 
@@ -1963,10 +1964,11 @@ class Session(
         val p = trace.last(rid)
         val nowMs = Relay.nowMs()
         val q = store.outbox().filter { it.dm == rid }
-        val failed = d.failed != null || SendState.notSent(p, nowMs) || (q.isEmpty() && d.pending)
+        val online = _status.value.online || localOnly
+        val failed = d.failed != null || (online && (SendState.notSent(p, nowMs) || (q.isEmpty() && d.pending)))
         val what = if (d.isFile) sh.belfry.core.outbox.SendWhat.FILE else sh.belfry.core.outbox.SendWhat.DM
         val error = d.failed ?: q.firstOrNull { it.error != null }?.error
-        val f = sh.belfry.core.outbox.SendFacts(what, failed, error, p, q.maxOfOrNull { it.tries } ?: 0, _status.value.online || localOnly, d.at, text = d.text)
+        val f = sh.belfry.core.outbox.SendFacts(what, failed, error, p, q.maxOfOrNull { it.tries } ?: 0, online, d.at, text = d.text)
         return sh.belfry.core.outbox.SendWhy.of(f, nowMs, System.currentTimeMillis(), zone, app)
     }
 

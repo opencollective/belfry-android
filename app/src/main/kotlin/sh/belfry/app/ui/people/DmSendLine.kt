@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -37,11 +39,18 @@ import java.time.ZoneId
  * The words open Why.
  */
 @Composable
-internal fun DmStateLine(d: Dm, dms: DmSnapshot, world: World, modifier: Modifier = Modifier) {
+internal fun DmStateLine(
+    d: Dm, dms: DmSnapshot, world: World, modifier: Modifier = Modifier,
+    /** Open Why (the bubble's tap sets it too). */
+    whyOpen: MutableState<Boolean> = remember(d.rid) { mutableStateOf(false) },
+    /** Set while the line says it did not go: the bubble shows the red "!" beside it. */
+    notSent: MutableState<Boolean>? = null,
+) {
     if (!d.mine) return
     val c = Belfry.colors
     val session = LocalSession.current
-    var why by remember(d.rid) { mutableStateOf(false) }
+    val online = sh.belfry.app.ui.nav.LocalStatus.current.online
+    var why by whyOpen
     var confirm by remember(d.rid) { mutableStateOf(false) }
     val to = if (d.isMail) dms.convName(d.conv, world) else ""
     val discardDm: suspend () -> Unit = { session.discardDm(d.rid) }
@@ -73,10 +82,24 @@ internal fun DmStateLine(d: Dm, dms: DmSnapshot, world: World, modifier: Modifie
         return SendWhy.email(o?.sentAt, o?.tries ?: 1, to, o?.confirmed ?: true, failed, session.now(), ZoneId.systemDefault(), SEND_APP)
     }
 
+    val notDelivered = d.isMail && report?.status == Report.FAILED
+    val failedNow = when {
+        d.failed != null -> true
+        notDelivered -> true
+        mail != null -> mail == MailConfirm.State.UNCONFIRMED && online
+        d.pending -> rememberSendLine(d.rid, 0).retry
+        else -> false
+    }
+    SideEffect { if (notSent != null && notSent.value != failedNow) notSent.value = failedNow }
     when {
         d.failed != null -> {
             SendStatusLine("Not sent", true, onWhy = { why = true }, onTryAgain = retryDm, onDiscard = discardDm, modifier = modifier, fontSize = 12.sp, tag = "dm-send")
             if (why) SendWhySheet(dmWhy, retryDm, discardDm) { why = false }
+        }
+        mail != null && mail == MailConfirm.State.UNCONFIRMED && !online -> {
+            // offline is not a failure (Messages v16): no "did not confirm" while the report can't come
+            SendStatusLine("Waiting for the connection…", false, onWhy = { why = true }, onTryAgain = null, onDiscard = null, modifier = modifier, fontSize = 12.sp, tag = "mail-send")
+            if (why) SendWhySheet({ mailWhy() }, retryMail, discardMail) { why = false }
         }
         mail != null -> {
             val unconfirmed = mail == MailConfirm.State.UNCONFIRMED
@@ -100,16 +123,14 @@ internal fun DmStateLine(d: Dm, dms: DmSnapshot, world: World, modifier: Modifie
             if (why) SendWhySheet(dmWhy, sendNow, if (d.isMail) discardMail else discardDm) { why = false }
             if (confirm) MailDiscardConfirm(to, discardMail) { confirm = false }
         }
+        notDelivered -> {
+            // the belfry's final report says it could not send it (Messages v17): no Try again, the same event would change nothing
+            SendStatusLine("Not delivered", true, onWhy = { why = true }, onTryAgain = null, onDiscard = discardMail, modifier = modifier, fontSize = 12.sp, tag = "mail-send")
+            if (why) SendWhySheet({ mailWhy() }, null, discardMail) { why = false }
+        }
         else -> {
             val words = dms.stateLine(d) { world.displayName(it) } ?: if (d.isMail) "Sent" else null
-            if (words != null) {
-                val failed = d.isMail && report?.status == Report.FAILED
-                Text(
-                    words, fontSize = 11.sp, color = if (failed) c.danger else c.muted,
-                    modifier = modifier.then(if (failed) Modifier.clickable(role = Role.Button, onClickLabel = "Why") { why = true } else Modifier).testTag("dm-state"),
-                )
-                if (why && failed) SendWhySheet({ mailWhy() }, null, discardMail) { why = false }
-            }
+            if (words != null) Text(words, fontSize = 11.sp, color = c.muted, modifier = modifier.testTag("dm-state"))
         }
     }
 }

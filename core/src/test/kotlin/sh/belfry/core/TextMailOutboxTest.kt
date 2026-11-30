@@ -300,6 +300,9 @@ class TextMailOutboxTest {
         assertEquals("Sending… · uploading 2.2 of 4.8 MB", S.line(false, 0, up, 30_000, true).text)
         assertEquals("Not sent", S.line(false, 0, up, 121_000, true).text)
         assertEquals("Waiting for the connection…", S.line(false, 1, p, 31_000, false).text)
+        // offline is never "Not sent", even after giving up; refused for good still is
+        assertEquals("Waiting for the connection…", S.line(false, 2, p.copy(gaveUp = true), 31_000, false).text)
+        assertEquals("Not sent", S.line(true, 2, p, 31_000, false).text)
         assertEquals("Sending… · try 2", S.line(false, 1, p, 2_000, true).text)
         assertEquals("Waiting for the connection…", S.line(false, 1, null, 2_000, true).text)
         // nothing works on it (held behind another one): "Not sent" after 30 s, never "Sending…" for ever

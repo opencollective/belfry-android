@@ -62,7 +62,9 @@ class SendFailuresShotsTest : DemoShots() {
             Text("Hi Lou, yes: 12 rakes and a box of gloves. Ana will bring them at 9.", fontSize = 15.sp, color = c.text)
             SendStatusLine(MailConfirm.words(MailConfirm.State.WAITING), false, {}, null, null, Modifier.padding(top = 4.dp, bottom = 16.dp), tag = "a")
             Text("Hi Lou, yes: 12 rakes and a box of gloves. Ana will bring them at 9.", fontSize = 15.sp, color = c.text)
-            SendStatusLine(MailConfirm.words(MailConfirm.State.UNCONFIRMED), true, {}, {}, {}, Modifier.padding(top = 4.dp), tag = "b")
+            SendStatusLine(MailConfirm.words(MailConfirm.State.UNCONFIRMED), true, {}, {}, {}, Modifier.padding(top = 4.dp, bottom = 16.dp), tag = "b")
+            Text("Hi Lou, yes: 12 rakes and a box of gloves. Ana will bring them at 9.", fontSize = 15.sp, color = c.text)
+            SendStatusLine("Not delivered", true, {}, null, {}, Modifier.padding(top = 4.dp), tag = "c")
         }
     }
 

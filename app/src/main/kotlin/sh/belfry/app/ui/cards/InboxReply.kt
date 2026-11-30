@@ -223,10 +223,14 @@ internal fun UndoSendHost(groupId: String, second: suspend () -> Unit = { delay(
         }, retry, discard) { why = false }
         if (confirm) sh.belfry.app.ui.chat.MailDiscardConfirm(sent.second, discard) { confirm = false }
         if (mail != null) {
-            val unconfirmed = mail == sh.belfry.core.outbox.MailConfirm.State.UNCONFIRMED
+            // offline is not a failure (Messages v16): no "did not confirm" while the report can't come
+            val online = sh.belfry.app.ui.nav.LocalStatus.current.online
+            val unconfirmed = mail == sh.belfry.core.outbox.MailConfirm.State.UNCONFIRMED && online
             NoticeBar(
-                sh.belfry.core.outbox.MailConfirm.words(mail), if (unconfirmed) (if (busy.busy) "…" else "Try again") else null, "mail-try", danger = unconfirmed,
+                if (mail == sh.belfry.core.outbox.MailConfirm.State.UNCONFIRMED && !online) "Waiting for the connection…" else sh.belfry.core.outbox.MailConfirm.words(mail),
+                if (unconfirmed) (if (busy.busy) "…" else "Try again") else null, "mail-try", danger = unconfirmed,
                 onText = { why = true }, action2 = if (unconfirmed) "Discard" else null, tag2 = "mail-discard", onAction2 = { confirm = true },
+                whyWord = unconfirmed,
             ) { busy.run(block = retry) }
             return
         }
@@ -242,8 +246,12 @@ internal fun UndoSendHost(groupId: String, second: suspend () -> Unit = { delay(
                 if (ReplyQueue.sent === sent) ReplyQueue.sent = null
             }
         }
-        NoticeBar(text, if (r?.status == Report.QUEUED) null else "OK", "undo-ok", danger = r?.status == Report.FAILED,
-            onText = if (r?.status == Report.FAILED) ({ why = true }) else null) { ReplyQueue.sent = null }
+        if (r?.status == Report.FAILED) {
+            // not delivered (Messages v17): Discard · Why?, no Try again (the same event would change nothing)
+            NoticeBar("Not delivered", if (busy.busy) "…" else "Discard", "mail-discard", danger = true, onText = { why = true }, whyWord = true) { busy.run(block = discard) }
+            return
+        }
+        NoticeBar(text, if (r?.status == Report.QUEUED) null else "OK", "undo-ok") { ReplyQueue.sent = null }
     }
 }
 
@@ -253,6 +261,8 @@ private fun NoticeBar(
     /** A tap on the words (Why, UI-66). */
     onText: (() -> Unit)? = null,
     action2: String? = null, tag2: String = "", onAction2: () -> Unit = {},
+    /** "Why?" as a word of its own after the actions (Messages v16). */
+    whyWord: Boolean = false,
     onAction: () -> Unit,
 ) {
     val c = Belfry.colors
@@ -278,6 +288,15 @@ private fun NoticeBar(
                 Text(
                     action,
                     Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onAction).testTag(tag).padding(horizontal = 12.dp, vertical = 8.dp),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = c.onAccent,
+                )
+            }
+            if (whyWord && onText != null) {
+                Text(
+                    "Why?",
+                    Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onText).testTag("$tag-whyword").padding(horizontal = 12.dp, vertical = 8.dp),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = c.onAccent,

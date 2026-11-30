@@ -45,7 +45,7 @@ data class SendLine(val text: String, val retry: Boolean = false)
  * Every try has [TRY_MS] (30 s, the lead's ruling for the three apps, 2026-11-30; [uploadMs] while a
  * file uploads); past it, or once [GIVE_UP_TRIES] tries ended without going out, the line says
  * "Not sent" with Try again · Discard and stays so until Try again (the outbox goes on trying in the
- * background exactly as before: an item that goes out leaves). Offline: waiting for the connection.
+ * background exactly as before: an item that goes out leaves). Offline: waiting for the connection, never "Not sent".
  * Refused for good: "Not sent".
  */
 object SendState {
@@ -119,8 +119,10 @@ object SendState {
      * another one); after [NOT_YET_MS] it says "Not sent" too, never "Sending…" for ever.
      */
     fun line(failed: Boolean, tries: Int, p: SendProgress?, nowMs: Long, online: Boolean, idleSince: Long? = null): SendLine {
-        if (failed || p?.gaveUp == true) return SendLine(NOT_SENT, retry = true)
+        if (failed) return SendLine(NOT_SENT, retry = true)
+        // offline is not a failure (Messages v16): never "Not sent" for that, whatever the time
         if (!online) return SendLine("Waiting for the connection…")
+        if (p?.gaveUp == true) return SendLine(NOT_SENT, retry = true)
         // tried before and not going now (after a restart, the demo's held one): it waits for the connection
         if (p == null) {
             if (tries > 0) return SendLine("Waiting for the connection…")

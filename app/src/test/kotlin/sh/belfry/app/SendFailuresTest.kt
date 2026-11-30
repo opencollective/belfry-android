@@ -4,6 +4,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import org.junit.Assert.assertEquals
@@ -35,6 +36,9 @@ class SendFailuresTest : DemoShots() {
         waitForTag("send-line-try")
         compose.onNodeWithTag("send-line-try", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("send-line-discard", useUnmergedTree = true).assertExists()
+        // Messages v16: Why? as a word, and a red "!" that says it in words too
+        compose.onNodeWithTag("send-line-whyword", useUnmergedTree = true).assertExists()
+        compose.onNodeWithContentDescription("Not sent. Show why").assertExists()
         // the demo's waiting message has a line too: ours is the one that says Not sent
         compose.onNode(hasTestTag("send-line-why") and hasText("Not sent"), useUnmergedTree = true).performClick()
         waitForText("The relay refused your message, twice. Nothing went out.")

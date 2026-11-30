@@ -128,7 +128,7 @@ internal fun FilesBubble(g: DmGroup, dms: DmSnapshot, world: World, group: Boole
                 Spacer(Modifier.width(8.dp))
                 sh.belfry.app.ui.chat.SendStatusLine(
                     text, retryOn, onWhy = { why = true }, onTryAgain = if (retryOn) tryAgain else null, onDiscard = if (retryOn) discard else null,
-                    modifier = Modifier.weight(1f, fill = false), fontSize = 12.sp, tag = "dm-files-line",
+                    modifier = Modifier.weight(1f, fill = false), fontSize = 12.sp, tag = "dm-files-line", mark = true,
                 )
                 if (why) sh.belfry.app.ui.chat.SendWhySheet({ session.dmSendWhy(whoseRid, sh.belfry.app.ui.chat.SEND_APP) }, tryAgain, discard) { why = false }
             }

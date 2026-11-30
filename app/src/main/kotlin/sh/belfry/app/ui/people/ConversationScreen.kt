@@ -382,6 +382,12 @@ internal fun Bubble(d: Dm, dms: DmSnapshot, world: World, group: Boolean, onMenu
         horizontalAlignment = if (d.mine) Alignment.End else Alignment.Start,
     ) {
         val waiting = d.heldSince != null
+        // UI-66 (Messages v16 / v17): a red "!" beside my message when it did not go; only the line under it (and the "!") open Why,
+        // the bubble keeps its long-press menu and its links
+        val sendWhy = remember(d.rid) { mutableStateOf(false) }
+        val notSent = remember(d.rid) { mutableStateOf(false) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+        if (notSent.value) { sh.belfry.app.ui.chat.NotSentMark({ sendWhy.value = true }); Spacer(Modifier.width(8.dp)) }
         Column(
             Modifier
                 .widthIn(max = 320.dp)
@@ -433,9 +439,10 @@ internal fun Bubble(d: Dm, dms: DmSnapshot, world: World, group: Boolean, onMenu
                 // UI-66 / UI-69: Sending… → Not sent · Try again · Discard; an e-mail: waiting for the belfry → did not confirm; the words open Why
                 if (!waiting && d.mine) {
                     Spacer(Modifier.width(8.dp))
-                    DmStateLine(d, dms, world, Modifier.weight(1f, fill = false))
+                    DmStateLine(d, dms, world, Modifier.weight(1f, fill = false), whyOpen = sendWhy, notSent = notSent)
                 }
             }
+        }
         }
         // og-dm: the sender's preview of the first outside link, under the bubble (SPEC 19.87)
         if (!d.opening) sh.belfry.app.ui.chat.DmLinkPreview(d, Modifier.widthIn(max = 320.dp))
