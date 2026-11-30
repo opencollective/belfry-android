@@ -1310,6 +1310,22 @@ class Session(
     // ---- lifecycle ---------------------------------------------------------------------------------
 
     /** Connects (or, in the demo, makes sure there is a #general) and starts sending the outbox. Call once. */
+    private val namedThisStart = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * docs/encrypted.md §29 (ENC-17): my session carries the phone's model ("Pixel 8"). Once per app start, when the name
+     * the belfry last took differs: `POST /sessions/device` signed by this device's client key, always with my account
+     * key. Kept on 200 (and 422, a name it will never take); anything else is tried again at the next start. Silent.
+     */
+    private suspend fun nameMySession() {
+        val want = sh.belfry.core.net.DeviceModel.name ?: return
+        val device = deviceKey() ?: return
+        if (localOnly || stopped || store.get(K_DEVICE_NAMED) == want) return
+        if (!namedThisStart.compareAndSet(false, true)) return
+        val status = try { api().nameSession(device, want, me) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { 0 }
+        if ((status == 200 || status == 422) && !stopped) store.set(K_DEVICE_NAMED, want)
+    }
+
     fun start() {
         if (started || stopped) return
         started = true
@@ -1346,6 +1362,7 @@ class Session(
                 if (t == Target.MAIN && sealed != null) launchSafely { sealedStart(); requestFlush() } else requestFlush()
                 if (t == Target.MAIN && enc3 != null) launchSafely { enc3CatchUp() }
                 if (t == Target.MAIN) lookRemoved(force = true) // SPEC 19.85: my list can be read whole now
+                if (t == Target.MAIN) launchSafely { nameMySession() } // §29: the phone's model on my session
             }
             r.onConnected = { requestFlush() }
             r.onDisconnect = {
@@ -3192,6 +3209,8 @@ class Session(
         /** The groups relay's catch-up mark: the newest event this device had at an authenticated EOSE. */
         const val K_GROUPS_MARK = "groups-mark"
         const val K_NAME_DUE = "welcome-name-due"
+        /** §29: the model the belfry last took for my session. */
+        const val K_DEVICE_NAMED = "session-device-named"
         const val K_GROUPS_SEEN = "groups-seen"
         /** SPEC 19.88: an outbox item's error while format 3 holds a group write (`held: enc3:<REASON>[:who]`). */
         const val HELD_PREFIX = "enc3:"

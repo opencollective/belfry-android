@@ -27,7 +27,7 @@ class WayInApi(private val community: Community, private val http: OkHttpClient,
 
     suspend fun loginStart(email: String) = call("login/start", buildJsonObject { put("email", JsonPrimitive(email.trim())) })
     suspend fun loginVerify(email: String, code: String) = call("login/verify", buildJsonObject {
-        put("email", JsonPrimitive(email.trim())); put("code", JsonPrimitive(code))
+        put("email", JsonPrimitive(email.trim())); put("code", JsonPrimitive(code)); DeviceModel.into(this)
     })
     suspend fun applyStart(email: String, motivation: String, agreed: List<String>, name: String, username: String?, proof: String?) = call("apply/start", buildJsonObject {
         put("email", JsonPrimitive(email.trim()))
@@ -35,12 +35,12 @@ class WayInApi(private val community: Community, private val http: OkHttpClient,
         put("agreed", JsonArray(agreed.map { JsonPrimitive(it) }))
         put("name", JsonPrimitive(name.trim().take(100)))
         if (!username.isNullOrBlank()) put("username", JsonPrimitive(username.trim().lowercase()))
-        if (proof != null) put("proof", JsonPrimitive(proof))
+        if (proof != null) { put("proof", JsonPrimitive(proof)); DeviceModel.into(this) } // with proof it opens a session
     })
     suspend fun applyVerify(email: String, code: String) = call("apply/verify", buildJsonObject {
-        put("email", JsonPrimitive(email.trim())); put("code", JsonPrimitive(code))
+        put("email", JsonPrimitive(email.trim())); put("code", JsonPrimitive(code)); DeviceModel.into(this)
     })
-    suspend fun applyStatus() = call("apply/status", JsonObject(emptyMap()))
+    suspend fun applyStatus() = call("apply/status", buildJsonObject { DeviceModel.into(this) })
 
     /** The member's own key signs /welcome (a member link, after its code). */
     suspend fun welcome(name: String, username: String, memberSecretHex: String) =

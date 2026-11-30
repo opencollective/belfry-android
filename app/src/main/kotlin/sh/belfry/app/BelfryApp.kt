@@ -20,6 +20,12 @@ import sh.belfry.core.net.Relay
 class BelfryApp : Application() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    override fun onCreate() {
+        super.onCreate()
+        // §29 (ENC-17): the model as people know it on every session this phone makes, never the user-set device name
+        sh.belfry.core.net.DeviceModel.name = sh.belfry.core.net.DeviceModel.tidy(android.os.Build.MANUFACTURER, android.os.Build.MODEL)
+    }
+
     /** Built on first use (the launcher activity), so tests that never open it pay nothing. */
     val state: AppState by lazy { AppState(onboarding, scope).also { wire(it) } }
 

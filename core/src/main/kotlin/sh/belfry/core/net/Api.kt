@@ -416,7 +416,7 @@ class BelfryApi(val community: Community, private val http: OkHttpClient) {
      */
     suspend fun joinAsNew(token: String, name: String?, sessionSecretHex: String): JoinedNew {
         val url = "${community.channelInvites}/$token/join"
-        val text = if (name == null) "{}" else buildJsonObject { put("name", JsonPrimitive(name.trim().take(100))) }.toString()
+        val text = buildJsonObject { if (name != null) put("name", JsonPrimitive(name.trim().take(100))); DeviceModel.into(this) }.toString()
         val auth = try {
             Nip98.headerNow(LocalSigner(sessionSecretHex), url, "POST", text)
         } catch (e: Exception) {
@@ -470,7 +470,7 @@ class BelfryApi(val community: Community, private val http: OkHttpClient) {
             put("code", JsonPrimitive(code.trim()))
             if (name != null) put("name", JsonPrimitive(name))
             // guest mode: an address with an account signs straight in, on a new session for this key
-            if (sessionKey != null) { put("session_key", JsonPrimitive(sessionKey)); put("client", JsonPrimitive("belfry-android")) }
+            if (sessionKey != null) { put("session_key", JsonPrimitive(sessionKey)); put("client", JsonPrimitive("belfry-android")); DeviceModel.into(this) }
             // following a topic from a card: its e-mail summary, `weekly` or `monthly` (never sent otherwise)
             if (summary != null) put("summary", JsonPrimitive(summary))
         })
@@ -624,6 +624,18 @@ class BelfryApi(val community: Community, private val http: OkHttpClient) {
         val a = try { send(build(url, "GET", null, auth)) } catch (e: ApiException) { return null }
         if (!a.ok) return null
         return sh.belfry.core.enc.RemovedAnswer.parse(a.body)
+    }
+
+    /**
+     * §29 (ENC-17): names this device's own session after the fact. `POST <api>/sessions/device`, NIP-98 signed by the
+     * session's client key (DEVICE), body {device, pubkey = the account}. The answer's status: 200 named; 404
+     * no_session, 409 not_chat / unsupported, 422 invalid, 429, 503; 0 no answer. Never shown to the person.
+     */
+    suspend fun nameSession(device: LocalSigner, name: String, account: String): Int {
+        val url = "$base/sessions/device"
+        val text = buildJsonObject { put("device", JsonPrimitive(name)); put("pubkey", JsonPrimitive(account)) }.toString()
+        val auth = try { Nip98.headerNow(device, url, "POST", text) } catch (e: Exception) { return 0 }
+        return try { send(build(url, "POST", text, auth)).status } catch (e: ApiException) { e.status }
     }
 
     /** Admins: make the site a message links to (an nsite ref) the community's website. */

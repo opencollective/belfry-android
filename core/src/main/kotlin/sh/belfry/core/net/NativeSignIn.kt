@@ -95,6 +95,7 @@ class NativeSignIn(private val community: Community, private val http: OkHttpCli
             put("nip05", JsonPrimitive(address.toString()))
             put("app", JsonPrimitive(SignIn.REDIRECT_URI))
             put("client", JsonPrimitive(SignIn.CLIENT_ID))
+            DeviceModel.into(this)
         }
         val (status, obj) = post(sessionUrl, body, sessionSecretHex)
         if (status == 200 && obj?.s("state") == "code_sent") {
@@ -105,7 +106,7 @@ class NativeSignIn(private val community: Community, private val http: OkHttpCli
 
     suspend fun verify(code: String, sessionSecretHex: String): SessionOpened {
         if (!isCode(code)) throw SessionException(SessionFailure.WRONG_CODE)
-        val (status, obj) = post("$sessionUrl/verify", buildJsonObject { put("code", JsonPrimitive(code)) }, sessionSecretHex)
+        val (status, obj) = post("$sessionUrl/verify", buildJsonObject { put("code", JsonPrimitive(code)); DeviceModel.into(this) }, sessionSecretHex)
         val bunker = obj?.s("bunker_url")
         val pubkey = obj?.s("pubkey")?.lowercase()
         if (status == 200 && obj?.s("state") == "open" && bunker != null && BunkerUrl.parse(bunker) != null && pubkey != null && Hex.isKey(pubkey)) {

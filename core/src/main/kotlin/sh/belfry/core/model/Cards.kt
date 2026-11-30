@@ -289,6 +289,7 @@ object Cards {
         put("name", JsonPrimitive(plainLabel(f.name).take(100)))
         put("client", JsonPrimitive(client))
         for ((k, v) in claimBody(kind, f)) put(k, v)
+        sh.belfry.core.net.DeviceModel.into(this)
     }
 
     /** The body of `POST /cards/<id>/claim-confirm`: the Confirm link's token, nothing else. */
@@ -311,6 +312,7 @@ object Cards {
         put("name", JsonPrimitive(plainLabel(f.name).take(100)))
         put("client", JsonPrimitive(client))
         for ((k, v) in claimBody(kind, f)) put(k, v)
+        sh.belfry.core.net.DeviceModel.into(this)
     }
 
     // ---- a topic's summary by e-mail (canvas cards/claim-channel) ------------------------------------

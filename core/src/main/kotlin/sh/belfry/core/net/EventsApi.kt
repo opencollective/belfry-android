@@ -75,7 +75,7 @@ class EventsApi(private val api: BelfryApi, private val signer: Signer) {
 
     /** Take an open ticket (the belfry checks the places and issues it). Codes: `full`, `needs_application`, `members_only`, `cancelled`, `ended`… */
     suspend fun join(d: String, ticket: String) {
-        val (status, body) = api.signedFetch(signer, "$base/$d/join", "POST", buildJsonObject { put("ticket", JsonPrimitive(ticket)) })
+        val (status, body) = api.signedFetch(signer, "$base/$d/join", "POST", buildJsonObject { put("ticket", JsonPrimitive(ticket)); DeviceModel.into(this) })
         if (status !in 200..299) fail(status, body, "That did not work. Try again.")
     }
 
@@ -84,6 +84,7 @@ class EventsApi(private val api: BelfryApi, private val signer: Signer) {
         val (status, body) = api.signedFetch(signer, "$base/$d/apply", "POST", buildJsonObject {
             put("ticket", JsonPrimitive(ticket))
             put("request", request.toJson())
+            DeviceModel.into(this)
         })
         if (status !in 200..299) fail(status, body, "Your application did not go through. Try again.")
     }

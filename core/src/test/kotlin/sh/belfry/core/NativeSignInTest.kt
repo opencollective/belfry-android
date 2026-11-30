@@ -151,6 +151,35 @@ class NativeSignInTest {
         assertEquals("That code is not right.", SessionException(SessionFailure.WRONG_CODE).display)
     }
 
+    /** §29 (ENC-17): the phone's model on the session it makes, and naming my own session after the fact. */
+    @Test
+    fun theModelGoesOnTheSessionAndNamesItAfter() = runBlocking<Unit> {
+        val before = sh.belfry.core.net.DeviceModel.name
+        try {
+            sh.belfry.core.net.DeviceModel.name = "Pixel 8"
+            val flow = NativeSignIn(community(), http) { 1_800_000_000 }
+            val key = LocalSigner.random()
+            server.enqueue(json(200, """{"state":"code_sent","to":"m•••@mail.example.org","nip05":"maya@example.org"}"""))
+            flow.request(MemberAddress.parse("maya@example.org")!!, key.secretHex)
+            assertEquals("""{"nip05":"maya@example.org","app":"sh.belfry.app://connect","client":"belfry-android","device":"Pixel 8"}""", server.takeRequest().body.readUtf8())
+            server.enqueue(json(200, """{"state":"open","bunker_url":"bunker://${"cd".repeat(32)}?relay=wss://bunker.example.org&secret=xyz","pubkey":"${"ab".repeat(32)}"}"""))
+            flow.verify("123456", key.secretHex)
+            assertEquals("""{"code":"123456","device":"Pixel 8"}""", server.takeRequest().body.readUtf8())
+            // after the fact: signed by the session's own key, always with the account's key
+            val api = sh.belfry.core.net.BelfryApi(community(), http)
+            val account = "ab".repeat(32)
+            server.enqueue(json(200, """{"application_name":"Belfry","device":"Pixel 8"}"""))
+            assertEquals(200, api.nameSession(key, "Pixel 8", account))
+            val r = server.takeRequest()
+            assertEquals("/api/v1/sessions/device", r.path)
+            val b = r.body.readUtf8()
+            assertEquals("""{"device":"Pixel 8","pubkey":"$account"}""", b)
+            assertEquals(key.pubkey, auth(r, b).pubkey)
+            server.enqueue(json(409, """{"error":"not_chat"}"""))
+            assertEquals(409, api.nameSession(key, "Pixel 8", account))
+        } finally { sh.belfry.core.net.DeviceModel.name = before }
+    }
+
     @Test
     fun theTwoCalls() = runBlocking<Unit> {
         val flow = NativeSignIn(community(), http) { 1_800_000_000 }
