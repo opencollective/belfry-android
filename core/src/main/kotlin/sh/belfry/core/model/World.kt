@@ -587,6 +587,9 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
 
     fun threadReplies(groupId: String, rootId: String): List<Message> = allReplies(groupId).filter { rootOf(it.ev) == rootId }
 
+    /** Every thread reply (kind 1111) of a group, oldest first, each with its root (receipts' watch set). */
+    fun repliesWithRoots(groupId: String): List<Pair<Message, String?>> = allReplies(groupId).map { it to rootOf(it.ev) }
+
     /** The inline thread's window: the latest 3 replies and how many earlier ones are hidden. */
     fun inlineThread(groupId: String, rootId: String, showAll: Boolean = false): Pair<List<Message>, Int> {
         val replies = threadReplies(groupId, rootId)

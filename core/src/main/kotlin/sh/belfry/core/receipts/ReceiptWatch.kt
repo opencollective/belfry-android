@@ -8,7 +8,8 @@ import sh.belfry.core.outbox.SendPlace
 
 /**
  * Which groups' receipts the groups relay sends live (receipts.md §2, the lead 2026-11-30): the channels on screen,
- * plus the channels where a message of mine from the last [RECENT_S] is not blue yet; never a group of more than
+ * plus the channels where a message or thread reply (9 / 1111) of mine from the last [RECENT_S] is not blue yet (the
+ * lead, receipts.md §2 68f798d: a reply's mark otherwise stays grey until the channel is opened); never a group of more than
  * [Receipts.MAX_MEMBERS] (no receipts there). One filter `{kinds:[38576], "#h":[…]}`; none when the set is empty.
  */
 object ReceiptWatch {
@@ -24,11 +25,20 @@ object ReceiptWatch {
         }
         for (g in world.groups) {
             if (g.id in out || me !in g.members || g.members.size > Receipts.MAX_MEMBERS) continue
+            fun notBlue(at: Long, root: String?): Boolean {
+                val f = ReceiptPeople.group(world, g.id, at, root, book, myOff)
+                return SendMarks.of(MarkFacts(SendPlace.CHANNEL, people = f.people, receiptsOn = !myOff, large = f.large)) != SendMark.TWO_BLUE
+            }
             // receipts are "up to": when my newest recent message is blue, the older ones are too
-            val newest = world.messages(g.id).lastOrNull { it.pubkey == me && it.at >= now - RECENT_S } ?: continue
-            val f = ReceiptPeople.group(world, g.id, newest.at, null, book, myOff)
-            val mark = SendMarks.of(MarkFacts(SendPlace.CHANNEL, people = f.people, receiptsOn = !myOff, large = f.large))
-            if (mark != SendMark.TWO_BLUE) out.add(g.id)
+            val newest = world.messages(g.id).lastOrNull { it.pubkey == me && it.at >= now - RECENT_S }
+            if (newest != null && notBlue(newest.at, null)) { out.add(g.id); continue }
+            // my thread replies: per thread, the newest recent one (a thread's receipts are up to its root's entry)
+            val newestPerRoot = HashMap<String, Long>()
+            for ((r, root) in world.repliesWithRoots(g.id)) {
+                if (r.pubkey != me || r.at < now - RECENT_S || root == null) continue
+                if (r.at > (newestPerRoot[root] ?: 0L)) newestPerRoot[root] = r.at
+            }
+            if (newestPerRoot.any { (root, at) -> notBlue(at, root) }) out.add(g.id)
         }
         return out
     }

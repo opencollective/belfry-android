@@ -276,7 +276,7 @@ minSdk 26, JDK 17.
   update the sha256 pinned in `ReceiptsVectorsTest`, which also checks every `marks` case through the step-1 `SendMarks`).
   Reading (always on): 38576 on the groups relay only for the set of receipts.md §2 (`receipts/ReceiptWatch`: the channels on
   screen — `WatchReceipts` in `ChannelScreen` / `ThreadScreen` → `Session.watchReceipts` — plus those where my newest message
-  of the last 7 days is not blue yet; never over 100 members): ONE subscription `receipts` with `{kinds:[38576], "#h":[…]}`,
+  or my newest thread reply in some thread (9 / 1111, the lead 68f798d) of the last 7 days is not blue yet; never over 100 members): ONE subscription `receipts` with `{kinds:[38576], "#h":[…]}`,
   re-sent only when the set changes (`ReceiptWatcher`), none when it is empty, looked at again after each rebuild (at most once
   a second); a channel opened whose receipts aren't known yet is asked once (`queryAuthed`). A private group's opened 8576
   comes through the log; a people conversation's 8576 rumor through `DirectMessages.receiptRumor` (NIP-17, sealed, 8572; its p

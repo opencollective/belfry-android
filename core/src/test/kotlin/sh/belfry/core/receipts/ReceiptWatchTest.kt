@@ -51,6 +51,21 @@ class ReceiptWatchTest {
     }
 
     @Test
+    fun aThreadReplyOfMineNotBlueYetKeepsItsChannelToo() {
+        // tools: no message of mine, but a reply of mine under bob's message (receipts.md §2, 68f798d)
+        val root = ev(bob, now - 300, 9, listOf(listOf("h", "tools")), "Who borrowed the saw?")
+        val reply = ev(me, now - 200, 1111, listOf(listOf("h", "tools"), listOf("E", root.id), listOf("K", "9"), listOf("e", root.id), listOf("k", "9")), "Me, back tomorrow")
+        val w = World(events + root + reply, emptyList(), WorldContext(me = me, domain = "belfry.example"))
+        assertTrue("tools" in ReceiptWatch.groups(w, emptySet(), emptyMap(), false, now))
+        // more than 7 days ago: not watched
+        assertFalse("tools" in ReceiptWatch.groups(w, emptySet(), emptyMap(), false, now + 8 * 86400))
+        // bob's own reply never counts
+        val bobs = ev(bob, now - 100, 1111, listOf(listOf("h", "tools"), listOf("E", root.id), listOf("K", "9"), listOf("e", root.id), listOf("k", "9")), "Fine")
+        val w2 = World(events + root + bobs, emptyList(), WorldContext(me = me, domain = "belfry.example"))
+        assertFalse("tools" in ReceiptWatch.groups(w2, emptySet(), emptyMap(), false, now))
+    }
+
+    @Test
     fun theSevenDayLimit() {
         assertFalse("old" in ReceiptWatch.groups(world, emptySet(), emptyMap(), false, now))
         // the same message seen a little earlier: 7 days at most
