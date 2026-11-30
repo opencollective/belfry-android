@@ -123,4 +123,16 @@ class TodoAssignTest {
         assertEquals(TodoAssign.Swipe.ELSE, TodoAssign.swipe(300f, 400f))
         assertEquals(TodoAssign.Swipe.NONE, TodoAssign.swipe(300f, 0f))
     }
+
+    /** The belfry's groups key posting in the channel (the mail bridge) is never in the people list. */
+    @Test fun neverTheGroupsKey() {
+        val relay = "9".repeat(64)
+        val bridged = Event("8".repeat(64), relay, t0 + 1, 9, listOf(listOf("h", g)), "an e-mail came in")
+        val inChannel = Event("e".repeat(64), bob, t0 + 2, 9, listOf(listOf("h", g)), "hi")
+        val w = World(listOf(made, bridged, inChannel), emptyList(), WorldContext(me = ana, domain = "belfry.example", communityName = "Belfry", zone = ZoneId.of("UTC"), groupsKey = relay), null)
+        val list = w.todoAssignees(g)
+        assertEquals(false, relay in list)
+        assertEquals(false, relay in w.todoPeople(g, ""))
+        assertEquals(setOf(ana, bob), list.toSet())
+    }
 }
