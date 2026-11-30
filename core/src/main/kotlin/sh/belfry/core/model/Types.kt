@@ -192,7 +192,7 @@ data class Message(
     val isCard get() = cardLine != null
 }
 
-data class Reaction(val emoji: String, val who: Set<String>, /** My reaction event (to undo it). */ val mine: Event? = null)
+data class Reaction(val emoji: String, val who: Set<String>, /** My reaction event (to undo it). */ val mine: Event? = null, /** Who → when (Unix seconds): the who-reacted sheet. */ val at: Map<String, Long> = emptyMap())
 
 data class ThreadInfo(val count: Int, val last: Long, val who: List<String>)
 
