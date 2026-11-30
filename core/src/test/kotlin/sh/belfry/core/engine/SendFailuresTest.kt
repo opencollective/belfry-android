@@ -107,8 +107,8 @@ class SendFailuresTest {
         until("waiting for the belfry") { s.dms.value.mailState(emailId, now) == MailConfirm.State.WAITING }
         val d = s.dms.value.thread(conv).first { it.mine }
         assertEquals("Sent to the belfry, waiting for its answer", s.dms.value.stateLine(d))
-        // no answer within 30 s
-        now += 31
+        // no answer within 2 minutes
+        now += 121
         assertEquals(MailConfirm.State.UNCONFIRMED, s.dms.value.mailState(emailId, now))
         val firstIds = m.published.filter { it.kind == 1059 }.map { it.id }.toSet()
         s.retryMail(emailId)
@@ -117,7 +117,7 @@ class SendFailuresTest {
         until("waiting again") { s.dms.value.mailState(emailId, now) == MailConfirm.State.WAITING }
         assertEquals(2, s.dms.value.mailOut[emailId]?.tries)
         // Discard: only here
-        now += 31
+        now += 121
         s.discardMail(emailId)
         assertNull(s.dms.value.mailState(emailId, now))
         assertTrue(s.dms.value.thread(conv).none { it.mine })

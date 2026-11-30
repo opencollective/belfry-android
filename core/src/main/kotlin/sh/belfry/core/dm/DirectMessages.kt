@@ -1681,7 +1681,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             publish()
             throw DmException(if (e is SignerTimeout) "Your signer did not answer. Check your connection and try again." else "The e-mail could not be prepared. Try again.")
         }
-        for (wait in longArrayOf(2_000, 5_000, 10_000, 30_000)) host.later(wait) { checkReports() }
+        for (wait in longArrayOf(2_000, 5_000, 10_000, 30_000, 118_000)) host.later(wait) { checkReports() }
         return emailId
     }
 
@@ -1771,7 +1771,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 synchronized(lock) { reports[d.emailId] = Report(Report.FAILED, "Demo mode sends no e-mail.") }
             } else {
                 synchronized(lock) { reports[d.emailId] = Report(Report.QUEUED, "Sent: waiting for the delivery report…") }
-                for (wait in longArrayOf(3_000, 10_000, 28_000, 90_000)) host.later(wait) { checkReports() }
+                for (wait in longArrayOf(3_000, 10_000, 30_000, 90_000, 118_000)) host.later(wait) { checkReports() }
             }
         }
         publish()
@@ -1800,7 +1800,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         }
         if (out) {
             // a shared-inbox reply has no row of its own: its checks start here
-            if (synchronized(lock) { items[rid] } == null) for (wait in longArrayOf(3_000, 10_000, 28_000, 90_000)) host.later(wait) { checkReports() }
+            if (synchronized(lock) { items[rid] } == null) for (wait in longArrayOf(3_000, 10_000, 30_000, 90_000, 118_000)) host.later(wait) { checkReports() }
             publish()
         }
     }

@@ -22,8 +22,10 @@ data class SendProgress(
     val tries: Int = 0,
     val round: Int = 0,
     val gaveUp: Boolean = false,
-    /** The current try uploads a file: it has [SendState.UPLOAD_TRY_MS]. */
+    /** The current try uploads a file: it has [SendState.UPLOAD_TRY_MS], longer for a big one. */
     val upload: Boolean = false,
+    /** The upload's size in bytes, once its progress said it (0: not known). */
+    val uploadBytes: Long = 0,
     /** Wall clock (ms) of the first try and of the current / last one. */
     val firstWall: Long = 0,
     val tryWall: Long = 0,
@@ -40,8 +42,8 @@ data class SendLine(val text: String, val retry: Boolean = false)
 /**
  * What a send that is not out says (SPEC 19.50, UI-66, canvas messages/send-not-sent and
  * send-waiting-why): "Sending…", from the second try "Sending… · try 2" (and an upload's progress).
- * Every try has [TRY_MS] (15 s, the board's "each given 15 seconds"; [UPLOAD_TRY_MS] while a file
- * uploads); past it, or once [GIVE_UP_TRIES] tries ended without going out, the line says
+ * Every try has [TRY_MS] (30 s, the lead's ruling for the three apps, 2026-11-30; [uploadMs] while a
+ * file uploads); past it, or once [GIVE_UP_TRIES] tries ended without going out, the line says
  * "Not sent" with Try again · Discard and stays so until Try again (the outbox goes on trying in the
  * background exactly as before: an item that goes out leaves). Offline: waiting for the connection.
  * Refused for good: "Not sent".
@@ -50,10 +52,12 @@ object SendState {
     const val STILL_MS = 5_000L
     /** A send nothing works on (between tries, or never started) says "Not sent" after this. */
     const val NOT_YET_MS = 30_000L
-    /** How long one try has before the line says "Not sent" (canvas messages/send-why-android: "each given 15 seconds"). */
-    const val TRY_MS = 15_000L
-    /** While a file uploads, a try has longer (iOS 84b7f14: 2 minutes). */
+    /** How long one try has before the line says "Not sent" (the lead, 2026-11-30: 30 s on the three apps). */
+    const val TRY_MS = 30_000L
+    /** While a file uploads, a try has at least this (iOS 84b7f14: 2 minutes)… */
     const val UPLOAD_TRY_MS = 120_000L
+    /** …and longer for a big file: this per MB (100 KB/s, a slow mobile link). */
+    const val UPLOAD_MS_PER_MB = 10_000L
     /** After this many tries that did not go (since the last Try again) the line says "Not sent" (canvas: "refused your message, twice"). */
     const val GIVE_UP_TRIES = 2
     /** Two ends closer than this are one try (the wraps of one direct message fail in the same pass). */
@@ -82,7 +86,25 @@ object SendState {
     private fun mb(n: Long): String = String.format(java.util.Locale.ROOT, "%.1f", n / 1_000_000.0)
 
     /** The time limit of P's current try. */
-    fun limitMs(p: SendProgress): Long = if (p.upload) UPLOAD_TRY_MS else TRY_MS
+    fun limitMs(p: SendProgress): Long = if (p.upload) uploadMs(p.uploadBytes) else TRY_MS
+
+    /** An upload's time limit by its size (BYTES; 0 = not known): 2 minutes at least, 10 s per MB. */
+    fun uploadMs(bytes: Long): Long = maxOf(UPLOAD_TRY_MS, (bytes + 999_999) / 1_000_000 * UPLOAD_MS_PER_MB)
+
+    private val UPLOAD_TOTAL = Regex("of ([0-9]+(?:\\.[0-9]+)?) MB")
+
+    /** The size an upload's step words name ("uploading 2.2 of 48.0 MB" → 48 000 000), or 0. */
+    fun uploadTotal(step: String): Long = UPLOAD_TOTAL.find(step)?.groupValues?.get(1)?.toDoubleOrNull()?.let { (it * 1_000_000).toLong() } ?: 0
+
+    /** "30 seconds", "2 minutes", "2 min 30 s". */
+    fun span(ms: Long): String {
+        val s = ms / 1000
+        return when {
+            s < 120 -> "$s seconds"
+            s % 60 == 0L -> "${s / 60} minutes"
+            else -> "${s / 60} min ${s % 60} s"
+        }
+    }
 
     /** P is past its time: its try ran longer than its limit, or nothing has worked on it for [NOT_YET_MS]. */
     fun overdue(p: SendProgress, nowMs: Long): Boolean =
@@ -150,7 +172,7 @@ class SendTrace(private val nowMs: () -> Long, private val wallMs: () -> Long = 
         // the upload's progress: the same step goes on, only its words change (shown at most every 0.1 MB)
         if (step.startsWith(SendState.STEP_UPLOAD) && r.step?.startsWith(SendState.STEP_UPLOAD) == true) {
             val p = _progress.value[id]
-            if (p != null && p.step != step) _progress.value = _progress.value + (id to p.copy(step = step))
+            if (p != null && p.step != step) _progress.value = _progress.value + (id to p.copy(step = step, uploadBytes = maxOf(p.uploadBytes, SendState.uploadTotal(step))))
             return@synchronized
         }
         close(r, now)
@@ -160,9 +182,9 @@ class SendTrace(private val nowMs: () -> Long, private val wallMs: () -> Long = 
         val old = p[id]
         val up = step.startsWith(SendState.STEP_UPLOAD)
         val next = when {
-            old == null -> SendProgress(now, step, tryAt = now, upload = up, firstWall = r.wallAt, tryWall = r.wallAt)
-            fresh -> old.copy(step = step, tryAt = now, trying = true, upload = up, tryWall = r.wallAt) // a new try
-            else -> old.copy(step = step, upload = old.upload || up)
+            old == null -> SendProgress(now, step, tryAt = now, upload = up, uploadBytes = SendState.uploadTotal(step), firstWall = r.wallAt, tryWall = r.wallAt)
+            fresh -> old.copy(step = step, tryAt = now, trying = true, upload = up, uploadBytes = maxOf(old.uploadBytes, SendState.uploadTotal(step)), tryWall = r.wallAt) // a new try
+            else -> old.copy(step = step, upload = old.upload || up, uploadBytes = maxOf(old.uploadBytes, SendState.uploadTotal(step)))
         }
         _progress.value = p + (id to next)
     }

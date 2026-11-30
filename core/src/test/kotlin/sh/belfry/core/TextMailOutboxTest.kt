@@ -278,9 +278,19 @@ class TextMailOutboxTest {
         val p = sh.belfry.core.outbox.SendProgress(1_000, "signing")
         assertEquals("Sending…", S.line(false, 0, null, 0, true).text)
         assertEquals("Sending…", S.line(false, 0, p, 5_999, true).text)
-        // UI-66: a try has 15 s, then "Not sent" with Try again · Discard
-        assertEquals("Sending…", S.line(false, 0, p, 15_999, true).text)
-        assertEquals(sh.belfry.core.outbox.SendLine("Not sent", retry = true), S.line(false, 0, p, 16_000, true))
+        // UI-66: a try has 30 s, then "Not sent" with Try again · Discard
+        assertEquals("Sending…", S.line(false, 0, p, 30_999, true).text)
+        assertEquals(sh.belfry.core.outbox.SendLine("Not sent", retry = true), S.line(false, 0, p, 31_000, true))
+        // an upload: 2 minutes at least, 10 s per MB for a big one
+        assertEquals(120_000L, S.uploadMs(0))
+        assertEquals(120_000L, S.uploadMs(4_800_000))
+        assertEquals(480_000L, S.uploadMs(48_000_000))
+        assertEquals(48_000_000L, S.uploadTotal(S.uploading(2_200_000, 48_000_000)))
+        val big = p.copy(upload = true, uploadBytes = 48_000_000)
+        assertEquals("Sending…", S.line(false, 0, big, 400_000, true).text)
+        assertEquals("Not sent", S.line(false, 0, big, 481_000, true).text)
+        assertEquals("2 minutes", S.span(120_000))
+        assertEquals("30 seconds", S.span(30_000))
         assertEquals("connecting", S.shown("checking the connection"))
         assertEquals("encrypting", S.shown("preparing"))
         assertEquals("uploading 2.2 of 4.8 MB", S.shown(S.uploading(2_200_000, 4_800_000)))
@@ -295,7 +305,7 @@ class TextMailOutboxTest {
         // nothing works on it (held behind another one): "Not sent" after 30 s, never "Sending…" for ever
         assertEquals("Sending…", S.line(false, 0, null, 30_999, true, idleSince = 1_000).text)
         assertEquals("Not sent", S.line(false, 0, null, 31_000, true, idleSince = 1_000).text)
-        assertEquals(14_000L, S.nextChangeMs(p, 2_000))
+        assertEquals(29_000L, S.nextChangeMs(p, 2_000))
         assertEquals(null, S.nextChangeMs(p, 40_000))
         assertEquals(29_000L, S.nextChangeMs(null, 2_000, idleSince = 1_000))
         var now = 0L

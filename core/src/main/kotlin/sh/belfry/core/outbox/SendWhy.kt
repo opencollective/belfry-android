@@ -59,7 +59,8 @@ data class SendWhy(
         fun of(f: SendFacts, nowMs: Long, wallMs: Long, zone: ZoneId, app: String): SendWhy {
             val p = f.progress
             val tries = maxOf(p?.tries ?: 0, f.tries)
-            val limitS = (if (p != null) SendState.limitMs(p) else SendState.TRY_MS) / 1000
+            val limitMs = if (p != null) SendState.limitMs(p) else SendState.TRY_MS
+            val limitS = limitMs / 1000
             if (!f.failed && p != null && !SendState.notSent(p, nowMs)) {
                 // still sending: what it waits for and when it gives up (canvas send-waiting-why)
                 val elapsed = ((nowMs - p.tryAt) / 1000).coerceIn(0, limitS)
@@ -75,7 +76,8 @@ data class SendWhy(
                 val rows = ArrayList<Pair<String, String>>()
                 rows.add("Waiting for" to waitingFor)
                 if (p.tries > 0 && p.firstWall > 0) rows.add("First try" to day(p.firstWall, wallMs, zone) + (p.firstSaid?.let { " · " + short(it, f.text) } ?: ""))
-                if (p.trying && p.tryWall > 0) rows.add("This try" to "Started ${clock(p.tryWall, zone, seconds = true)} · $elapsed of $limitS seconds")
+                if (p.trying && p.tryWall > 0) rows.add("This try" to "Started ${clock(p.tryWall, zone, seconds = true)} · " +
+                    if (limitS < 120) "$elapsed of $limitS seconds" else "${elapsed}s of ${SendState.span(limitMs)}")
                 val summary = if (f.online && p.trying) "$who If it doesn't by ${clock(byWall, zone)}, this reads “Not sent”." else who
                 return SendWhy("Still sending", summary, rows, canRetry = false, details = details(f, "Still sending", rows, tries, wallMs, zone, app))
             }
@@ -92,7 +94,7 @@ data class SendWhy(
                 f.byBelfry -> "The belfry refused it"
                 else -> "The relay refused it"
             }
-            val words = e?.let { scrub(it, f.text) } ?: if (f.online) "no answer within $limitS s" else null
+            val words = e?.let { scrub(it, f.text) } ?: if (f.online) "no answer within ${SendState.span(limitMs)}" else null
             val times = when (tries) { 0, 1 -> ""; 2 -> ", twice"; else -> ", $tries times" }
             val who = if (f.byBelfry) "The belfry" else "The relay"
             val summary = when {
@@ -104,7 +106,7 @@ data class SendWhy(
             rows.add("What failed" to step)
             if (words != null) rows.add("Its words" to words)
             whenWords(p, f.writtenAt, wallMs, zone)?.let { rows.add("When" to it) }
-            rows.add("Tries" to if (tries > 0) "$tries, each given $limitS seconds" else "none yet")
+            rows.add("Tries" to if (tries > 0) "$tries, each given ${SendState.span(limitMs)}" else "none yet")
             return SendWhy(SendState.NOT_SENT, summary, rows, canRetry = true, details = details(f, SendState.NOT_SENT, rows, tries, wallMs, zone, app))
         }
 
@@ -131,7 +133,7 @@ data class SendWhy(
                 return SendWhy("Waiting for the belfry", "Your reply reached the belfry. If it doesn't confirm by $by, this reads “$EMAIL_TITLE_UNCONFIRMED”.", rows,
                     canRetry = false, warning = warning, details = details(f, "Waiting for the belfry", rows, tries, wallMs, zone, app))
             }
-            val rows = listOfNotNull("What failed" to "The belfry did not answer in time", "Its words" to "no answer within ${MailConfirm.CONFIRM_S} s",
+            val rows = listOfNotNull("What failed" to "The belfry did not answer in time", "Its words" to "no answer within ${SendState.span(MailConfirm.CONFIRM_S * 1000)}",
                 sent?.let { "When" to it }, "Tries" to "${maxOf(tries, 1)}")
             return SendWhy(EMAIL_TITLE_UNCONFIRMED, "Your reply reached the belfry, but it didn't say that it sent the e-mail.", rows, canRetry = true,
                 warning = warning, details = details(f, EMAIL_TITLE_UNCONFIRMED, rows, tries, wallMs, zone, app))
@@ -236,8 +238,8 @@ data class SendWhy(
  * "The belfry did not confirm" with Try again (the SAME events again) / Discard.
  */
 object MailConfirm {
-    /** The board's "no answer within 30 s". */
-    const val CONFIRM_S = 30L
+    /** The lead, 2026-11-30 (the three apps): "The belfry did not confirm" only after 2 minutes with no report. */
+    const val CONFIRM_S = 120L
 
     enum class State { WAITING, UNCONFIRMED }
 

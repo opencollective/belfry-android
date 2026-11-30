@@ -71,12 +71,12 @@ class SendWhyTest {
         t.end("d", "retry (rate-limited)", left = true, said = "rate-limited")
         assertEquals(1, t.progress.value["d"]!!.tries, "two wraps of one message in the same pass: one try")
         assertFalse(t.progress.value["d"]!!.gaveUp)
-        // a try that runs past 15 s
+        // a try that runs past 30 s
         now = 5_000
         t.step("d", "DM", "waiting for the relay")
-        assertEquals("Sending… · try 2", SendState.line(false, 0, t.progress.value["d"], 19_999, true).text)
-        assertEquals("Not sent", SendState.line(false, 0, t.progress.value["d"], 20_000, true).text)
-        now = 21_000
+        assertEquals("Sending… · try 2", SendState.line(false, 0, t.progress.value["d"], 34_999, true).text)
+        assertEquals("Not sent", SendState.line(false, 0, t.progress.value["d"], 35_000, true).text)
+        now = 36_000
         t.end("d", "retry (timeout)", left = true, said = "timeout: the relay did not answer")
         assertTrue(t.progress.value["d"]!!.gaveUp)
     }
@@ -93,7 +93,7 @@ class SendWhyTest {
             "What failed" to "The relay refused it",
             "Its words" to "rate-limited: slow down",
             "When" to "Today 10:42 and 10:43",
-            "Tries" to "2, each given 15 seconds",
+            "Tries" to "2, each given 30 seconds",
         ), why.rows)
         assertTrue(why.canRetry)
         assertNull(why.warning)
@@ -110,7 +110,7 @@ class SendWhyTest {
         assertEquals(listOf(
             "Waiting for" to "The relay to answer",
             "First try" to "Today 10:42 · no connection",
-            "This try" to "Started 10:43:52 · 6 of 15 seconds",
+            "This try" to "Started 10:43:52 · 6 of 30 seconds",
         ), why.rows)
         assertFalse(why.canRetry)
     }
@@ -146,16 +146,16 @@ class SendWhyTest {
     fun anEmailWaitsForTheBelfryThenSaysItDidNotConfirm() {
         val sent = 1_796_035_860L // 9:31 UTC... any second
         assertNull(MailConfirm.state(null, false, sent))
-        assertEquals(MailConfirm.State.WAITING, MailConfirm.state(sent, false, sent + 29))
-        assertEquals(MailConfirm.State.UNCONFIRMED, MailConfirm.state(sent, false, sent + 30))
+        assertEquals(MailConfirm.State.WAITING, MailConfirm.state(sent, false, sent + 119))
+        assertEquals(MailConfirm.State.UNCONFIRMED, MailConfirm.state(sent, false, sent + 120))
         assertNull(MailConfirm.state(sent, true, sent + 300))
         assertEquals("Sent to the belfry, waiting for its answer", MailConfirm.words(MailConfirm.State.WAITING))
         assertEquals("The belfry did not confirm", MailConfirm.words(MailConfirm.State.UNCONFIRMED))
-        val why = SendWhy.email(sent, 1, "Lou", confirmed = false, deliveryFailed = null, nowS = sent + 60, zone = utc, app = "x")
+        val why = SendWhy.email(sent, 1, "Lou", confirmed = false, deliveryFailed = null, nowS = sent + 180, zone = utc, app = "x")
         assertEquals("The belfry did not confirm", why.title)
         assertEquals("Your reply reached the belfry, but it didn't say that it sent the e-mail.", why.summary)
         assertEquals("What failed" to "The belfry did not answer in time", why.rows[0])
-        assertEquals("Its words" to "no answer within 30 s", why.rows[1])
+        assertEquals("Its words" to "no answer within 2 minutes", why.rows[1])
         assertEquals("Tries" to "1", why.rows.last())
         assertTrue(why.canRetry)
         assertEquals("It may already have gone out to Lou. Discard only removes it here.", why.warning)

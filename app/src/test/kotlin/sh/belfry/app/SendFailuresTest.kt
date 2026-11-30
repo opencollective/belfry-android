@@ -36,7 +36,7 @@ class SendFailuresTest : DemoShots() {
         compose.onNodeWithTag("send-line-why", useUnmergedTree = true).performClick()
         waitForText("The relay refused your message, twice. Nothing went out.")
         waitForText("rate-limited: slow down")
-        waitForText("2, each given 15 seconds")
+        waitForText("2, each given 30 seconds")
         compose.onNodeWithTag("send-why-copy", useUnmergedTree = true).assertExists()
         val why = session.sendWhy(SendFailuresFixture.ID, SEND_APP)!!
         assertFalse(why.details.contains(SendFailuresFixture.TEXT))

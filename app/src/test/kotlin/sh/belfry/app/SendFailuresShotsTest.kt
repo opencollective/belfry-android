@@ -45,7 +45,7 @@ class SendFailuresShotsTest : DemoShots() {
         }) { ChannelScreen(Demo.GENERAL, onMenu = {}) }
     }
 
-    /** messages/send-waiting-why: still sending, try 2, 6 of 15 seconds. */
+    /** messages/send-waiting-why: still sending, try 2, 6 of 30 seconds. */
     @Test fun waitingWhy() {
         val p = SendProgress(0, "waiting for the relay", tryAt = 52_000, trying = true, tries = 1, round = 1,
             firstWall = wall0, tryWall = wall0 + 112_000, firstSaid = "connection closed")
@@ -66,7 +66,7 @@ class SendFailuresShotsTest : DemoShots() {
 
     /** messages/send-email-why: the belfry did not confirm; Discard warns that it may have gone out. */
     @Test fun emailWhy() {
-        val sent = DemoShots.NOW - 60
+        val sent = DemoShots.NOW - 180
         val why = SendWhy.email(sent, 1, "Lou", confirmed = false, deliveryFailed = null, nowS = DemoShots.NOW, zone = ZoneOffset.UTC, app = "x")
         demoShot("send-email-why") { SheetBody { SendWhyContent(why, {}, {}, {}) } }
     }

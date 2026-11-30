@@ -235,15 +235,15 @@ minSdk 26, JDK 17.
   and About Belfry → Diagnostics. A new socket for a session goes through `Connections.add`.
 
 - Sends that don't go (UI-66 / UI-69; Messages canvas v14 messages/send-*): the outbox's retry and classify rules are
-  unchanged; only what people see changes. `SendState` (core/outbox/SendTrace.kt): a try has 15 s (`TRY_MS`, 2 min while
-  uploading), and after a try past it, two tries that did not go (`GIVE_UP_TRIES`), or 30 s with nothing working on it, the
+  unchanged; only what people see changes. `SendState` (core/outbox/SendTrace.kt): a try has 30 s (`TRY_MS`; an upload
+  2 min or 10 s per MB, `uploadMs`; the lead's ruling for the three apps, 2026-11-30), and after a try past it, two tries that did not go (`GIVE_UP_TRIES`), or 30 s with nothing working on it, the
   line says "Not sent · Try again · Discard" and stays so until Try again (`SendTrace.restart`) even while the outbox goes on
   in the background. `SendProgress` carries the facts (tries, round, first / this try's times and words). Why = `SendWhy`
   (core/outbox/SendWhy.kt; `Session.sendWhy` / `dmSendWhy`; `SendWhy.scrub`: details never carry the text, keys, ids,
   addresses or links). A plain item keeps the event it was first signed as (`OutboxItem.signedOnce`): every later try
   publishes that same event (never for a private group's format-3 writes, nor device-signed events). E-mail out:
-  `MailOut` / `DmSnapshot.mailState` / `MailConfirm` ("Sent to the belfry, waiting for its answer" → 30 s → "The belfry did
-  not confirm"), `Session.retryMail` (the kept events again, same ids) / `discardMail` (warns first). App:
+  `MailOut` / `DmSnapshot.mailState` / `MailConfirm` ("Sent to the belfry, waiting for its answer" → 2 minutes with no report →
+  "The belfry did not confirm"), `Session.retryMail` (the kept events again, same ids) / `discardMail` (warns first). App:
   `ui/chat/SendWhySheet.kt` (`SendStatusLine`, `SendWhySheet`, `PendingSendLine`, `MailDiscardConfirm`),
   `ui/people/DmSendLine.kt` (`DmStateLine`), the channel reply's `NoticeBar` in `InboxReply.kt`. Tests `SendWhyTest`,
   `SendFailuresTest` (core and app), pictures `SendFailuresShotsTest`.
