@@ -446,6 +446,17 @@ minSdk 26, JDK 17.
   `EventShape.joinWord` / `JOIN_EARLY`); `QrSheet` = the code, the address on one line, `kit/CopyIconButton`.
   Pictures `WebParityShotsTest` (by hand).
 
+- Activity runs and reactions on activity lines (CH-85 / CH-86; Channels canvas v30 channels/activity-folded, -expanded,
+  -react, -react-hold, -react-folded): `core/model/ActivityRuns.kt` (`ActivityRuns.fold`: FOUR or more similar lines in a
+  row, same author + kind + verb, same day, are one `FeedItem.Run`; 1–3 stay plain; `phrase`, `sum`, `indexOf` / `runOf` for
+  links to a line; `ActivityText` / `World.activityTitle`: a title never shows `nostr:…` or an address, a link as its site).
+  Each `ActivityPreview` carries its event (`eventId`, `eventKind`, `signer`; `TaskStep.id` / `kind`): a reaction to a line is
+  `Session.toggleReaction(g, eventId, signer, emoji, eventKind)` = SPEC 8's kind 7 with `k` = that kind. App:
+  `ui/chat/ActivityRuns.kt` (`ActivityRunRow`: › / ⌄ at the start, the line toggles; open state in `ActivityLinesState`,
+  per channel, never persisted; `LineReactions`, drawn like MessageRow's private `Reactions`; `ActivityLineSheet`: the
+  reaction row, Open the to-do, Reply = the composer naming the author, Copy link). Tests `ActivityRunsTest` (core and
+  app), pictures `ActivityRunsShotsTest` (by hand).
+
 ## UI rules (the owner's, not negotiable)
 
 - Every button disables itself the moment it is tapped and shows progress until its work is done.

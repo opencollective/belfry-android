@@ -260,6 +260,14 @@ sealed interface FeedItem {
         override val at get() = line.at
         override val key get() = "enc:" + line.kind.name + ":" + line.who + ":" + line.at
     }
+    /**
+     * Four or more similar activity lines in a row by one author, as one line (CH-85, canvas channels/activity-folded;
+     * [ActivityRuns]). At its first line's time and place.
+     */
+    data class Run(val lines: List<ActivityPreview>) : FeedItem {
+        override val at get() = lines.first().at
+        override val key get() = "run:" + lines.first().key
+    }
     /** In an event's chat: someone's answer to the event, at its time ("Lina Moreau is going"; one shape). */
     data class Answer(val pubkey: String, val status: Rsvp, override val at: Long) : FeedItem {
         override val key get() = "rsvp:" + pubkey
@@ -419,7 +427,14 @@ data class Task(
     }
 }
 
-data class TaskStep(val at: Long, val who: String, val what: String)
+data class TaskStep(
+    val at: Long,
+    val who: String,
+    val what: String,
+    /** The event that said it (its 2100 or 2101): what a reaction to its activity line points at (CH-86). */
+    val id: String = "",
+    val kind: Int = 0,
+)
 
 /** A to-do's status steps by one person at about the same time, as one line in its thread. */
 data class StepGroup(val task: Task, val who: String, val at: Long, val what: List<String>)

@@ -3,6 +3,7 @@ package sh.belfry.app.ui.chat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -128,8 +129,9 @@ internal fun World.firstName(pubkey: String): String =
  * "<first name> <verb>: <item>", the time and ⌄. A tap unfolds the item's card with its quick
  * action (⌃ folds it back); a tap on the card opens the item's own screen.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun ActivityPreviewRow(groupId: String, p: ActivityPreview, now: Long, memory: PreviewMemory = PreviewMemory.of(LocalSession.current)) {
+fun ActivityPreviewRow(groupId: String, p: ActivityPreview, now: Long, memory: PreviewMemory = PreviewMemory.of(LocalSession.current), lines: ActivityLinesState? = null) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val scope = rememberCoroutineScope()
@@ -138,7 +140,11 @@ fun ActivityPreviewRow(groupId: String, p: ActivityPreview, now: Long, memory: P
     Column(Modifier.fillMaxWidth().testTag("preview-${p.key}")) {
         Row(
             Modifier.fillMaxWidth()
-                .clickable(role = Role.Button, onClickLabel = if (open) "Fold" else "Show the ${kindWord(p.kind)}") { scope.launch { memory.put(p.key, !open) } }
+                // CH-86: held, the line's menu (reactions, Open, Reply, Copy link)
+                .combinedClickable(
+                    role = Role.Button, onClickLabel = if (open) "Fold" else "Show the ${kindWord(p.kind)}",
+                    onLongClickLabel = if (lines != null) "More" else null, onLongClick = if (lines != null) ({ lines.held = p }) else null,
+                ) { scope.launch { memory.put(p.key, !open) } }
                 .semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
                 .heightIn(min = 40.dp)
                 .padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)
@@ -161,6 +167,8 @@ fun ActivityPreviewRow(groupId: String, p: ActivityPreview, now: Long, memory: P
             Spacer(Modifier.width(4.dp))
             Icon(if (open) BelfryIcons.ChevronUp else BelfryIcons.ChevronDown, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
         }
+        // CH-86: the line's own reactions, under it, as a message's
+        if (lines != null) LineReactions(groupId, p, lines, Modifier.padding(start = 44.dp, end = 16.dp, bottom = 4.dp))
         if (open) Box(Modifier.fillMaxWidth().padding(start = 44.dp, end = 16.dp, bottom = 8.dp).testTag("preview-card")) {
             when (p.kind) {
                 PreviewKind.TODO -> TodoPreviewCard(groupId, p.ref, p.title)
