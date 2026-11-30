@@ -274,8 +274,12 @@ minSdk 26, JDK 17.
   `recipients`, `Seen` = per author the values and when each was first reached), a port of the web's `src/core/receiptscore.ts`
   (open-belfry/chat): change both together. `vectors/receipts.json` is the web's file byte for byte (never edit it; a new copy =
   update the sha256 pinned in `ReceiptsVectorsTest`, which also checks every `marks` case through the step-1 `SendMarks`).
-  Reading (always on): 38576 on the groups relay (one filter, `{kinds:[38576]}`, no `since`) and a private group's opened 8576
-  come through the log; a people conversation's 8576 rumor through `DirectMessages.receiptRumor` (NIP-17, sealed, 8572; its p
+  Reading (always on): 38576 on the groups relay only for the set of receipts.md §2 (`receipts/ReceiptWatch`: the channels on
+  screen — `WatchReceipts` in `ChannelScreen` / `ThreadScreen` → `Session.watchReceipts` — plus those where my newest message
+  of the last 7 days is not blue yet; never over 100 members): ONE subscription `receipts` with `{kinds:[38576], "#h":[…]}`,
+  re-sent only when the set changes (`ReceiptWatcher`), none when it is empty, looked at again after each rebuild (at most once
+  a second); a channel opened whose receipts aren't known yet is asked once (`queryAuthed`). A private group's opened 8576
+  comes through the log; a people conversation's 8576 rumor through `DirectMessages.receiptRumor` (NIP-17, sealed, 8572; its p
   set + author must be an existing conversation, never Notes; never a message) → `Session.receiptBook` (`engine/ReceiptBook.kt`,
   store `receipts-seen`, places `g:<group>` / `d:<conv>`, the highest values ever seen; who counts is decided where it is read:
   `receipts/ReceiptPeople.kt` — members only, never agents or reading guests, more than 100 = none). E-mail: 8577 opened reports
@@ -290,8 +294,7 @@ minSdk 26, JDK 17.
   of the last 7 days and my reading): the group writer (38576; a private group: 8576 with `h`, sealed like its messages) and the
   people writer (`DirectMessages.sendReceipt`, nothing while held), **both behind `receipts/ReceiptGates` (`groupWriter`,
   `privateWriter`), OFF**: the only switches to flip, on the lead's word. Tests `ReceiptsVectorsTest`, `ReceiptsEngineTest`
-  (writers with the gates on), `MailMarksTest`, `SendMarkTest`; pictures `TicksShotsTest` (`setting`, `channelReadBy`).
-  The 38576 subscription is always on (the contract allows "while on screen or not yet blue"): one per person per group.
+  (writers with the gates on), `MailMarksTest`, `SendMarkTest`, `ReceiptWatchTest`; pictures `TicksShotsTest` (`setting`, `channelReadBy`).
 
 - Typing indicators (SPEC 19.51, docs/typing.md): pure rules `core/typing/Typing.kt` (`TypingSender`
   when to send, `TypingBoard` who shows, `TypingState.who`), `engine/SessionTyping.kt` (subscriptions,

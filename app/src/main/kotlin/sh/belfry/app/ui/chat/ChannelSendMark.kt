@@ -101,3 +101,13 @@ internal fun ChannelSendMark(groupId: String, m: Message, pending: OutboxItem?, 
         )
     }
 }
+
+/** While on screen, the groups relay sends [groupId]'s receipts (receipts.md §2; with the channels whose recent message of mine isn't blue yet). */
+@Composable
+fun WatchReceipts(groupId: String) {
+    val session = LocalSession.current
+    androidx.compose.runtime.DisposableEffect(session, groupId) {
+        val w = session.watchReceipts(groupId)
+        onDispose { w.close() }
+    }
+}

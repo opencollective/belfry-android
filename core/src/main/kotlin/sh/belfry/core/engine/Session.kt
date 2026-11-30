@@ -929,6 +929,48 @@ class Session(
     /** Me › Privacy › Read receipts: kept on this device at once, on my other devices through `belfry:settings` (guests: here only). */
     suspend fun setReadReceipts(on: Boolean) = receipts.settings.set(on)
 
+    // receipts.md §2: the groups relay sends 38576 live only for the channels on screen and those where a recent message of
+    // mine is not blue yet ([sh.belfry.core.receipts.ReceiptWatch]), one filter, re-sent only when that set changes
+    private val receiptScreens = HashMap<String, Int>()
+    private val receiptWatchWanted = Channel<Unit>(Channel.CONFLATED)
+    private val receiptWatcher = sh.belfry.core.receipts.ReceiptWatcher { hs ->
+        val r = groupsRelay
+        if (r != null) {
+            if (hs == null) r.unsubscribe(SUB_RECEIPTS)
+            else r.subscribe(SUB_RECEIPTS, listOf(Filters.of(kinds = listOf(sh.belfry.core.receipts.Receipts.KIND_GROUP), tags = mapOf("h" to hs))))
+        }
+    }
+
+    /** The 38576 groups subscribed now (tests). */
+    internal val receiptsWatched: Set<String> get() = receiptWatcher.now()
+
+    /**
+     * While a channel (or one of its threads) is on screen, the groups relay sends its receipts (receipts.md §2). Its
+     * receipts not known yet: asked once now.
+     */
+    fun watchReceipts(groupId: String): AutoCloseable {
+        synchronized(receiptScreens) { receiptScreens[groupId] = (receiptScreens[groupId] ?: 0) + 1 }
+        receiptWatchWanted.trySend(Unit)
+        val r = groupsRelay
+        val g = _world.value.group(groupId)
+        if (r != null && g != null && g.members.size <= sh.belfry.core.receipts.Receipts.MAX_MEMBERS && receipts.book.of(ReceiptBook.group(groupId)).isEmpty()) launchSafely {
+            val got = r.queryAuthed(listOf(Filters.of(kinds = listOf(sh.belfry.core.receipts.Receipts.KIND_GROUP), tags = mapOf("h" to listOf(groupId)))), 8_000)
+            if (got != null) addToLog(got)
+        }
+        return AutoCloseable {
+            synchronized(receiptScreens) { val n = (receiptScreens[groupId] ?: 1) - 1; if (n <= 0) receiptScreens.remove(groupId) else receiptScreens[groupId] = n }
+            receiptWatchWanted.trySend(Unit)
+        }
+    }
+
+    /** The receipts subscription for the set §2 asks for now (sent only when the set changed). */
+    internal fun refreshReceiptWatch() {
+        if (localOnly || stopped) return
+        val screens = synchronized(receiptScreens) { receiptScreens.keys.toSet() }
+        val set = sh.belfry.core.receipts.ReceiptWatch.groups(_world.value, screens, receipts.book.state.value, !receipts.readReceipts.value, clock())
+        receiptWatcher.update(set)
+    }
+
     /** Test seams: the writers' timing (debounce 3 s, 10 s per place, 1 s between places). */
     internal val groupReceiptWriter: ReceiptWriter get() = receipts.groupWriter
     internal val dmReceiptWriter: ReceiptWriter get() = receipts.dmWriter
@@ -1054,7 +1096,8 @@ class Session(
         pinSync = PinSync(store, me, clock, scope, PinHost())
         pinSync.offer(all)
         countOutbox()
-        jobs += scope.launch(Dispatchers.Default) { for (u in dirty) { rebuild(); delay(REBUILD_MS) } }
+        jobs += scope.launch(Dispatchers.Default) { for (u in dirty) { rebuild(); receiptWatchWanted.trySend(Unit); delay(REBUILD_MS) } }
+        jobs += scope.launch(Dispatchers.Default) { for (u in receiptWatchWanted) { try { refreshReceiptWatch() } catch (e: Exception) { }; delay(RECEIPT_WATCH_MS) } }
         jobs += scope.launch(Dispatchers.Default) { intake() }
         jobs += scope.launch(Dispatchers.Default) { for (u in flushWanted) flush() }
         jobs += scope.launch(Dispatchers.IO) { writeDrafts() }
@@ -1756,10 +1799,8 @@ class Session(
                 val since = maxOf(0, latest { (it.kind == sh.belfry.core.enc.Enc.KEY || it.kind == sh.belfry.core.enc.Enc.MSG) && it.sig.isNotEmpty() && it.tag("h") != null } - 3600)
                 listOf(Filters.of(kinds = listOf(sh.belfry.core.enc.Enc.KEY, sh.belfry.core.enc.Enc.MSG), since = since, limit = 2000, tags = mapOf("h" to ids)))
             }.orEmpty()
-            // receipts in groups (receipts.md §2): one addressable 38576 per person per group, asked whole (the relay serves
-            // only groups I can read; only members' count, decided where they are read)
-            val receiptsF = listOf(Filters.of(kinds = listOf(sh.belfry.core.receipts.Receipts.KIND_GROUP), limit = 3000))
-            return GroupFilters.of(KINDS_GROUPS, if (localOnly) latest { it.kind in kinds } else mark, full) + enc + receiptsF
+            // receipts in groups (38576) are not here: their own subscription, only for the groups of receipts.md §2 (watchReceipts)
+            return GroupFilters.of(KINDS_GROUPS, if (localOnly) latest { it.kind in kinds } else mark, full) + enc
         }
         val kinds = KINDS_MAIN.toSet()
         val since = maxOf(0, latest { it.kind in kinds } - 3600)
@@ -3402,6 +3443,9 @@ class Session(
     }
 
     companion object {
+        const val SUB_RECEIPTS = "receipts"
+        /** The receipts subscription is looked at again at most this often. */
+        const val RECEIPT_WATCH_MS = 1_000L
         /** Today's kinds on the groups relay (the web chat's KINDS_GROUPS). */
         val KINDS_GROUPS = listOf(0, 39000, 39001, 39002, 9, 1111, 1010, 7, 9007, 9002, 9008, 9000, 9001, 9005, 9021, 9022, 1068, 1018, 5, 1985, 30078, 2100, 2101, 2102, 2103, 31925, 8534, 8535, 8536, 8538)
         val KINDS_MAIN = listOf(0, 31922, 31923, 31925, 30023, 30402, 5)

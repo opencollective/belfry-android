@@ -361,6 +361,7 @@ fun ChannelScreen(
 
         // canvas v110 messages/typing-channel: drawn over the feed's bottom, the feed doesn't move
         ChannelTyping(groupId)
+        WatchReceipts(groupId)
         // a recording that runs, or one that was not posted (the web's RecordingBar)
         RecordingBar(groupId)
         SaveAccountBar(session)

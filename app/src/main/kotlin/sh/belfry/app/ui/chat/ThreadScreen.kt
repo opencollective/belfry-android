@@ -137,6 +137,7 @@ fun ThreadScreen(
         // canvas v110 messages/typing-thread: only typing events whose e is this root
         val lastReply = remember(replies) { HashMap<String, Long>().also { m -> for (r in replies) if (r.at > (m[r.pubkey] ?: 0L)) m[r.pubkey] = r.at } }
         WatchTyping(groupId)
+        WatchReceipts(groupId)
         TypingLine(sh.belfry.core.typing.TypingPlace.thread(groupId, rootId)) { lastReply[it] ?: 0L }
         val reading = session.guest.collectAsState().value?.reading == true
         if (reading) sh.belfry.app.ui.people.GuestBar(groupId)
