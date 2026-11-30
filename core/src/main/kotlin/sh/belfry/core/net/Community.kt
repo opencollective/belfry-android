@@ -51,6 +51,8 @@ data class Community(
     val belfryPubkey: String? = null,
     /** Members' own agents (belfry.json `agents`): agent key → its member's key, 64-hex only. */
     val agents: Map<String, String> = emptyMap(),
+    /** The names members gave their agents (belfry.json `agent_names`, docs/agents.md; UI-65): agent key → name. */
+    val agentNames: Map<String, String> = emptyMap(),
     /** The belfry's branding (belfry.json `branding`, web 2026-11-11): its primary colour, #rrggbb. */
     val brandPrimary: String? = null,
     /** Its logo (https only). */
@@ -115,6 +117,7 @@ data class Community(
         put("chatUrl", JsonPrimitive(chatUrl))
         if (belfryPubkey != null) put("belfryPubkey", JsonPrimitive(belfryPubkey))
         if (agents.isNotEmpty()) put("agents", buildJsonObject { agents.forEach { (a, o) -> put(a, JsonPrimitive(o)) } })
+        if (agentNames.isNotEmpty()) put("agentNames", buildJsonObject { agentNames.forEach { (a, n) -> put(a, JsonPrimitive(n)) } })
         if (sessionApi != null) put("sessionApi", JsonPrimitive(sessionApi))
         if (groupsKey != null) put("groupsKey", JsonPrimitive(groupsKey))
         if (encrypted != null) put("encrypted", JsonPrimitive(encrypted))
@@ -183,7 +186,7 @@ data class Community(
             val chat = doc["apps"].arr()?.mapNotNull { it.obj() }?.firstOrNull { it.s("name")?.lowercase() == "chat" }?.s("url")
             if (chat != null && chat.startsWith("https://")) c = c.copy(chatUrl = if (chat.endsWith("/")) chat else "$chat/")
             doc["nostr"].obj()?.s("pubkey")?.takeIf(Hex::isKey)?.let { c = c.copy(belfryPubkey = it) }
-            c = c.copy(agents = agentsOf(doc["agents"].obj()))
+            c = c.copy(agents = agentsOf(doc["agents"].obj()), agentNames = agentNamesOf(doc["agent_names"].obj()))
             doc["groups_key"].obj()?.s("pubkey")?.takeIf(Hex::isKey)?.let { c = c.copy(groupsKey = it) }
             val enc = doc["encrypted"] as? JsonObject
             val fmt = (enc?.get("format") as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toDoubleOrNull()
@@ -217,11 +220,16 @@ data class Community(
                 chatUrl = o.s("chatUrl") ?: d.chatUrl,
                 belfryPubkey = o.s("belfryPubkey")?.takeIf(Hex::isKey),
                 agents = agentsOf(o["agents"].obj()),
+                agentNames = agentNamesOf(o["agentNames"].obj()),
                 sessionApi = o.s("sessionApi"),
                 groupsKey = o.s("groupsKey")?.takeIf(Hex::isKey),
                 encrypted = o.s("encrypted")?.takeIf { it in setOf("none", "1", "3", "other") },
             ).withBranding(Branding.clean(o["branding"].obj()))
         }
+
+        /** `{agent key: name}`: 64-hex keys, names 1–60 characters once trimmed; anything else dropped. */
+        fun agentNamesOf(o: JsonObject?): Map<String, String> =
+            o?.entries?.mapNotNull { (a, v) -> v.str()?.trim()?.takeIf { Hex.isKey(a) && sh.belfry.core.model.Profiles.nameOk(it) }?.let { a to it } }?.toMap() ?: emptyMap()
 
         /** `{agent key: member key}`, both 64-hex; anything else dropped. */
         fun agentsOf(o: JsonObject?): Map<String, String> =

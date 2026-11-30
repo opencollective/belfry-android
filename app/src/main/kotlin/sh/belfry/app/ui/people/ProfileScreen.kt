@@ -58,10 +58,12 @@ import sh.belfry.core.engine.ActionException
 import sh.belfry.core.model.People
 import sh.belfry.core.model.agentOwner
 import sh.belfry.core.model.isGuest
+import sh.belfry.core.model.activeIn
+import sh.belfry.core.model.personTodos
 
 /**
- * Someone's page, reached by tapping a name or a face anywhere. Yours has Edit; belfry admins
- * can make another member an admin here.
+ * Someone's page, reached by tapping a name or a face anywhere (UI-68 / UI-64 / UI-65; Home canvas home/profile-android):
+ * a short header, To-dos, Recent activity, Active in, About; an agent's Rename and Remove at the end. Yours has Edit.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -93,13 +95,21 @@ fun ProfileScreen(pubkey: String, startEditing: Boolean = false, group: String? 
     val canOwn = guestAgent && !world.isGuest(world.me) && world.agentOwner(world.me) == null && (world.isCommunityAdmin || joins.any { it.by == world.me })
     val canDrop = owner != null && (owner == world.me || world.isCommunityAdmin)
     val noAdmin = world.noAdminReason(pubkey)
-    val shared = world.sharedGroups(pubkey)
     val admin = world.isBelfryAdmin(pubkey)
-    val name = p?.name?.takeIf { it.isNotEmpty() } ?: world.displayName(pubkey)
+    val name = world.realName(pubkey).ifEmpty { world.displayName(pubkey) }
     var confirming by rememberSaveable { mutableStateOf(false) }
     var dropping by rememberSaveable { mutableStateOf(false) }
     var agentError by rememberSaveable { mutableStateOf<String?>(null) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val nip05 = p?.nip05?.takeIf { it.contains('@') }
+    val link = sh.belfry.core.model.ProfileLink.of(nip05, world.ctx.domain)
+    var qr by rememberSaveable { mutableStateOf(false) }
+    var renaming by rememberSaveable { mutableStateOf(false) }
+    // worked out once per snapshot of the world (the whole log is read)
+    val todos = androidx.compose.runtime.remember(world, pubkey) { world.personTodos(pubkey, session.now()) }
+    val recent = androidx.compose.runtime.remember(world, pubkey, todos) { world.activityWithout(pubkey, todos) }
+    val active = androidx.compose.runtime.remember(world, pubkey) { world.activeIn(pubkey) }
 
     Page(
         if (mine) "You" else world.displayName(pubkey),
@@ -109,26 +119,13 @@ fun ProfileScreen(pubkey: String, startEditing: Boolean = false, group: String? 
             }
         },
     ) {
-        // a contact card (board home/profile v68, web c3fcaab): face, name and address centred, then
-        // Message · E-mail · Share; Tags; Role; then In <group>; Channels in common last
-        val nip05 = p?.nip05?.takeIf { it.contains('@') }
+        // UI-68 (Home canvas home/profile-android): face, name, address; then place, role and tags as chips without
+        // labels (an agent: whose it is); Message · E-mail · QR code. Labels show only in Edit.
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Avatar(world.face(pubkey), size = 88.dp)
             Spacer(Modifier.height(10.dp))
-            Text(name, fontSize = 24.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text(name, fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             if (nip05 != null) Text(nip05, fontSize = 15.sp, color = c.muted)
-            // a guest agent keeps its "agent" chip; a guest's own line says Guest (canvas v68)
-            val agentChip = owner != null || guest?.agent == true
-            if (agentChip) {
-                Spacer(Modifier.height(6.dp))
-                Chip("agent")
-            }
-            if (owner != null) {
-                Text(
-                    if (owner == world.me) "your agent" else "agent of " + world.displayName(owner), fontSize = 13.sp, color = c.muted,
-                    modifier = Modifier.padding(top = 4.dp).clickable(role = Role.Button) { nav.go(Routes.profile(owner)) }.testTag("agent-owner"),
-                )
-            }
             // a guest (canvas home/profile-guest v68): "Guest in #<channel>", then "invited by <name>"
             // underlined, its own tap target to the inviter's profile; "(not saved)" while unsaved
             if (guest != null) {
@@ -144,87 +141,75 @@ fun ProfileScreen(pubkey: String, startEditing: Boolean = false, group: String? 
                     )
                 }
             }
+            Spacer(Modifier.height(10.dp))
+            FlowRow(
+                Modifier.fillMaxWidth().testTag("profile-meta"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                x?.place?.let { HeaderChip(People.placeLabel(it), icon = BelfryIcons.MapPin, modifier = Modifier.testTag("profile-place")) }
+                if (owner != null) {
+                    HeaderChip(
+                        if (owner == world.me) sh.belfry.core.model.Profiles.YOUR_AGENT else sh.belfry.core.model.Profiles.agentOf(world.displayName(owner)),
+                        icon = BelfryIcons.User, filled = true, onClick = { nav.go(Routes.profile(owner)) }, modifier = Modifier.testTag("agent-owner"),
+                    )
+                } else if (guest?.agent == true) {
+                    HeaderChip("Agent", icon = BelfryIcons.User, filled = true)
+                } else {
+                    RoleChip(pubkey)
+                }
+                x?.tags?.forEach { HeaderChip("#$it", modifier = Modifier.testTag("profile-tag")) }
+            }
             Spacer(Modifier.height(14.dp))
             val context = androidx.compose.ui.platform.LocalContext.current
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                // a guest can't get direct messages: Share only (canvas v67)
-                if (!mine && guest == null) CardAction(BelfryIcons.Thread, "Message", "profile-message") { nav.go(Routes.conversation("n:$pubkey")) }
-                if (!mine && guest == null && nip05 != null) CardAction(BelfryIcons.Mail, "E-mail", "profile-email") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // a guest can't get direct messages, and a reading guest can't send one
+                if (!mine && guest == null && !world.amGuest) HeaderButton(BelfryIcons.Thread, "Message", "profile-message") { nav.go(Routes.conversation("n:$pubkey")) }
+                if (!mine && guest == null && owner == null && nip05 != null) HeaderButton(BelfryIcons.Mail, "E-mail", "profile-email") {
                     try { context.startActivity(android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:" + nip05)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { }
                 }
-                // their address (else their key, handed to the share sheet, never shown)
-                CardAction(BelfryIcons.Share, "Share", "profile-share") { shareText(context, nip05 ?: npubOf(pubkey), name) }
+                if (link != null || nip05 != null) HeaderButton(BelfryIcons.Qr, sh.belfry.core.model.Profiles.QR_CODE, "profile-qr") { qr = true }
             }
         }
-        // Tags right under the buttons, above Role, member or guest (canvas v68); read-only here, none = no section
-        if (x != null && x.tags.isNotEmpty()) {
-            SectionTitle("Tags")
-            FlowRow(Modifier.testTag("profile-tags"), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                x.tags.forEach { Chip("#$it") }
-            }
-        }
-        // the belfry's role right below (Steward · Member · Guest and its own roles)
-        if (owner == null) RoleSection(pubkey)
-        // canvas v93: the member's own agents under Role; on my own profile "Add an agent" comes last
+        // UI-64: the to-dos first; then Recent activity (without those to-dos) and Active in (UI-62, UI-68)
+        ProfileTodos(todos)
+        // a member's own agents (canvas v93); on my own profile "Add an agent" comes last
         if (owner == null) AgentsSection(pubkey, mine)
+        ProfileRecent(pubkey, mine, recent)
+        ProfileActiveIn(pubkey, active)
         // opened from a channel's, group's or event's people: the role there (SPEC 19.29)
         if (group != null) InGroupSection(pubkey, group)
-        val place = x?.place
-        if (place != null || about.isNotEmpty() || mine) Spacer(Modifier.height(14.dp))
-        if (place != null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(BelfryIcons.MapPin, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(People.placeLabel(place), fontSize = 15.sp, color = c.text)
-            }
-            Spacer(Modifier.height(10.dp))
-        }
         if (about.isNotEmpty()) {
+            SectionTitle(sh.belfry.core.model.Profiles.ABOUT)
             MarkdownText(about, rich = false)
         } else if (mine) {
+            Spacer(Modifier.height(14.dp))
             Hint("Say a few words about yourself: tap Edit.")
         }
-        if (shared.isNotEmpty()) {
-            SectionTitle(if (mine) "Your channels" else "Channels in common")
-            ActionGroup {
-                shared.forEach { g ->
-                    ActionRow(g.name, onClick = { nav.openChannel(g.id) }, icon = g.glyph().icon(), chevron = true)
-                }
-            }
-        }
-        if (canOwn || canDrop) {
+        if (canOwn) {
             SectionTitle("Agent")
-            if (canOwn) {
-                Hint("It is a guest for 30 days now. As your agent it becomes a member and stays for as long as you are one: it reads every open channel and people can message it. Everyone sees it is yours.")
-                Spacer(Modifier.height(10.dp))
-                BusyButton(
-                    "Make it my agent",
-                    onClick = { agentError = null; try { session.setMyAgent(pubkey, true) } catch (e: ActionException) { agentError = e.shown() } },
-                    modifier = Modifier.fillMaxWidth().testTag("agent-make-mine"), icon = BelfryIcons.User,
-                )
-            }
-            if (canDrop) {
-                val whose = if (owner == world.me) "you are" else "${world.displayName(owner!!)} is"
-                Hint("A member for as long as $whose one. Removing it takes it out of the belfry and every channel.")
-                Spacer(Modifier.height(10.dp))
-                BusyButton(
-                    "Remove this agent…", onClick = { agentError = null; dropping = true }, kind = ButtonKind.Ghost,
-                    modifier = Modifier.fillMaxWidth().testTag("agent-remove"),
-                )
-            }
-            ErrorLine(agentError)
+            Hint("It is a guest for 30 days now. As your agent it becomes a member and stays for as long as you are one: it reads every open channel and people can message it. Everyone sees it is yours.")
+            Spacer(Modifier.height(10.dp))
+            BusyButton(
+                "Make it my agent",
+                onClick = { agentError = null; try { session.setMyAgent(pubkey, true) } catch (e: ActionException) { agentError = e.shown() } },
+                modifier = Modifier.fillMaxWidth().testTag("agent-make-mine"), icon = BelfryIcons.User,
+            )
         }
         // format 3 (SPEC 19.86, encrypted/agent-access): only I, its owner, see my agent's access to my private messages
         if (owner != null && owner == world.me) {
             val enc3On by session.enc3Device.collectAsState()
             if (enc3On.on) AgentAccess(pubkey)
         }
+        // UI-65: an agent is renamed (its member) and removed (its member, or an admin) here only
+        if (canDrop) AgentActions(rename = owner == world.me, onRename = { renaming = true }, onRemove = { agentError = null; dropping = true })
+        ErrorLine(agentError)
     }
+    if (qr) ProfileQrSheet(name, link, nip05, onDismiss = { qr = false })
+    if (renaming) RenameAgentSheet(pubkey, world.realName(pubkey), onDismiss = { renaming = false })
     if (dropping) {
-        val who = world.displayName(pubkey)
         ConfirmSheet(
-            title = "Remove $who?",
-            confirmLabel = "Remove $who",
+            title = sh.belfry.core.model.Profiles.REMOVE_TITLE,
+            confirmLabel = "Remove",
             onConfirm = {
                 try {
                     session.setMyAgent(pubkey, false)
@@ -234,8 +219,9 @@ fun ProfileScreen(pubkey: String, startEditing: Boolean = false, group: String? 
                 dropping = false
             },
             onDismiss = { dropping = false },
-            message = "It leaves the belfry and every channel. You can bring an agent again with a link from a channel's Invite.",
+            message = sh.belfry.core.model.Profiles.REMOVE_TEXT,
             danger = true,
+            confirmTag = "agent-remove-confirm",
         )
     }
     if (confirming) {
@@ -261,21 +247,5 @@ fun ProfileScreen(pubkey: String, startEditing: Boolean = false, group: String? 
             },
             danger = admin,
         )
-    }
-}
-
-/** One of the contact card's three actions: a rounded square with its icon, the word under it. */
-@Composable
-private fun CardAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tag: String, onClick: () -> Unit) {
-    val c = Belfry.colors
-    Column(
-        Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 6.dp, vertical = 4.dp).testTag(tag),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(Modifier.size(width = 56.dp, height = 40.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(c.surface), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = c.text, modifier = Modifier.size(20.dp))
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(label, fontSize = 13.sp, color = c.text)
     }
 }

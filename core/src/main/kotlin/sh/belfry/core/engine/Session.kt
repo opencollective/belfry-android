@@ -1047,7 +1047,7 @@ class Session(
     private fun ctx(): WorldContext = WorldContext(
         me = me, domain = community.domain, communityName = community.name,
         communityAdmins = community.admins.toSet() + extraAdmins, groupsKey = community.groupsKey ?: groupsKey, bridgeKey = bridge, zone = zone,
-        groupsRelay = community.groupsRelay, agents = community.agents, kinds = HashMap(kinds),
+        groupsRelay = community.groupsRelay, agents = community.agents, agentNames = community.agentNames, kinds = HashMap(kinds),
         groupsAbsent = groupsAbsent, placeNames = placeNames, belfryKey = community.belfryPubkey,
         mailAddresses = HashMap(mailAddresses), groupsRelayKey = groupsRelayKey,
     )
@@ -2941,6 +2941,41 @@ class Session(
         rebuild()
         if (!localOnly) launchSafely { refreshCommunity() }
         return out ?: myAgents()
+    }
+
+    /**
+     * UI-65: its member renames an agent of theirs (1 to 60 characters; `POST /agents {pubkey, name}`). The name shows here at
+     * once (belfry.json's `agent_names` follows from the belfry). Throws [ActionException] with the words to show.
+     */
+    suspend fun renameAgent(pubkey: String, name: String) {
+        guard()
+        val n = name.trim()
+        if (!sh.belfry.core.model.Profiles.nameOk(n)) throw ActionException("invalid_name", sh.belfry.core.model.Profiles.NAME_LIMIT)
+        val back = if (localOnly) n else call { it.renameAgent(signer, pubkey, n) }
+        community = community.copy(agentNames = community.agentNames + (pubkey to (back?.takeIf { it.isNotBlank() } ?: n)))
+        rebuild()
+        if (!localOnly) launchSafely { refreshCommunity() }
+    }
+
+    /** Who USERNAME is on this belfry (a profile link, UI-68). */
+    sealed interface Username {
+        data class Found(val pubkey: String) : Username
+        data object NoOne : Username
+        /** No answer (offline, an error): ask again later. */
+        data object NoAnswer : Username
+    }
+
+    /** USERNAME@<this belfry> as a key: from the profiles held here first, else NIP-05 (the demo: only the profiles). */
+    suspend fun findUsername(username: String): Username {
+        val u = username.lowercase()
+        val w = _world.value
+        w.profiles.entries.firstOrNull { sh.belfry.core.model.ProfileLink.username(it.value.nip05, community.domain) == u }?.let { return Username.Found(it.key) }
+        if (localOnly) return Username.NoOne
+        return when (val a = withContext(Dispatchers.IO) { Discovery.nip05Answer(u, community.domain, http) }) {
+            is Discovery.Nip05Answer.Key -> Username.Found(a.pubkey)
+            Discovery.Nip05Answer.None -> Username.NoOne
+            Discovery.Nip05Answer.Failed -> Username.NoAnswer
+        }
     }
 
     /** A guest link opened while signed in: this account gets the channel (no second account). */

@@ -121,6 +121,19 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
     private val _eventLink = MutableStateFlow<EventLink?>(null)
     val eventLink: StateFlow<EventLink?> = _eventLink
 
+    /** Opened from a profile link (UI-68): the person's profile opens once signed in to that belfry (kept until then). */
+    private val _profileLink = MutableStateFlow<sh.belfry.core.model.ProfileLink?>(null)
+    val profileLink: StateFlow<sh.belfry.core.model.ProfileLink?> = _profileLink
+    fun forgetProfileLink() { _profileLink.value = null }
+
+    /** A profile link: opened in an account of that belfry when there is one (the open one first). */
+    fun onProfileLink(link: sh.belfry.core.model.ProfileLink) {
+        val s = _session.value
+        val other = if (s == null || s.community.domain == link.domain) null else accountsNow().onDomain(link.domain).firstOrNull()
+        if (other == null) { _profileLink.value = link; return }
+        scope.launch { if (switchTo(other.id)) _profileLink.value = link }
+    }
+
     /** An event's address: opened in an account of that belfry when there is one (the open one first). */
     fun onEventLink(link: EventLink) {
         val s = _session.value

@@ -51,7 +51,7 @@ class PeopleBehaviourTest : DemoShots() {
         assertEquals("the message was sent more than once", 1, session.dms.value.thread(conv).count { it.text == text })
     }
 
-    /** A steward makes a member a Steward from the Role section, after a confirmation (SPEC 19.31). */
+    /** A steward makes a member a Steward from the role chip in the header (UI-68), after a confirmation (SPEC 19.31). */
     @Test
     fun aStewardChangesAMembersRoleAfterAConfirmation() {
         val maya = (world.group(Demo.GENERAL)?.members ?: emptySet()).first { it != session.me && !world.isBelfryAdmin(it) && world.realName(it).isNotEmpty() && !world.isGuest(it) && !world.isAgent(it) }
@@ -70,14 +70,14 @@ class PeopleBehaviourTest : DemoShots() {
     fun aGuestAgentBecomesMineAndIsRemovedAfterAConfirmation() {
         val scout = Demo.scout.pubkey
         compose.setContent { BelfryTheme { InDemo { ProfileScreen(scout) } } }
-        compose.onNodeWithTag("agent-make-mine").performClick()
+        compose.onNodeWithTag("agent-make-mine").performScrollTo().performClick()
         compose.waitUntil(5_000) { world.agentOwner(scout) == session.me }
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("your agent").fetchSemanticsNodes().isNotEmpty() }
-        // removing asks first, in the app
-        compose.onNodeWithTag("agent-remove").performClick()
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Remove Scout").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Your agent").fetchSemanticsNodes().isNotEmpty() }
+        // removing asks first, in the app (UI-65: only here, on its profile)
+        compose.onNodeWithTag("agent-remove").performScrollTo().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Remove this agent?").fetchSemanticsNodes().isNotEmpty() }
         assertEquals(session.me, world.agentOwner(scout))
-        compose.onNodeWithText("Remove Scout").performClick()
+        compose.onNodeWithTag("agent-remove-confirm").performClick()
         compose.waitUntil(5_000) { world.agentOwner(scout) == null }
     }
 
@@ -85,7 +85,7 @@ class PeopleBehaviourTest : DemoShots() {
     fun aMembersAgentSaysWhose() {
         compose.setContent { BelfryTheme { InDemo { ProfileScreen(Demo.wren.pubkey) } } }
         compose.onNodeWithTag("agent-owner").assertIsDisplayed()
-        compose.onNodeWithText("agent of Kofi Mensah").assertIsDisplayed()
+        compose.onNodeWithText("Agent of Kofi Mensah").assertIsDisplayed()
     }
 
     @Test

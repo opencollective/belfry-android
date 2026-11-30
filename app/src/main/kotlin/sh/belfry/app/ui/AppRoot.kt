@@ -195,6 +195,7 @@ private fun SignedIn(state: AppState, session: Session) {
                 ChooseAccount(state)
                 AlsoSignedIn(state)
                 EventLinkOpener(state)
+                ProfileLinkOpener(state)
                 PushOpener(state)
             }
         }
@@ -273,6 +274,29 @@ private fun EventLinkOpener(state: AppState) {
         Text("This event is in a community you have no account in on this device. Add an account there to open it here, or open it in the browser.", fontSize = 15.sp, color = Belfry.colors.muted)
         Spacer(Modifier.height(16.dp))
         BusyButton("OK", onClick = { state.forgetEventLink() }, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+/**
+ * Opened from a profile link (`https://chat.<domain>/u/<username>`, UI-68): the person found by username on this belfry
+ * ([Routes.user]: "No one with that name here" when nobody is). Another community's: a fixed message.
+ */
+@Composable
+private fun ProfileLinkOpener(state: AppState) {
+    val link = state.profileLink.collectAsState().value ?: return
+    val session = LocalSession.current
+    val nav = LocalNav.current
+    if (link.domain == session.community.domain) {
+        LaunchedEffect(link) {
+            state.forgetProfileLink()
+            nav.go(Routes.user(link.username))
+        }
+        return
+    }
+    BelfrySheet(onDismiss = { state.forgetProfileLink() }, title = "Another community’s profile") {
+        Text("This person is in a community you have no account in on this device. Add an account there to open it here, or open it in the browser.", fontSize = 15.sp, color = Belfry.colors.muted)
+        Spacer(Modifier.height(16.dp))
+        BusyButton("OK", onClick = { state.forgetProfileLink() }, modifier = Modifier.fillMaxWidth())
     }
 }
 

@@ -79,6 +79,8 @@
                 <data android:pathPrefix="/events/" />
                 <!-- A printed card's QR code (SPEC 19.72): the chat's page there starts or joins its group -->
                 <data android:pathPrefix="/g/" />
+                <!-- A person's profile link (UI-68): https://chat.<domain>/u/<username> -->
+                <data android:pathPrefix="/u/" />
             </intent-filter>
         </activity>
 

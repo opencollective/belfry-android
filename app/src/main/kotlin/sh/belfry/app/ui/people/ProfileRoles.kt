@@ -58,12 +58,12 @@ import sh.belfry.core.net.JoinsAs
 import sh.belfry.core.net.Role
 
 /**
- * The person's role in the belfry (SPEC 19.31: Steward · Member · Guest, plus the belfry's own
- * roles): a picker for stewards, the word for everyone else. Saved with `POST /member-roles`
- * (a saved guest becomes a member with it).
+ * The person's role in the belfry (SPEC 19.31: Steward · Member · Guest, plus the belfry's own roles) as a header chip
+ * (UI-68: no Role section, no label): for stewards it opens the picker, then a confirmation; the word for everyone else.
+ * Saved with `POST /member-roles` (a saved guest becomes a member with it). Nothing for an agent.
  */
 @Composable
-fun RoleSection(pubkey: String) {
+fun RoleChip(pubkey: String) {
     val world = LocalWorld.current
     val session = LocalSession.current
     val roles by session.members.roles.collectAsState()
@@ -80,23 +80,19 @@ fun RoleSection(pubkey: String) {
     var asking by remember { mutableStateOf<sh.belfry.core.net.Role?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val steward = world.isCommunityAdmin && pubkey != world.me
-    SectionTitle("Role")
-    ActionGroup {
-        Box {
-            ActionRow(
-                label, onClick = if (steward) ({ open = true }) else null, icon = BelfryIcons.Shield,
-                sub = roles.role(current)?.description?.takeIf { it.isNotEmpty() } ?: if (guest) "In the channels they were invited to only" else null,
-                chevron = steward, modifier = Modifier.testTag("role-row"),
-            )
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                for (r in roles.roles) {
-                    DropdownMenuItem(
-                        text = { Text(r.label) },
-                        leadingIcon = { Icon(if (r.id == current) BelfryIcons.Check else BelfryIcons.User, contentDescription = null) },
-                        onClick = { open = false; if (r.id != current) asking = r },
-                        modifier = Modifier.testTag("role-pick-${r.id}"),
-                    )
-                }
+    Box {
+        HeaderChip(
+            label, icon = BelfryIcons.Shield, filled = true, onClick = if (steward) ({ open = true }) else null,
+            modifier = Modifier.testTag("role-row"),
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (r in roles.roles) {
+                DropdownMenuItem(
+                    text = { Text(r.label) },
+                    leadingIcon = { Icon(if (r.id == current) BelfryIcons.Check else BelfryIcons.User, contentDescription = null) },
+                    onClick = { open = false; if (r.id != current) asking = r },
+                    modifier = Modifier.testTag("role-pick-${r.id}"),
+                )
             }
         }
     }
@@ -192,8 +188,10 @@ fun AgentsSection(pubkey: String, mine: Boolean) {
     SectionTitle("Agents")
     ActionGroup(Modifier.testTag("profile-agents")) {
         for (a in agents) {
+            // UI-65: a row opens the agent's profile (Rename and Remove are there); no swipe, no menu
             ActionRow(
                 world.realName(a).ifEmpty { "Agent" }, onClick = { nav.go(sh.belfry.app.ui.nav.Routes.profile(a)) },
+                sub = world.aboutOf(a).lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(120) ?: sh.belfry.core.model.Profiles.NO_DESCRIPTION,
                 leading = { sh.belfry.app.ui.kit.Avatar(world.face(a), size = 22.dp) }, chevron = true,
                 modifier = Modifier.testTag("profile-agent"),
             )

@@ -60,6 +60,8 @@ fun openLink(href: String, domain: String, nav: Nav, uri: UriHandler, context: C
         is Links.InApp.Event -> inside(inApp.url)
         is Links.InApp.Join -> inside(inApp.url)
         is Links.InApp.Card -> inside(inApp.url)
+        is Links.InApp.Profile -> nav.go(sh.belfry.app.ui.nav.Routes.user(inApp.username))
+        is Links.InApp.Person -> nav.go(sh.belfry.app.ui.nav.Routes.profile(inApp.pubkey))
         null -> try { uri.openUri(href) } catch (e: Exception) { }
     }
 }

@@ -12,6 +12,9 @@ import sh.belfry.app.ui.nav.optArg
  */
 fun NavGraphBuilder.peopleRoutes() {
     composable(Routes.PROFILE, listOf(Routes.optional("group"))) { entry -> ProfileScreen(entry.arg("pubkey"), group = entry.optArg("group")) }
+    composable(Routes.PROFILE_ACTIVITY) { entry -> ProfileActivityScreen(entry.arg("pubkey")) }
+    composable(Routes.PROFILE_CHANNELS) { entry -> ProfileChannelsScreen(entry.arg("pubkey")) }
+    composable(Routes.USER) { entry -> ProfileByNameScreen(entry.arg("username")) }
     composable(Routes.ME) { MeScreen() }
     composable(Routes.SESSIONS) { SessionsScreen() }
     composable(Routes.DEVICES) { DevicesScreen() }

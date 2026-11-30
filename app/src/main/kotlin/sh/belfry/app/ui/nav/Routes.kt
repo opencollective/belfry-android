@@ -80,6 +80,15 @@ object Routes {
     const val PROFILE = "profile/{pubkey}?group={group}"
     /** A person; GROUP: opened from that channel's, group's or event's people (their role there shows). */
     fun profile(pubkey: String, group: String? = null) = "profile/${enc(pubkey)}" + if (group != null) "?group=${enc(group)}" else ""
+    /** UI-68: a person's whole activity (View all under Recent activity). */
+    const val PROFILE_ACTIVITY = "profile-activity/{pubkey}"
+    fun profileActivity(pubkey: String) = "profile-activity/${enc(pubkey)}"
+    /** UI-68: every channel a person is active in (View all under Active in). */
+    const val PROFILE_CHANNELS = "profile-channels/{pubkey}"
+    fun profileChannels(pubkey: String) = "profile-channels/${enc(pubkey)}"
+    /** UI-68: a profile link (`https://chat.<domain>/u/<username>`): the person found by username on this belfry. */
+    const val USER = "user/{username}"
+    fun user(username: String) = "user/${enc(username)}"
     const val ME = "me"
     /** The account switcher's "About Belfry": version, updates, belfry.sh, the belfry of Belfry. */
     const val ABOUT = "about"
