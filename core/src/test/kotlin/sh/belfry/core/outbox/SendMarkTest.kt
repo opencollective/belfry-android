@@ -38,6 +38,9 @@ class SendMarkTest {
         assertEquals("Read by Lina. Show details", SendMarks.label(SendMark.TWO_BLUE, MarkFacts(SendPlace.DM, people = listOf(lina.copy(deliveredAt = 1, readAt = 2)))))
         assertEquals("Not sent. Show details", SendMarks.label(SendMark.FAILED, MarkFacts(SendPlace.DM, failed = true)))
         assertEquals("At the belfry. Show details", SendMarks.label(SendMark.ONE, MarkFacts(SendPlace.DM, people = listOf(lina))))
+        // an e-mail at one tick says it in its own words, everywhere
+        assertEquals("The belfry got it. Show details", SendMarks.label(SendMark.ONE, MarkFacts(SendPlace.EMAIL, people = listOf(Recipient("Lou")))))
+        assertEquals("The belfry got it", SendMarks.title(SendMark.ONE, MarkFacts(SendPlace.EMAIL)))
         assertEquals("Not sent yet. Show details", SendMarks.label(SendMark.CLOCK, MarkFacts(SendPlace.DM, waiting = true)))
         assertEquals("Delivered to Lina. Show details", SendMarks.label(SendMark.TWO, MarkFacts(SendPlace.DM, people = listOf(lina.copy(deliveredAt = 1)))))
     }
@@ -191,8 +194,10 @@ class SendMarkTest {
             DetailsFacts(facts, "E-mail to Lou", "Today", 100, 110, unconfirmed = true, tries = 1, connection = "Wi-Fi, good"),
             ::t, ::sec,
         )
-        assertEquals("At the belfry", d.title)
-        assertEquals(SendStep("The belfry has not confirmed yet", StepState.WAITING, "waiting"), d.steps[2])
+        assertEquals("The belfry got it", d.title)
+        assertEquals(SendStep("Delivered to Lou's mail", StepState.NOT_YET, null, "The belfry has not confirmed yet"), d.steps[2])
+        // no Connection row: it is at the belfry; Tries stays
+        assertEquals(listOf("Tries"), d.facts.map { it.first })
         assertEquals(StepState.DONE, d.steps[1].state)
         assertTrue(d.actions && d.canRetry)
         // not yet unconfirmed: nothing to do

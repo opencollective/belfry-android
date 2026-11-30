@@ -251,8 +251,9 @@ minSdk 26, JDK 17.
   the time, no words: clock (not accepted by the relay yet) · one grey tick (the relay said OK) · two grey (delivered; for
   now only an e-mail whose 7679 says delivered) · first / both blue (read / opened: nothing feeds them yet) · red ! (UI-66's
   "Not sent": refused, past its time, never offline; a DM refused for good; an e-mail reported failed). An e-mail the belfry has not
-  confirmed 2 minutes after the relay took it stays at one tick (the lead, receipts.md 439d45b): its Delivered step reads
-  "The belfry has not confirmed yet", with Try again (the same events, `Session.retryMail`) and Discard (warns first). Notes: clock, one tick or !. The rules and every word are pure core: `core/outbox/SendMark.kt` (`SendMark`,
+  confirmed 2 minutes after the relay took it stays at one tick (the lead, receipts.md 439d45b): its Delivered step keeps its
+  label, greyed, with "The belfry has not confirmed yet" under it, and Try again (the same events, `Session.retryMail`) and Discard (warns first). Notes: clock, one tick or !. An e-mail at one tick is titled "The belfry got it"; the Connection row shows only for
+  a message not at the belfry yet. The rules and every word are pure core: `core/outbox/SendMark.kt` (`SendMark`,
   `MarkFacts`, `Recipient`, `SendMarks.of / label / title`) and `SendDetails.kt` (`DetailsFacts` → `SendDetailsBuilder.of` →
   steps, the second group Tries / Last try / Connection only after an error or tries, People / Recipients, whether Try
   again / Discard / Copy details show; `SendDetailsText` holds the words; refusals in plain words via `SendDetailsText.refusal`,

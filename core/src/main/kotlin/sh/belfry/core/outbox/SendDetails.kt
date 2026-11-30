@@ -182,7 +182,8 @@ object SendDetailsBuilder {
                 }
                 facts.add(SendDetailsText.LAST_TRY to seconds(f.lastTryWall) + " · " + how)
             }
-            f.connection?.let { facts.add(SendDetailsText.CONNECTION to it) }
+            // Connection only for a message not at the belfry yet (the clock, or failed before the relay took it)
+            if (!arrived) f.connection?.let { facts.add(SendDetailsText.CONNECTION to it) }
         }
 
         // People only once it is at the belfry (the boards: never on the clock or a failed message, where everyone
@@ -282,7 +283,8 @@ object SendDetailsBuilder {
                 // plain words first, the server's in parentheses (canvas ticks-sheet-email-failed)
                 SmtpWords.plain(one ?: "", m.people.singleOrNull()?.reason ?: f.mailWords, f.text),
             )
-            f.unconfirmed && arrived && delivered == 0 -> SendStep(SendDetailsText.UNCONFIRMED, StepState.WAITING, SendDetailsText.WAITING)
+            // the reason sits under its step: Delivered keeps its label, greyed, no time
+            f.unconfirmed && arrived && delivered == 0 -> SendStep(if (one != null) "Delivered to $one's mail" else "Delivered", StepState.NOT_YET, null, SendDetailsText.UNCONFIRMED)
             delivered > 0 -> SendStep(if (one != null) "Delivered to $one's mail" else "Delivered to $delivered of $n", StepState.DONE, at ?: time(f.arrivedAt ?: f.writtenAt))
             f.mailStatus == REPORT_DELAYED && arrived -> SendStep(if (one != null) "Delivered to $one's mail" else "Delivered", StepState.WAITING, SendDetailsText.WAITING,
                 words ?: "Delayed: the mail server tries again")

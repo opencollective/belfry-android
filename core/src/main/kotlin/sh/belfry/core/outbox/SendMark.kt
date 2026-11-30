@@ -106,14 +106,17 @@ object SendMarks {
         } + ". Show details"
     }
 
-    /** The details sheet's title for MARK: Not sent / Not sent yet / At the belfry / Delivered / Read / "Read by 1 of 3" / Opened… */
+    /** One tick on an e-mail (its steps' wording: "The belfry got it"). */
+    const val MAIL_ONE = "The belfry got it"
+
+    /** The details sheet's title for MARK: Not sent / Not sent yet / At the belfry (an e-mail: The belfry got it) / Delivered / Read / "Read by 1 of 3" / Opened… */
     fun title(mark: SendMark, f: MarkFacts): String {
         val mail = f.place == SendPlace.EMAIL
         val counted = f.people.filter { !it.receiptsOff }
         return when (mark) {
             SendMark.FAILED -> "Not sent"
             SendMark.CLOCK -> "Not sent yet"
-            SendMark.ONE -> "At the belfry"
+            SendMark.ONE -> if (mail) MAIL_ONE else "At the belfry"
             SendMark.TWO -> "Delivered"
             SendMark.TWO_FIRST_BLUE -> (if (mail) "Opened by " else "Read by ") + "${counted.count { it.readAt != null }} of ${counted.size}"
             SendMark.TWO_BLUE -> if (mail) "Opened" else "Read"
