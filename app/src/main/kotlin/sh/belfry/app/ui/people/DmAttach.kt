@@ -115,22 +115,12 @@ internal fun FilesBubble(g: DmGroup, dms: DmSnapshot, world: World, group: Boole
         }
         Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(ChatFormat.time(world, head.at), fontSize = 11.sp, color = c.muted)
-            // one line for the whole block (canvas v109: one Try again for pictures sent together; UI-66)
-            val pendingOne = g.files.firstOrNull { it.pending && it.failed == null }
-            val line = if (head.mine && pendingOne != null) rememberSendLine(pendingOne.rid, 0) else null
-            val text = if (failed != null) "Not sent" else line?.text
-            if (text != null) {
-                var why by remember(head.rid) { mutableStateOf(false) }
-                val whoseRid = failed?.rid ?: pendingOne?.rid ?: head.rid
-                val tryAgain: suspend () -> Unit = { if (failed != null) g.files.filter { it.failed != null }.forEach { session.retryDm(it.rid) } else session.sendNow() }
-                val discard: suspend () -> Unit = { g.files.filter { it.failed != null || it.pending }.forEach { session.discardDm(it.rid) } }
-                val retryOn = failed != null || line?.retry == true
-                Spacer(Modifier.width(8.dp))
-                sh.belfry.app.ui.chat.SendStatusLine(
-                    text, retryOn, onWhy = { why = true }, onTryAgain = if (retryOn) tryAgain else null, onDiscard = if (retryOn) discard else null,
-                    modifier = Modifier.weight(1f, fill = false), fontSize = 12.sp, tag = "dm-files-line", mark = true,
-                )
-                if (why) sh.belfry.app.ui.chat.SendWhySheet({ session.dmSendWhy(whoseRid, sh.belfry.app.ui.chat.SEND_APP) }, tryAgain, discard) { why = false }
+            // one mark for the whole block (MSG-80): the file that did not go, else one still on its way, else the first
+            val target = failed ?: g.files.firstOrNull { it.pending } ?: head
+            val facts = rememberDmMark(target, dms, world)
+            if (facts != null) {
+                Spacer(Modifier.width(2.dp))
+                DmSendMark(target, dms, world, facts)
             }
         }
         if (chips.isNotEmpty()) DmReactionChips(head, chips, onAdd = { onMenu(head.rid, true) })

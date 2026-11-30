@@ -57,8 +57,8 @@ data class DmAttachment(val name: String, val type: String, val size: Long)
 /** A large e-mail kept on the file server, AES-256-GCM encrypted (key and nonce base64). */
 data class LargeMail(val url: String, val key: String, val nonce: String)
 
-/** Where an e-mail stands: `delivered`, `failed`, `delayed` or `queued`, with a line to show. */
-data class Report(val status: String, val details: String) {
+/** Where an e-mail stands: `delivered`, `failed`, `delayed` or `queued`, with a line to show; [at]: when the belfry wrote it (seconds; null: not known). */
+data class Report(val status: String, val details: String, val at: Long? = null) {
     val isOpen: Boolean get() = status == QUEUED
 
     companion object {
@@ -765,7 +765,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         parseJsonOrNull(store.get(K_ITEMS) ?: "").arr()?.forEach { el -> el.obj()?.let(Dm::fromJson)?.let { items[it.rid] = it } }
         parseJsonOrNull(store.get(K_SEEN) ?: "").arr()?.forEach { el -> el.str()?.let(seen::add) }
         parseJsonOrNull(store.get(K_REPORTS) ?: "").obj()?.forEach { (k, v) ->
-            v.obj()?.let { reports[k] = Report(it.s("status") ?: Report.QUEUED, it.s("details") ?: "") }
+            v.obj()?.let { reports[k] = Report(it.s("status") ?: Report.QUEUED, it.s("details") ?: "", it["at"].long()) }
         }
         parseJsonOrNull(store.get(K_READ) ?: "").obj()?.forEach { (k, v) -> v.long()?.let { legacyRead[k] = it } }
         parseJsonOrNull(store.get(K_REACTS) ?: "").arr()?.forEach { el -> el.obj()?.let(DmReaction::fromJson)?.let { reacts[it.rid] = it } }
@@ -805,7 +805,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 store.set(K_ITEMS, JsonArray(items.values.map { it.toJson() }).toString())
                 store.set(K_SEEN, JsonArray(seen.map { JsonPrimitive(it) }).toString())
                 store.set(K_REPORTS, buildJsonObject {
-                    for ((k, r) in reports) put(k, buildJsonObject { put("status", JsonPrimitive(r.status)); put("details", JsonPrimitive(r.details)) })
+                    for ((k, r) in reports) put(k, buildJsonObject { put("status", JsonPrimitive(r.status)); put("details", JsonPrimitive(r.details)); r.at?.let { put("at", JsonPrimitive(it)) } })
                 }.toString())
                 store.set(K_REACTS, JsonArray(reacts.values.map { it.toJson() }).toString())
                 store.set(K_GONE, buildJsonObject { for ((k, v) in gone) put(k, JsonPrimitive(v)) }.toString())
@@ -1694,7 +1694,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         synchronized(lock) { reports[emailId] = Report(Report.QUEUED, "Sending…"); channelSends.add(emailId); if (!host.localOnly) putMailOut(MailOut(emailId, rumor.id, rcpts.firstOrNull() ?: to)) }
         publish()
         if (host.localOnly) {
-            synchronized(lock) { reports[emailId] = Report(Report.DELIVERED, ""); channelSends.remove(emailId) }
+            synchronized(lock) { reports[emailId] = Report(Report.DELIVERED, "", host.now()); channelSends.remove(emailId) }
             publish()
             return emailId
         }
@@ -1754,6 +1754,20 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     /** Mails refused before any wrap was queued (no head yet…): Retry plans them again from the kept rumor (N7). */
     private val refused = LinkedHashMap<String, Held>()
 
+    /**
+     * Whether Try again can do something for my message RID (MSG-82): it has a send job (outbox items, a refused
+     * rumor kept, a format-3 copy to make again), or it is a plain text message that can be written again.
+     */
+    fun canRetry(rid: String): Boolean {
+        if (host.outbox().any { it.dm == rid }) return true
+        val d = synchronized(lock) { if (rid in refused || rid in encOut) return true; items[rid] } ?: return false
+        return resendable(d)
+    }
+
+    /** A text message of mine (not a file, not an e-mail, not Notes' chain) that can be sent again as new. */
+    private fun resendable(d: Dm): Boolean =
+        d.mine && d.kind == 14 && !d.isMail && !d.isFile && d.text.isNotBlank() && !MailThreads.isMail(d.conv)
+
     /** Puts a refused message back in the outbox. */
     suspend fun retry(rid: String) {
         // format 3: a refused copy is made again with fresh dates (its key's envelopes kept)
@@ -1774,7 +1788,15 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             publish()
             return
         }
-        if (queued.isEmpty()) return
+        if (queued.isEmpty()) {
+            // MSG-82: a message of mine with no send job left (from before a restart or an update): a plain text
+            // message gets one now, written again with its text (a new event; the old row goes)
+            val d = synchronized(lock) { items[rid] } ?: return
+            if (!resendable(d)) return
+            discard(rid)
+            send(d.conv, d.text, root = d.root, preview = d.preview)
+            return
+        }
         val d = synchronized(lock) { items[rid] }
         update(rid) { it.copy(failed = null, pending = true) }
         if (d?.emailId != null) synchronized(lock) { reports[d.emailId] = Report(Report.QUEUED, "Waiting for the connection…") }
@@ -1934,7 +1956,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 // the bridge's own words about a delivery (an SMTP answer); kept short
                 val details = (body.s("details")?.takeIf { it.isNotEmpty() } ?: body.s("smtp_response") ?: "").take(300)
                 synchronized(lock) {
-                    reports[r] = Report(status, details)
+                    reports[r] = Report(status, details, e.createdAt)
                     if (status != Report.QUEUED) channelSends.remove(r)
                     // the belfry answered (UI-69): no "did not confirm"; a final answer ends the e-mail's way out
                     mailOut[r]?.let { if (status == Report.QUEUED) mailOut[r] = it.copy(confirmed = true) else mailOut.remove(r) }

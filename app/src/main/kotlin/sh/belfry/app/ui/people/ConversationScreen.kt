@@ -382,16 +382,15 @@ internal fun Bubble(d: Dm, dms: DmSnapshot, world: World, group: Boolean, onMenu
         horizontalAlignment = if (d.mine) Alignment.End else Alignment.Start,
     ) {
         val waiting = d.heldSince != null
-        // UI-66 (Messages v16 / v17): a red "!" beside my message when it did not go; only the line under it (and the "!") open Why,
-        // the bubble keeps its long-press menu and its links
-        val sendWhy = remember(d.rid) { mutableStateOf(false) }
-        val notSent = remember(d.rid) { mutableStateOf(false) }
+        // MSG-80: the mark after the time is the only tap that opens the send details; the bubble keeps its long-press
+        // menu and its links, and stays faded while the mark is the clock or the red !
+        val markFacts = rememberDmMark(d, dms, world)
+        val faded = waiting || markFacts?.let { sh.belfry.core.outbox.SendMarks.of(it).faded } == true
         Row(verticalAlignment = Alignment.CenterVertically) {
-        if (notSent.value) { sh.belfry.app.ui.chat.NotSentMark({ sendWhy.value = true }); Spacer(Modifier.width(8.dp)) }
         Column(
             Modifier
                 .widthIn(max = 320.dp)
-                .alpha(if (waiting) 0.55f else 1f) // faded while it waits (canvas v98)
+                .alpha(if (faded) 0.6f else 1f) // faded while it waits (canvas v98, messages/ticks-dm)
                 .clip(shape)
                 .background(if (d.mine) c.surface2 else c.surface)
                 .combinedClickable(onClickLabel = null, onLongClickLabel = "Message actions", onLongClick = { if (!d.opening) onMenu(false) }, onClick = {})
@@ -435,11 +434,10 @@ internal fun Bubble(d: Dm, dms: DmSnapshot, world: World, group: Boolean, onMenu
                         Text("unverified sender", fontSize = 11.sp, color = c.orange)
                     }
                 }
-                // a held message says so under the bubble (canvas v98), not here
-                // UI-66 / UI-69: Sending… → Not sent · Try again · Discard; an e-mail: waiting for the belfry → did not confirm; the words open Why
-                if (!waiting && d.mine) {
-                    Spacer(Modifier.width(8.dp))
-                    DmStateLine(d, dms, world, Modifier.weight(1f, fill = false), whyOpen = sendWhy, notSent = notSent)
+                // one mark, no words (MSG-80); a held message also says why under the bubble (canvas v98)
+                if (markFacts != null) {
+                    Spacer(Modifier.width(2.dp))
+                    DmSendMark(d, dms, world, markFacts)
                 }
             }
         }

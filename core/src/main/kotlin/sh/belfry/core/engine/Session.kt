@@ -1524,6 +1524,7 @@ class Session(
      */
     fun setOnline(online: Boolean) {
         val was = _status.value.online
+        if (was && !online) offlineSince = now() else if (online) offlineSince = null
         if (was != online) setStatus { it.copy(online = online) }
         if (!started || stopped || localOnly) return
         if (!online) {
@@ -1960,9 +1961,23 @@ class Session(
      */
     suspend fun tryAgain(localId: String) {
         val item = store.outbox().firstOrNull { it.localId == localId }
+        trace.tappedTryAgain(item?.dm ?: localId)
         if (item?.status == OutboxStatus.FAILED) retry(localId)
         sendNow()
     }
+
+    /** Since when this phone has been offline (seconds; null: online, or not known). The send details' "No connection since". */
+    @Volatile var offlineSince: Long? = null
+        private set
+
+    /** How many times the person tapped Try again on a send (ID: a direct message's id, else the outbox item's local id). */
+    fun triesByYou(id: String): Int = trace.triesByYou(id)
+
+    /** What the trace knows of the send ID (a direct message's id, else the outbox item's local id), also after it was refused. */
+    fun sendProgress(id: String): sh.belfry.core.outbox.SendProgress? = trace.last(id)
+
+    /** My outbox items for direct message RID (its wraps; empty when it has no send job left). */
+    fun dmOutbox(rid: String): List<OutboxItem> = store.outbox().filter { it.dm == rid }
 
     /** What "Why" says about the outbox item LOCAL_ID (UI-66; null: it is out). No content, no key. */
     fun sendWhy(localId: String, app: String): sh.belfry.core.outbox.SendWhy? {
@@ -2680,7 +2695,21 @@ class Session(
     suspend fun toggleDmReaction(d: sh.belfry.core.dm.Dm, emoji: String) { lastDmSentMs = System.currentTimeMillis(); dmCall { dm.toggleReaction(d, emoji) } }
 
     /** Puts a refused direct message or e-mail back in the outbox. */
-    suspend fun retryDm(rid: String) { lastDmSentMs = System.currentTimeMillis(); dmCall { dm.retry(rid) } }
+    suspend fun retryDm(rid: String) { lastDmSentMs = System.currentTimeMillis(); trace.tappedTryAgain(rid); dmCall { dm.retry(rid) } }
+
+    /**
+     * Try again on my direct message RID from its details (MSG-82): refused copies back in the queue, a message with no
+     * send job left gets one ([DirectMessages.retry]); then every waiting send a fresh limit and a pass at once.
+     */
+    suspend fun tryAgainDm(rid: String) {
+        val q = store.outbox().filter { it.dm == rid }
+        if (q.isEmpty() || q.any { it.status == OutboxStatus.FAILED } || dms.value.items.any { it.rid == rid && it.failed != null }) retryDm(rid)
+        else trace.tappedTryAgain(rid)
+        sendNow()
+    }
+
+    /** Whether Try again can do anything for my direct message RID (MSG-82): else the details offer only Discard. */
+    fun dmCanRetry(rid: String): Boolean = dm.canRetry(rid)
 
     fun markRead(conv: String) = dm.markRead(conv)
 

@@ -163,6 +163,9 @@ class SendTrace(private val nowMs: () -> Long, private val wallMs: () -> Long = 
     /** Sends refused for good, as the trace last saw them (Why's when and tries). */
     private val ended = LinkedHashMap<String, SendProgress>()
 
+    /** How many times the person tapped Try again on a send (the details sheet's "1 by you"), by message. */
+    private val byYou = HashMap<String, Int>()
+
     /** Sends not out yet, by message (a direct message's id, else the outbox item's local id). */
     val progress: StateFlow<Map<String, SendProgress>> = _progress
 
@@ -233,9 +236,16 @@ class SendTrace(private val nowMs: () -> Long, private val wallMs: () -> Long = 
     /** What the trace knew of ID when it was refused for good (for "Why"; this run of the app only). */
     fun last(id: String): SendProgress? = synchronized(lock) { _progress.value[id] ?: ended[id] }
 
+    /** The person tapped Try again on ID. */
+    fun tappedTryAgain(id: String) = synchronized(lock) { byYou[id] = (byYou[id] ?: 0) + 1 }
+
+    /** How many times the person tapped Try again on ID (this run of the app). */
+    fun triesByYou(id: String): Int = synchronized(lock) { byYou[id] ?: 0 }
+
     /** Send FROM is now known as TO (a file's local id → its rumor's id): its run and its time go on. */
     fun rename(from: String, to: String) = synchronized(lock) {
         runs.remove(from)?.let { runs[to] = it }
+        byYou.remove(from)?.let { byYou[to] = it }
         ended.remove(from)?.let { ended[to] = it }
         val p = _progress.value
         p[from]?.let { _progress.value = (p - from) + (to to it) }
@@ -244,6 +254,7 @@ class SendTrace(private val nowMs: () -> Long, private val wallMs: () -> Long = 
     /** Forgets ID (out, discarded). */
     fun forget(id: String) = synchronized(lock) {
         runs.remove(id)
+        byYou.remove(id)
         ended.remove(id)
         if (id in _progress.value) _progress.value = _progress.value - id
     }
@@ -251,6 +262,7 @@ class SendTrace(private val nowMs: () -> Long, private val wallMs: () -> Long = 
     /** Keeps only the sends in IDS (what is left in the outbox). */
     fun keepOnly(ids: Set<String>) = synchronized(lock) {
         ended.keys.retainAll(ids)
+        byYou.keys.retainAll(ids)
         val p = _progress.value
         if (p.keys.any { it !in ids }) _progress.value = p.filterKeys { it in ids }
     }

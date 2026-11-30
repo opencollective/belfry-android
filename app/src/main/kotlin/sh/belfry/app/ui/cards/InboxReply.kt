@@ -195,64 +195,111 @@ internal fun UndoSendHost(groupId: String, second: suspend () -> Unit = { delay(
     }
 
     val sent = ReplyQueue.sent
-    if (sent != null) {
-        val r = dms.report(sent.first)
-        // UI-69: out → "Sent to the belfry, waiting for its answer" → no report within 30 s: "The belfry did not confirm"
-        val out = dms.mailOut[sent.first]
-        var nowS by remember(sent) { mutableLongStateOf(session.now()) }
-        val mail = dms.mailState(sent.first, nowS)
-        LaunchedEffect(sent, out?.sentAt, mail) {
-            val at = out?.sentAt
-            if (mail == sh.belfry.core.outbox.MailConfirm.State.WAITING && at != null) {
-                delay(((at + sh.belfry.core.outbox.MailConfirm.CONFIRM_S - session.now()).coerceAtLeast(0) * 1000) + 200)
-                nowS = session.now()
-            }
+    if (sent != null) SentMailBar(sent.first, sent.second)
+}
+
+/**
+ * After an e-mail reply went (MSG-80; receipts.md §4): "E-mail to Lou" and its mark, no words about its state (the
+ * mark says it: the clock, one tick, two ticks once the belfry's report says delivered, the red ! when it failed or
+ * the belfry did not confirm). The mark opens the send details (Try again = the same events again; Discard warns
+ * first). OK takes the bar away; a delivered e-mail's bar goes by itself after 4 s.
+ */
+@Composable
+private fun SentMailBar(emailId: String, to: String) {
+    val c = Belfry.colors
+    val session = LocalSession.current
+    val dms = LocalDms.current
+    val world = LocalWorld.current
+    val online = sh.belfry.app.ui.nav.LocalStatus.current.online
+    val r = dms.report(emailId)
+    val out = dms.mailOut[emailId]
+    var nowS by remember(emailId) { mutableLongStateOf(session.now()) }
+    val mail = dms.mailState(emailId, nowS)
+    LaunchedEffect(emailId, out?.sentAt, mail) {
+        val at = out?.sentAt
+        if (mail == sh.belfry.core.outbox.MailConfirm.State.WAITING && at != null) {
+            delay(((at + sh.belfry.core.outbox.MailConfirm.CONFIRM_S - session.now()).coerceAtLeast(0) * 1000) + 200)
+            nowS = session.now()
         }
-        var why by remember(sent) { mutableStateOf(false) }
-        var confirm by remember(sent) { mutableStateOf(false) }
-        val busy = rememberBusy()
-        val emailId = sent.first
-        val retry: suspend () -> Unit = { session.retryMail(emailId) }
-        val discard: suspend () -> Unit = { session.discardMail(emailId); ReplyQueue.sent = null }
-        if (why) sh.belfry.app.ui.chat.SendWhySheet({
-            val o = session.dms.value.mailOut[emailId]
-            val rr = session.dms.value.report(emailId)
-            val failedWords = rr?.takeIf { it.status == Report.FAILED }?.details
-            if (o == null && failedWords == null) null
-            else sh.belfry.core.outbox.SendWhy.email(o?.sentAt, o?.tries ?: 1, sent.second, o?.confirmed ?: true, failedWords, session.now(), java.time.ZoneId.systemDefault(), sh.belfry.app.ui.chat.SEND_APP)
-        }, retry, discard) { why = false }
-        if (confirm) sh.belfry.app.ui.chat.MailDiscardConfirm(sent.second, discard) { confirm = false }
-        if (mail != null) {
-            // offline is not a failure (Messages v16): no "did not confirm" while the report can't come
-            val online = sh.belfry.app.ui.nav.LocalStatus.current.online
-            val unconfirmed = mail == sh.belfry.core.outbox.MailConfirm.State.UNCONFIRMED && online
-            NoticeBar(
-                if (mail == sh.belfry.core.outbox.MailConfirm.State.UNCONFIRMED && !online) "Waiting for the connection…" else sh.belfry.core.outbox.MailConfirm.words(mail),
-                if (unconfirmed) (if (busy.busy) "…" else "Try again") else null, "mail-try", danger = unconfirmed,
-                onText = { why = true }, action2 = if (unconfirmed) "Discard" else null, tag2 = "mail-discard", onAction2 = { confirm = true },
-                whyWord = unconfirmed,
-            ) { busy.run(block = retry) }
-            return
-        }
-        val text = when (r?.status) {
-            Report.DELIVERED -> "E-mail sent to ${sent.second}"
-            Report.FAILED -> "Not delivered" + (if (r.details.isNotEmpty()) ": ${r.details}" else "")
-            Report.DELAYED -> "Delayed, the provider retries"
-            else -> "Sending the e-mail to ${sent.second}…"
-        }
-        if (r?.status == Report.DELIVERED) {
-            LaunchedEffect(sent) {
-                delay(4000)
-                if (ReplyQueue.sent === sent) ReplyQueue.sent = null
-            }
-        }
-        if (r?.status == Report.FAILED) {
-            // not delivered (Messages v17): Discard · Why?, no Try again (the same event would change nothing)
-            NoticeBar("Not delivered", if (busy.busy) "…" else "Discard", "mail-discard", danger = true, onText = { why = true }, whyWord = true) { busy.run(block = discard) }
-            return
-        }
-        NoticeBar(text, if (r?.status == Report.QUEUED) null else "OK", "undo-ok") { ReplyQueue.sent = null }
     }
+    if (r?.status == Report.DELIVERED) {
+        LaunchedEffect(emailId) {
+            delay(4000)
+            if (ReplyQueue.sent?.first == emailId) ReplyQueue.sent = null
+        }
+    }
+    val unconfirmed = mail == sh.belfry.core.outbox.MailConfirm.State.UNCONFIRMED
+    val facts = sentMailFacts(emailId, to, dms, unconfirmed && online)
+    val mark = sh.belfry.core.outbox.SendMarks.of(facts)
+    var open by remember(emailId) { mutableStateOf(false) }
+    var confirm by remember(emailId) { mutableStateOf(false) }
+    val connection = sh.belfry.app.ui.chat.connectionWords()
+    Column {
+        Row(
+            Modifier.fillMaxWidth().background(c.accent).padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 40.dp).testTag("mail-sent-bar"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("E-mail to $to", Modifier.weight(1f, fill = false).padding(vertical = 6.dp), fontSize = 14.sp, lineHeight = 19.sp, color = c.onAccent)
+            sh.belfry.app.ui.chat.SendMarkButton(mark, sh.belfry.core.outbox.SendMarks.label(mark, facts), c.onAccent, onClick = { open = true }, tag = "send-mark-mail")
+            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+            if (mark != sh.belfry.core.outbox.SendMark.CLOCK) Text(
+                "OK",
+                Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { ReplyQueue.sent = null }.testTag("undo-ok").padding(horizontal = 12.dp, vertical = 8.dp),
+                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.onAccent,
+            )
+        }
+        Hairline()
+    }
+    if (open) {
+        val retry: suspend () -> Unit = { session.retryMail(emailId) }
+        val askDiscard: suspend () -> Unit = { confirm = true }
+        sh.belfry.app.ui.chat.SendDetailsSheet(
+            make = { sentMailDetails(session, world, emailId, to, online, connection) },
+            onTryAgain = retry, onDiscard = askDiscard,
+            details = {
+                val o = session.dms.value.mailOut[emailId]
+                val rr = session.dms.value.report(emailId)
+                val failedWords = rr?.takeIf { it.status == Report.FAILED }?.details
+                if (o == null && failedWords == null) null
+                else sh.belfry.core.outbox.SendWhy.email(o?.sentAt, o?.tries ?: 1, to, o?.confirmed ?: true, failedWords, session.now(), java.time.ZoneId.systemDefault(), sh.belfry.app.ui.chat.SEND_APP).details
+            },
+            onDismiss = { open = false },
+        )
+    }
+    if (confirm) sh.belfry.app.ui.chat.MailDiscardConfirm(to, { session.discardMail(emailId); ReplyQueue.sent = null }) { confirm = false }
+}
+
+/** The mark's facts of a reply sent as the shared inbox: in the outbox = the clock; the belfry's report decides the rest. */
+private fun sentMailFacts(emailId: String, to: String, dms: sh.belfry.core.dm.DmSnapshot, unconfirmed: Boolean): sh.belfry.core.outbox.MarkFacts {
+    val r = dms.report(emailId)
+    val out = dms.mailOut[emailId]
+    val delivered = r?.takeIf { it.status == Report.DELIVERED }?.let { it.at ?: out?.sentAt ?: 0L }
+    return sh.belfry.core.outbox.MarkFacts(
+        sh.belfry.core.outbox.SendPlace.EMAIL,
+        waiting = out != null && out.sentAt == null && r?.status != Report.FAILED,
+        failed = r?.status == Report.FAILED || unconfirmed,
+        people = listOf(sh.belfry.core.outbox.Recipient(to, deliveredAt = delivered, failed = r?.status == Report.FAILED)),
+    )
+}
+
+private fun sentMailDetails(session: Session, world: sh.belfry.core.model.World, emailId: String, to: String, online: Boolean, connection: String): sh.belfry.core.outbox.SendDetails? {
+    val dms = session.dms.value
+    val r = dms.report(emailId)
+    val out = dms.mailOut[emailId]
+    if (r == null && out == null) return null
+    val unconfirmed = dms.mailState(emailId, session.now()) == sh.belfry.core.outbox.MailConfirm.State.UNCONFIRMED && online
+    val facts = sentMailFacts(emailId, to, dms, unconfirmed)
+    val now = session.now()
+    val address = out?.to?.takeIf { it.isNotEmpty() && it != to }
+    val f = sh.belfry.core.outbox.DetailsFacts(
+        mark = facts, what = sh.belfry.core.outbox.SendDetailsText.what(sh.belfry.core.outbox.SendPlace.EMAIL, if (address != null) "$to ($address)" else to),
+        day = sh.belfry.app.ui.chat.ChatFormat.day(world, out?.sentAt ?: now, now), writtenAt = out?.sentAt ?: r?.at ?: now,
+        arrivedAt = out?.sentAt ?: r?.at, tries = out?.tries ?: 1, byYou = ((out?.tries ?: 1) - 1).coerceAtLeast(0),
+        online = online, offlineSince = session.offlineSince, connection = connection,
+        mailStatus = r?.status, mailWords = r?.takeIf { it.status != Report.QUEUED }?.details, mailAt = r?.at,
+        unconfirmed = unconfirmed, retryable = r?.status != Report.FAILED && out?.wraps?.isNotEmpty() == true,
+    )
+    return sh.belfry.core.outbox.SendDetailsBuilder.of(f, { sh.belfry.app.ui.chat.ChatFormat.time(world, it) }, { sh.belfry.core.outbox.SendWhy.clock(it, world.ctx.zone, seconds = true) })
 }
 
 @Composable

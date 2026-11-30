@@ -117,6 +117,8 @@ fun MessageRow(
     val session = LocalSession.current
     val nav = LocalNav.current
     val pending = world.pending(m.id)
+    // MSG-80: one mark after the time of my message (clock, one tick, red !); it alone opens the send details
+    val markFacts = rememberChannelMark(groupId, m, pending)
     val author = world.authorName(groupId, m)
     val avatar: Dp = if (compact) 24.dp else 36.dp
     val bg = when {
@@ -159,6 +161,7 @@ fun MessageRow(
                     }
                     Spacer(Modifier.width(8.dp))
                     Text(ChatFormat.time(world, m.at), fontSize = 12.sp, color = c.faint, maxLines = 1)
+                    if (markFacts != null) { Spacer(Modifier.width(2.dp)); ChannelSendMark(groupId, m, pending, markFacts, c.faint) }
                     if (m.edited != null) {
                         Spacer(Modifier.width(6.dp))
                         Text("edited", fontSize = 12.sp, color = c.faint, maxLines = 1)
@@ -232,10 +235,9 @@ fun MessageRow(
                         )
                     }
                 }
-            } else if (pending != null) {
-                // UI-66: Sending… / Sending… · try 2 / Not sent · Try again · Discard; the words open Why
-                PendingSendLine(pending)
             }
+            // a message of mine that doesn't start a block has no time: its mark stands at the end of its last line
+            if (!first && markFacts != null) ChannelSendMark(groupId, m, pending, markFacts, c.faint, Modifier.align(Alignment.End))
         }
     }
 }
