@@ -33,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import sh.belfry.core.model.WhoReacted
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -257,11 +258,14 @@ fun MessageRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun Reactions(groupId: String, m: Message, reactions: List<Reaction>, chat: ChatState) {
     val c = Belfry.colors
     val session = LocalSession.current
+    // MSG-23: holding a chip shows who reacted, on that emoji's tab
+    var held by remember { mutableStateOf<String?>(null) }
+    held?.let { e -> WhoReactedSheet(reactions.map { WhoReacted.of(it) }, e, onDismiss = { held = null }) }
     FlowRow(Modifier.padding(top = 4.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (r in reactions) {
             val busy = rememberBusy()
@@ -272,9 +276,13 @@ private fun Reactions(groupId: String, m: Message, reactions: List<Reaction>, ch
                     .clip(shape)
                     .background(if (mine) c.surface2 else c.surface)
                     .border(1.dp, if (mine) c.text else c.line, shape)
-                    .clickable(enabled = !busy.busy, role = Role.Button, onClickLabel = "React with ${r.emoji}") {
+                    .combinedClickable(
+                        enabled = !busy.busy, role = Role.Button, onClickLabel = "React with ${r.emoji}",
+                        onLongClickLabel = "See who reacted", onLongClick = { held = r.emoji },
+                    ) {
                         busy.run { session.toggleReaction(groupId, m.id, m.pubkey, r.emoji, m.ev.kind) }
                     }
+                    .testTag("reaction-chip")
                     .padding(horizontal = 8.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

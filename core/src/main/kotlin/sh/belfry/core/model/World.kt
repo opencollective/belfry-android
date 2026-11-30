@@ -710,7 +710,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
 
     /** Per message id: its reactions, most given first; `mine` is my reaction event (to undo it). */
     fun reactions(groupId: String): Map<String, List<Reaction>> = reactionsCache.getOrPut(groupId) {
-        class R(val emoji: String) { val who = LinkedHashSet<String>(); var mine: Event? = null }
+        class R(val emoji: String) { val who = LinkedHashSet<String>(); val at = HashMap<String, Long>(); var mine: Event? = null }
         val byMsg = LinkedHashMap<String, LinkedHashMap<String, R>>()
         for (e in inGroupSorted(groupId)) {
             if (e.kind != 7 || e.id in deleted) continue
@@ -720,9 +720,10 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
             if (target.isNullOrEmpty() || emoji.isEmpty() || emoji.length > 16) continue
             val r = byMsg.getOrPut(target) { LinkedHashMap() }.getOrPut(emoji) { R(emoji) }
             r.who.add(e.pubkey)
+            r.at[e.pubkey] = maxOf(r.at[e.pubkey] ?: 0L, e.createdAt)
             if (e.pubkey == me) r.mine = e
         }
-        byMsg.mapValues { (_, m) -> m.values.sortedByDescending { it.who.size }.map { Reaction(it.emoji, it.who, it.mine) } }
+        byMsg.mapValues { (_, m) -> m.values.sortedByDescending { it.who.size }.map { Reaction(it.emoji, it.who, it.mine, it.at) } }
     }
 
     fun reactionsOf(groupId: String, messageId: String): List<Reaction> = reactions(groupId)[messageId] ?: emptyList()

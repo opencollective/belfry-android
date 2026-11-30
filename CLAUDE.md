@@ -446,6 +446,12 @@ minSdk 26, JDK 17.
   `EventShape.joinWord` / `JOIN_EARLY`); `QrSheet` = the code, the address on one line, `kit/CopyIconButton`.
   Pictures `WebParityShotsTest` (by hand).
 
+- Who reacted (MSG-23; Channels canvas channels/react-chip, react-sheet, react-dm-single): a tap on a reaction chip adds or
+  takes back mine; a HOLD opens `ui/chat/WhoReactedSheet.kt` at once (no menu; `onLongClickLabel` "See who reacted"), in a
+  channel (`MessageRow` `Reactions`) and a DM (`DmReactionChips`). Tabs per emoji ("👍 · 4") on the one held; one emoji =
+  no tabs. Rows newest first, me "You"; words and order in `core/model/WhoReacted.kt` (`ago`: Just now / 12 min ago /
+  2 h ago / Yesterday / Nov 27). Channel times are `Reaction.at` (each person's kind 7 created_at). Tests `WhoReactedTest`.
+
 ## UI rules (the owner's, not negotiable)
 
 - Every button disables itself the moment it is tapped and shows progress until its work is done.

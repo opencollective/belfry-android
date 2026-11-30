@@ -2,7 +2,9 @@ package sh.belfry.app.ui.people
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -34,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import sh.belfry.app.ui.chat.EmojiButton
+import sh.belfry.app.ui.chat.WhoReactedSheet
 import sh.belfry.app.ui.chat.myTopEmojis
 import sh.belfry.app.ui.kit.ActionGroup
 import sh.belfry.app.ui.kit.ActionRow
@@ -47,18 +50,22 @@ import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.dm.Dm
 import sh.belfry.core.dm.DmChip
 import sh.belfry.core.model.Actions
+import sh.belfry.core.model.WhoReacted
 
 // Reactions under a direct message (canvas home/conversation, Xavier's to-dos 2026-11-19): the
 // same chips as in channels, on the bubble's side. Tap = add or take back mine (mine is marked by
 // a border and bold count, not by colour alone: e-ink); long-press a bubble = the menu with the
 // reactions row. Not on e-mail threads. Wire: DirectMessages.react (the web's dm.ts).
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun DmReactionChips(d: Dm, chips: List<DmChip>, onAdd: () -> Unit, modifier: Modifier = Modifier) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val session = LocalSession.current
+    // MSG-23: holding a chip shows who reacted and when (one emoji: no tabs, canvas channels/react-dm-single)
+    var held by remember { mutableStateOf<String?>(null) }
+    held?.let { e -> WhoReactedSheet(chips.map { WhoReacted.set(it.emoji, it.who) }, e, onDismiss = { held = null }) }
     FlowRow(
         modifier.padding(top = 3.dp, bottom = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp, if (d.mine) Alignment.End else Alignment.Start),
@@ -74,7 +81,10 @@ internal fun DmReactionChips(d: Dm, chips: List<DmChip>, onAdd: () -> Unit, modi
                     .clip(shape)
                     .background(if (mine) c.surface2 else c.surface)
                     .border(if (mine) 1.5.dp else 1.dp, if (mine) c.text else c.line, shape)
-                    .clickable(enabled = !busy.busy, role = Role.Button, onClickLabel = if (mine) "Take back ${r.emoji}" else "React with ${r.emoji}") {
+                    .combinedClickable(
+                        enabled = !busy.busy, role = Role.Button, onClickLabel = if (mine) "Take back ${r.emoji}" else "React with ${r.emoji}",
+                        onLongClickLabel = "See who reacted", onLongClick = { held = r.emoji },
+                    ) {
                         busy.run { session.toggleDmReaction(d, r.emoji) }
                     }
                     .semantics { contentDescription = "${r.emoji} ${r.who.size}, from $names" }

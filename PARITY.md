@@ -200,7 +200,7 @@ Web changes of 2026-11-11 and 12 (up to c6579a0), each checked against the web's
 | #topics in text (tap filters the channel) | done | Hold a #hashtag to pin/unpin: not yet (pinning is on the Topics page instead). |
 | Photos in messages, full-screen viewer | done, never run live | System photo picker, downscaled to ≤ 2048 px JPEG. Orientation is not corrected on Android 8.0 / 8.1. |
 | Other files as attachments | not yet | The composer attaches photos only; received files show as rows that open in the browser. |
-| Reactions (quick row, most used first, add, undo) | done | |
+| Reactions (quick row, most used first, add, undo; hold a chip = who reacted, MSG-23) | done | Who reacted: tabs per emoji, newest first, times in words (`WhoReacted`). |
 | Threads: chip, inline unfold (latest 3, show earlier, reply box), "Open thread" screen, resurfacing lines | done | |
 | Edit my message (kind 1010), "edited" mark | done | Behaviour test. Foreign edits are ignored before picking the latest (the web lets one hide the author's own: SPEC 19.1). |
 | Delete my message, with an in-app confirmation showing the message | done | Behaviour test. |
