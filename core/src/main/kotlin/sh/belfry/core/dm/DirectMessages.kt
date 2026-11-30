@@ -91,11 +91,15 @@ data class MailOut(
     }
 
     companion object {
-        fun fromJson(o: JsonObject): MailOut? = MailOut(
-            emailId = o.s("email_id") ?: return null, rid = o.s("rid") ?: return null, to = o.s("to") ?: "",
-            wraps = o["wraps"].arr()?.mapNotNull { it.obj()?.let { e -> Event.fromJson(e) } } ?: emptyList(),
-            sentAt = o["sent_at"].long(), tries = o["tries"].int() ?: 0, confirmed = o["confirmed"].bool() ?: false,
-        )
+        fun fromJson(o: JsonObject): MailOut? {
+            val emailId = o.s("email_id") ?: return null
+            val rid = o.s("rid") ?: return null
+            return MailOut(
+                emailId = emailId, rid = rid, to = o.s("to") ?: "",
+                wraps = o["wraps"].arr()?.mapNotNull { it.obj()?.let { e -> Event.fromJson(e) } } ?: emptyList(),
+                sentAt = o["sent_at"].long(), tries = o["tries"].int() ?: 0, confirmed = o["confirmed"].bool() ?: false,
+            )
+        }
     }
 }
 
