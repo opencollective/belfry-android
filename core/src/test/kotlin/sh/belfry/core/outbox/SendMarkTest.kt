@@ -164,7 +164,7 @@ class SendMarkTest {
         )
         assertEquals("Not sent", failed.title)
         assertEquals(listOf("Sent", "The belfry got it", "Refused by Lou's mail"), failed.steps.map { it.label })
-        assertEquals("552 mailbox full for <address>", failed.steps[2].sub)
+        assertEquals("Lou's mailbox is full (552 mailbox full for <address>)", failed.steps[2].sub)
         assertEquals(StepState.DONE, failed.steps[1].state)
         assertEquals("Tries" to "2 · 1 by itself, 1 by you", failed.facts.first())
         assertTrue(failed.actions)

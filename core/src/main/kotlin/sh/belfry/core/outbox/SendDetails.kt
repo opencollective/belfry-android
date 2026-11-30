@@ -277,7 +277,11 @@ object SendDetailsBuilder {
         val at = f.mailAt?.let(time)
         val reportFailed = f.mailStatus == REPORT_FAILED && arrived
         val step = when {
-            reportFailed -> SendStep(if (one != null) "Refused by $one's mail" else "Refused by their mail", StepState.FAILED, at, words ?: "No reason given")
+            reportFailed -> SendStep(
+                if (one != null) "Refused by $one's mail" else "Refused by their mail", StepState.FAILED, at,
+                // plain words first, the server's in parentheses (canvas ticks-sheet-email-failed)
+                SmtpWords.plain(one ?: "", m.people.singleOrNull()?.reason ?: f.mailWords, f.text),
+            )
             f.unconfirmed && arrived && delivered == 0 -> SendStep(SendDetailsText.UNCONFIRMED, StepState.WAITING, SendDetailsText.WAITING)
             delivered > 0 -> SendStep(if (one != null) "Delivered to $one's mail" else "Delivered to $delivered of $n", StepState.DONE, at ?: time(f.arrivedAt ?: f.writtenAt))
             f.mailStatus == REPORT_DELAYED && arrived -> SendStep(if (one != null) "Delivered to $one's mail" else "Delivered", StepState.WAITING, SendDetailsText.WAITING,
@@ -313,7 +317,7 @@ object SendDetailsBuilder {
                 PersonLine(
                     p.name,
                     when {
-                        p.failed -> "Refused"
+                        p.failed -> if (mail && p.reason != null) SmtpWords.plain(SendMarks.firstName(p.name), p.reason) else "Refused"
                         p.readAt != null && m.receiptsOn -> (if (mail) "Opened " else "Read ") + time(p.readAt)
                         p.deliveredAt != null -> "Delivered " + time(p.deliveredAt)
                         late && p.writes && !mail -> SendDetailsText.NOT_PICKED_UP_ROW

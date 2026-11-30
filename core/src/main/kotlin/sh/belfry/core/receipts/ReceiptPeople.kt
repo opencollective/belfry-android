@@ -38,17 +38,23 @@ object ReceiptPeople {
      * the 7679 says delivered (a "Not delivered to a@b: …" line in its DETAILS fails that one), opened from the 8577s.
      */
     fun email(rcpts: List<Pair<String, String>>, status: String?, details: String?, reportAt: Long?, opened: Map<String, Long>, fallbackAt: Long): List<Recipient> {
-        val refused = refusedIn(details)
+        val refused = reasonsIn(details)
         return rcpts.map { (address, name) ->
             val a = address.lowercase()
             val failed = status == "failed" || a in refused
             val delivered = status == "delivered" && !failed
             Recipient(name.ifEmpty { address }, deliveredAt = if (delivered) reportAt ?: fallbackAt else null,
-                readAt = if (delivered) opened[a] else null, failed = failed)
+                readAt = if (delivered) opened[a] else null, failed = failed, reason = refused[a]?.takeIf { it.isNotEmpty() })
         }
     }
 
     private val NOT_DELIVERED = Regex("Not delivered to ([^\\s:]+@[^\\s:]+):", RegexOption.IGNORE_CASE)
+    private val NOT_DELIVERED_LINE = Regex("Not delivered to ([^\\s:]+@[^\\s:]+):[ \\t]*([^\\n]*)", RegexOption.IGNORE_CASE)
+
+    /** Each refused address of a 7679's details with the server's words for it ("Not delivered to a@b: 552 mailbox full"). */
+    fun reasonsIn(details: String?): Map<String, String> =
+        if (details.isNullOrEmpty()) emptyMap()
+        else NOT_DELIVERED_LINE.findAll(details).associate { it.groupValues[1].lowercase().trimEnd('.', ',', ';') to it.groupValues[2].trim() }
 
     /** The addresses a 7679's details say were not delivered ("Not delivered to a@b: …", one per line). */
     fun refusedIn(details: String?): Set<String> =

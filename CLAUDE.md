@@ -284,7 +284,9 @@ minSdk 26, JDK 17.
   store `receipts-seen`, places `g:<group>` / `d:<conv>`, the highest values ever seen; who counts is decided where it is read:
   `receipts/ReceiptPeople.kt` — members only, never agents or reading guests, more than 100 = none). E-mail: 8577 opened reports
   in `DirectMessages.checkOpened` (with every `checkReports`; `DmSnapshot.opened`), a 7679's "Not delivered to a@b: …" lines =
-  per-recipient refusals (`ReceiptPeople.email`, `MailMarks.facts`). The marks and sheets feed `Recipient` (`deliveredAt`,
+  per-recipient refusals (`ReceiptPeople.email` / `reasonsIn` → `Recipient.reason`, `MailMarks.facts`); a refusal reads in
+  plain words first, the server's in parentheses (`outbox/SmtpWords`: full / address doesn't exist / refused; on the step and
+  in the Recipients rows). The marks and sheets feed `Recipient` (`deliveredAt`,
   `readAt`, `receiptsOff`, `writes` → "Not picked up yet" 2 minutes after the belfry took it, `SendDetailsText.NOT_PICKED_UP`).
   The sheet lists People only once the message is at the belfry (never on the clock or a failed one: a channel's every
   member as "Waiting" pushed Try again / Discard below the sheet's fold, where a test's click missed them).

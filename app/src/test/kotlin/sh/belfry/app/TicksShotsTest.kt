@@ -113,6 +113,30 @@ class TicksShotsTest : DemoShots() {
         }) { ChannelScreen(Demo.GENERAL, onMenu = {}) }
     }
 
+    /** messages/ticks-sheet-receipts-off: my read receipts off, two grey; the Read step says why. */
+    @Test fun sheetReceiptsOff() = sheet("ticks-sheet-receipts-off", DetailsFacts(
+        MarkFacts(SendPlace.DM, people = listOf(lina.copy(deliveredAt = t0 + 60, readAt = t0 + 120)), receiptsOn = false), "Message to Lina Moreau", "Today", t0 + 60, t0 + 60))
+
+    /** messages/ticks-setting, off. */
+    @Test fun settingOff() {
+        kotlinx.coroutines.runBlocking { session.setReadReceipts(false) }
+        demoShot("ticks-setting-off") { sh.belfry.app.ui.people.PrivacyScreen() }
+    }
+
+    /** messages/ticks-sheet-read: 1:1, both ticks blue, every step with its time. */
+    @Test fun sheetRead() = sheet("ticks-sheet-read", DetailsFacts(
+        MarkFacts(SendPlace.DM, people = listOf(lina.copy(deliveredAt = t0, readAt = t0 + 240, writes = true))), "Message to Lina Moreau", "Today", t0, t0))
+
+    /** messages/ticks-sheet-email: Opened, with the line about mail programs. */
+    @Test fun sheetEmail() = sheet("ticks-sheet-email", DetailsFacts(
+        MarkFacts(SendPlace.EMAIL, people = listOf(Recipient("Lou", t0, t0 + 1020))), "E-mail to Lou (lou@parkfriends.example)", "Today", t0, t0,
+        mailStatus = SendDetailsBuilder.REPORT_DELIVERED, mailAt = t0))
+
+    /** The belfry has not confirmed yet: one tick, Try again and Discard (receipts.md §4). */
+    @Test fun sheetEmailUnconfirmed() = sheet("ticks-sheet-email-unconfirmed", DetailsFacts(
+        MarkFacts(SendPlace.EMAIL, people = listOf(Recipient("Lou"))), "E-mail to Lou (lou@parkfriends.example)", "Today", t0, t0,
+        unconfirmed = true, tries = 1, connection = "Wi-Fi, good"))
+
     private fun sheet(name: String, f: DetailsFacts) {
         val d = SendDetailsBuilder.of(f, ::time, ::secs)
         demoShot(name) {

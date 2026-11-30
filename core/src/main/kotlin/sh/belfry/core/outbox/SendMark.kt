@@ -50,6 +50,8 @@ data class Recipient(
     val receiptsOff: Boolean = false,
     /** Their app has written receipts here before (receipts.md §2: only then "Not picked up yet"). */
     val writes: Boolean = false,
+    /** An e-mail recipient whose mail refused it: the server's words for them (a 7679 "Not delivered to a@b: …" line). */
+    val reason: String? = null,
 )
 
 /** What the mark of one message of mine is computed from: facts the app already has. */
