@@ -185,6 +185,8 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
 
     /** The name other people know someone by (never "You"): e-mail From lines, mentions. "" when unknown. */
     fun realName(pubkey: String): String {
+        // docs/agents.md: the member's name for their agent first, then its own profile name
+        ctx.agentNames[pubkey]?.let { if (it.isNotEmpty() && pubkey in ctx.agents) return it }
         val p = profiles[pubkey]
         return p?.name?.takeIf { it.isNotEmpty() } ?: p?.nip05?.substringBefore('@')?.takeIf { it.isNotEmpty() } ?: ""
     }

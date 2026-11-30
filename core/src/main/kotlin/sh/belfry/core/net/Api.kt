@@ -385,6 +385,18 @@ class BelfryApi(val community: Community, private val http: OkHttpClient) {
         put("mine", JsonPrimitive(mine))
     })
 
+    /**
+     * UI-65 (docs/agents.md "the names their member gives them"): its member names an agent, `POST /agents {pubkey, name}`,
+     * NIP-98 by that member. Answer `{pubkey, given_name, name}`: the name everyone sees now (null: the answer didn't say).
+     * Codes: not_owner (403), unknown (404), not_agent (409), invalid_name (422), invalid (400).
+     */
+    suspend fun renameAgent(signer: Signer, pubkey: String, name: String): String? {
+        val a = signed(signer, "$base/agents", "POST", buildJsonObject { put("pubkey", JsonPrimitive(pubkey)); put("name", JsonPrimitive(name)) })
+        if (!a.ok) fail(a, AGENT_ERRORS, "The name could not be saved. Try again.")
+        val b = a.body ?: return null
+        return b.s("name") ?: b["agents"].arr()?.mapNotNull { it.obj() }?.firstOrNull { it.s("pubkey") == pubkey }?.s("name")
+    }
+
     /** What a guest link leads to (no sign-in needed). */
     suspend fun inviteInfo(token: String): InviteInfo {
         if (!InviteLink.isToken(token)) throw ApiException("not_found", 404, INVITE_UNKNOWN)
@@ -750,6 +762,8 @@ class BelfryApi(val community: Community, private val http: OkHttpClient) {
             "refused" to "This agent can’t become yours. Only the member who invited it can make it theirs, within their limit.",
             "not_agent" to "This is not a member’s agent.",
             "not_yours" to "Only its member or an admin removes an agent.",
+            "not_owner" to "Only its member renames an agent.",
+            "invalid_name" to "A name is 1 to 60 characters.",
             "invalid" to "Could not do that. Try again.",
             "unsupported" to "This belfry does not have agents.",
         )

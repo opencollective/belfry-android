@@ -49,12 +49,12 @@ class PeopleShotsTest : DemoShots() {
     /** A guest who has not saved their account: chips, and the admin switch off with the reason. */
     @Test fun profileGuest() {
         demoShot("profile-guest") { ProfileScreen(Demo.marcel.pubkey) }
-        // canvas v67 / v68: Share only, "Guest in #…" then "invited by …" as its own tap target
+        // canvas v67 / v68: "Guest in #…" then "invited by …" as its own tap target; UI-68: QR code instead of Share, and a guest without an address has neither (never a key)
         compose.onNodeWithTag("guest-line").assertExists()
         compose.onNodeWithTag("guest-invited-by").assertExists()
         compose.onNodeWithTag("profile-message").assertDoesNotExist()
         compose.onNodeWithTag("profile-email").assertDoesNotExist()
-        compose.onNodeWithTag("profile-share").assertExists()
+        compose.onNodeWithTag("profile-qr").assertDoesNotExist()
     }
 
     @Test fun profileAgent() = demoShot("profile-agent") { ProfileScreen(Demo.scout.pubkey) }

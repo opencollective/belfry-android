@@ -55,15 +55,20 @@ object Links {
         data class Join(val url: String) : InApp
         /** A printed card's address (`/g/<id>`, SPEC 19.72). */
         data class Card(val url: String) : InApp
+        /** A person's profile link (UI-68): `/u/<username>` or `/#/u/<username>`; found by NIP-05 on this belfry. */
+        data class Profile(val username: String) : InApp
+        /** The web's older `#/u/<npub or hex>` (SPEC 19.44 "person"): that person's profile. */
+        data class Person(val pubkey: String) : InApp
     }
 
     private val CHANNEL = Regex("^/(?:chat/)?#/c/([^/?#]{1,120})(?:/m/([0-9a-f]{64}))?/?$")
+    private val PERSON = Regex("^/(?:chat/)?(?:#/)?u/([^/?#]{1,120})/?$")
     private val EVENT_MESSAGE = Regex("^/(?:chat/)?#/events/([A-Za-z0-9_-]{1,80})/m/([0-9a-f]{64})/?$")
 
     /**
      * What URL opens inside the app on the belfry at DOMAIN: `https://chat.<domain>/#/c/<id>[/m/<event>]`
      * (also `https://<domain>/chat/#/c/…`), its event pages (`/events/<link>`, `/#/events/<link>`)
-     * and guest links (`/join/<token>`). Anything else (another belfry too) opens in the browser.
+     * guest links (`/join/<token>`) and people (`/u/<username>`, `#/u/<username | npub | hex>`). Anything else (another belfry too) opens in the browser.
      */
     fun inApp(url: String, domain: String): InApp? {
         if (domain.isEmpty()) return null
@@ -78,6 +83,12 @@ object Links {
             return InApp.Channel(id, m.groupValues[2].ifEmpty { null })
         }
         EVENT_MESSAGE.matchEntire(rest)?.let { m -> return InApp.EventMessage(m.groupValues[1], m.groupValues[2]) }
+        PERSON.matchEntire(rest)?.let { m ->
+            val seg = m.groupValues[1]
+            ProfileLink.keyOf(seg)?.let { return InApp.Person(it) }
+            val u = seg.lowercase()
+            if (ProfileLink.isUsername(u)) return InApp.Profile(u)
+        }
         if (u.startsWith("https://chat.$domain/")) {
             sh.belfry.core.net.InviteLink.parse(u)?.let { if (it.domain == domain) return InApp.Join(u) }
             sh.belfry.core.net.EventLink.parse(u)?.let { if (it.domain == domain) return InApp.Event(u) }

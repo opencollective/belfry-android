@@ -61,7 +61,7 @@ minSdk 26, JDK 17.
 - `BelfryApp` (one `Onboarding` + `AppState`, lifecycle and connectivity wiring), `AppState`
   (phase: loading / signed out / joining a guest link / signed in; fixed-message errors),
   `MainActivity` (the `sh.belfry.app://connect` callback and `https://chat.<domain>/join/<token>`
-  links; reads only `code` / `state` / `error` and the link's domain + token; also `/login/`, `/events/`, a card's `/g/<id>`).
+  links; reads only `code` / `state` / `error` and the link's domain + token; also `/login/`, `/events/`, a card's `/g/<id>`, a profile's `/u/<username>`).
 - `ui/AppRoot.kt`: which phase shows; signed in → `SessionScope` + `AppNav` (+ the "join with
   your account" sheet, + the no-access screen when the relay refuses).
 - `ui/nav/`: `Routes.kt` (EVERY route: pattern constants + builder functions), `Locals.kt`
@@ -475,6 +475,16 @@ minSdk 26, JDK 17.
   per channel, never persisted; `LineReactions`, drawn like MessageRow's private `Reactions`; `ActivityLineSheet`: the
   reaction row, Open the to-do, Reply = the composer naming the author, Copy link). Tests `ActivityRunsTest` (core and
   app), pictures `ActivityRunsShotsTest` (by hand).
+- Profiles (UI-62 / UI-64 / UI-65 / UI-68; Home canvas home/profile-android, profile-qr-android; iPhone PersonActivity.swift at
+  23c6745): the rules and every word in `core/model/PersonActivity.kt` (`World.personTodos` / `personActivity` / `activeIn`,
+  `Profiles`), **only from groups the viewer can read** (`readableForActivity`: never a closed or private group I'm not in, never a
+  DM). `ProfileScreen` = header chips without labels (place, `RoleChip` — the steward's picker —, tags), Message · E-mail · QR code;
+  To-dos, Agents, Recent activity (5 + `Routes.profileActivity`), Active in (5 + `Routes.profileChannels`), About; an agent's
+  Rename / Remove at the end only (`AgentActions`, `RenameAgentSheet` → `Session.renameAgent`, `POST /agents {pubkey, name}`;
+  the name shows from `Community.agentNames` = belfry.json `agent_names`, first in `World.realName`). Parts in
+  `ui/people/ProfileParts.kt` (`ProfileQrSheet`: Profile link | E-mail). Profile links `https://chat.<domain>/u/<username>`
+  (`core/model/ProfileLink.kt`, also `#/u/…`; `Links.InApp.Profile / Person`) open `Routes.user` → `ProfileByNameScreen`
+  (`Session.findUsername`: profiles here, else NIP-05). Tests `PersonActivityTest`, `ProfilesTest`, pictures `ProfilesShotsTest`.
 
 ## UI rules (the owner's, not negotiable)
 
