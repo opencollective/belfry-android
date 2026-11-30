@@ -105,6 +105,17 @@ class SendMarkTest {
     }
 
     @Test
+    fun noPeopleListOnAFailedOrWaitingMessage() {
+        val people = listOf(Recipient("Ana"), Recipient("Ben"), Recipient("Lou"))
+        for (m in listOf(MarkFacts(SendPlace.CHANNEL, failed = true, people = people), MarkFacts(SendPlace.CHANNEL, waiting = true, people = people))) {
+            val d = SendDetailsBuilder.of(DetailsFacts(m, "Message in #garden", "Today", 100, error = "rate-limited: slow down", tries = 2), ::t, ::sec)
+            assertTrue(d.people.isEmpty())
+            assertNull(d.peopleTitle)
+            assertTrue(d.actions)
+        }
+    }
+
+    @Test
     fun severalPeopleListedReadFirst() {
         val people = listOf(Recipient("Lina Moreau"), Recipient("Ana Silva", 140), Recipient("Ben Okafor", 140, 160))
         val d = SendDetailsBuilder.of(DetailsFacts(MarkFacts(SendPlace.GROUP, people = people), "Message to Ladder crew", "Today", 140, 140), ::t, ::sec)

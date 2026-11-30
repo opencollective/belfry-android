@@ -286,6 +286,8 @@ minSdk 26, JDK 17.
   in `DirectMessages.checkOpened` (with every `checkReports`; `DmSnapshot.opened`), a 7679's "Not delivered to a@b: …" lines =
   per-recipient refusals (`ReceiptPeople.email`, `MailMarks.facts`). The marks and sheets feed `Recipient` (`deliveredAt`,
   `readAt`, `receiptsOff`, `writes` → "Not picked up yet" 2 minutes after the belfry took it, `SendDetailsText.NOT_PICKED_UP`).
+  The sheet lists People only once the message is at the belfry (never on the clock or a failed one: a channel's every
+  member as "Waiting" pushed Try again / Discard below the sheet's fold, where a test's click missed them).
   The setting: `engine/ReceiptSettings.kt` (30078 `belfry:settings`, NIP-44 to myself through the signer, unknown keys kept;
   guests / demo: device only) → `Session.readReceipts` / `setReadReceipts`, Me › Privacy (`PrivacyScreen`, words
   `ReceiptsText`); off = my writers send `["read","off"]`, my 1301s carry `["receipts","off"]` (`DirectMessages.receiptsOff`),

@@ -75,13 +75,13 @@ class ReceiptWatchTest {
         val onKitchen = ReceiptWatch.groups(world, setOf("kitchen"), emptyMap(), false, now)
         assertEquals(onGarden, onKitchen)
         assertFalse(w.update(onKitchen))
-        assertEquals(listOf(listOf("garden", "kitchen")), sent)
+        assertEquals<List<List<String>?>>(listOf(listOf("garden", "kitchen")), sent.toList())
         // tools on screen: the set changes, sent again
         assertTrue(w.update(ReceiptWatch.groups(world, setOf("tools"), emptyMap(), false, now)))
-        assertEquals(listOf("garden", "kitchen", "tools"), sent.last())
+        assertEquals<List<String>?>(listOf("garden", "kitchen", "tools"), sent.last())
         // everything blue and nothing on screen: closed
         assertTrue(w.update(emptySet()))
         assertNull(sent.last())
-        assertEquals(emptySet(), w.now())
+        assertEquals(emptySet<String>(), w.now())
     }
 }

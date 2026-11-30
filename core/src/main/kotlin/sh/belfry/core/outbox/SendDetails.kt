@@ -185,7 +185,9 @@ object SendDetailsBuilder {
             f.connection?.let { facts.add(SendDetailsText.CONNECTION to it) }
         }
 
-        val several = m.people.size > 1
+        // People only once it is at the belfry (the boards: never on the clock or a failed message, where everyone
+        // would read "Waiting" and push Try again / Discard out of sight)
+        val several = m.people.size > 1 && mark != SendMark.CLOCK && mark != SendMark.FAILED
         val late = f.now != null && mark != SendMark.CLOCK && mark != SendMark.FAILED && f.now - (f.arrivedAt ?: f.writtenAt) >= SendDetailsText.PICKUP_S
         val people = if (several) personLines(m, mail, time, late) else emptyList()
         return SendDetails(
