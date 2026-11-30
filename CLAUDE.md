@@ -297,8 +297,10 @@ minSdk 26, JDK 17.
   no blue on my messages. Writers (`engine/SessionReceipts.kt` + `ReceiptWriter`: 3 s debounce, 10 s per place, 1 s between
   places, never equal to the last sent, kept in `receipts-sent-groups` / `receipts-sent-dms`; triggered only by others' 9 / 1111
   of the last 7 days and my reading): the group writer (38576; a private group: 8576 with `h`, sealed like its messages) and the
-  people writer (`DirectMessages.sendReceipt`, nothing while held), **both behind `receipts/ReceiptGates` (`groupWriter`,
-  `privateWriter`), OFF**: the only switches to flip, on the lead's word. Tests `ReceiptsVectorsTest`, `ReceiptsEngineTest`
+  people writer (`DirectMessages.sendReceipt`, nothing while held), **both behind `receipts/ReceiptGates`**: `groupWriter` ON
+  since 2026-11-30 (the lead: verified live, receipts.md §8, server 164c5dc), `privateWriter` OFF (the 8576 gate): the only switches
+  to flip, on the lead's word. Every 38576 carries `d` and `h`, equal (`Receipts.groupPlaceTags`); a 38576 whose `h` is missing or
+  differs from its `d` is ignored (`Receipts.groupCopyCounts`, §2). Tests `ReceiptsVectorsTest`, `ReceiptsEngineTest`
   (writers with the gates on), `MailMarksTest`, `SendMarkTest`, `ReceiptWatchTest`; pictures `TicksShotsTest` (`setting`, `channelReadBy`).
 
 - Typing indicators (SPEC 19.51, docs/typing.md): pure rules `core/typing/Typing.kt` (`TypingSender`

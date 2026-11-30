@@ -91,6 +91,20 @@ object Receipts {
         return if (root != null) r.threads[root] ?: 0 else r.readAt
     }
 
+    /**
+     * Whether a 38576 counts (§2, open-belfry/server 164c5dc): EVERY copy carries `h`, equal to its `d`. The relay accepts
+     * one without `h` (it then replaces the good copy and is no longer served by `#h`); readers ignore one whose `h` is
+     * missing or differs from its `d`.
+     */
+    fun groupCopyCounts(tags: List<List<String>>): Boolean {
+        val h = tags.firstOrNull { it.size > 1 && it[0] == "h" }?.get(1) ?: return false
+        val d = tags.firstOrNull { it.size > 1 && it[0] == "d" }?.get(1) ?: return false
+        return h.isNotEmpty() && h == d
+    }
+
+    /** The place tags of my 38576 in GROUP_ID: `d` and `h`, always both (§2). */
+    fun groupPlaceTags(groupId: String): List<List<String>> = listOf(listOf("d", groupId), listOf("h", groupId))
+
     /** The values a 38576 / 8576 carries (§2, §3); null when it carries none it could use. */
     fun receiptOf(tags: List<List<String>>): Receipt? {
         fun num(v: String?): Long? = if (v != null && NUM.matches(v)) v.toLong() else null

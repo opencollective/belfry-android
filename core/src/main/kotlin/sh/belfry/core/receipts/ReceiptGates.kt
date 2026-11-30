@@ -1,13 +1,14 @@
 package sh.belfry.core.receipts
 
 /**
- * The two switches of the receipt writers (receipts.md). Reading every receipt ships now; WRITING waits:
- * - [groupWriter]: the 38576 group writer, off until the web's live check on belfry.sh (receipts.md §8) is passed on by the lead.
+ * The two switches of the receipt writers (receipts.md). Reading every receipt ships; writing:
+ * - [groupWriter]: the 38576 group writer. ON since 2026-11-30: the lead passed on the live check on the groups relay
+ *   (receipts.md §8, open-belfry/server 164c5dc). A guest's write was never tested live (a failure there is silent by contract).
  * - [privateWriter]: the 8576 writer (people conversations and private groups), off until the release gate (receipts.md §3).
- * These two are the only things to flip. Tests turn them on and back off.
+ * These two are the only things to flip. Tests that change one put it back as it ships.
  */
 object ReceiptGates {
-    @Volatile @JvmField var groupWriter: Boolean = false
+    @Volatile @JvmField var groupWriter: Boolean = true
     @Volatile @JvmField var privateWriter: Boolean = false
 }
 

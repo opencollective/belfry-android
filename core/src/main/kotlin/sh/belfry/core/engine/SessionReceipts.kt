@@ -62,6 +62,7 @@ internal class SessionReceipts(
         for (e in fresh) {
             val h = e.tag("h") ?: continue
             if (e.kind == Receipts.KIND_GROUP || e.kind == Receipts.KIND_PRIVATE) {
+                if (e.kind == Receipts.KIND_GROUP && !Receipts.groupCopyCounts(e.tags)) continue
                 Receipts.receiptOf(e.tags)?.let { taken.add(ReceiptBook.Taken(ReceiptBook.group(h), e.pubkey, it, e.createdAt)) }
             } else if (Receipts.triggers(e.kind, e.pubkey == me) && e.createdAt >= weekAgo) moved.add(h)
         }
@@ -135,7 +136,7 @@ internal class SessionReceipts(
 
     private suspend fun emitGroup(groupId: String, r: Receipt): Boolean {
         val sealedGroup = host.privateGroup(groupId)
-        val tags = (if (sealedGroup) listOf(listOf("h", groupId)) else listOf(listOf("d", groupId), listOf("h", groupId))) + Receipts.tags(r)
+        val tags = (if (sealedGroup) listOf(listOf("h", groupId)) else Receipts.groupPlaceTags(groupId)) + Receipts.tags(r)
         return host.enqueueGroup(groupId, if (sealedGroup) Receipts.KIND_PRIVATE else Receipts.KIND_GROUP, tags)
     }
 

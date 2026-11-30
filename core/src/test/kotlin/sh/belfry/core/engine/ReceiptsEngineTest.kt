@@ -18,18 +18,20 @@ import sh.belfry.core.receipts.ReadValue
 import sh.belfry.core.receipts.Receipt
 import sh.belfry.core.receipts.ReceiptGates
 import sh.belfry.core.receipts.ReceiptPeople
+import sh.belfry.core.receipts.Receipts
 import sh.belfry.core.store.MemoryStore
 import sh.belfry.core.store.Store
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
-/** receipts.md: the book (reading, "up to"), and both writers with their gates switched on (they ship off). */
+/** receipts.md: the book (reading, "up to"), and both writers with their gates switched on (the group writer ships on, the private one off). */
 class ReceiptsEngineTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val me = "a".repeat(64)
@@ -41,7 +43,7 @@ class ReceiptsEngineTest {
 
     @AfterTest
     fun tearDown() {
-        ReceiptGates.groupWriter = false
+        ReceiptGates.groupWriter = true
         ReceiptGates.privateWriter = false
         scope.cancel()
     }
@@ -89,6 +91,7 @@ class ReceiptsEngineTest {
 
     @Test
     fun theGroupWriterIsOffUntilItsGateIsOn() = runBlocking<Unit> {
+        ReceiptGates.groupWriter = false
         val host = FakeHost(base + bobSays + mine)
         val r = receipts(MemoryStore(), host)
         r.offer(listOf(bobSays))
@@ -196,6 +199,58 @@ class ReceiptsEngineTest {
         assertEquals(1, host.dmSent.size)
         // Notes to myself: never
         assertNull(r.dmValues("n:$me"))
+    }
+
+    @Test
+    fun theGroupWriterShipsOnAndThePrivateWriterOff() {
+        // the lead, 2026-11-30: 38576 verified live on the groups relay (receipts.md §8, server 164c5dc); the 8576 gate is not lifted
+        assertTrue(ReceiptGates.groupWriter)
+        assertFalse(ReceiptGates.privateWriter)
+    }
+
+    @Test
+    fun everyGroupReceiptCarriesItsHTagEqualToItsD() = runBlocking<Unit> {
+        // receipts.md §2 (server 164c5dc): a copy without h replaces the good one and is then not served by #h
+        val host = FakeHost(base + bobSays + mine)
+        host.read = ReadState(s = 0).mark('c', g, now - 30)
+        val r = receipts(MemoryStore(), host)
+        r.offer(listOf(bobSays))
+        until("a receipt") { host.groupSent.size == 1 }
+        host.read = host.read.mark('c', g, now - 20)
+        r.readGroup(g)
+        until("a second receipt") { host.groupSent.size == 2 }
+        r.settings.set(false)
+        r.readGroup(g)
+        until("off") { host.groupSent.size == 3 }
+        for ((kind, tags) in host.groupSent) {
+            assertEquals(38576, kind)
+            assertEquals(listOf(listOf("h", g)), tags.filter { it[0] == "h" }, "exactly one h, the group")
+            assertEquals(listOf(listOf("d", g)), tags.filter { it[0] == "d" }, "exactly one d, the group")
+            assertTrue(Receipts.groupCopyCounts(tags), "my own copy must count for readers")
+        }
+    }
+
+    @Test
+    fun aGroupReceiptWithoutHOrWhoseHDiffersFromItsDIsIgnored() {
+        val host = FakeHost(base + mine)
+        val r = receipts(MemoryStore(), host)
+        val values = listOf(listOf("delivered", (now - 20).toString()), listOf("read", (now - 20).toString()))
+        r.offer(listOf(
+            ev(bob, now - 5, 38576, listOf(listOf("d", g)) + values),                       // no h
+            ev(bob, now - 4, 38576, listOf(listOf("d", "elsewhere"), listOf("h", g)) + values), // h differs from d
+            ev(carol, now - 4, 38576, listOf(listOf("h", g)) + values),                     // no d
+            ev(carol, now - 3, 38576, listOf(listOf("d", g), listOf("h", "elsewhere")) + values),
+        ))
+        assertTrue(r.book.of(ReceiptBook.group(g)).isEmpty(), "none of them counts in the group")
+        assertTrue(r.book.of(ReceiptBook.group("elsewhere")).isEmpty(), "nor in the group its h names")
+        // a good copy still counts
+        r.offer(listOf(ev(bob, now - 2, 38576, listOf(listOf("d", g), listOf("h", g)) + values)))
+        assertEquals(Receipt(now - 20, ReadValue.At(now - 20)), r.book.of(ReceiptBook.group(g))[bob]!!.receipt)
+        // the pure rule
+        assertTrue(Receipts.groupCopyCounts(Receipts.groupPlaceTags(g)))
+        assertFalse(Receipts.groupCopyCounts(listOf(listOf("d", g))))
+        assertFalse(Receipts.groupCopyCounts(listOf(listOf("d", g), listOf("h", "x"))))
+        assertFalse(Receipts.groupCopyCounts(listOf(listOf("d", ""), listOf("h", ""))))
     }
 
     @Test
