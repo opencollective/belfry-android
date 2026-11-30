@@ -1315,15 +1315,17 @@ class Session(
     /**
      * docs/encrypted.md §29 (ENC-17): my session carries the phone's model ("Pixel 8"). Once per app start, when the name
      * the belfry last took differs: `POST /sessions/device` signed by this device's client key, always with my account
-     * key. Kept on 200 (and 422, a name it will never take); anything else is tried again at the next start. Silent.
+     * key. Kept on 200, and on answers that won't change (422; 409 unsupported, e.g. a belfry on Odoo's register; 409
+     * not_chat); 404, 429, 503 or no answer are tried again at the next start. Silent.
      */
     private suspend fun nameMySession() {
         val want = sh.belfry.core.net.DeviceModel.name ?: return
         val device = deviceKey() ?: return
         if (localOnly || stopped || store.get(K_DEVICE_NAMED) == want) return
         if (!namedThisStart.compareAndSet(false, true)) return
-        val status = try { api().nameSession(device, want, me) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { 0 }
-        if ((status == 200 || status == 422) && !stopped) store.set(K_DEVICE_NAMED, want)
+        val api = try { api() } catch (e: Exception) { return }
+        val answer = try { api.nameSession(device, want, me) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { 0 to "" }
+        if (api.nameSettled(answer) && !stopped) store.set(K_DEVICE_NAMED, want)
     }
 
     fun start() {

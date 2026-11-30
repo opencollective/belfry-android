@@ -169,14 +169,22 @@ class NativeSignInTest {
             val api = sh.belfry.core.net.BelfryApi(community(), http)
             val account = "ab".repeat(32)
             server.enqueue(json(200, """{"application_name":"Belfry","device":"Pixel 8"}"""))
-            assertEquals(200, api.nameSession(key, "Pixel 8", account))
+            assertEquals(200, api.nameSession(key, "Pixel 8", account).first)
             val r = server.takeRequest()
             assertEquals("/api/v1/sessions/device", r.path)
             val b = r.body.readUtf8()
             assertEquals("""{"device":"Pixel 8","pubkey":"$account"}""", b)
             assertEquals(key.pubkey, auth(r, b).pubkey)
-            server.enqueue(json(409, """{"error":"not_chat"}"""))
-            assertEquals(409, api.nameSession(key, "Pixel 8", account))
+            server.enqueue(json(409, """{"error":"unsupported"}"""))
+            val unsupported = api.nameSession(key, "Pixel 8", account)
+            assertEquals(409 to "unsupported", unsupported)
+            // settled for good: named, a name never taken, a belfry that can't (Odoo's register), not a chat session
+            assertTrue(api.nameSettled(200 to ""))
+            assertTrue(api.nameSettled(unsupported))
+            assertTrue(api.nameSettled(409 to "not_chat"))
+            assertTrue(api.nameSettled(422 to "invalid"))
+            // asked again at the next start
+            for (a in listOf(404 to "no_session", 429 to "slow_down", 503 to "signer", 0 to "network", 409 to "other")) assertFalse(api.nameSettled(a), a.toString())
         } finally { sh.belfry.core.net.DeviceModel.name = before }
     }
 

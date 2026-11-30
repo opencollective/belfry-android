@@ -628,15 +628,19 @@ class BelfryApi(val community: Community, private val http: OkHttpClient) {
 
     /**
      * §29 (ENC-17): names this device's own session after the fact. `POST <api>/sessions/device`, NIP-98 signed by the
-     * session's client key (DEVICE), body {device, pubkey = the account}. The answer's status: 200 named; 404
-     * no_session, 409 not_chat / unsupported, 422 invalid, 429, 503; 0 no answer. Never shown to the person.
+     * session's client key (DEVICE), body {device, pubkey = the account}. The answer's status and error: 200 named;
+     * 404 no_session, 409 not_chat / unsupported, 422 invalid, 429, 503; 0 no answer. Never shown to the person.
      */
-    suspend fun nameSession(device: LocalSigner, name: String, account: String): Int {
+    suspend fun nameSession(device: LocalSigner, name: String, account: String): Pair<Int, String> {
         val url = "$base/sessions/device"
         val text = buildJsonObject { put("device", JsonPrimitive(name)); put("pubkey", JsonPrimitive(account)) }.toString()
-        val auth = try { Nip98.headerNow(device, url, "POST", text) } catch (e: Exception) { return 0 }
-        return try { send(build(url, "POST", text, auth)).status } catch (e: ApiException) { e.status }
+        val auth = try { Nip98.headerNow(device, url, "POST", text) } catch (e: Exception) { return 0 to "signer" }
+        return try { send(build(url, "POST", text, auth)).let { it.status to it.error } } catch (e: ApiException) { e.status to e.code }
     }
+
+    /** Whether a [nameSession] answer settles that name for good (named, or never to be taken here): else try again next start. */
+    fun nameSettled(answer: Pair<Int, String>): Boolean =
+        answer.first == 200 || answer.first == 422 || (answer.first == 409 && answer.second in setOf("unsupported", "not_chat"))
 
     /** Admins: make the site a message links to (an nsite ref) the community's website. */
     suspend fun publishWebsite(signer: Signer, ref: String, messageId: String) {
