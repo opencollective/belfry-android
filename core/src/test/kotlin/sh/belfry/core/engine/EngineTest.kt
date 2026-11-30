@@ -398,7 +398,7 @@ class EngineTest {
         val body = buildJsonObject { put("status", JsonPrimitive("delivered")); put("smtp_response", JsonPrimitive("250 OK")) }.toString()
         m.stored.add(bridge.signNow(EventTemplate(7679, eph.nip44EncryptNow(bob.pubkey, body), listOf(listOf("r", emailId), listOf("ephemeral-pubkey", eph.pubkey), listOf("p", bob.pubkey)), 1_800_000_300)))
         s.checkReports()
-        assertEquals(Report("delivered", "250 OK"), s.dms.value.report(emailId))
+        assertEquals(Report("delivered", "250 OK", at = 1_800_000_300), s.dms.value.report(emailId))
         assertEquals("Delivered", s.dms.value.stateLine(s.dms.value.thread(conv).first { it.mine }))
 
         // a new e-mail needs no thread yet and becomes its subject's thread
