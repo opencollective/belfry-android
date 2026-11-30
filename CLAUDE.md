@@ -246,6 +246,13 @@ minSdk 26, JDK 17.
   author's 1010 keeping every tag, `World.todoLines` the conversation's words, `todoNeedsMe`, `todoDescription`);
   `Task.due` / `doneAt` read in `World.readTasks`. App: `ui/info/TodoScreen.kt` (`TodoLevel` tiny / mid / full,
   `DueSheet` with Material pickers). Screenshots `TodoShapeShotsTest`.
+- To-do assigning (IOS-31; To-dos canvas v6 todos/todo-screen-iphone*, list-swipe-iphone*; wire format SPEC 19.39 / 19.40
+  unchanged): every word and rule in `core/model/TodoAssign.kt` (`TodoAssign.buttons`, `swipe` thresholds, `todoOnItLine`,
+  `todoPeople`, `todoPersonLine`). `TodoScreen`: `WhoIsOnIt` under the header (mid / full), ⋯ `TodoOverflow` = Unassign / Delete,
+  the description through `MarkdownText`; `AssignSheet` = the people list (Me first, search, a tap locks it: "Assigning…").
+  `TodoListRow` is a `SwipeToDismissBox` that never dismisses: right a little = me, past 60 % = the people list, nothing to the
+  left; the same two as accessibility actions. "Claim" is no longer a word on to-dos. Tests `TodoAssignTest` (core and app),
+  pictures `TodoAssignShotsTest`.
 
 - Faces of e-mail correspondents (SPEC 19.60, canvas home/messages): `core/model/MailFace.kt` (hash, initials,
   colour, cache times) + `ui/people/MailFaces.kt` (`MailFaceView` with the envelope corner, `MailFaceCache`:
