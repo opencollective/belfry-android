@@ -12,6 +12,8 @@ object SendFailuresFixture {
     const val ID = "local-not-sent"
 
     fun notSent(session: Session, error: String = "rate-limited: slow down") {
+        // the demo's own refused message in general would be a second "Not sent" line: only ours here
+        session.store.dropOutbox("local-demo-refused")
         session.store.putOutbox(
             OutboxItem(ID, Target.GROUPS, 9, TEXT, listOf(listOf("h", Demo.GENERAL), listOf("demo", "hold")), DemoShots.NOW - 120,
                 status = OutboxStatus.FAILED, error = error, tries = 2),
