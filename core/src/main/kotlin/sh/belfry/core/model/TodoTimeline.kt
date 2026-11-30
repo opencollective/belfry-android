@@ -13,7 +13,7 @@ import java.util.Locale
 
 /** One step of a to-do's timeline. [to] is who it was given to (an "assign"). */
 data class TodoTimelineStep(val id: String, val what: What, val who: String, val at: Long, val to: String? = null) {
-    enum class What { MADE, EDITED, ASSIGNED, TAKEN, DONE, REOPENED }
+    enum class What { MADE, EDITED, ASSIGNED, TAKEN, UNASSIGNED, DONE, REOPENED }
 }
 
 object TodoTimeline {
@@ -48,6 +48,7 @@ object TodoTimeline {
         TodoTimelineStep.What.EDITED -> "Edited by " + name(s.who)
         TodoTimelineStep.What.ASSIGNED -> "Assigned to " + name(s.to ?: s.who) + " by " + name(s.who)
         TodoTimelineStep.What.TAKEN -> "Taken by " + name(s.who)
+        TodoTimelineStep.What.UNASSIGNED -> "Unassigned by " + name(s.who)
         TodoTimelineStep.What.DONE -> "Done by " + name(s.who)
         TodoTimelineStep.What.REOPENED -> "Reopened by " + name(s.who)
     }
@@ -56,7 +57,8 @@ object TodoTimeline {
      * The timeline, newest first, from a to-do's events: TASK (its 2100), ACTIONS (2101s naming it, any
      * order), EDITS (1010s naming it; only its author's count, as for the to-do itself). Only the steps
      * that happened: made, edited, assigned (to someone else), taken (a claim, or an assign to oneself),
-     * done, reopened. Heartbeats, letting go, unassigning and deleting make no step.
+     * unassigned (an unassign, or letting go: by who did it; the web's chat 50c7084, canvas To-dos v9),
+     * done, reopened, all by their time. Heartbeats and deleting make no step.
      */
     fun of(task: sh.belfry.core.nostr.Event, actions: List<sh.belfry.core.nostr.Event>, edits: List<sh.belfry.core.nostr.Event>): List<TodoTimelineStep> {
         val out = ArrayList<TodoTimelineStep>()
@@ -74,6 +76,7 @@ object TodoTimeline {
                     if (p == e.pubkey) TodoTimelineStep(e.id, TodoTimelineStep.What.TAKEN, e.pubkey, e.createdAt)
                     else TodoTimelineStep(e.id, TodoTimelineStep.What.ASSIGNED, e.pubkey, e.createdAt, to = p)
                 }
+                "unassign", "unclaim" -> TodoTimelineStep(e.id, TodoTimelineStep.What.UNASSIGNED, e.pubkey, e.createdAt)
                 "done" -> TodoTimelineStep(e.id, TodoTimelineStep.What.DONE, e.pubkey, e.createdAt)
                 "undone" -> TodoTimelineStep(e.id, TodoTimelineStep.What.REOPENED, e.pubkey, e.createdAt)
                 else -> null

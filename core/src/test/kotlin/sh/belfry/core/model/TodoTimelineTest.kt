@@ -84,13 +84,25 @@ class TodoTimelineTest {
         assertEquals("Reopened by you", first.words) // me = Ana
     }
 
+    @Test fun unassigningAndLettingGoAreStepsInTimeOrder() {
+        val (events, made) = board()
+        // after the board's steps: Chloé lets go, then Ana reopens; then it is done again
+        val letGo = signed(Actions.unassignTask(g, made.id, chloe, me = chloe), chloe, at(11, 28, 9, 0))
+        val reopened = signed(Actions.taskAction(g, made.id, "undone"), ana, at(11, 28, 8, 0))
+        val w = world(events + letGo + reopened)
+        val whats = w.todoTimeline(g, made.id).map { it.what }
+        assertEquals(W.UNASSIGNED, whats[0], "newest first, by time")
+        assertEquals(W.REOPENED, whats[1], "Reopened sorted with the rest, not at the end")
+        assertEquals("Unassigned by " + w.displayName(chloe), w.todoTimelineLines(g, made.id, now).first().words)
+    }
+
     @Test fun onlyWhatHappened() {
         val made = signed(Actions.addTask(g, "Sweep"), ana, at(11, 23, 10, 0))
         val letGo = signed(Actions.unassignTask(g, made.id, ana, me = ana), ana, at(11, 23, 10, 5))
         val badAssign = Event("f".repeat(64), ana, at(11, 23, 10, 6), 2101, listOf(listOf("e", made.id), listOf("action", "assign"), listOf("p", "nope"), listOf("h", g)), "")
         val w = world(listOf(made, letGo, badAssign))
-        assertEquals(listOf(W.MADE), w.todoTimeline(g, made.id).map { it.what })
-        assertEquals("Made by you", w.todoTimelineLines(g, made.id, now).single().words)
+        assertEquals(listOf(W.UNASSIGNED, W.MADE), w.todoTimeline(g, made.id).map { it.what })
+        assertEquals(listOf("Unassigned by you", "Made by you"), w.todoTimelineLines(g, made.id, now).map { it.words })
         assertEquals(emptyList(), w.todoTimeline(g, "0".repeat(64)))
     }
 }
