@@ -36,11 +36,13 @@ class ReceiptSettings(private val store: Store, private val me: String, private 
     val readReceipts: StateFlow<Boolean> get() = _readReceipts
     private var doc: JsonObject = JsonObject(emptyMap())
     private var docAt = 0L
+    private var remoteAt = 0L
     private val handled = HashSet<String>()
 
     init {
         parseJsonOrNull(store.get(K_DOC) ?: "").obj()?.let { o ->
             docAt = o["at"].long() ?: 0
+            remoteAt = o["remote_at"].long() ?: docAt
             doc = o["doc"].obj() ?: JsonObject(emptyMap())
         }
         _readReceipts.value = read(doc)
@@ -57,28 +59,47 @@ class ReceiptSettings(private val store: Store, private val me: String, private 
                 val got = try { parseJsonOrNull(host.decryptFromSelf(e.content)).obj() } catch (x: Exception) { null }
                 synchronized(lock) {
                     handled.add(e.id)
-                    if (got != null && e.createdAt > docAt) { doc = got; docAt = e.createdAt; save() }
+                    if (got != null && e.createdAt > docAt) { doc = got; docAt = e.createdAt; remoteAt = maxOf(remoteAt, e.createdAt); save() }
                 }
                 if (got != null) _readReceipts.value = read(synchronized(lock) { doc })
             }
         }
     }
 
-    /** Me › Privacy › Read receipts. Kept here at once; published (when shared) with every other key kept. */
+    /** Me › Privacy › Read receipts. Kept here at once; published (when shared) with every other key kept.
+     *  Never fails offline: any pending change syncs automatically on [wake]. */
     suspend fun set(on: Boolean) {
-        val (content, minAt) = synchronized(lock) {
+        synchronized(lock) {
             doc = JsonObject(doc + mapOf("v" to JsonPrimitive(1), "read_receipts" to JsonPrimitive(on)))
             docAt = maxOf(docAt + 1, System.currentTimeMillis() / 1000)
             save()
-            doc.toString() to docAt
         }
         _readReceipts.value = on
+        publishPending()
+    }
+
+    /** Back online / foreground: publish any local setting change that couldn't be encrypted while offline. */
+    fun wake() {
         if (!host.shared()) return
-        host.publish(host.encryptToSelf(content), minAt)
+        val pending = synchronized(lock) { docAt > remoteAt }
+        if (pending) scope.launch(Dispatchers.Default) { publishPending() }
+    }
+
+    private suspend fun publishPending() {
+        if (!host.shared()) return
+        val (content, minAt) = synchronized(lock) {
+            if (docAt <= remoteAt) return
+            doc.toString() to docAt
+        }
+        val encrypted = try { host.encryptToSelf(content) } catch (e: Exception) { return }
+        try { host.publish(encrypted, minAt) } catch (e: Exception) { return }
+        synchronized(lock) {
+            if (minAt > remoteAt) { remoteAt = minAt; save() }
+        }
     }
 
     private fun save() {
-        try { store.set(K_DOC, JsonObject(mapOf("at" to JsonPrimitive(docAt), "doc" to doc)).toString()) } catch (e: Exception) { }
+        try { store.set(K_DOC, JsonObject(mapOf("at" to JsonPrimitive(docAt), "remote_at" to JsonPrimitive(remoteAt), "doc" to doc)).toString()) } catch (e: Exception) { }
     }
 
     companion object {

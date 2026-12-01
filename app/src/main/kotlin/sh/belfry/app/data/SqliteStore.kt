@@ -20,7 +20,11 @@ class SqliteStore(context: Context, name: String? = "belfry.db") : Store {
         // Write-ahead log: a batch of events from the relay is one cheap append, and reading (the
         // screens' small look-ups) is not held up by it.
         override fun onConfigure(db: SQLiteDatabase) {
-            try { db.enableWriteAheadLogging() } catch (e: Exception) { /* an in-memory or read-only database: the default journal */ }
+            try {
+                db.enableWriteAheadLogging()
+                db.rawQuery("PRAGMA synchronous = NORMAL", null).close()
+                db.rawQuery("PRAGMA busy_timeout = 5000", null).close()
+            } catch (e: Exception) { /* an in-memory or read-only database: the default journal */ }
         }
 
         override fun onCreate(db: SQLiteDatabase) {
@@ -179,6 +183,26 @@ class SqliteStore(context: Context, name: String? = "belfry.db") : Store {
             put("value", value)
         }
         db.insertWithOnConflict("kv", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    @Synchronized
+    override fun setAll(entries: Map<String, String>) {
+        if (entries.isEmpty()) return
+        val d = db
+        d.beginTransaction()
+        try {
+            val st = d.compileStatement("INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)")
+            for ((k, v) in entries) {
+                st.clearBindings()
+                st.bindString(1, k)
+                st.bindString(2, v)
+                st.executeInsert()
+            }
+            st.close()
+            d.setTransactionSuccessful()
+        } finally {
+            d.endTransaction()
+        }
     }
 
     @Synchronized

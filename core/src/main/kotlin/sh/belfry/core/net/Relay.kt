@@ -219,7 +219,9 @@ class Relay(
         }
         val ok = withTimeoutOrNull(timeoutMs) { waiter.await() }
         if (ok == null) {
-            close()
+            // Only tear down the socket if this exact opening attempt is still pending and not yet open;
+            // never kill an already-open or newer shared socket on a caller's shorter timeout.
+            if (synchronized(lock) { opening === waiter && !isOpen }) close()
             throw RelayException("timeout: no connection to the relay")
         }
     }
@@ -252,7 +254,7 @@ class Relay(
             val box = QueryBox()
             synchronized(lock) { if (socket === ws) queries[id] = box }
             val asked = nowMs()
-            ws.send(req(id, listOf(Filters.of(kinds = listOf(39000), limit = 1))))
+            ws.send(req(id, listOf(Filters.of(kinds = listOf(0), limit = 1))))
             // its answer, or anything else that came meanwhile: the socket lives
             val answered = withTimeoutOrNull(timeoutMs) { box.done.await() } != null || heardAt >= asked
             val still = synchronized(lock) { queries.remove(id) != null }
@@ -654,9 +656,11 @@ class Relay(
                     } catch (e: Exception) {
                         val waiters = synchronized(lock) { val w = authWaiters.toList(); authWaiters.clear(); w }
                         waiters.forEach { it.completeExceptionally(RelayException("timeout: sign-in to the relay")) }
-                        if (synchronized(lock) { socket === ws }) _state.value = RelayState.UP
                         signIn = SignInNote(false, System.currentTimeMillis(), "timeout")
                         onAuthRefused?.invoke("timeout: sign-in to the relay")
+                        // Never leave an unauthenticated socket sitting UP: drop it so keepConnected() reconnects
+                        // and receives a fresh NIP-42 challenge once the signer is reachable.
+                        if (synchronized(lock) { socket === ws }) drop()
                     }
                 }
             }

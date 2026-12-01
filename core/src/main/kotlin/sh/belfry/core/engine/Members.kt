@@ -80,8 +80,8 @@ class MembersService internal constructor(private val s: Session) {
     private val _agentRequests = MutableStateFlow<List<AgentRequest>>(emptyList())
     val agentRequests: StateFlow<List<AgentRequest>> = _agentRequests
 
-    private val _directory = MutableStateFlow<List<DirMember>>(emptyList())
-    /** Every member of the belfry (from the belfry; empty until asked or on an older belfry). */
+    private val _directory = MutableStateFlow(parseDirectory(stored(K_DIRECTORY)))
+    /** Every member of the belfry (cached locally first, refreshed from the belfry when online). */
     val directory: StateFlow<List<DirMember>> = _directory
 
     private val _apply = MutableStateFlow(stored(K_APPLY)?.let { ApplyStatus.parse(it) })
@@ -201,7 +201,8 @@ class MembersService internal constructor(private val s: Session) {
     /** Vouch for a request to join a closed group (a label in the group), then ask the belfry to count. */
     suspend fun vouchInGroup(g: Group, a: Application, on: Boolean) {
         s.send(Actions.vouch(g.id, a.ev.id, a.pubkey, on))
-        if (!demo) api { it.checkGroupRequests(g.id) }
+        // Best effort: the vouch event is already queued in the outbox; offline it still succeeds
+        if (!demo) try { api { it.checkGroupRequests(g.id) } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { }
     }
 
     // ---- the directory ----
@@ -216,7 +217,36 @@ class MembersService internal constructor(private val s: Session) {
             }
         } else api(write = false) { it.directory() }
         _directory.value = list
+        if (!demo) try { s.store.set(K_DIRECTORY, serializeDirectory(list)) } catch (e: Exception) { }
         return list
+    }
+
+    private fun serializeDirectory(list: List<DirMember>): String = buildJsonObject {
+        put("members", JsonArray(list.map { m ->
+            buildJsonObject {
+                put("pubkey", JsonPrimitive(m.pubkey))
+                put("name", JsonPrimitive(m.name))
+                m.role?.let { put("role", JsonPrimitive(it)) }
+                put("agents", JsonArray(m.agents.map { (pk, n) -> buildJsonObject { put("pubkey", JsonPrimitive(pk)); put("name", JsonPrimitive(n)) } }))
+            }
+        }))
+    }.toString()
+
+    private fun parseDirectory(o: JsonObject?): List<DirMember> {
+        val arr = (o?.get("members") as? JsonArray) ?: return emptyList()
+        return arr.mapNotNull { el ->
+            val m = el.obj() ?: return@mapNotNull null
+            val pk = (m["pubkey"] as? JsonPrimitive)?.content ?: return@mapNotNull null
+            val name = (m["name"] as? JsonPrimitive)?.content ?: ""
+            val role = (m["role"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            val agents = (m["agents"] as? JsonArray)?.mapNotNull { a ->
+                val ao = a.obj() ?: return@mapNotNull null
+                val apk = (ao["pubkey"] as? JsonPrimitive)?.content ?: return@mapNotNull null
+                val an = (ao["name"] as? JsonPrimitive)?.content ?: ""
+                apk to an
+            } ?: emptyList()
+            DirMember(pk, name, role, agents)
+        }
     }
 
     // ---- links (docs/roles.md: guests for 1 / 7 / 30 days, my agent, members with a role) ----
@@ -469,6 +499,7 @@ class MembersService internal constructor(private val s: Session) {
         const val K_MEMBERSHIP = "membership"
         const val K_APPLY = "apply-state"
         const val K_PUBLIC_CHARTER = "public-charter"
+        const val K_DIRECTORY = "directory"
 
         val DEMO_REQUESTS = listOf(
             // the web's way in (membership.md 2026-11-19): a proven address and the username asked for

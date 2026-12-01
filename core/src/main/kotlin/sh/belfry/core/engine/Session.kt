@@ -1553,7 +1553,12 @@ class Session(
     fun wake() {
         connections.foreground = true
         if (!started || stopped || localOnly) return
-        if (_status.value.online) checkConnections(catchUp = true)
+        if (_status.value.online) {
+            checkConnections(catchUp = true)
+            readSync.wake()
+            pinSync.wake()
+            receipts.settings.wake()
+        }
         launchSafely { dm.process() }
         lookRemoved() // back in the foreground (SPEC 19.85)
         requestFlush()
@@ -1584,17 +1589,29 @@ class Session(
      * The device's connectivity changed (online or not; also a new network while online, Wi-Fi to
      * mobile: the old sockets are dead then). Offline drops the sockets (they are dead anyway).
      */
-    fun setOnline(online: Boolean) {
+    fun setOnline(online: Boolean, networkChanged: Boolean = false) {
         val was = _status.value.online
         if (was && !online) offlineSince = now() else if (online) offlineSince = null
         if (was != online) setStatus { it.copy(online = online) }
         if (!started || stopped || localOnly) return
         if (!online) {
-            if (was) for (t in Target.entries) relay(t)?.stop()
+            if (was) {
+                for (t in Target.entries) relay(t)?.stop()
+                (signer as? BunkerSigner)?.relay?.stop()
+            }
             return
         }
-        if (!was) for (t in Target.entries) { val r = relay(t) ?: continue; r.subscribe(SUB, filters(t)); r.keepConnected() }
+        if (!was) {
+            for (t in Target.entries) { val r = relay(t) ?: continue; r.subscribe(SUB, filters(t)); r.keepConnected() }
+            (signer as? BunkerSigner)?.relay?.keepConnected()
+        } else if (networkChanged) {
+            // Wi-Fi <-> cellular handoff: drop stale sockets immediately instead of waiting for probe timeouts
+            for (e in connections.all) if (e.relay.isUp) e.relay.drop()
+        }
         trace.restart()
+        readSync.wake()
+        pinSync.wake()
+        receipts.settings.wake()
         checkConnections()
         requestFlush()
     }
@@ -2106,9 +2123,10 @@ class Session(
         if (stopped) return
         if (!flushLock.tryLock()) { again = true; return }
         try {
+            val stalledTargets = HashSet<Target>()
             do {
                 again = false
-                val queued = store.outbox().filter { !held(it) }
+                val queued = store.outbox().filter { !held(it) && it.target !in stalledTargets }
                 if (queued.none { it.status == OutboxStatus.QUEUED }) break
                 if (!localOnly && !_status.value.online) break
                 // sealed wraps whose recipient's head moved are sealed again first (§9), under this lock; and
@@ -2150,7 +2168,11 @@ class Session(
                 }
                 rebuild()
                 if (result.sent.isNotEmpty()) retryStep = 0
-                if (result.stalled.isNotEmpty()) { retrySoon(); break }
+                if (result.stalled.isNotEmpty()) {
+                    stalledTargets.addAll(result.stalled)
+                    retrySoon()
+                    if (!again) break
+                }
             } while (again)
         } finally {
             flushLock.unlock()
@@ -2264,6 +2286,10 @@ class Session(
         }
         signedNow[item.localId] = ev
         signedPlain?.put(item.localId, ev)
+        // Persist signedOnce immediately before publishing so an OS kill mid-flush never loses the signed event
+        if (!localOnly && item.signed == null && item.signedOnce == null) {
+            try { store.putOutbox(item.copy(signedOnce = ev)) } catch (e: Exception) { }
+        }
         if (localOnly) return SendOutcome.Ok(ev)
         return publish(item.target, ev, step)
     }
@@ -3137,17 +3163,26 @@ class Session(
         try { call { it.removePushDevice(signer, token) } } catch (e: ActionException) { }
     }
 
-    /** My notification settings. Throws [ActionException]. */
+    /** My notification settings (cached locally for offline use). Throws [ActionException] if unreachable and uncached. */
     suspend fun notificationSettings(): sh.belfry.core.push.NotificationSettings {
         if (localOnly) return demoNotifications
-        return call { api -> spaced(community.apiBase + "/notifications") { api.notifications(signer) } }
+        return try {
+            val got = call { api -> spaced(community.apiBase + "/notifications") { api.notifications(signer) } }
+            try { store.set(K_NOTIF_SETTINGS, got.toJson().toString()) } catch (e: Exception) { }
+            got
+        } catch (e: ActionException) {
+            val cached = parseJsonOrNull(store.get(K_NOTIF_SETTINGS) ?: "").obj()?.let { sh.belfry.core.push.NotificationSettings.parse(it) }
+            if (e.code == "network" && cached != null) cached else throw e
+        }
     }
 
     /** Changes them ([set]: one switch or one channel's level) and returns them as now. Throws [ActionException]. */
     suspend fun setNotifications(set: kotlinx.serialization.json.JsonObject): sh.belfry.core.push.NotificationSettings {
         guard()
         if (localOnly) { demoNotifications = demoNotifications.merged(set); return demoNotifications }
-        return call { it.notifications(signer, set) }
+        val got = call { it.notifications(signer, set) }
+        try { store.set(K_NOTIF_SETTINGS, got.toJson().toString()) } catch (e: Exception) { }
+        return got
     }
 
     /** My own agents and how many I may have. Throws [ActionException]. */
@@ -3395,10 +3430,26 @@ class Session(
         rebuild()
     }
 
-    /** The channels I follow by e-mail (channel → `asap`, `weekly` or `monthly`) and the address they go to. */
+    /** The channels I follow by e-mail (channel → `asap`, `weekly` or `monthly`) and the address they go to (cached locally for offline use). */
     suspend fun follows(): Follows {
         if (localOnly) return Follows("you@example.org", HashMap(demoFollows))
-        return call { api -> spaced(community.follows) { api.follows(signer) } }
+        return try {
+            val got = call { api -> spaced(community.follows) { api.follows(signer) } }
+            try {
+                store.set(K_FOLLOWS, buildJsonObject {
+                    put("email", JsonPrimitive(got.email))
+                    put("by", buildJsonObject { got.byChannel.forEach { (k, v) -> put(k, JsonPrimitive(v)) } })
+                }.toString())
+            } catch (e: Exception) { }
+            got
+        } catch (e: ActionException) {
+            val o = parseJsonOrNull(store.get(K_FOLLOWS) ?: "").obj()
+            if (e.code == "network" && o != null) {
+                val email = (o["email"] as? JsonPrimitive)?.content ?: ""
+                val by = o["by"].obj()?.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.content?.let { k to it } }?.toMap() ?: emptyMap()
+                Follows(email, by)
+            } else throw e
+        }
     }
 
     /** CHOICE: `asap`, `weekly`, `monthly` or `stop`. Returns what is in force now (null = not following). */
@@ -3408,7 +3459,20 @@ class Session(
             if (choice == "stop") demoFollows.remove(channel) else demoFollows[channel] = choice
             return demoFollows[channel]
         }
-        return call { it.setFollow(signer, channel, choice) }
+        val res = call { it.setFollow(signer, channel, choice) }
+        try {
+            val o = parseJsonOrNull(store.get(K_FOLLOWS) ?: "").obj()
+            if (o != null) {
+                val email = (o["email"] as? JsonPrimitive)?.content ?: ""
+                val by = (o["by"].obj()?.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.content?.let { k to it } }?.toMap() ?: emptyMap()).toMutableMap()
+                if (res == null) by.remove(channel) else by[channel] = res
+                store.set(K_FOLLOWS, buildJsonObject {
+                    put("email", JsonPrimitive(email))
+                    put("by", buildJsonObject { by.forEach { (k, v) -> put(k, JsonPrimitive(v)) } })
+                }.toString())
+            }
+        } catch (e: Exception) { }
+        return res
     }
 
     /** Changes my address here (`<username>@<domain>`) and puts it in my profile. Codes: `taken`, `invalid`, `not_member`, `own_key`. */
@@ -3468,6 +3532,8 @@ class Session(
         const val K_ADMINS = "extra-admins"
         const val K_ABSENT = "groups-absent"
         const val K_MAIL_ADDRESSES = "mail-addresses"
+        const val K_NOTIF_SETTINGS = "notif-settings"
+        const val K_FOLLOWS = "follows"
         const val ARCHIVED_TEXT = "This group is archived or deleted: nothing can be posted in it."
         const val K_DISCOVERY_ETAG = "belfry-json-etag"
         private const val RECHECK_MS = 30_000L

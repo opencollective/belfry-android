@@ -70,6 +70,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" />
                 <data android:host="chat.belfry.sh" />
+                <data android:host="chat.belfry.brussels" />
                 <data android:host="chat.enspiral.eu" />
                 <data android:host="chat.opensourcevillage.org" />
                 <data android:pathPrefix="/join/" />

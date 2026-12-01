@@ -819,36 +819,38 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     private fun publish(save: Boolean = true) {
         val snap = synchronized(lock) {
             if (save) {
-                store.set(K_ITEMS, JsonArray(items.values.map { it.toJson() }).toString())
-                store.set(K_SEEN, JsonArray(seen.map { JsonPrimitive(it) }).toString())
-                store.set(K_REPORTS, buildJsonObject {
+                val writes = LinkedHashMap<String, String>(16)
+                writes[K_ITEMS] = JsonArray(items.values.map { it.toJson() }).toString()
+                writes[K_SEEN] = JsonArray(seen.map { JsonPrimitive(it) }).toString()
+                writes[K_REPORTS] = buildJsonObject {
                     for ((k, r) in reports) put(k, buildJsonObject { put("status", JsonPrimitive(r.status)); put("details", JsonPrimitive(r.details)); r.at?.let { put("at", JsonPrimitive(it)) } })
-                }.toString())
-                store.set(K_REACTS, JsonArray(reacts.values.map { it.toJson() }).toString())
-                store.set(K_GONE, buildJsonObject { for ((k, v) in gone) put(k, JsonPrimitive(v)) }.toString())
+                }.toString()
+                writes[K_REACTS] = JsonArray(reacts.values.map { it.toJson() }).toString()
+                writes[K_GONE] = buildJsonObject { for ((k, v) in gone) put(k, JsonPrimitive(v)) }.toString()
                 val keptIds = kept.keys.toList()
-                if (keptIds != keptWritten) { store.set(K_KEPT, JsonArray(kept.values.map { it.toJson() }).toString()); keptWritten = keptIds }
+                if (keptIds != keptWritten) { writes[K_KEPT] = JsonArray(kept.values.map { it.toJson() }).toString(); keptWritten = keptIds }
                 val lockedIds = locked.keys.toList()
-                if (lockedIds != lockedWritten) { store.set(K_LOCKED, buildJsonObject { for ((id, t) in locked) put(id, JsonPrimitive(t)) }.toString()); lockedWritten = lockedIds }
-                store.set(K_SEALED_RUMORS, JsonArray(sealedRumors.values.map { it.toJson() }).toString())
+                if (lockedIds != lockedWritten) { writes[K_LOCKED] = buildJsonObject { for ((id, t) in locked) put(id, JsonPrimitive(t)) }.toString(); lockedWritten = lockedIds }
+                writes[K_SEALED_RUMORS] = JsonArray(sealedRumors.values.map { it.toJson() }).toString()
                 val kept3Ids = kept3.keys.toList()
-                if (kept3Ids != kept3Written) { store.set(K_KEPT3, JsonArray(kept3.values.map { it.toJson() }).toString()); kept3Written = kept3Ids }
-                store.set(K_ENCOUT, heldJson(encOut))
-                store.set(K_MAILOUT, JsonArray(mailOut.values.map { it.toJson() }).toString())
-                store.set(K_OPENED, buildJsonObject { for ((id, m) in opened) put(id, buildJsonObject { for ((a, t) in m) put(a, JsonPrimitive(t)) }) }.toString())
-                store.set(K_REFUSED, buildJsonObject {
+                if (kept3Ids != kept3Written) { writes[K_KEPT3] = JsonArray(kept3.values.map { it.toJson() }).toString(); kept3Written = kept3Ids }
+                writes[K_ENCOUT] = heldJson(encOut)
+                writes[K_MAILOUT] = JsonArray(mailOut.values.map { it.toJson() }).toString()
+                writes[K_OPENED] = buildJsonObject { for ((id, m) in opened) put(id, buildJsonObject { for ((a, t) in m) put(a, JsonPrimitive(t)) }) }.toString()
+                writes[K_REFUSED] = buildJsonObject {
                     for ((rid, h) in refused) put(rid, buildJsonObject {
                         put("rumor", h.rumor.toJson()); put("to", JsonArray(h.to.map { JsonPrimitive(it) })); put("self", JsonPrimitive(h.self)); put("conv", JsonPrimitive(h.conv))
                     })
-                }.toString())
-                store.set(K_HELD, buildJsonObject {
+                }.toString()
+                writes[K_HELD] = buildJsonObject {
                     for ((rid, h) in held) put(rid, buildJsonObject {
                         put("rumor", h.rumor.toJson()); put("to", JsonArray(h.to.map { JsonPrimitive(it) })); put("self", JsonPrimitive(h.self)); put("conv", JsonPrimitive(h.conv))
                     })
-                }.toString())
-                store.set(K_SEALQ, buildJsonObject {
+                }.toString()
+                writes[K_SEALQ] = buildJsonObject {
                     for ((wid, q) in sealQ) put(wid, buildJsonObject { put("rumor", q.rumor.toJson()); put("to", JsonPrimitive(q.recipient)); put("lb", JsonPrimitive(q.lb)) })
-                }.toString())
+                }.toString()
+                store.setAll(writes)
             }
             DmSnapshot(items.values.toList(), HashMap(reports), readState, host.me, host.now(), reacts.values.toList(), locked.size,
                 openingCount = kept3State.values.count { it == K3_OPENING }, unreadableCount = kept3State.values.count { it == K3_UNREADABLE },
@@ -1246,7 +1248,16 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 }
             }
         }
-        oldWay(rumor, to, self)
+        try {
+            oldWay(rumor, to, self)
+        } catch (e: Exception) {
+            // Offline or signer unreachable: keep the message locally in held instead of dropping it
+            if ((e is SignerTimeout || e is java.io.IOException) && conv != null && !host.localOnly && rumor.kind != 7 && rumor.kind != 5) {
+                hold(rumor, to, self, conv, null)
+                return false
+            }
+            throw e
+        }
         return true
     }
 
@@ -1781,7 +1792,13 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             val rumor = GiftWrap.rumor(5, me, listOf(listOf("e", mine.rid), listOf("k", "7")) + sh.belfry.core.model.Notes.pTags(d.conv, me, to), "", host.now())
             synchronized(lock) { reacts.remove(mine.rid); gone[mine.rid] = me }
             publish()
-            deliver(rumor, to, conv = d.conv)
+            try {
+                deliver(rumor, to, conv = d.conv)
+            } catch (e: Exception) {
+                synchronized(lock) { reacts[mine.rid] = mine; gone.remove(mine.rid) }
+                publish()
+                throw DmException(if (e is SignerTimeout) "Your signer did not answer. Check your connection and try again." else "The reaction could not be removed. Try again.")
+            }
             return
         }
         val rumor = GiftWrap.rumor(

@@ -291,17 +291,33 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
     /** A notification was tapped: what it opens, once signed in (kept until then). */
     private val _pushOpen = MutableStateFlow<PushOpen?>(null)
     val pushOpen: StateFlow<PushOpen?> = _pushOpen
+    private val _pushOpenAccount = MutableStateFlow<String?>(null)
+    /** Whose notification [pushOpen] belongs to (null: older notification without account). */
+    val pushOpenAccount: StateFlow<String?> = _pushOpenAccount
 
     /** [account]: whose notification it was (an account id); that account is opened first. */
     fun onPushOpen(open: PushOpen, account: String? = null) {
+        _adding.value = null
         val s = _session.value
         when {
-            account == null || s?.accountId == account -> _pushOpen.value = open
-            s == null -> { wanted = account; _pushOpen.value = open } // boot() opens that account
-            else -> scope.launch { if (switchTo(account)) _pushOpen.value = open }
+            account == null || s?.accountId == account -> {
+                _pushOpenAccount.value = account
+                _pushOpen.value = open
+            }
+            s == null -> {
+                wanted = account
+                _pushOpenAccount.value = account
+                _pushOpen.value = open // boot() opens that account
+            }
+            else -> scope.launch {
+                if (switchTo(account)) {
+                    _pushOpenAccount.value = account
+                    _pushOpen.value = open
+                }
+            }
         }
     }
-    fun forgetPushOpen() { _pushOpen.value = null }
+    fun forgetPushOpen() { _pushOpen.value = null; _pushOpenAccount.value = null }
 
     // ---- several accounts (SPEC 19.24) ----------------------------------------------------------------
 
@@ -460,8 +476,22 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
         if (booted) return
         booted = true
         scope.launch {
-            val s = try { wanted?.let { onboarding.resume(it) } ?: onboarding.resume() } catch (e: Exception) { null }
+            val target = wanted
             wanted = null
+            var s = try { target?.let { onboarding.resume(it) } ?: onboarding.resume() } catch (e: Exception) { null }
+            // A notification tap may have arrived while onboarding.resume() was running: honor it
+            val late = wanted
+            wanted = null
+            if (late != null && late != s?.accountId) {
+                val next = try { onboarding.resume(late) } catch (e: Exception) { null }
+                if (next != null) {
+                    try { s?.stop() } catch (e: Exception) { }
+                    s = next
+                }
+            }
+            // Never fire a pending notification against the wrong server/account if target failed to resume
+            val expectedAccount = _pushOpenAccount.value
+            if (expectedAccount != null && s?.accountId != expectedAccount) forgetPushOpen()
             if (s != null) enter(s) else {
                 // the vault decrypts with the Keystore: not on the main thread
                 val (invite, code) = withContext(Dispatchers.Default) {
@@ -805,9 +835,9 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
     /** The app went to the background: quiet sockets are no longer asked (SPEC 19.50). */
     fun background() { _session.value?.background() }
 
-    fun setOnline(value: Boolean) {
+    fun setOnline(value: Boolean, networkChanged: Boolean = false) {
         online = value
-        _session.value?.setOnline(value)
+        _session.value?.setOnline(value, networkChanged)
     }
 }
 

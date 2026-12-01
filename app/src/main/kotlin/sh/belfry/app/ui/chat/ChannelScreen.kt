@@ -168,6 +168,10 @@ fun ChannelScreen(
     // a topic reached through a card (SPEC 19.77): the one place where a reading guest has a composer
     val guestTopic = sh.belfry.core.model.GuestTopic.here(guestReading, guestInfo?.channel, guestInfo?.card, groupId) && !world.isLocked(groupId)
 
+    if (!embedded) androidx.compose.runtime.DisposableEffect(groupId) {
+        sh.belfry.app.push.AndroidPush.activeChannel.set(groupId)
+        onDispose { sh.belfry.app.push.AndroidPush.activeChannel.compareAndSet(groupId, null) }
+    }
     LaunchedEffect(groupId, g != null) { if (g != null) session.markSeen(groupId) }
     // a new event made from this channel's ＋: its URL waits in the composer, ready to send
     val handed = EventHandoff.pending
@@ -195,15 +199,20 @@ fun ChannelScreen(
     val list = rememberLazyListState()
     var highlight by remember { mutableStateOf<String?>(null) }
 
-    val focus = focusMessage ?: chat.focus
+    val rawFocus = focusMessage ?: chat.focus
+    // SPEC 19.88: a push names a private group's outer 8572; resolve reactively once decrypted
+    val focus = remember(rawFocus, world) { rawFocus?.let { session.messageIdFor(it) } }
     // a message link to something not shown here (deleted, unknown, not readable): a grey line (canvas channels/message-link)
     var unavailable by remember(focusMessage) { mutableStateOf(false) }
     val rowsNow by androidx.compose.runtime.rememberUpdatedState(reversed)
     val worldNow by androidx.compose.runtime.rememberUpdatedState(world)
+    val focusNow by androidx.compose.runtime.rememberUpdatedState(focus)
     LaunchedEffect(focusMessage) {
         if (focusMessage == null) return@LaunchedEffect
-        delay(3_000)
-        if (sh.belfry.core.model.ActivityRuns.indexOf(rowsNow, focusMessage) < 0 && worldNow.replyRoot(groupId, focusMessage) == null) { unavailable = true; onFocusDone() }
+        // Give cold-start relay catch-up + decryption time to arrive; demo mode stays at 3 s
+        delay(if (session.localOnly) 3_000L else 12_000L)
+        val target = focusNow ?: focusMessage
+        if (sh.belfry.core.model.ActivityRuns.indexOf(rowsNow, target) < 0 && worldNow.replyRoot(groupId, target) == null) { unavailable = true; onFocusDone() }
     }
     // it stays at the top until the feed is scrolled
     LaunchedEffect(unavailable) { if (unavailable) { snapshotFlow { list.isScrollInProgress }.first { it }; unavailable = false } }

@@ -70,6 +70,8 @@ object AndroidPush {
     @Volatile var foreground = false
     /** Messages or a conversation is on screen (counted by those screens). */
     val dmScreens = java.util.concurrent.atomic.AtomicInteger(0)
+    /** Channel currently visible in the foreground, if any (suppresses redundant push alerts). */
+    val activeChannel = java.util.concurrent.atomic.AtomicReference<String?>(null)
 
     private val _state = MutableStateFlow(PushState.NEEDS_PERMISSION)
     val state: StateFlow<PushState> = _state
@@ -245,9 +247,11 @@ object AndroidPush {
             if (a.demo) continue
             val key = secrets.get(Slots.key(S_KEY, a.slot)) ?: continue
             val note = Push.open(payload, key) ?: continue
+            if (!note.domain.equals(a.domain, ignoreCase = true)) continue
             val open = (openAccount ?: list.current) == a.id
-            // my own copy of a DM I just sent (NIP-17), or my messages are on screen: nothing to tell
+            // my own copy of a DM I just sent (NIP-17), or my messages / active channel are on screen: nothing to tell
             if (open && Push.quiet(note, System.currentTimeMillis(), lastDmSentMs, foreground && dmScreens.get() > 0)) return null
+            if (open && foreground && note.type != "dm" && note.channel != null && activeChannel.get() == note.channel) return null
             if (!open) try { secrets.set(Slots.key(S_UNREAD, a.slot), "1") } catch (e: Exception) { }
             post(context, note, Push.target(note, a.domain), a, several = list.accounts.size > 1)
             return if (open) null else a.id
@@ -276,11 +280,24 @@ object AndroidPush {
         val pi = PendingIntent.getActivity(context, requestCode, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         // an address of this belfry in the text reads as its generic word, never the address (SPEC 19.44 plain)
         val body = sh.belfry.core.model.References.plain(note.body, account.domain, npub = null) { null }
+        // Stack unread lines per conversation tag so a new message doesn't erase earlier unread previews
+        val priorLines = try {
+            val nm = context.getSystemService(NotificationManager::class.java)
+            val prev = nm?.activeNotifications?.firstOrNull { it.tag == tag && it.id == 1 }?.notification?.extras
+            val lines = prev?.getCharSequenceArray(NotificationCompat.EXTRA_TEXT_LINES)?.map { it.toString() }
+            if (!lines.isNullOrEmpty()) lines else prev?.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString()?.let { listOf(it) } ?: emptyList()
+        } catch (e: Exception) { emptyList() }
+        val stacked = (priorLines + body).filter { it.isNotBlank() }.takeLast(5)
+        val style: NotificationCompat.Style = if (stacked.size > 1) {
+            NotificationCompat.InboxStyle().also { s -> stacked.forEach { s.addLine(it) } }
+        } else {
+            NotificationCompat.BigTextStyle().bigText(body)
+        }
         val b = NotificationCompat.Builder(context, note.androidChannel.id)
             .setSmallIcon(R.drawable.ic_stat_belfry)
             .setContentTitle(note.title)
             .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setStyle(style)
             .setAutoCancel(true)
             .setContentIntent(pi)
             .setCategory(if (note.type == "dm") NotificationCompat.CATEGORY_MESSAGE else NotificationCompat.CATEGORY_SOCIAL)

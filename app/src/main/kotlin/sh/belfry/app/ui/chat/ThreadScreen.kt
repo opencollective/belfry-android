@@ -66,32 +66,39 @@ fun ThreadScreen(
 ) {
     val c = Belfry.colors
     val world = LocalWorld.current
+    val session = LocalSession.current
+    androidx.compose.runtime.DisposableEffect(groupId) {
+        sh.belfry.app.push.AndroidPush.activeChannel.set(groupId)
+        onDispose { sh.belfry.app.push.AndroidPush.activeChannel.compareAndSet(groupId, null) }
+    }
+    // SPEC 19.88: a push names a private group's outer 8572; resolve reactively once decrypted
+    val resolvedRootId = remember(rootId, world) { session.messageIdFor(rootId) }
+    val resolvedFocus = remember(focus, world) { focus?.let { session.messageIdFor(it) } }
     // an e-mail thread of a shared inbox has its own view (SPEC 19.33)
-    world.mailThread(groupId, rootId)?.let { t ->
+    world.mailThread(groupId, resolvedRootId)?.let { t ->
         sh.belfry.app.ui.cards.MailThreadScreen(groupId, t, onClose)
         return
     }
-    val session = LocalSession.current
     val nav = LocalNav.current
     val g = world.group(groupId)
-    val root = world.message(groupId, rootId)
-    val replies = world.threadReplies(groupId, rootId)
+    val root = world.message(groupId, resolvedRootId)
+    val replies = world.threadReplies(groupId, resolvedRootId)
     val list = rememberLazyListState()
-    var flash by remember(focus) { mutableStateOf<String?>(null) }
-    LaunchedEffect(replies.size) {
-        val at = if (focus != null) replies.indexOfFirst { it.id == focus } else -1
+    var flash by remember(resolvedFocus) { mutableStateOf<String?>(null) }
+    LaunchedEffect(replies.size, resolvedFocus) {
+        val at = if (resolvedFocus != null) replies.indexOfFirst { it.id == resolvedFocus } else -1
         if (at >= 0 && flash == null) {
             // centred: the reply's row a third of the screen down
             list.scrollToItem(at + 2, -(list.layoutInfo.viewportSize.height / 3))
-            flash = focus
+            flash = resolvedFocus
             kotlinx.coroutines.delay(2_000)
             flash = ""
-        } else if (replies.isNotEmpty() && focus == null) list.scrollToItem(replies.size + 1)
+        } else if (replies.isNotEmpty() && resolvedFocus == null) list.scrollToItem(replies.size + 1)
     }
     // read state (SPEC 19.27): a thread on screen is read up to its newest reply
     val started = sh.belfry.app.ui.kit.rememberStarted()
     val newest = replies.lastOrNull()?.ev?.createdAt ?: root?.ev?.createdAt
-    LaunchedEffect(rootId, started, newest) { if (started && newest != null) session.markThreadRead(groupId, rootId) }
+    LaunchedEffect(resolvedRootId, started, newest) { if (started && newest != null) session.markThreadRead(groupId, resolvedRootId) }
 
     Column(Modifier.fillMaxSize().background(c.bg).imePadding()) {
         // one-shape header: the title is the beginning of the first message, then 👥 who took part · 💬 replies;
@@ -120,7 +127,7 @@ fun ThreadScreen(
                 }
             }
             // the replies and, between them, the status of to-dos made from this thread (web 2026-11-11)
-            val ids = setOf(rootId) + replies.map { it.id }
+            val ids = setOf(resolvedRootId) + replies.map { it.id }
             val steps = TaskSteps.groups(world.tasks(groupId).filter { it.source != null && it.source in ids })
             val flow: List<Any> = (replies.map { it.at to (it as Any) } + steps.map { it.at to (it as Any) })
                 .sortedWith(compareBy({ it.first }, { if (it.second is StepGroup) 1 else 0 })).map { it.second }
@@ -138,7 +145,7 @@ fun ThreadScreen(
         val lastReply = remember(replies) { HashMap<String, Long>().also { m -> for (r in replies) if (r.at > (m[r.pubkey] ?: 0L)) m[r.pubkey] = r.at } }
         WatchTyping(groupId)
         WatchReceipts(groupId)
-        TypingLine(sh.belfry.core.typing.TypingPlace.thread(groupId, rootId)) { lastReply[it] ?: 0L }
+        TypingLine(sh.belfry.core.typing.TypingPlace.thread(groupId, resolvedRootId)) { lastReply[it] ?: 0L }
         val reading = session.guest.collectAsState().value?.reading == true
         if (reading) sh.belfry.app.ui.people.GuestBar(groupId)
         if (!reading) Hairline()
@@ -156,13 +163,13 @@ fun ThreadScreen(
                 }
             },
             modifier = Modifier.navigationBarsPadding(),
-            draftKey = ComposerDraft.thread(rootId),
+            draftKey = ComposerDraft.thread(resolvedRootId),
             draftPaused = { chat.editing != null },
             linkPreview = if (editing == null) session.previewModeForGroup(groupId) else null,
             photos = editing == null,
             groupId = groupId,
             onInvite = { pk -> inviteSaid(session.inviteMember(groupId, pk)) },
-            typingPlace = sh.belfry.core.typing.TypingPlace.thread(groupId, rootId),
+            typingPlace = sh.belfry.core.typing.TypingPlace.thread(groupId, resolvedRootId),
         )
     }
     val startEdit: (Message) -> Unit = { m ->

@@ -60,6 +60,7 @@ class ReadSync(
     private val busy = Mutex()
     private var timer: Job? = null
     private var lastPublishMs = 0L
+    @Volatile private var retryStep = 0
 
     init {
         val kept = store.get(K_STATE)
@@ -146,13 +147,19 @@ class ReadSync(
 
     private fun needed(): Boolean = synchronized(lock) { !ReadState.covers(remote, _state.value, clock()) }
 
+    /** Back online / foreground: reset backoff and schedule publish if ahead of remote. */
+    fun wake() {
+        retryStep = 0
+        schedule()
+    }
+
     /** 3 s after the last change, at most one every 10 s. */
-    private fun schedule() {
+    private fun schedule(delayMs: Long = DEBOUNCE_MS) {
         if (!checked || !host.shared() || !needed()) return
         synchronized(lock) {
             timer?.cancel()
             timer = scope.launch(Dispatchers.Default) {
-                delay(DEBOUNCE_MS)
+                delay(delayMs)
                 val wait = lastPublishMs + MIN_GAP_MS - System.currentTimeMillis()
                 if (wait > 0) delay(wait)
                 publishNow()
@@ -170,8 +177,13 @@ class ReadSync(
     private suspend fun publishNow() {
         if (!checked || !host.shared() || !needed()) return
         val (out, minAt) = synchronized(lock) { ReadState.merge(_state.value, remote).prune(clock()) to maxOf(remoteAt + 1, clock()) }
-        val content = try { host.encryptToSelf(out.serialize()) } catch (e: Exception) { schedule(); return }
+        val content = try { host.encryptToSelf(out.serialize()) } catch (e: Exception) {
+            val wait = minOf(60_000L, DEBOUNCE_MS * (1L shl minOf(retryStep++, 4)))
+            schedule(wait)
+            return
+        }
         try { host.publish(content, minAt) } catch (e: Exception) { return }
+        retryStep = 0
         lastPublishMs = System.currentTimeMillis()
         synchronized(lock) {
             remote = out

@@ -61,6 +61,7 @@ class PinSync(
     private val backlog = ArrayList<Event>()
     private val busy = Mutex()
     private var timer: Job? = null
+    @Volatile private var retryStep = 0
 
     init {
         val o = parseJsonOrNull(store.get(K_STATE) ?: "").obj()
@@ -132,12 +133,18 @@ class PinSync(
 
     private fun needed(): Boolean = synchronized(lock) { _state.value.at > remoteAt }
 
-    private fun schedule() {
+    /** Back online / foreground: retry any pin change that failed to encrypt while offline. */
+    fun wake() {
+        retryStep = 0
+        schedule()
+    }
+
+    private fun schedule(delayMs: Long = DEBOUNCE_MS) {
         if (!checked || !host.shared() || !needed()) return
         synchronized(lock) {
             timer?.cancel()
             timer = scope.launch(Dispatchers.Default) {
-                delay(DEBOUNCE_MS)
+                delay(delayMs)
                 publishNow()
             }
         }
@@ -146,8 +153,13 @@ class PinSync(
     private suspend fun publishNow() {
         if (!checked || !host.shared() || !needed()) return
         val p = _state.value
-        val content = try { host.encryptToSelf(OneShape.pinsContent(p.c)) } catch (e: Exception) { return }
+        val content = try { host.encryptToSelf(OneShape.pinsContent(p.c)) } catch (e: Exception) {
+            val wait = minOf(30_000L, DEBOUNCE_MS * (1L shl minOf(retryStep++, 4)))
+            schedule(wait)
+            return
+        }
         try { host.publish(content, p.at) } catch (e: Exception) { return }
+        retryStep = 0
         synchronized(lock) {
             if (p.at > remoteAt) { remoteAt = p.at; saveRemote() }
         }

@@ -27,6 +27,7 @@ interface Store {
 
     fun get(key: String): String?
     fun set(key: String, value: String)
+    fun setAll(entries: Map<String, String>) { for ((k, v) in entries) set(k, v) }
     fun remove(key: String)
 
     /** Sign-out: forget everything. */
@@ -65,6 +66,7 @@ class MemoryStore : Store {
 
     @Synchronized override fun get(key: String): String? = kv[key]
     @Synchronized override fun set(key: String, value: String) { kv[key] = value }
+    @Synchronized override fun setAll(entries: Map<String, String>) { kv.putAll(entries) }
     @Synchronized override fun remove(key: String) { kv.remove(key) }
 
     @Synchronized

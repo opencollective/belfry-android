@@ -90,11 +90,21 @@ class BelfryApp : Application() {
         })
         try {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-            state.setOnline(cm.activeNetwork != null)
+            val activeNetworks = java.util.concurrent.ConcurrentHashMap.newKeySet<Network>()
+            cm.activeNetwork?.let { activeNetworks.add(it) }
+            state.setOnline(activeNetworks.isNotEmpty())
             cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-                // also a new network while online (Wi-Fi to mobile): every socket is asked then (SPEC 19.50)
-                override fun onAvailable(network: Network) = state.setOnline(true)
-                override fun onLost(network: Network) = state.setOnline(false)
+                // On Wi-Fi <-> cellular handoff, onAvailable(new) fires before onLost(old):
+                // track active networks so onLost(old) never falsely marks the app offline.
+                override fun onAvailable(network: Network) {
+                    val switched = activeNetworks.isNotEmpty() && network !in activeNetworks
+                    activeNetworks.add(network)
+                    state.setOnline(true, networkChanged = switched)
+                }
+                override fun onLost(network: Network) {
+                    activeNetworks.remove(network)
+                    if (activeNetworks.isEmpty() && cm.activeNetwork == null) state.setOnline(false)
+                }
             })
         } catch (e: Exception) {
             // No connectivity service (or no permission): stay "online" and let the relays find out.

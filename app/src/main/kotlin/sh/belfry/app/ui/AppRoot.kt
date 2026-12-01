@@ -196,7 +196,7 @@ private fun SignedIn(state: AppState, session: Session) {
                 AlsoSignedIn(state)
                 EventLinkOpener(state)
                 ProfileLinkOpener(state)
-                PushOpener(state)
+                PushOpener(state, shell)
             }
         }
     }
@@ -302,18 +302,20 @@ private fun ProfileLinkOpener(state: AppState) {
 
 /** A notification was tapped: the channel at the message, the conversation list, or home. */
 @Composable
-private fun PushOpener(state: AppState) {
+private fun PushOpener(state: AppState, shell: ShellState) {
     val open = state.pushOpen.collectAsState().value ?: return
+    val targetAccount = state.pushOpenAccount.collectAsState().value
     val nav = LocalNav.current
     val session = sh.belfry.app.ui.nav.LocalSession.current
-    LaunchedEffect(open) {
+    if (targetAccount != null && targetAccount != session.accountId) return
+    LaunchedEffect(open, session.accountId) {
         state.forgetPushOpen()
         when (open) {
-            // SPEC 19.88: a private group's push names its outer 8572: the message it carried, once opened here
+            // Pass the raw id too: ChannelScreen / ThreadScreen resolve session.messageIdFor() reactively as 8572s decrypt
             is PushOpen.Channel -> nav.openChannel(open.channel, open.message?.let { session.messageIdFor(it) })
             is PushOpen.Thread -> { nav.openChannel(open.channel); nav.go(Routes.thread(open.channel, session.messageIdFor(open.root))) }
-            PushOpen.Dms -> nav.go(Routes.MESSAGES)
-            PushOpen.Home -> {}
+            PushOpen.Dms -> { shell.place = ShellState.Place.MESSAGES; nav.openChannelRoot() }
+            PushOpen.Home -> { shell.place = ShellState.Place.HOME; nav.openChannelRoot() }
         }
     }
 }

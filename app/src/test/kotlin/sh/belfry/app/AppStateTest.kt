@@ -178,7 +178,25 @@ class AppStateTest {
         // the open account's own, or an old notification without an account: just open
         state.onPushOpen(PushOpen.Home, id(3, "one.example"))
         assertEquals(PushOpen.Home, state.pushOpen.value)
+        assertEquals(id(3, "one.example"), state.pushOpenAccount.value)
+        // tapping a notification dismisses any open "Add account" overlay
+        state.addAccount()
+        assertEquals(Adding.SignIn, state.adding.value)
         state.onPushOpen(PushOpen.Dms)
+        assertNull(state.adding.value)
         assertEquals(PushOpen.Dms, state.pushOpen.value)
+        assertNull(state.pushOpenAccount.value)
+    }
+
+    @Test
+    fun aNotificationForAMissingAccountNeverFiresOnTheWrongServer() = runBlocking<Unit> {
+        threeAccounts()
+        // notification targets an account that no longer exists on this phone
+        state.onPushOpen(PushOpen.Channel("secret", null), id(99, "gone.example"))
+        state.boot()
+        until("booted fallback account") { state.session.value != null }
+        // boot must drop the stale push so it never opens #secret on the wrong server
+        assertNull(state.pushOpen.value)
+        assertNull(state.pushOpenAccount.value)
     }
 }
