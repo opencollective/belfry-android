@@ -14,6 +14,8 @@ import sh.belfry.core.net.Community
 import sh.belfry.core.nostr.EventTemplate
 import sh.belfry.core.nostr.LocalSigner
 import sh.belfry.core.nostr.parseJsonOrNull
+import sh.belfry.core.outbox.OutboxItem
+import sh.belfry.core.outbox.Target
 import sh.belfry.core.read.ReadState
 import java.time.ZoneOffset
 import kotlin.test.AfterTest
@@ -157,6 +159,12 @@ class OwnDomainsTest {
         list = list.select("$me@two.example")
         vault.set(Onboarding.V_ACCOUNTS, list.toJsonString())
         val on = Onboarding(vault, stores, http, scope, { now }, ZoneOffset.UTC)
+
+        // the duplicate still has an unsent message: not merged yet, still there to drain
+        stores.open("a2").putOutbox(OutboxItem("local-2", Target.GROUPS, 9, "unsent", listOf(listOf("h", "general")), now - 5))
+        assertEquals(emptyList(), on.mergeDuplicates())
+        assertEquals(3, on.accounts.accounts.size)
+        stores.open("a2").dropOutbox("local-2")
 
         assertEquals(listOf("$me@one.example"), on.mergeDuplicates())
         assertEquals(listOf("$me@one.example", "$other@one.example"), on.accounts.accounts.map { it.id })

@@ -431,7 +431,8 @@ class Onboarding(
 
     /**
      * Accounts that are one (same key, same belfry under two names, from an older build): merged into the first in the
-     * list. The other's session is ended with the belfry (through the one kept) and its store wiped; the current
+     * list, unless the other's outbox still holds items (then on a later boot, once it has drained: a merge never loses an
+     * unsent message). The other's session is ended with the belfry (through the one kept) and its store wiped; the current
      * account follows. Returns the kept accounts' ids that absorbed another (for the switcher to refresh). Call it before
      * any session is open (a merged account's store is wiped). Two records are seen as one belfry once a build that reads
      * belfry.json `domains` has saved it in either.
@@ -445,6 +446,8 @@ class Onboarding(
                 if (!b.pubkey.equals(a.pubkey, ignoreCase = true) || accounts[b.id] == null || accounts[a.id] == null) continue
                 val sb = saved(b.slot) ?: continue
                 if (!sa.community.sameBelfry(sb.community)) continue
+                // never lose an unsent message: an outbox still holding items waits for a later boot (it stays switchable)
+                if (try { stores.open(b.slot).outbox().isNotEmpty() } catch (e: Exception) { true }) continue
                 val gone = BunkerUrl.parse(sb.bunkerUrl)?.remotePubkey
                 val keep = BunkerUrl.parse(sa.bunkerUrl)
                 if (gone != null && keep != null && gone != keep.remotePubkey) scope.launch {
