@@ -164,7 +164,7 @@ fun MessagesScreen(
                 item(key = "empty") {
                     EmptyState(
                         "No messages yet",
-                        text = "Members can write to you here, and anyone can e-mail you at ${address ?: "you@${session.community.domain}"}.",
+                        text = "Members can write to you here, and anyone can e-mail you at ${address ?: "you@${session.community.shownDomain}"}.",
                         icon = BelfryIcons.Mail,
                     )
                 }

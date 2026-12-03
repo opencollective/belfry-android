@@ -532,6 +532,8 @@ class DmException(message: String) : Exception(message)
 interface DmHost {
     val me: String
     val domain: String
+    /** Is D one of this belfry's names (belfry.json `domains`)? Without the document: [domain] only. */
+    fun isOwnDomain(d: String): Boolean = d.equals(domain, ignoreCase = true)
     val blossom: String
     val localOnly: Boolean
     val signer: Signer
@@ -2098,8 +2100,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         if (Hex.isKey(v)) return "n:$v"
         if (v.startsWith("npub1")) sh.belfry.core.crypto.Bech32.npubToHex(v)?.let { return "n:$it" }
         val m = ADDRESS.matchEntire(v) ?: return null
-        if (m.groupValues[2] == host.domain && !host.localOnly) {
-            // an address on this belfry: a failed lookup never downgrades a member to e-mail in clear (P5)
+        if (host.isOwnDomain(m.groupValues[2]) && !host.localOnly) {
+            // an address on this belfry (on any of its names: belfry.json `domains`): a failed lookup never downgrades a member to e-mail in clear (P5)
             val pk = try { host.nip05(m.groupValues[1]) } catch (e: Exception) {
                 throw DmException("No answer from the belfry about this address yet. Check your connection and try again.")
             }

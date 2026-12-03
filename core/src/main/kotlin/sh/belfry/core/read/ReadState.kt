@@ -20,6 +20,12 @@ data class ReadState(
     val d: Map<String, Long> = emptyMap(),
     /** Fields a newer client wrote, kept as they are. */
     val extra: Map<String, JsonElement> = emptyMap(),
+    /**
+     * This device's own floor, never shared (not serialized, not merged): when this account was signed in here. Nothing
+     * dated at or before it is unread here, in any section: history shared to this device (key packs, earlier messages)
+     * arrives with its old dates. 0 = none (a device signed in before this rule).
+     */
+    val local: Long = 0,
 ) {
     fun section(sec: Char): Map<String, Long> = when (sec) { 'c' -> c; 't' -> t; 'd' -> d; else -> emptyMap() }
 
@@ -56,7 +62,7 @@ data class ReadState(
 
     /** Below this everything counts as read: KEEP_DAYS ago, and for c / t / m also `s`. */
     fun floor(sec: Char, now: Long): Long {
-        val old = now - KEEP_DAYS * DAY
+        val old = maxOf(now - KEEP_DAYS * DAY, local)
         return if (sec == 'd') old else maxOf(old, s)
     }
 

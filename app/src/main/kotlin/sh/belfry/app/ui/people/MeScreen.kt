@@ -75,9 +75,9 @@ fun MeScreen() {
     val me = world.me
     val p = world.profiles[me]
     val guest by session.guest.collectAsState()
-    val domain = session.community.domain
+    val domain = session.community.shownDomain
     val address = world.myAddress
-    val own = address != null && address.endsWith("@" + domain.lowercase())
+    val own = session.community.isOwnAddress(address)
     var copied by remember { mutableStateOf(false) }
     var leaving by rememberSaveable { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf(false) }

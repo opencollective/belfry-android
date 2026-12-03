@@ -56,8 +56,8 @@ fun NewConversationScreen() {
     val matches = (if (q.isEmpty()) people else people.filter { fold(it.value.name ?: "").contains(q) || (it.value.nip05 ?: "").lowercase().contains(q) }).take(8)
     // The new screen takes this one's place: back from the conversation goes to the list.
     val open: (String) -> Unit = { conv -> nav.back(); nav.go(Routes.conversation(conv)) }
-    val domain = session.community.domain.lowercase()
-    val mail = q.contains('@') && !q.endsWith("@$domain")
+    // an address on any of this belfry's names (belfry.json `domains`) is a member, never an e-mail
+    val mail = q.contains('@') && !session.community.isOwnAddress(q)
 
     Page("New message") {
         BelfryTextField(

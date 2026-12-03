@@ -34,6 +34,8 @@ class ReadSync(
     private val host: Host,
     /** The marks of the old per-device DM store: seeded once, on the first run. */
     seedD: () -> Map<String, Long>,
+    /** Set [localFloor] on the first run (a real sign-in; false for the demo, whose data is old on purpose, and tests). */
+    floorOnFirstRun: Boolean = false,
 ) {
     interface Host {
         /** False: keep it on the device (guests, guest mode, the demo). */
@@ -62,8 +64,13 @@ class ReadSync(
     private var lastPublishMs = 0L
     @Volatile private var retryStep = 0
 
+    /** When this account was signed in on this device (seconds; 0 = before the rule): [ReadState.local]. */
+    val localFloor: Long
+
     init {
         val kept = store.get(K_STATE)
+        // this device's floor: set once, on the account's first run here (a fresh sign-in starts on an empty store)
+        localFloor = store.get(K_LOCAL_FLOOR)?.toLongOrNull() ?: if (kept == null && floorOnFirstRun) clock().also { store.set(K_LOCAL_FLOOR, it.toString()) } else 0L
         val local = if (kept != null) ReadState.parse(kept) else {
             // first run (SPEC 19.27 migration): channels start read, DMs keep their marks
             var r = ReadState(s = clock())
@@ -75,7 +82,7 @@ class ReadSync(
             remoteAt = o["at"].long() ?: 0
             remote = ReadState.parse(o.s("state") ?: "")
         }
-        _state = MutableStateFlow(local)
+        _state = MutableStateFlow(local.copy(local = localFloor))
     }
 
     /** Read SEC/KEY up to AT (never backwards). */
@@ -90,7 +97,8 @@ class ReadSync(
         schedule()
     }
 
-    private fun set(r: ReadState) {
+    private fun set(r0: ReadState) {
+        val r = if (r0.local == localFloor) r0 else r0.copy(local = localFloor) // merges make new states: the floor goes back on
         synchronized(lock) { _state.value = r }
         try { store.set(K_STATE, r.serialize()) } catch (e: Exception) { /* a full disk: kept in memory */ }
         onChange?.invoke(r)
@@ -201,6 +209,8 @@ class ReadSync(
     companion object {
         const val K_STATE = "read-state"
         const val K_REMOTE = "read-state-remote"
+        /** This device's floor ([localFloor]): its own, never published. */
+        const val K_LOCAL_FLOOR = "read-local-floor"
         const val DEBOUNCE_MS = 3_000L
         const val MIN_GAP_MS = 10_000L
     }

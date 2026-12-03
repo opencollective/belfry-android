@@ -43,6 +43,10 @@ data class WorldContext(
      * Known: 39000–39003 by any other author are ignored. Null: today's reading, and [World.groupMetaTrusted] is false.
      */
     val groupsRelayKey: String? = null,
+    /** belfry.json `domains`: every name of this belfry ([domain] among them); empty = [domain] only. */
+    val ownDomains: Set<String> = emptySet(),
+    /** belfry.json `domains.primary`: the name addresses are shown with; "" = [domain]. */
+    val shownDomain: String = "",
 )
 
 data class Profile(val name: String? = null, val picture: String? = null, val nip05: String? = null, val about: String = "", val at: Long = 0)

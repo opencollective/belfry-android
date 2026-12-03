@@ -209,7 +209,21 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
     fun aboutOf(pubkey: String): String = profiles[pubkey]?.about ?: ""
 
     /** My address here (`<username>@<domain>`), from my profile's nip05; null when I have none. */
-    val myAddress: String? by lazy { profiles[me]?.nip05?.lowercase()?.takeIf { it.contains('@') } }
+    /**
+     * My address as shown: on this belfry `username@<primary>` (belfry.json `domains.primary`, re-read with the
+     * document), whichever of its names my profile's nip05 carries; an address elsewhere as the profile says.
+     */
+    val myAddress: String? by lazy { profiles[me]?.nip05?.lowercase()?.takeIf { it.contains('@') }?.let(::shownAddress) }
+
+    /** ADDRESS on one of this belfry's names → `username@<primary>`; else as it is. */
+    fun shownAddress(address: String): String {
+        val at = address.lastIndexOf('@')
+        if (at <= 0) return address
+        val d = address.substring(at + 1).lowercase()
+        val own = d == ctx.domain.lowercase() || d in ctx.ownDomains
+        val shown = ctx.shownDomain.ifEmpty { ctx.domain }
+        return if (own && shown.isNotEmpty()) address.substring(0, at) + "@" + shown else address
+    }
 
     // ---- groups (NIP-29) -----------------------------------------------------------------------
 

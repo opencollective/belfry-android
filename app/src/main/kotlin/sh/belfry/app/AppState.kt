@@ -476,6 +476,8 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
         if (booted) return
         booted = true
         scope.launch {
+            // accounts that are one (same key, one belfry under two names): merged before any session opens
+            try { if (onboarding.mergeDuplicates().isNotEmpty()) refreshAccounts() } catch (e: Exception) { }
             val target = wanted
             wanted = null
             var s = try { target?.let { onboarding.resume(it) } ?: onboarding.resume() } catch (e: Exception) { null }
@@ -525,6 +527,8 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
         val old = _session.value
         if (old != null && old !== s) try { old.stop() } catch (e: Exception) { }
         s.onBecameMember = { channel -> reopenAsMember(s, channel) }
+        // signing in to an account that was here already opened it (one account, one session)
+        if (fresh) onboarding.takeAlreadySignedIn()?.let { _notice.value = "You're already signed in as $it" }
         s.start()
         s.setOnline(online)
         _session.value = s

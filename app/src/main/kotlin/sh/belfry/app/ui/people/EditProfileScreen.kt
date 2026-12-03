@@ -87,11 +87,11 @@ fun EditProfileScreen(onClose: () -> Unit) {
     val session = LocalSession.current
     val context = LocalContext.current
     val me = world.me
-    val domain = session.community.domain
+    val domain = session.community.shownDomain
     val p0 = remember { world.profiles[me] }
     val x0 = remember { world.extras[me] }
     val nip05 = p0?.nip05 ?: ""
-    val own = nip05.lowercase().endsWith("@" + domain.lowercase())
+    val own = session.community.isOwnAddress(nip05)
     val user0 = if (own) nip05.substringBeforeLast('@').lowercase() else ""
 
     var name by remember { mutableStateOf(p0?.name ?: "") }

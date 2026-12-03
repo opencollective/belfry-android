@@ -1084,7 +1084,7 @@ class Session(
         dm = DirectMessages(store, Host())
         dm.myAddressProvider = { _world.value.myAddress }
         dm.offer(all)
-        readSync = ReadSync(store, me, clock, scope, ReadHost(), seedD = { dm.legacyMarks() })
+        readSync = ReadSync(store, me, clock, scope, ReadHost(), seedD = { dm.legacyMarks() }, floorOnFirstRun = !localOnly)
         dm.setReadState(readSync.state.value)
         readSync.onChange = { dm.setReadState(it) }
         dm.onRead = { conv, at -> readSync.mark('d', conv, at); receipts.readConv(conv) }
@@ -1111,6 +1111,7 @@ class Session(
         groupsRelay = community.groupsRelay, agents = community.agents, agentNames = community.agentNames, kinds = HashMap(kinds),
         groupsAbsent = groupsAbsent, placeNames = placeNames, belfryKey = community.belfryPubkey,
         mailAddresses = HashMap(mailAddresses), groupsRelayKey = groupsRelayKey,
+        ownDomains = community.ownDomains, shownDomain = community.shownDomain,
     )
 
     /**
@@ -2987,6 +2988,7 @@ class Session(
         override fun belfryKey(): String? = community.belfryPubkey
         override val me: String get() = this@Session.me
         override val domain: String get() = community.domain
+        override fun isOwnDomain(d: String): Boolean = community.isOwnDomain(d)
         override val blossom: String get() = community.blossom
         override val localOnly: Boolean get() = this@Session.localOnly
         override val signer: Signer get() = this@Session.signer

@@ -171,8 +171,8 @@ internal fun myLoginLink(): String? {
     val world = LocalWorld.current
     val session = LocalSession.current
     return world.myAddress
-        ?.takeIf { !session.localOnly && !world.amGuest && it.endsWith("@" + session.community.domain) }
-        ?.substringBefore('@')?.let { "https://chat.${session.community.domain}/login/$it" }
+        ?.takeIf { !session.localOnly && !world.amGuest && session.community.isOwnAddress(it) }
+        ?.substringBefore('@')?.let { "https://chat.${session.community.shownDomain}/login/$it" }
         ?.takeIf { sh.belfry.core.net.LoginLink.parse(it) != null }
 }
 

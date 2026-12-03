@@ -7,7 +7,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -397,9 +399,70 @@ class Onboarding(
             signer.disconnect()
             throw OnboardingException("mismatch", SessionFailure.MISMATCH.message)
         }
-        val rec = account(community.domain, me, demo = false, guest = guest != null)
-        save(rec.slot, SavedSession(community, bunkerUrl, clientSecret, me, guest))
-        return session(rec, community, signer, guest, localOnly = false)
+        // Accounts are keyed by key + belfry; two names are one belfry when belfry.json `domains` lists the other.
+        // Signing in to an account that is here already opens it: one account, one session. The new session is
+        // kept (it works now) under the account's own domain; the one it replaces is ended with the belfry.
+        val had = alreadyHere(community, me)
+        val old = had?.let { saved(it.slot) }?.takeIf { !it.demo }
+        val rec = account(had?.domain ?: community.domain, me, demo = false, guest = guest != null)
+        val kept = if (rec.domain == community.domain.lowercase()) community else community.copy(domain = rec.domain)
+        save(rec.slot, SavedSession(kept, bunkerUrl, clientSecret, me, guest))
+        alreadySignedIn = had?.let { h -> community.shownAddress(h.address) ?: h.name.ifEmpty { null } ?: (h.pubkey.take(8) + "…") }
+        val s = session(rec, kept, signer, guest, localOnly = false)
+        val replaced = old?.let { BunkerUrl.parse(it.bunkerUrl)?.remotePubkey }?.takeIf { it != bunker.remotePubkey }
+        if (replaced != null) scope.launch { try { withTimeoutOrNull(10_000) { s.revokeSession(replaced) } } catch (e: Exception) { /* offline: it can be ended from Devices */ } }
+        return s
+    }
+
+    /**
+     * Set by the last sign-in when that account was here already ([open]): how it is named in the switcher, for
+     * "You're already signed in as <name>". Read once by the app ([takeAlreadySignedIn]).
+     */
+    @Volatile private var alreadySignedIn: String? = null
+
+    /** The last sign-in's "already signed in" name, once. */
+    fun takeAlreadySignedIn(): String? = alreadySignedIn.also { alreadySignedIn = null }
+
+    /** This key's account in this belfry, under any of its names (its saved belfry.json `domains`, or the new one's). */
+    private fun alreadyHere(community: Community, me: String): AccountRecord? = accounts.accounts.firstOrNull { r ->
+        !r.demo && r.pubkey.equals(me, ignoreCase = true) &&
+            (r.domain == community.domain.lowercase() || community.isOwnDomain(r.domain) || saved(r.slot)?.community?.sameBelfry(community) == true)
+    }
+
+    /**
+     * Accounts that are one (same key, same belfry under two names, from an older build): merged into the first in the
+     * list. The other's session is ended with the belfry (through the one kept) and its store wiped; the current
+     * account follows. Returns the kept accounts' ids that absorbed another (for the switcher to refresh). Call it before
+     * any session is open (a merged account's store is wiped). Two records are seen as one belfry once a build that reads
+     * belfry.json `domains` has saved it in either.
+     */
+    suspend fun mergeDuplicates(): List<String> = withContext(Dispatchers.Default) {
+        val list = accounts.accounts.filter { !it.demo }
+        val merged = ArrayList<String>()
+        for ((i, a) in list.withIndex()) {
+            val sa = saved(a.slot) ?: continue
+            for (b in list.drop(i + 1)) {
+                if (!b.pubkey.equals(a.pubkey, ignoreCase = true) || accounts[b.id] == null || accounts[a.id] == null) continue
+                val sb = saved(b.slot) ?: continue
+                if (!sa.community.sameBelfry(sb.community)) continue
+                val gone = BunkerUrl.parse(sb.bunkerUrl)?.remotePubkey
+                val keep = BunkerUrl.parse(sa.bunkerUrl)
+                if (gone != null && keep != null && gone != keep.remotePubkey) scope.launch {
+                    // in the background: the merge itself never waits for the network
+                    val signer = BunkerSigner(keep, sa.clientSecret, sa.pubkey, http, scope)
+                    try { withTimeoutOrNull(10_000) { BelfryApi(sa.community, http).revokeSession(signer, gone) } } catch (e: Exception) { /* offline: Devices can end it */ }
+                    try { signer.disconnect() } catch (e: Exception) { }
+                }
+                val wasCurrent = accounts.current == b.id
+                vault.remove(Slots.key(V_SESSION, b.slot))
+                vault.remove(Slots.key(SealedKeyStore.V_KEYS, b.slot))
+                vault.remove(Slots.key(EncKeyStore.V_KEYS, b.slot))
+                changeAccounts { l -> l.without(b.id).let { if (wasCurrent) it.select(a.id) else it } }
+                try { stores.delete(b.slot) } catch (e: Exception) { }
+                merged.add(a.id)
+            }
+        }
+        merged
     }
 
     /**

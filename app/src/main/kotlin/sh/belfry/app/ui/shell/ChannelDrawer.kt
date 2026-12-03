@@ -336,7 +336,7 @@ private fun YouRow(world: World, guest: Boolean, now: Long, onMe: () -> Unit, on
                 val sub = when {
                     guest -> listOfNotNull(PlaceNames.GUEST, world.guestDaysLeft(now)).joinToString(" · ")
                     session.localOnly -> "Demo: nothing leaves this device"
-                    else -> world.myAddress ?: session.community.domain
+                    else -> world.myAddress ?: session.community.shownDomain
                 }
                 Text(sub, fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

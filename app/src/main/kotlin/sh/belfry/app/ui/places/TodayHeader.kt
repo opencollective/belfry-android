@@ -80,7 +80,7 @@ fun TodayHeaderBar(onMenu: (() -> Unit)?, menuBadge: Int = 0, onCreate: (() -> U
     val nav = LocalNav.current
     val accounts = LocalAccounts.current
     val belfry = world.ctx.communityName.ifEmpty { session.community.name }
-    val address = TodayHeader.address(world.myAddress, session.community.domain)
+    val address = TodayHeader.address(world.myAddress, session.community.shownDomain)
     var open by rememberSaveable { mutableStateOf(startOpen) }
     var accountsOpen by remember { mutableStateOf(false) }
     val screen = LocalConfiguration.current.screenWidthDp.dp
@@ -157,7 +157,7 @@ fun TodayAccountsMenu(accounts: AccountsUi, onDismiss: () -> Unit, onAccounts: (
     val belfry = world.ctx.communityName.ifEmpty { session.community.name }
     val guestInfo by session.guest.collectAsState()
     val guest = world.amGuest || guestInfo != null
-    val myLine = TodayHeader.line(TodayHeader.address(world.myAddress, session.community.domain), TodayHeader.role(world.isCommunityAdmin, guest))
+    val myLine = TodayHeader.line(TodayHeader.address(world.myAddress, session.community.shownDomain), TodayHeader.role(world.isCommunityAdmin, guest))
     Column {
         MenuAccountRow(session.branding.logo, belfry, myLine, current = true, unread = false, busy = busy, onClick = { onDismiss() }, modifier = Modifier.testTag("today-account-current"))
         for (a in accounts.others) {

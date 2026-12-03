@@ -75,7 +75,40 @@ data class Community(
      * The format a device writes is not this: it is `EncFormatCache`, fed only by successful reads (SPEC 19.82).
      */
     val encrypted: String? = null,
+    /**
+     * belfry.json `domains.primary`: the name this belfry shows and writes (addresses, links, mail From), re-read with
+     * the document. Null: the document does not say ([shownDomain] is then [domain]).
+     */
+    val primaryDomain: String? = null,
+    /** belfry.json `domains.also` + `domains.redirects`: the belfry's other names (the same belfry, never a second one). */
+    val otherDomains: List<String> = emptyList(),
 ) {
+    /** The name shown and written: `domains.primary`, else the stored domain. */
+    val shownDomain: String get() = primaryDomain ?: domain
+
+    /** Every name of this belfry: the stored domain, the primary, the others (lower case). */
+    val ownDomains: Set<String> get() = LinkedHashSet<String>().apply { add(domain.lowercase()); primaryDomain?.let { add(it) }; addAll(otherDomains) }
+
+    /** Is D one of this belfry's names? */
+    fun isOwnDomain(d: String?): Boolean = d != null && cleanDomain(d).trimEnd('.') in ownDomains
+
+    /** Is ADDRESS `name@<one of this belfry's names>`? */
+    fun isOwnAddress(address: String?): Boolean {
+        val a = address?.trim()?.lowercase() ?: return false
+        if (a.count { it == '@' } != 1 || a.startsWith("@")) return false
+        return isOwnDomain(a.substringAfter('@'))
+    }
+
+    /** An address of this belfry as it is shown: `username@<primary>` (SPEC 1 `domains`); another belfry's as it is. */
+    fun shownAddress(address: String?): String? {
+        val a = address?.trim()?.lowercase()?.takeIf { it.contains('@') } ?: return null
+        return if (isOwnAddress(a)) a.substringBefore('@') + "@" + shownDomain else a
+    }
+
+    /** Two records of the same belfry: one's name is among the other's names. */
+    fun sameBelfry(other: Community): Boolean =
+        domain.equals(other.domain, ignoreCase = true) || other.domain.lowercase() in ownDomains || domain.lowercase() in other.ownDomains
+
     /** The four branding values as the belfry's `/branding` takes them ("" = none). */
     val branding: Branding get() = Branding(brandLogo.orEmpty(), brandCover.orEmpty(), brandPrimary.orEmpty(), brandSecondary.orEmpty(), brandColors)
 
@@ -97,7 +130,7 @@ data class Community(
         if (eventLink != null) chatUrl + "#/events/" + encodeURIComponent(eventLink) + "/m/" + id else channelLink(groupId) + "/m/" + id
 
     /** My address here for a username. */
-    fun address(username: String): String = "$username@$domain"
+    fun address(username: String): String = "$username@$shownDomain"
 
     fun toJson(): JsonObject = buildJsonObject {
         put("domain", JsonPrimitive(domain))
@@ -121,6 +154,8 @@ data class Community(
         if (sessionApi != null) put("sessionApi", JsonPrimitive(sessionApi))
         if (groupsKey != null) put("groupsKey", JsonPrimitive(groupsKey))
         if (encrypted != null) put("encrypted", JsonPrimitive(encrypted))
+        if (primaryDomain != null) put("primaryDomain", JsonPrimitive(primaryDomain))
+        if (otherDomains.isNotEmpty()) put("otherDomains", buildJsonArray { otherDomains.forEach { add(JsonPrimitive(it)) } })
         // kept so the colours and the logo are there before the belfry answers (and offline)
         val b = branding
         if (b != Branding()) put("branding", b.toJson(withColors = true))
@@ -191,6 +226,8 @@ data class Community(
             val enc = doc["encrypted"] as? JsonObject
             val fmt = (enc?.get("format") as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toDoubleOrNull()
             c = c.copy(encrypted = sh.belfry.core.enc.EncFormatState.docOf(enc != null, fmt))
+            val (primary, others) = domainsOf(c.domain, doc["domains"].obj())
+            c = c.copy(primaryDomain = primary, otherDomains = others)
             return c
         }
 
@@ -224,7 +261,26 @@ data class Community(
                 sessionApi = o.s("sessionApi"),
                 groupsKey = o.s("groupsKey")?.takeIf(Hex::isKey),
                 encrypted = o.s("encrypted")?.takeIf { it in setOf("none", "1", "3", "other") },
+                primaryDomain = o.s("primaryDomain")?.let(::cleanDomain)?.takeIf(::isDomain),
+                otherDomains = list("otherDomains")?.map(::cleanDomain)?.filter(::isDomain)?.distinct()?.take(MAX_DOMAINS) ?: emptyList(),
             ).withBranding(Branding.clean(o["branding"].obj()))
+        }
+
+        /** At most this many other names are kept (the belfry allows ten redirects). */
+        const val MAX_DOMAINS = 20
+
+        /**
+         * belfry.json `domains` `{"primary", "also": [], "redirects": []}`: the primary (null when the document has none
+         * or it is not a plain domain name) and the other names, plain domain names only, never the primary or STORED.
+         */
+        fun domainsOf(stored: String, o: JsonObject?): Pair<String?, List<String>> {
+            if (o == null) return null to emptyList()
+            fun name(v: String?): String? = v?.let(::cleanDomain)?.trimEnd('.')?.takeIf(::isDomain)
+            val primary = name(o.s("primary"))
+            val others = LinkedHashSet<String>()
+            for (k in listOf("also", "redirects")) o[k].arr()?.forEach { v -> name(v.str())?.let(others::add) }
+            others.remove(stored.lowercase()); primary?.let(others::remove)
+            return primary to others.toList().take(MAX_DOMAINS)
         }
 
         /** `{agent key: name}`: 64-hex keys, names 1–60 characters once trimmed; anything else dropped. */
