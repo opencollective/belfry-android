@@ -286,7 +286,9 @@ class EngineTest {
         assertEquals(setOf(alice.pubkey, bob.pubkey), m.published.filter { it.kind == 1059 }.map { it.tag("p") }.toSet())
         assertTrue(m.published.filter { it.kind == 1059 }.none { it.pubkey == alice.pubkey }, "wraps are signed by one-time keys")
 
-        val b = session(c, MemoryStore(), bob)
+        // Bob signed in on his device an hour before Alice wrote (a message dated before a device's sign-in is never unread there)
+        val bobStore = MemoryStore().also { it.set(ReadSync.K_LOCAL_FLOOR, (System.currentTimeMillis() / 1000 - 3600).toString()) }
+        val b = session(c, bobStore, bob)
         b.start()
         until("bob has it") { b.dms.value.threads.isNotEmpty() }
         val t = b.dms.value.threads.single()
