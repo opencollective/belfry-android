@@ -172,6 +172,8 @@ data class BelfryRequest(
     val username: String = "",
     /** They proved the address with a code (`/apply/verify` or `/login/verify`). */
     val verified: Boolean = false,
+    /** SRV-67: an admin's decision on it could not be carried out (five tries): it waits again, with a mark (UI-71). */
+    val failed: Boolean = false,
 ) {
     val isGuest: Boolean get() = kind == "guest"
 }
@@ -307,7 +309,7 @@ class MembersApi(private val api: BelfryApi, private val signer: Signer) {
         parseRequests(post("/applications", buildJsonObject { put("list", JsonPrimitive(true)) }, REQUEST_ERRORS, "That did not work. Try again.")["applications"].arr())
 
     suspend fun decideApplication(id: Int, approve: Boolean) {
-        post("/applications", buildJsonObject { put("decide", JsonPrimitive(id)); put("approve", JsonPrimitive(approve)) }, REQUEST_ERRORS, "That did not work. Try again.")
+        post("/applications", decideBody(id, approve), REQUEST_ERRORS, "That did not work. Try again.")
     }
 
     /** Vouch (or take it back); true when they got in by it. */
@@ -319,7 +321,7 @@ class MembersApi(private val api: BelfryApi, private val signer: Signer) {
         parseAgentRequests(post("/agent-requests", buildJsonObject { put("list", JsonPrimitive(true)) }, REQUEST_ERRORS, "That did not work. Try again.")["requests"].arr())
 
     suspend fun decideAgentRequest(id: Int, approve: Boolean) {
-        post("/agent-requests", buildJsonObject { put("decide", JsonPrimitive(id)); put("approve", JsonPrimitive(approve)) }, REQUEST_ERRORS, "That did not work. Try again.")
+        post("/agent-requests", decideBody(id, approve), REQUEST_ERRORS, "That did not work. Try again.")
     }
 
     /** Ask the belfry to count a group's vouches at once (it also does every few minutes). Best effort. */
@@ -333,9 +335,7 @@ class MembersApi(private val api: BelfryApi, private val signer: Signer) {
      * admin; the belfry publishes the 9000 / 9001. `already` (someone answered) counts as done.
      */
     suspend fun decideGroupRequest(channel: String, pubkey: String, approve: Boolean) {
-        post("/group-requests/decide", buildJsonObject {
-            put("channel", JsonPrimitive(channel)); put("pubkey", JsonPrimitive(pubkey)); put("action", JsonPrimitive(if (approve) "approve" else "decline"))
-        }, GROUP_REQUEST_ERRORS, "That did not work. Try again.")
+        post("/group-requests/decide", groupDecideBody(channel, pubkey, approve), GROUP_REQUEST_ERRORS, "That did not work. Try again.")
     }
 
     /**
@@ -447,6 +447,14 @@ class MembersApi(private val api: BelfryApi, private val signer: Signer) {
             "network" to "No connection to the belfry.",
         )
 
+        /** `POST /applications` and `POST /agent-requests`: Accept / Decline. */
+        fun decideBody(id: Int, approve: Boolean): JsonObject = buildJsonObject { put("decide", JsonPrimitive(id)); put("approve", JsonPrimitive(approve)) }
+
+        /** `POST /group-requests/decide`. */
+        fun groupDecideBody(channel: String, pubkey: String, approve: Boolean): JsonObject = buildJsonObject {
+            put("channel", JsonPrimitive(channel)); put("pubkey", JsonPrimitive(pubkey)); put("action", JsonPrimitive(if (approve) "approve" else "decline"))
+        }
+
         fun parseRequests(x: JsonArray?): List<BelfryRequest> = x?.mapNotNull { it.obj() }?.mapNotNull { r ->
             val id = r["id"].int() ?: return@mapNotNull null
             BelfryRequest(
@@ -455,6 +463,7 @@ class MembersApi(private val api: BelfryApi, private val signer: Signer) {
                 (r.s("inviter") ?: "").take(100), r.s("pubkey")?.takeIf { Hex.isKey(it) }, r.s("since") ?: "",
                 username = r.s("username")?.takeIf { Regex("^[a-z0-9](?:[a-z0-9._-]{0,28}[a-z0-9])?$").matches(it) } ?: "",
                 verified = r["verified"].bool() ?: false,
+                failed = r["failed"].bool() ?: false,
             )
         } ?: emptyList()
 

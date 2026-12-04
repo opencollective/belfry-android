@@ -100,6 +100,17 @@ data class OutboxItem(
      */
     val signedOnce: Event? = null,
 ) {
+    /**
+     * Accept / Decline on a request to join, queued (UI-71): a belfry request, an agent's, or a group's (that one shows
+     * meanwhile as its 9000 / 9001). A refused one shows nothing: the request is back.
+     */
+    val isDecision: Boolean get() = target == Target.API &&
+        (kind == Outbox.DECIDE_KIND && (path == Outbox.DECIDE_APPLICATION || path == Outbox.DECIDE_AGENT) ||
+            (kind == 9000 || kind == 9001) && path == Outbox.DECIDE_GROUP)
+
+    /** A queued decision's `d` (`application:<id>`, `agent-request:<id>`), else null. */
+    val decides: String? get() = if (isDecision && kind == Outbox.DECIDE_KIND) tags.firstOrNull { it.size >= 2 && it[0] == "d" }?.get(1) else null
+
     /** The item as it shows in the log before it is signed: id = localId, no signature. */
     fun asEvent(me: String): Event = signed ?: Event(localId, me, createdAt, kind, tags, content, "")
 

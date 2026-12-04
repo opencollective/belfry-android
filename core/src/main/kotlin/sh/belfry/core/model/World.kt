@@ -44,8 +44,11 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
     private val pendingItems: List<OutboxItem> = outbox.filter { it.signed == null }
     private val pendingById: Map<String, OutboxItem> = pendingItems.associateBy { it.localId }
 
+    /** A queued decision on a belfry or agent request shows nothing here; a group's refused one neither (UI-71). */
+    private fun hidden(o: OutboxItem): Boolean = o.isDecision && (o.kind == sh.belfry.core.outbox.Outbox.DECIDE_KIND || o.status == sh.belfry.core.outbox.OutboxStatus.FAILED)
+
     /** All events, queued ones shown as if published (not the pre-signed gift wraps). In arrival order. */
-    val all: List<Event> = newestCopies(relaySigned(if (pendingItems.isEmpty()) events else events + pendingItems.map { it.asEvent(ctx.me) }, ctx.groupsRelayKey))
+    val all: List<Event> = newestCopies(relaySigned(if (pendingItems.isEmpty()) events else events + pendingItems.filterNot(::hidden).map { it.asEvent(ctx.me) }, ctx.groupsRelayKey))
 
     /**
      * SPEC 19.94: the groups' relay metadata (39000–39003) can be trusted here: the groups relay's own key (its NIP-11

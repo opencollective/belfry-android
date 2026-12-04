@@ -39,6 +39,7 @@ import sh.belfry.core.net.EventsApi
 import sh.belfry.core.net.GuestLink
 import sh.belfry.core.net.JoinsAs
 import sh.belfry.core.net.MembersApi
+import sh.belfry.core.outbox.Outbox
 import sh.belfry.core.net.MembershipSettings
 import sh.belfry.core.net.MyApplication
 import sh.belfry.core.net.PublicAgreement
@@ -167,12 +168,22 @@ class MembersService internal constructor(private val s: Session) {
             if (_agentRequests.value.isEmpty() && world.isCommunityAdmin) _agentRequests.value = DEMO_AGENTS
             return
         }
-        try { _requests.value = api(write = false) { it.applications() } } catch (e: ActionException) { if (e.code == "not_admin" || e.code == "not_vouching" || e.code == "not_here") _requests.value = emptyList() }
-        if (world.isCommunityAdmin) try { _agentRequests.value = api(write = false) { it.agentRequests() } } catch (e: ActionException) { }
+        try { _requests.value = api(write = false) { it.applications() }.let { l -> val q = queuedDecisions(); l.filter { "application:${it.id}" !in q } } }
+        catch (e: ActionException) { if (e.code == "not_admin" || e.code == "not_vouching" || e.code == "not_here") _requests.value = emptyList() }
+        if (world.isCommunityAdmin) try { _agentRequests.value = api(write = false) { it.agentRequests() }.let { l -> val q = queuedDecisions(); l.filter { "agent-request:${it.id}" !in q } } } catch (e: ActionException) { }
     }
 
+    /** The decisions still waiting in the outbox (UI-71): a refreshed list never puts their rows back. A refused one shows again. */
+    private fun queuedDecisions(): Set<String> =
+        s.store.outbox().filter { it.status == sh.belfry.core.outbox.OutboxStatus.QUEUED }.mapNotNullTo(HashSet()) { it.decides }
+
+    /**
+     * Accept / Decline (UI-71): instant and offline. The row leaves at once; the call waits in the outbox (signed when it
+     * goes, tried again on 5xx / no connection; `decided` means done). SRV-67: the belfry answers at once and does the work
+     * behind it; a request it could not carry out comes back in the list with `failed`.
+     */
     suspend fun decide(r: BelfryRequest, approve: Boolean) {
-        if (!demo) api { it.decideApplication(r.id, approve) }
+        if (!demo) s.queueApi(Outbox.DECIDE_APPLICATION, MembersApi.decideBody(r.id, approve), Outbox.DECIDE_KIND, listOf(listOf("d", "application:${r.id}")))
         _requests.value = _requests.value.filter { it.id != r.id }
     }
 
@@ -184,18 +195,21 @@ class MembersService internal constructor(private val s: Session) {
         return accepted
     }
 
+    /** Let an agent in (or not), the same way as [decide]. */
     suspend fun decideAgent(r: AgentRequest, approve: Boolean) {
-        if (!demo) api { it.decideAgentRequest(r.id, approve) }
+        if (!demo) s.queueApi(Outbox.DECIDE_AGENT, MembersApi.decideBody(r.id, approve), Outbox.DECIDE_KIND, listOf(listOf("d", "agent-request:${r.id}")))
         _agentRequests.value = _agentRequests.value.filter { it.id != r.id }
     }
 
     /**
      * Accept or decline someone asking to join closed group G, through the belfry (every admin,
-     * admins by role too; round 6 channels/closed-requests). The demo writes the 9000 / 9001 itself.
+     * admins by role too; round 6 channels/closed-requests). Instant and offline (UI-71): queued as
+     * `POST /group-requests/decide`, shown meanwhile as its 9000 / 9001 (they are in, or the request
+     * is gone); a refusal shows the request again. The demo writes the 9000 / 9001 itself.
      */
     suspend fun decideGroupRequest(g: Group, pubkey: String, approve: Boolean) {
         if (demo) { s.send(if (approve) Actions.admit(g.id, pubkey) else Actions.decline(g.id, pubkey)); return }
-        api { it.decideGroupRequest(g.id, pubkey, approve) }
+        s.queueApi(Outbox.DECIDE_GROUP, MembersApi.groupDecideBody(g.id, pubkey, approve), if (approve) 9000 else 9001, listOf(listOf("h", g.id), listOf("p", pubkey)))
     }
 
     /** Vouch for a request to join a closed group (a label in the group), then ask the belfry to count. */

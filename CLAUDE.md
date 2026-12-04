@@ -206,6 +206,13 @@ minSdk 26, JDK 17.
   `rememberOpenLink` — every link tap goes through it). Outbox items with `Target.API` are queued
   HTTP calls (`path` + `body`, `Session.queueApi`); `World.failedSettings` drives the header's
   error mark (`SettingsFailedMark`). The pull-down's rows hide by `ChannelCounts.showsRow`.
+- Accept / Decline on a request to join is instant and offline (UI-71, SRV-67; docs/membership.md): `MembersService.decide`,
+  `decideAgent`, `decideGroupRequest` queue `Target.API` items (`Outbox.DECIDE_APPLICATION / DECIDE_AGENT / DECIDE_GROUP`) and
+  never wait. A belfry or agent request's item is kind `Outbox.DECIDE_KIND` with `d` = `application:<id>` / `agent-request:<id>`
+  (its own lane, never in `World.all`); the row leaves at once and a refreshed list leaves out every QUEUED one
+  (`queuedDecisions`). A group's is its 9000 / 9001 with `h` + `p` (shown at once); a refused one shows nothing, the request is
+  back. `decided` / `not_found` / `in_already` / `no_request` count as sent (`Outbox.httpOutcome(…, path)`). `BelfryRequest.failed`
+  (the belfry could not carry it out) is read; its mark waits for the board.
 
 - Round 6 (2026-11-18, SPEC 19.41 / 19.42): `core/model/Round6.kt` (visibility with periods,
   closed channels, `NotifyChoice`, proposal options / turnout / versions); `ui/info/NotifySheet.kt`

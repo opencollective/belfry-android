@@ -59,12 +59,34 @@ object Outbox {
     private val HTTP_MAY_PASS = setOf(401, 408, 429)
 
     /**
+     * UI-71 / SRV-67 (docs/membership.md, docs/agents.md): Accept / Decline on a request to join goes through the outbox
+     * as these calls. The answers that mean it is decided already (the same decision sent again, the opposite one while
+     * the first works, someone else's, or the request is gone) count as sent.
+     */
+    const val DECIDE_APPLICATION = "/applications"
+    const val DECIDE_AGENT = "/agent-requests"
+    const val DECIDE_GROUP = "/group-requests/decide"
+    private val DECIDE_DONE = mapOf(
+        DECIDE_APPLICATION to setOf("decided", "not_found"),
+        DECIDE_AGENT to setOf("decided", "not_found", "in_already"),
+        DECIDE_GROUP to setOf("no_request"),
+    )
+
+    /**
+     * How a queued decision on a belfry or agent request shows meanwhile: nothing in the log (NIP-98's kind, never read
+     * as an event); its `d` (`application:<id>`, `agent-request:<id>`) gives it a lane of its own.
+     */
+    const val DECIDE_KIND = 27235
+
+    /**
      * How a queued API call went (SPEC 19.37): 2xx sent; a 4xx other than 401 / 408 / 429 is
      * refused for good (`invalid: http <status> <code>`, fails that item); anything else is
      * tried again later.
      */
-    fun httpOutcome(status: Int, code: String?): SendOutcome = when {
+    fun httpOutcome(status: Int, code: String?, path: String? = null): SendOutcome = when {
         status in 200..299 -> SendOutcome.Ok(null)
+        // a decision someone (or this one, sent before) made already, or a request that is gone: done
+        status in 400..499 && code != null && code in (DECIDE_DONE[path] ?: emptySet()) -> SendOutcome.Ok(null)
         status in 400..499 && status !in HTTP_MAY_PASS -> SendOutcome.Error("invalid: http $status" + (code?.takeIf { it.isNotEmpty() }?.let { " $it" } ?: ""))
         else -> SendOutcome.Error("http $status")
     }

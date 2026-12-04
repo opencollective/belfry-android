@@ -2448,7 +2448,7 @@ class Session(
         val body = parseJsonOrNull(item.body ?: "{}") as? JsonObject ?: return SendOutcome.Error("invalid: body")
         return try {
             val (status, answer) = api().signedFetch(signer, community.apiBase + path, "POST", body)
-            Outbox.httpOutcome(status, answer?.s("error"))
+            Outbox.httpOutcome(status, answer?.s("error"), path)
         } catch (e: ApiException) {
             SendOutcome.Error("timeout: the signer did not answer")
         } catch (e: IOException) {
