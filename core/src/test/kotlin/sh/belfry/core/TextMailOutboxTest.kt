@@ -271,6 +271,32 @@ class TextMailOutboxTest {
         assertEquals(f.items[0], OutboxItem.fromJson(f.items[0].toJson()))
     }
 
+    /** receipts.md §3: a failed receipt is silent: never failed, dropped when refused or after its tries. */
+    @Test
+    fun aReceiptIsDroppedNeverFailed() = runBlocking {
+        val group = OutboxItem("g", Target.GROUPS, 38576, "", listOf(listOf("d", "x"), listOf("h", "x")), 1)
+        val sealed = OutboxItem("s", Target.GROUPS, 8576, "", listOf(listOf("h", "x")), 2)
+        val copy = OutboxItem("c", Target.MAIN, 8572, "", listOf(listOf("p", "b"), listOf("d", "k"), listOf("silent", "1"), listOf("receipt", "1")), 3)
+        val mine = OutboxItem("m", Target.MAIN, 8572, "", listOf(listOf("p", "a"), listOf("d", "k"), listOf("silent", "1")), 4)
+        val msg = OutboxItem("n", Target.GROUPS, 9, "", emptyList(), 5)
+        assertTrue(group.isReceipt && sealed.isReceipt && copy.isReceipt)
+        assertFalse(mine.isReceipt, "my own copy of a message is silent, not a receipt")
+        assertFalse(msg.isReceipt)
+        val refused = Outbox.run(listOf(group, sealed, copy, msg)) { SendOutcome.Error("invalid: no") }
+        assertEquals(listOf("n"), refused.failed.map { it.localId }, "only the message is Not sent")
+        assertEquals(listOf("g", "s", "c"), refused.dropped.map { it.localId })
+        assertEquals(listOf("n"), refused.items.map { it.localId })
+        var left = listOf(copy)
+        repeat(Outbox.RECEIPT_TRIES - 1) {
+            val r = Outbox.run(left) { SendOutcome.Error("timeout: no answer") }
+            assertTrue(r.dropped.isEmpty() && r.failed.isEmpty())
+            left = r.items
+        }
+        val last = Outbox.run(left) { SendOutcome.Error("timeout: no answer") }
+        assertEquals(listOf("c"), last.dropped.map { it.localId }, "dropped after its tries")
+        assertTrue(last.items.isEmpty() && last.failed.isEmpty())
+    }
+
     /** SPEC 19.50: the line under an unsent message, and the trace (no content). */
     @Test
     fun sendLinesAndTrace() {

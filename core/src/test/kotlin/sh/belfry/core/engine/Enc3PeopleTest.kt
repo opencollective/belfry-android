@@ -542,6 +542,34 @@ class Enc3PeopleTest {
         assertEquals(listOf("hello"), b.snapshot().thread(conv(alice)).map { it.text })
     }
 
+    @Test fun aReceiptNeverMakesAKeyAndGoesLikeAMessageSilentAndMarked() = runBlocking<Unit> {
+        // receipts.md §3 (the gate lifted 2026-12-04): under the conversation's key, never a new one; every copy silent + receipt
+        val (a, b) = devices(listOf(aliceList, bobList))
+        val got = ArrayList<Pair<String, List<List<String>>>>()
+        b.dm.onReceipt = { conv, author, tags, _ -> got += (conv + "|" + author) to tags }
+        val t = listOf(listOf("delivered", "1800000100"), listOf("read", "1800000090"))
+        assertFalse(a.dm.sendReceipt(conv(carol), t), "a held conversation (Carol has no list) sends none")
+        assertTrue(a.queued.isEmpty() && a.snapshot().thread(conv(carol)).isEmpty() && !a.dm.hasHeld(), "nothing kept to send later")
+        assertFalse(a.dm.sendReceipt(conv(bob), t), "no key yet: no receipt")
+        assertTrue(a.queued.isEmpty())
+        assertTrue(a.e3.keysOf(conv(bob)).isEmpty(), "a receipt never makes a key")
+        a.dm.send(conv(bob), "hello")
+        a.queued.forEach { o -> if (o.kind == Enc.KEY) a.e3.envelopeSent(o.signed!!.id) }
+        b.receive(a.publish())
+        val k = a.e3.keysOf(conv(bob)).single()
+        assertTrue(a.dm.sendReceipt(conv(bob), t))
+        assertEquals(listOf(Enc.MSG, Enc.MSG), kinds(a.queued.map { it.signed!! }), "the same key, no envelope")
+        assertTrue(a.queued.all { it.isReceipt && it.encKey == k.pub })
+        for (o in a.queued) assertEquals(listOf("p", "d", "silent", "receipt"), o.signed!!.tags.map { it[0] }, "receipt-copies.json: the message's tags, then silent, then receipt")
+        assertEquals(1, a.queued.count { it.signed!!.tag("p") == alice.pubkey }, "a copy to myself")
+        val bobs = a.queued.single { it.signed!!.tag("p") == bob.pubkey }.signed!!
+        assertEquals(listOf(listOf("p", bob.pubkey)) + t, EncMessages.openPeopleMessage(k.secret, bobs).rumor.tags, "the rumor: the p tags as on a message, delivered, read")
+        assertEquals(listOf("hello"), a.snapshot().thread(conv(bob)).map { it.text }, "no bubble for a receipt")
+        b.receive(a.publish())
+        assertEquals(listOf((conv(alice) + "|" + alice.pubkey) to (listOf(listOf("p", bob.pubkey)) + t)), got)
+        assertEquals(listOf("hello"), b.snapshot().thread(conv(alice)).map { it.text }, "never a message")
+    }
+
     @Test fun noEntryForThisDeviceIsCantBeRead() = runBlocking<Unit> {
         // Alice knows Bob only with his laptop: this phone of Bob's gets no entry
         val laptop = LocalSigner.random()

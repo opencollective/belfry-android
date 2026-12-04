@@ -1234,8 +1234,9 @@ class Session(
     private fun markDirty() { dirty.trySend(Unit) }
 
     private fun countOutbox(box: List<OutboxItem> = store.outbox()) {
-        val queued = box.count { it.status == OutboxStatus.QUEUED }
-        val failed = box.count { it.status == OutboxStatus.FAILED }
+        // a receipt is in no unsent count (receipts.md §3: a failure is silent)
+        val queued = box.count { it.status == OutboxStatus.QUEUED && !it.isReceipt }
+        val failed = box.count { it.status == OutboxStatus.FAILED && !it.isReceipt }
         setStatus { it.copy(queued = queued, failed = failed) }
     }
 
@@ -2141,7 +2142,12 @@ class Session(
                 val signedNow = HashMap<String, Event>()
                 val signedPlain = HashMap<String, Event>() // signed for a first try: kept for every later one (UI-66)
                 val handled = HashSet<String>()
-                val result = Outbox.run(items, clock()) { item ->
+                val result = Outbox.run(items, clock()) { item -> if (item.isReceipt) {
+                    // a receipt leaves no trace: no "Not sent" line, no diagnostics row (receipts.md §3: a failure is silent)
+                    val outcome = sendOne(item, signedNow, signedPlain)
+                    if (outcome is SendOutcome.Ok) { handled.add(item.localId); sent(item, outcome.event ?: item.signed) }
+                    outcome
+                } else {
                     val id = item.dm ?: item.localId
                     val label = SendTrace.label(item)
                     val outcome = sendOne(item, signedNow, signedPlain) { step -> trace.step(id, label, step) }
@@ -2155,13 +2161,14 @@ class Session(
                     val others = item.dm != null && store.outbox().any { it.dm == item.dm && it.localId != item.localId && it.status == OutboxStatus.QUEUED }
                     trace.end(id, said, left = cls == ErrorClass.RETRY || others, said = (outcome as? SendOutcome.Error)?.message)
                     outcome
-                }
+                } }
                 for (s in result.sent) if (s.item.localId !in handled) sent(s.item, signedNow[s.item.localId] ?: s.item.signed ?: s.item.signedOnce) // duplicates: out already
                 for (left0 in result.items) {
                     // a plain item signed in this pass keeps that event for its next tries (never signed again, UI-66)
                     val left = signedPlain[left0.localId]?.takeIf { left0.signedOnce == null && left0.signed == null }?.let { left0.copy(signedOnce = it) } ?: left0
                     if (before[left.localId] != left) store.putOutbox(left)
                 }
+                for (d in result.dropped) store.dropOutbox(d.localId) // receipts given up: silently
                 for (f in result.failed) {
                     dm.onFailed(f)
                     // format 3: an envelope refused for good goes; the copies under its key make it again (envelopesFirst)
@@ -2276,6 +2283,8 @@ class Session(
             content = if (content.isNotEmpty()) content + "\n" + url else url
         }
         if (plan != null && gh != null) return sendGroupEncrypted(item, gh, plan, EventTemplate(item.kind, content, tags, item.createdAt), signedNow, step)
+        // a private group's receipt (8576) is only ever sent sealed: a group that no longer seals gets none (dropped)
+        if (item.kind == sh.belfry.core.enc.Enc.RECEIPT_KIND && !localOnly) return SendOutcome.Error("invalid: a receipt is never sent in the clear")
         step(SendState.STEP_SIGN)
         val ev = try {
             signer.sign(EventTemplate(item.kind, content, tags, item.createdAt)).also { setStatus { s -> if (s.signerTrouble) s.copy(signerTrouble = false) else s } }

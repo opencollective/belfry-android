@@ -17,6 +17,9 @@ enum class ErrorClass(val key: String) {
 }
 
 object Outbox {
+    /** A receipt that has not gone after this many tries is dropped, silently (receipts.md §3: a failure is silent). */
+    const val RECEIPT_TRIES = 20 // as iPhone (OutboxItem.receiptTries, belfry-ios 50e23ea)
+
     private val PERMANENT_PREFIX = Pattern.compile("^(blocked|invalid|restricted|pow|duplicate|error):")
     private val PERMANENT_WORDS = Pattern.compile("not allowed|denied|unauthori[sz]ed", Pattern.CASE_INSENSITIVE)
     // "upload failed (<status>…)": a file the storage refuses (too big, a type it does not take,
@@ -117,6 +120,7 @@ object Outbox {
         val attempted = ArrayList<String>()
         val sent = ArrayList<Sent>()
         val failed = ArrayList<OutboxItem>()
+        val dropped = ArrayList<OutboxItem>()
         val stalled = HashSet<Target>()
         val lanes = HashSet<String>()
         val relayDown = HashSet<Target>() // by a direct message: holds back everything on that relay
@@ -146,13 +150,15 @@ object Outbox {
                     }
                     ErrorClass.FAILED -> {
                         val next = item.copy(tries = item.tries + 1, status = OutboxStatus.FAILED, error = outcome.message)
-                        replace(next)
-                        failed.add(next)
+                        if (item.isReceipt) { box.removeAll { it.localId == item.localId }; dropped.add(next) } // silent
+                        else { replace(next); failed.add(next) }
                     }
                     ErrorClass.RETRY -> {
                         // the first "not in whitelist" from the community relay starts that item's 10 minutes
                         val listedAt = if (item.notListedAt == 0L && item.target == Target.MAIN && notListed(outcome.message)) now else item.notListedAt
-                        replace(item.copy(tries = item.tries + 1, status = OutboxStatus.QUEUED, error = outcome.message, notListedAt = listedAt))
+                        val next = item.copy(tries = item.tries + 1, status = OutboxStatus.QUEUED, error = outcome.message, notListedAt = listedAt)
+                        if (item.isReceipt && next.tries >= RECEIPT_TRIES) { box.removeAll { it.localId == item.localId }; dropped.add(next) } // silent
+                        else replace(next)
                         stalled.add(item.target)
                         lanes.add(lane)
                         when {
@@ -164,7 +170,7 @@ object Outbox {
                 }
             }
         }
-        return PassResult(attempted, sent, failed, box, stalled)
+        return PassResult(attempted, sent, failed, box, stalled, dropped)
     }
 }
 
@@ -189,4 +195,6 @@ data class PassResult(
     val items: List<OutboxItem>,
     /** Relays with an item left to try again (it failed for now, or waited behind one that did): when not empty, run again soon, not at once. */
     val stalled: Set<Target>,
+    /** Receipts given up in this pass (refused, or out of tries): to delete, silently (never [failed]). */
+    val dropped: List<OutboxItem> = emptyList(),
 )

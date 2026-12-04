@@ -298,8 +298,11 @@ minSdk 26, JDK 17.
   places, never equal to the last sent, kept in `receipts-sent-groups` / `receipts-sent-dms`; triggered only by others' 9 / 1111
   of the last 7 days and my reading): the group writer (38576; a private group: 8576 with `h`, sealed like its messages) and the
   people writer (`DirectMessages.sendReceipt`, nothing while held), **both behind `receipts/ReceiptGates`**: `groupWriter` ON
-  since 2026-11-30 (the lead: verified live, receipts.md §8, server 164c5dc), `privateWriter` OFF (the 8576 gate): the only switches
-  to flip, on the lead's word. Every 38576 carries `d` and `h`, equal (`Receipts.groupPlaceTags`); a 38576 whose `h` is missing or
+  since 2026-11-30 (the lead: verified live, receipts.md §8, server 164c5dc), `privateWriter` ON since 2026-12-04 (the 8576 gate lifted on
+  Xavier's word; iPhone's `vectors/receipt-copies.json`, byte for byte, pinned in `ReceiptCopiesVectorsTest`): the only switches to flip
+  (one commit turns either off). A receipt never makes a key (`Enc3.encryptPeople` / `Enc3Groups.seal` `newKey`), a private group's
+  8576 carries no thread entries and is never sent in the clear, and a receipt in the outbox (`OutboxItem.isReceipt`) is silent: no
+  trace, no mark, in no count, dropped when refused or after `Outbox.RECEIPT_TRIES` (20, as iPhone) tries (`PassResult.dropped`). Every 38576 carries `d` and `h`, equal (`Receipts.groupPlaceTags`); a 38576 whose `h` is missing or
   differs from its `d` is ignored (`Receipts.groupCopyCounts`, §2). Tests `ReceiptsVectorsTest`, `ReceiptsEngineTest`
   (writers with the gates on), `MailMarksTest`, `SendMarkTest`, `ReceiptWatchTest`; pictures `TicksShotsTest` (`setting`, `channelReadBy`).
 

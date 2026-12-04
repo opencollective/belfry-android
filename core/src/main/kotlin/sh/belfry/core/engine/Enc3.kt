@@ -634,7 +634,7 @@ class Enc3(
      * Then one copy per person who has a device (mine silent; none for me when not SELF), each sealed by this DEVICE.
      * Throws [sh.belfry.core.enc.EncException] (too long) before any key is made.
      */
-    fun encryptPeople(rumor: Event, plan: EncPlan.People, self: Boolean = true, live: (String) -> Boolean = { false }): Encrypted = synchronized(encrypting) {
+    fun encryptPeople(rumor: Event, plan: EncPlan.People, self: Boolean = true, live: (String) -> Boolean = { false }, newKey: Boolean = rumor.kind != Enc.RECEIPT_KIND): Encrypted = synchronized(encrypting) {
         val r = Enc.withId(rumor)
         if (sh.belfry.core.enc.EncJson.rumorJson(r).toByteArray(Charsets.UTF_8).size > Enc.MAX_RUMOR) throw sh.belfry.core.enc.EncException("the message is too long to encrypt")
         val accounts = plan.per.map { it.account }.distinct().sorted()
@@ -644,6 +644,8 @@ class Enc3(
         val sk = secret
         val envelopes = ArrayList<Event>()
         var ck: ConvKey? = EncKeys.pickKey(held(), conv, plan.lists, now)?.let { this.key(it.pub) }
+        // receipts.md §3: a receipt never makes a key (NEW_KEY false): no key yet = no receipt
+        if (ck == null && !newKey) throw sh.belfry.core.enc.EncException(NO_KEY_FOR_RECEIPT)
         if (ck == null) {
             val kp = EncKeys.newKey()
             val kr = EncKeys.keyRumor(device.pubkey, kp.secret, plan.per.map { KeyPerson(it.account, it.list) }, now)
@@ -715,6 +717,8 @@ class Enc3(
     }
 
     companion object {
+        /** receipts.md §3: a receipt found no key to go under (it never makes one). */
+        const val NO_KEY_FOR_RECEIPT = "a receipt never makes a key"
         const val MAX_ENVELOPES = 2_000
         /** Envelopes tried under one alias at most (§17.12: junk never blocks, and never without end). */
         const val MAX_PER_ALIAS = 50

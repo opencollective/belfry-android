@@ -118,9 +118,11 @@ internal class SessionReceipts(
         val read = host.read()
         val roots = w.messages(groupId).map { it.id }.toSet()
         val threads = read.t.filterKeys { it in roots }.entries.sortedByDescending { it.value }.take(Receipts.MAX_THREADS).associate { it.key to it.value }
-        val now = Receipt(host.newestIn(groupId), readValue('c', groupId), if (settings.readReceipts.value) threads else emptyMap())
+        // a private group's 8576 carries no thread entries (receipts.md §3: the h tag, delivered, read; receipt-copies.json)
+        val now = Receipt(host.newestIn(groupId), readValue('c', groupId), if (settings.readReceipts.value && !sealedGroup) threads else emptyMap())
         // another device of mine may be ahead: the relay's copy of mine counts too
-        return Receipts.merge(book.of(ReceiptBook.group(groupId))[me]?.receipt, now, nextIsNewer = true)
+        val merged = Receipts.merge(book.of(ReceiptBook.group(groupId))[me]?.receipt, now, nextIsNewer = true)
+        return if (sealedGroup) merged.copy(threads = emptyMap()) else merged
     }
 
     /** What my receipt in people conversation CONV says now (null: nothing to write). */
@@ -136,7 +138,8 @@ internal class SessionReceipts(
 
     private suspend fun emitGroup(groupId: String, r: Receipt): Boolean {
         val sealedGroup = host.privateGroup(groupId)
-        val tags = (if (sealedGroup) listOf(listOf("h", groupId)) else Receipts.groupPlaceTags(groupId)) + Receipts.tags(r)
+        val tags = if (sealedGroup) listOf(listOf("h", groupId)) + Receipts.tags(r.copy(threads = emptyMap()))
+            else Receipts.groupPlaceTags(groupId) + Receipts.tags(r)
         return host.enqueueGroup(groupId, if (sealedGroup) Receipts.KIND_PRIVATE else Receipts.KIND_GROUP, tags)
     }
 

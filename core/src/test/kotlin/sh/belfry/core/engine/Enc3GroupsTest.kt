@@ -211,6 +211,22 @@ class Enc3GroupsTest {
         assertEquals(s.rumor.id, b.gr.rumorFor(msg.id), "a push's outer id leads to the message")
     }
 
+    @Test fun aPrivateGroupsReceiptNeverMakesAKeyAndItsOne8572IsSilentAndMarked() {
+        // receipts.md §3 (the gate lifted 2026-12-04; iPhone's vectors/receipt-copies.json): h, d, then silent, receipt
+        val (a, b) = setUp()
+        val rt = listOf(listOf("h", g), listOf("delivered", "1800000100"), listOf("read", "1800000100"))
+        val plan = assertIs<EncWrite.V3>(runBlocking { a.gr.ready(g) }).plan as EncPlan.Group
+        kotlin.test.assertFailsWith<sh.belfry.core.enc.EncException> { a.gr.seal(g, EventTemplate(Enc.RECEIPT_KIND, "", rt, now()), plan) }
+        assertTrue(a.e3.keysOf(Enc3.groupConv(g)).isEmpty(), "a receipt never makes a key")
+        val (s1, _) = a.send("hello")
+        val (s2, out) = a.send("", kind = Enc.RECEIPT_KIND, tags = rt)
+        assertEquals(s1.key, s2.key)
+        assertEquals(listOf(Enc.MSG), out.map { it.kind }, "the one 8572, no envelope")
+        assertEquals(listOf(listOf("h", g), listOf("d", s1.key), listOf("silent", "1"), listOf("receipt", "1")), out.single().tags)
+        assertEquals(rt, s2.rumor.tags, "the rumor: the h tag, delivered, read; no thread entries")
+        assertEquals(Enc.RECEIPT_KIND, b.receive(out).single().kind)
+    }
+
     @Test fun aKeyIsReusedThenANewOneWhenMembersOrListsChange() {
         val (a, _) = setUp()
         val (s1, _) = a.send("one")

@@ -1296,16 +1296,19 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
      */
     private suspend fun deliverEnc(rumor: Event, to: List<String>, self: Boolean, conv: String, plan: EncPlan.People) {
         val e3 = host.enc3 ?: throw DmException(EncText.NOT_SET_UP)
-        host.preparing(rumor.id)
+        val receipt = rumor.kind == Enc.RECEIPT_KIND // no trace, no bubble, never a new key (receipts.md §3)
+        if (!receipt) host.preparing(rumor.id)
         val live = host.outbox().filter { it.status == OutboxStatus.QUEUED }.mapNotNull { it.signed?.id }.toSet()
-        val out = try { e3.encryptPeople(rumor, plan, self) { it in live } } catch (e: sh.belfry.core.enc.EncException) {
+        val out = try { e3.encryptPeople(rumor, plan, self, { it in live }, newKey = !receipt) } catch (e: sh.belfry.core.enc.EncException) {
+            if (receipt) throw DmException(e.message ?: "no receipt")
             host.notPrepared(rumor.id)
             throw DmException(if (e.message?.contains("too long") == true) DmSnapshot.HELD_TOO_LONG else "The message could not be prepared. Try again.")
         }
-        synchronized(lock) { encOut[rumor.id] = Held(rumor, to, self, conv); encKeys[rumor.id] = out.key }
+        // a receipt is never kept to be made again: refused or out of tries, it is gone (receipts.md §3)
+        if (!receipt) synchronized(lock) { encOut[rumor.id] = Held(rumor, to, self, conv); encKeys[rumor.id] = out.key }
         for (env in out.envelopes) host.enqueueSigned(Target.MAIN, env, null)
         for (m in out.messages) host.enqueueEnc(m, rumor.id, out.key)
-        update(rumor.id) { it.copy(enc = true, notTo = out.missing) }
+        if (!receipt) update(rumor.id) { it.copy(enc = true, notTo = out.missing) }
     }
 
     /** The key a message's format-3 copies are under (the session queues a file's). */

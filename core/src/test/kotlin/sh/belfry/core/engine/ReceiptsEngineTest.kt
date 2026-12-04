@@ -31,7 +31,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
-/** receipts.md: the book (reading, "up to"), and both writers with their gates switched on (the group writer ships on, the private one off). */
+/** receipts.md: the book (reading, "up to"), and both writers with their gates (both ship on since 2026-12-04). */
 class ReceiptsEngineTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val me = "a".repeat(64)
@@ -44,7 +44,7 @@ class ReceiptsEngineTest {
     @AfterTest
     fun tearDown() {
         ReceiptGates.groupWriter = true
-        ReceiptGates.privateWriter = false
+        ReceiptGates.privateWriter = true
         scope.cancel()
     }
 
@@ -149,6 +149,7 @@ class ReceiptsEngineTest {
     @Test
     fun aPrivateGroupsReceiptIsAn8576BehindThePrivateGate() = runBlocking<Unit> {
         ReceiptGates.groupWriter = true
+        ReceiptGates.privateWriter = false
         val host = FakeHost(base + bobSays + mine, isPrivate = true)
         val r = receipts(MemoryStore(), host)
         r.offer(listOf(bobSays))
@@ -160,6 +161,8 @@ class ReceiptsEngineTest {
         assertEquals(8576, host.groupSent.single().first)
         assertNull(tag(host.groupSent.single().second, "d"))
         assertEquals(g, tag(host.groupSent.single().second, "h"))
+        // receipt-copies.json: the h tag, delivered, read; never thread entries
+        assertEquals(listOf("h", "delivered", "read"), host.groupSent.single().second.map { it[0] })
     }
 
     @Test
@@ -179,6 +182,7 @@ class ReceiptsEngineTest {
         fun snap(vararg d: Dm) = DmSnapshot(d.toList(), emptyMap(), ReadState.EMPTY, me)
         val first = Dm("r1", conv, bob, false, now - 60, 14, "Hi")
         val second = Dm("r2", conv, bob, false, now - 10, 14, "There?")
+        ReceiptGates.privateWriter = false
         val store = MemoryStore()
         val host = FakeHost(base, snap(first))
         val r = receipts(store, host)
@@ -202,10 +206,11 @@ class ReceiptsEngineTest {
     }
 
     @Test
-    fun theGroupWriterShipsOnAndThePrivateWriterOff() {
-        // the lead, 2026-11-30: 38576 verified live on the groups relay (receipts.md §8, server 164c5dc); the 8576 gate is not lifted
+    fun bothWritersShipOn() {
+        // the lead, 2026-11-30: 38576 verified live on the groups relay (receipts.md §8, server 164c5dc);
+        // 2026-12-04: the 8576 gate lifted on Xavier's word (receipts.md §3)
         assertTrue(ReceiptGates.groupWriter)
-        assertFalse(ReceiptGates.privateWriter)
+        assertTrue(ReceiptGates.privateWriter)
     }
 
     @Test

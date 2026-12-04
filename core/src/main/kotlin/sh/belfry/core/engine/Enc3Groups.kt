@@ -322,7 +322,7 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
      * this DEVICE's; the outer 8572 carries `["p", x]` for each person MENTIONS names (§17.14).
      * Throws [EncException] (too long) before any key is made.
      */
-    fun seal(h: String, tpl: EventTemplate, plan: EncPlan.Group, mentions: List<String> = emptyList()): GroupSealed = synchronized(lock) {
+    fun seal(h: String, tpl: EventTemplate, plan: EncPlan.Group, mentions: List<String> = emptyList(), newKey: Boolean = tpl.kind != Enc.RECEIPT_KIND): GroupSealed = synchronized(lock) {
         val rumor = Enc.withId(Event("", e3.me, tpl.createdAt, tpl.kind, tpl.tags, tpl.content, ""))
         if (sh.belfry.core.enc.EncJson.rumorJson(rumor).toByteArray(Charsets.UTF_8).size > Enc.MAX_RUMOR) throw EncException("the message is too long to encrypt")
         val conv = Enc3.groupConv(h)
@@ -334,6 +334,8 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
             if (next != key) e3.replaceKey(next)
             key = if (!next.mine && next.lists != plan.set) null else next
         }
+        // receipts.md §3: a receipt never makes a key (NEW_KEY false): no key to use = no receipt
+        if (key == null && !newKey) throw EncException(Enc3.NO_KEY_FOR_RECEIPT)
         if (key == null) {
             val kp = EncKeys.newKey()
             val entries = plan.devices.toSortedSet().toList()

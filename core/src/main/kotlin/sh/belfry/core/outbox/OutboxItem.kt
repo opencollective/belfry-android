@@ -103,6 +103,14 @@ data class OutboxItem(
     /** The item as it shows in the log before it is signed: id = localId, no signature. */
     fun asEvent(me: String): Event = signed ?: Event(localId, me, createdAt, kind, tags, content, "")
 
+    /**
+     * It carries a receipt (receipts.md §2, §3): a 38576, a private group's 8576 (sealed at sending), or a copy of a
+     * people conversation's 8576 (each 1059 / 8572 tagged `["receipt","1"]`). A failure is silent: no mark, in no
+     * unsent count, dropped when refused or after [Outbox.RECEIPT_TRIES] tries ([Outbox.run]).
+     */
+    val isReceipt: Boolean
+        get() = kind == 38576 || kind == 8576 || tags.any { it.size == 2 && it[0] == "receipt" && it[1] == "1" }
+
     fun toJson(): JsonObject = buildJsonObject {
         put("localId", JsonPrimitive(localId))
         put("target", JsonPrimitive(target.key))
