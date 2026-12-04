@@ -1299,7 +1299,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val receipt = rumor.kind == Enc.RECEIPT_KIND // no trace, no bubble, never a new key (receipts.md §3)
         if (!receipt) host.preparing(rumor.id)
         val live = host.outbox().filter { it.status == OutboxStatus.QUEUED }.mapNotNull { it.signed?.id }.toSet()
-        val out = try { e3.encryptPeople(rumor, plan, self, { it in live }, newKey = !receipt) } catch (e: sh.belfry.core.enc.EncException) {
+        val out = try { e3.encryptPeople(rumor, plan, self, newKey = !receipt) { it in live } } catch (e: sh.belfry.core.enc.EncException) {
             if (receipt) throw DmException(e.message ?: "no receipt")
             host.notPrepared(rumor.id)
             throw DmException(if (e.message?.contains("too long") == true) DmSnapshot.HELD_TOO_LONG else "The message could not be prepared. Try again.")
