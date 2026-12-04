@@ -1,6 +1,8 @@
 package sh.belfry.core.model
 
 import kotlinx.coroutines.runBlocking
+import sh.belfry.core.engine.MembersService
+import sh.belfry.core.net.BelfryRequest
 import sh.belfry.core.net.MembersApi
 import sh.belfry.core.nostr.Event
 import sh.belfry.core.nostr.parseJsonOrNull
@@ -121,6 +123,18 @@ class InstantDecideTest {
         // the same codes on another call are not done
         assertTrue(Outbox.httpOutcome(409, "decided", "/group-meta") is SendOutcome.Error)
         assertTrue(Outbox.httpOutcome(409, "decided") is SendOutcome.Error)
+    }
+
+    @Test
+    fun aRefreshedListNeverBringsBackAQueuedDecisionButAFailedRowAlwaysShows() {
+        fun r(id: Int, failed: Boolean = false) = BelfryRequest(id, "N$id", "", "", 0, false, null, failed = failed)
+        val list = listOf(r(1), r(2), r(3, failed = true))
+        val queued = setOf("application:2", "application:3", "agent-request:1")
+        assertEquals(listOf(1, 3), MembersService.withoutQueued(list, queued).map { it.id })
+        assertEquals(listOf(1, 2, 3), MembersService.withoutQueued(list, emptySet()).map { it.id })
+        // the belfry's "failed" is read from its list (SRV-67)
+        val parsed = MembersApi.parseRequests(parseJsonOrNull("""[{"id":4,"name":"A","state":"new","failed":true},{"id":5,"name":"B"}]""") as kotlinx.serialization.json.JsonArray)
+        assertEquals(listOf(true, false), parsed.map { it.failed })
     }
 
     @Test

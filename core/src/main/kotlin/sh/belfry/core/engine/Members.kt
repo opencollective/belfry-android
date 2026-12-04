@@ -168,7 +168,7 @@ class MembersService internal constructor(private val s: Session) {
             if (_agentRequests.value.isEmpty() && world.isCommunityAdmin) _agentRequests.value = DEMO_AGENTS
             return
         }
-        try { _requests.value = api(write = false) { it.applications() }.let { l -> val q = queuedDecisions(); l.filter { "application:${it.id}" !in q } } }
+        try { _requests.value = withoutQueued(api(write = false) { it.applications() }, queuedDecisions()) }
         catch (e: ActionException) { if (e.code == "not_admin" || e.code == "not_vouching" || e.code == "not_here") _requests.value = emptyList() }
         if (world.isCommunityAdmin) try { _agentRequests.value = api(write = false) { it.agentRequests() }.let { l -> val q = queuedDecisions(); l.filter { "agent-request:${it.id}" !in q } } } catch (e: ActionException) { }
     }
@@ -509,6 +509,13 @@ class MembersService internal constructor(private val s: Session) {
     }
 
     companion object {
+        /**
+         * A belfry's requests without those whose decision still waits in the outbox (UI-71); a row the belfry marks
+         * `failed` always shows (SRV-67: its failure wins over what this device sent).
+         */
+        internal fun withoutQueued(list: List<BelfryRequest>, queued: Set<String>): List<BelfryRequest> =
+            list.filter { it.failed || "application:${it.id}" !in queued }
+
         const val K_ROLES = "roles"
         const val K_MEMBERSHIP = "membership"
         const val K_APPLY = "apply-state"

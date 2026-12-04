@@ -210,7 +210,7 @@ minSdk 26, JDK 17.
   `decideAgent`, `decideGroupRequest` queue `Target.API` items (`Outbox.DECIDE_APPLICATION / DECIDE_AGENT / DECIDE_GROUP`) and
   never wait. A belfry or agent request's item is kind `Outbox.DECIDE_KIND` with `d` = `application:<id>` / `agent-request:<id>`
   (its own lane, never in `World.all`); the row leaves at once and a refreshed list leaves out every QUEUED one
-  (`queuedDecisions`). A group's is its 9000 / 9001 with `h` + `p` (shown at once); a refused one shows nothing, the request is
+  (`withoutQueued`), except a row the belfry marks `failed` (only `/applications` answers before its work; its failure wins). A group's is its 9000 / 9001 with `h` + `p` (shown at once); a refused one shows nothing, the request is
   back. `decided` / `not_found` / `in_already` / `no_request` count as sent (`Outbox.httpOutcome(…, path)`). `BelfryRequest.failed`
   (the belfry could not carry it out) is read; its mark waits for the board.
 
