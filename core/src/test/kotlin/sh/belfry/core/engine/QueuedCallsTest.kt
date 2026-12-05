@@ -93,7 +93,7 @@ class QueuedCallsTest {
     private suspend fun started(): Triple<Session, MemoryStore, Pair<FakeRelay, FakeRelay>> {
         val g = fake(); val m = fake()
         val base = belfry()
-        val c = Community.defaults("example.org").copy(groupsRelay = g.url, mainRelay = m.url, blossom = "http://localhost:9", apiBase = base)
+        val c = Community.defaults("example.org").copy(groupsRelay = g.url, mainRelay = m.url, blossom = "http://localhost:9", apiBase = base, follows = "$base/me/follows")
         val store = MemoryStore()
         val s = Session(c, store, LocalSigner.random(), http, scope, false, { System.currentTimeMillis() / 1000 }, null, ZoneOffset.UTC).also { sessions.add(it) }
         s.start()
