@@ -60,12 +60,15 @@ class AddressEdit internal constructor(val channel: String) {
     val maySet: Boolean get() = info?.maySet == true
     val changed: Boolean get() = maySet && text.trim().lowercase() != (info?.alias ?: "")
 
-    /** Save it when it changed and the check said available; a refusal throws with fixed words. */
+    /**
+     * Save it when it changed (UI-73): queued at once, the belfry checks it when it gets it. Only what the live check
+     * already refused (taken, reserved, not an address) throws, with fixed words; no answer yet or offline is no reason to wait.
+     */
     suspend fun save(session: Session) {
         if (!changed) return
-        if (state != AliasState.AVAILABLE) throw ActionException(state?.key ?: "invalid", state?.let { "That address can't be used: " + it.words.lowercase().removePrefix("✓ ") } ?: "Wait for the check, then save.")
-        info = session.mailAlias.set(channel, text.trim().lowercase())
-        text = info?.alias ?: text
+        val s = state
+        if (s != null && s != AliasState.AVAILABLE) throw ActionException(s.key, "That address can't be used: " + s.words.lowercase().removePrefix("✓ "))
+        session.mailAlias.queueSet(channel, text.trim().lowercase())
         state = null
     }
 }
@@ -154,8 +157,7 @@ fun AddressSection(g: Group, edit: AddressEdit, enabled: Boolean) {
                 "Use the automatic address",
                 onClick = {
                     edit.error = null
-                    edit.info = session.mailAlias.set(g.id, null)
-                    edit.text = edit.info?.alias ?: ""
+                    session.mailAlias.queueSet(g.id, null)
                 },
                 kind = ButtonKind.Ghost, small = true, enabled = enabled,
                 onError = { edit.error = (it as? ActionException)?.message ?: "Not saved. Try again." },

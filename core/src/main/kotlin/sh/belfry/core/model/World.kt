@@ -45,7 +45,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
     private val pendingById: Map<String, OutboxItem> = pendingItems.associateBy { it.localId }
 
     /** A queued decision on a belfry or agent request shows nothing here; a group's refused one neither (UI-71). */
-    private fun hidden(o: OutboxItem): Boolean = o.isDecision && (o.kind == sh.belfry.core.outbox.Outbox.DECIDE_KIND || o.status == sh.belfry.core.outbox.OutboxStatus.FAILED)
+    private fun hidden(o: OutboxItem): Boolean = o.isCall || o.isDecision && o.status == sh.belfry.core.outbox.OutboxStatus.FAILED
 
     /** All events, queued ones shown as if published (not the pre-signed gift wraps). In arrival order. */
     val all: List<Event> = newestCopies(relaySigned(if (pendingItems.isEmpty()) events else events + pendingItems.filterNot(::hidden).map { it.asEvent(ctx.me) }, ctx.groupsRelayKey))
@@ -962,7 +962,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
     fun failedSettings(groupId: String): List<OutboxItem> = outboxItems.filter { o ->
         o.status == sh.belfry.core.outbox.OutboxStatus.FAILED && o.signed == null &&
             o.tags.any { it.size >= 2 && it[0] == "h" && it[1] == groupId } &&
-            (o.kind == 9002 || (o.kind == 30078 && o.tags.any { it.size >= 2 && it[0] == "d" && (it[1] == INBOX_D || it[1].startsWith("$INBOX_D:") || it[1].startsWith(WEB_D)) }))
+            (o.kind == 9002 || o.isCall || (o.kind == 30078 && o.tags.any { it.size >= 2 && it[0] == "d" && (it[1] == INBOX_D || it[1].startsWith("$INBOX_D:") || it[1].startsWith(WEB_D)) }))
     }
 
     // ---- buttons on messages (SPEC 19.36, Buttons.kt) ------------------------------------------

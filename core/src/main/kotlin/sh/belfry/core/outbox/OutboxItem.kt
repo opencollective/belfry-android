@@ -111,6 +111,12 @@ data class OutboxItem(
     /** A queued decision's `d` (`application:<id>`, `agent-request:<id>`), else null. */
     val decides: String? get() = if (isDecision && kind == Outbox.DECIDE_KIND) tags.firstOrNull { it.size >= 2 && it[0] == "d" }?.get(1) else null
 
+    /** A queued call (UI-73, [Outbox.CALL_KIND]): never shown as an event. */
+    val isCall: Boolean get() = target == Target.API && kind == Outbox.CALL_KIND
+
+    /** A queued call's `d`: what it changes (`username`, `mail-alias:<channel>`…), else null. */
+    val callKey: String? get() = if (isCall) tags.firstOrNull { it.size >= 2 && it[0] == "d" }?.get(1) else null
+
     /** The item as it shows in the log before it is signed: id = localId, no signature. */
     fun asEvent(me: String): Event = signed ?: Event(localId, me, createdAt, kind, tags, content, "")
 

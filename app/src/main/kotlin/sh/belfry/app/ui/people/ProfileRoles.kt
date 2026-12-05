@@ -96,7 +96,7 @@ fun RoleChip(pubkey: String) {
             }
         }
     }
-    error?.let { Hint(it, Modifier.padding(top = 6.dp)) }
+    (error ?: refused)?.let { Hint(it, Modifier.padding(top = 6.dp)) }
     asking?.let { r ->
         val who = world.displayName(pubkey)
         ConfirmSheet(
@@ -128,7 +128,16 @@ fun InGroupSection(pubkey: String, groupId: String) {
     val may = (world.canAdmin(g)) && !world.isLocked(groupId)
     val role = world.groupRole(groupId, pubkey)
     val host = event != null && event.creator == pubkey
-    val word = if (event != null) world.eventRole(event, pubkey).label else if (role == GroupRole.ADMIN) PlaceNames.STEWARD else PlaceNames.MEMBER
+    // UI-73: a change waiting for the belfry shows at once; a refusal says why under the row
+    val pending = session.members.pendingGroupRole(groupId, pubkey)
+    val word = when {
+        pending != null && event != null -> EventRole.entries.firstOrNull { it != EventRole.HOST && it.groupRole == pending }?.label ?: world.eventRole(event, pubkey).label
+        pending != null -> if (pending == GroupRole.ADMIN) PlaceNames.STEWARD else PlaceNames.MEMBER
+        event != null -> world.eventRole(event, pubkey).label
+        role == GroupRole.ADMIN -> PlaceNames.STEWARD
+        else -> PlaceNames.MEMBER
+    }
+    val refused = session.members.refusedGroupRole(groupId, pubkey)
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }

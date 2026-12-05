@@ -208,6 +208,21 @@ class EventsApi(private val api: BelfryApi, private val signer: Signer) {
 
     companion object {
         const val UPDATE_NEEDED = "This belfry needs an update."
+        /** A queued role change's refusal in fixed words (UI-73). */
+        fun roleWords(code: String?): String = CHECKIN_ERRORS[code] ?: "The role could not be changed."
+
+        /** `POST /group-roles` from the outbox: a refusal that means the belfry is older than `role: removed` (404 with no known code, 405). */
+        fun roleUnsupported(error: String?): Boolean {
+            val e = error ?: return false
+            if (e.startsWith("invalid: http 405")) return true
+            return e.startsWith("invalid: http 404") && sh.belfry.core.outbox.Outbox.refusalCode(e) !in ROLE_CODES
+        }
+
+        /** The body of `POST /group-roles` (a role, or `removed`). */
+        fun groupRoleBody(channel: String, pubkey: String, role: String): JsonObject = buildJsonObject {
+            put("channel", JsonPrimitive(channel)); put("pubkey", JsonPrimitive(pubkey)); put("role", JsonPrimitive(role))
+        }
+
         private val ROLE_CODES = setOf("not_allowed", "not_in_group", "last_admin", "guest_not_saved", "agent", "events_only", "always_admin", "invalid", "relay", "archived")
         private val CHECKIN_ERRORS = mapOf(
             "not_allowed" to "Only the admins can change this.",

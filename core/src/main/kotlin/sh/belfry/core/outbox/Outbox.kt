@@ -76,7 +76,21 @@ object Outbox {
      * How a queued decision on a belfry or agent request shows meanwhile: nothing in the log (NIP-98's kind, never read
      * as an event); its `d` (`application:<id>`, `agent-request:<id>`) gives it a lane of its own.
      */
-    const val DECIDE_KIND = 27235
+    const val DECIDE_KIND = CALL_KIND
+
+    /**
+     * UI-73: a call to the belfry queued for its own sake (a username, a channel's address, a role…): NIP-98's kind, never
+     * read as an event and never in [sh.belfry.core.model.World.all]. Its `d` names what it changes (`username`,
+     * `mail-alias:<channel>`, `group-role:<group>:<key>`): its own lane, and a newer one replaces a queued one
+     * ([OutboxItem.callKey]). With an `h` it is one of that channel's settings ([sh.belfry.core.model.World.failedSettings]).
+     */
+    const val CALL_KIND = 27235
+
+    /** The code of a final refusal (`invalid: http 409 taken` → `taken`), else null. */
+    fun refusalCode(error: String?): String? {
+        val m = Regex("^invalid: http \\d{3} ([a-z_]+)").find(error ?: "") ?: return null
+        return m.groupValues[1]
+    }
 
     /**
      * How a queued API call went (SPEC 19.37): 2xx sent; a 4xx other than 401 / 408 / 429 is

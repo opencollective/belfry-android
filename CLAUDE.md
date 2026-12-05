@@ -225,6 +225,17 @@ minSdk 26, JDK 17.
   (`keptCharterToApply`), `notif-settings` (`keptNotificationSettings`) and `follows` (`keptFollows`). `KeptAnswer(value)`
   tells "none" from "never read". Not kept: the check-in attendee list (ticket codes; live at the door). A new read a screen
   draws from gets the same: a `kept-…` key, a `kept…()` reader, the copy stored on each success. Tests `KeptListsTest`.
+- Local first (UI-72…76, open-belfry/server docs/requirements/ui-rules.md): an action that needs the belfry is recorded at once and
+  sent from the outbox as a queued call: `Session.queueCall(path, body, key, h?)` = a `Target.API` item of `Outbox.CALL_KIND`
+  (never in `World.all`), `d` = KEY (its own lane; a newer call for the same KEY replaces one queued or refused;
+  `OutboxItem.callKey`), with `h` it is one of that channel's settings (`World.failedSettings`, the header's mark). What an answer
+  brings is taken in `Session.callDone` (`/username` → my kind 0's `nip05`; `/mail-alias` → `MailAliasService.took`); a refusal
+  something else can do instead in `callRefused` (an older belfry without `role: removed` → my own 9001). Refusal codes:
+  `Outbox.refusalCode`. Built on it: `Session.claimUsername` / `pendingUsername` (Edit profile and Me save the rest at once;
+  `UsernameRefused` shows a refusal), `MailAliasService.queueSet` / `pending` (channel Settings' Save no longer waits for the
+  address), `MembersService.setGroupRole` / `removeFromGroup` / `pendingGroupRole` / `refusedGroupRole` (the profile's "In <group>"
+  shows the new role at once). The visible pending-value pattern (the new value under the old one with its tick) waits for the
+  "Local first" canvas.
 
 - Round 6 (2026-11-18, SPEC 19.41 / 19.42): `core/model/Round6.kt` (visibility with periods,
   closed channels, `NotifyChoice`, proposal options / turnout / versions); `ui/info/NotifySheet.kt`

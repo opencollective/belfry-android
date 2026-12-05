@@ -514,17 +514,29 @@ class MembersService internal constructor(private val s: Session) {
             s.addLocalEvents(listOf(ev) + extra)
             return role
         }
-        return events { it.setGroupRole(groupId, pubkey, role) }
+        // UI-73: recorded at once (shown by [pendingGroupRole]), sent from the outbox; a refusal shows on the profile
+        s.queueCall("/group-roles", EventsApi.groupRoleBody(groupId, pubkey, role.key), groupRoleKey(groupId, pubkey))
+        return role
+    }
+
+    /** The role a queued (not refused) change gives PUBKEY in GROUP_ID, until the belfry's events say so; else null. */
+    fun pendingGroupRole(groupId: String, pubkey: String): GroupRole? {
+        val item = world.outboxItems.firstOrNull { it.callKey == groupRoleKey(groupId, pubkey) && it.status == sh.belfry.core.outbox.OutboxStatus.QUEUED } ?: return null
+        val r = parseJsonOrNull(item.body ?: "").obj()?.get("role")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+        return GroupRole.entries.firstOrNull { it.key == r }
+    }
+
+    /** Why the belfry refused the last role change for PUBKEY in GROUP_ID (fixed words), else null. */
+    fun refusedGroupRole(groupId: String, pubkey: String): String? {
+        val item = world.outboxItems.firstOrNull { it.callKey == groupRoleKey(groupId, pubkey) && it.status == sh.belfry.core.outbox.OutboxStatus.FAILED } ?: return null
+        return EventsApi.roleWords(sh.belfry.core.outbox.Outbox.refusalCode(item.error))
     }
 
     /** Take PUBKEY out of a group: through the belfry, or (an older belfry) my own 9001. */
     suspend fun removeFromGroup(groupId: String, pubkey: String) {
         if (demo) { s.send(Actions.decline(groupId, pubkey)); return }
-        try {
-            events { it.removeFromGroup(groupId, pubkey) }
-        } catch (e: ActionException) {
-            if (e.code == "update_needed") s.send(Actions.decline(groupId, pubkey)) else throw e
-        }
+        // UI-73: from the outbox; an older belfry (no `removed`) gets my own 9001 instead ([Session] on its refusal)
+        s.queueCall("/group-roles", EventsApi.groupRoleBody(groupId, pubkey, "removed"), groupRoleKey(groupId, pubkey))
     }
 
     // ---- check-in (SPEC 19.29) ----
@@ -549,6 +561,9 @@ class MembersService internal constructor(private val s: Session) {
     }
 
     companion object {
+        /** A queued role change's key ([sh.belfry.core.outbox.OutboxItem.callKey]). */
+        fun groupRoleKey(groupId: String, pubkey: String): String = "group-role:$groupId:$pubkey"
+
         /**
          * A belfry's requests without those whose decision still waits in the outbox (UI-71); a row the belfry marks
          * `failed` always shows (SRV-67: its failure wins over what this device sent).

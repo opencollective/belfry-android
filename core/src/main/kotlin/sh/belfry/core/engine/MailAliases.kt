@@ -68,6 +68,29 @@ class MailAliasService internal constructor(private val s: Session) {
         return info
     }
 
+    /**
+     * Set (or with null clear) the left part from the outbox (UI-73): recorded at once, sent when it can be; a refusal
+     * shows in the channel's header as a refused setting. What the belfry answers is kept ([took]). The demo: at once.
+     */
+    suspend fun queueSet(channel: String, alias: String?) {
+        if (demo) { set(channel, alias); return }
+        s.queueCall("/mail-alias", kotlinx.serialization.json.buildJsonObject {
+            put("channel", kotlinx.serialization.json.JsonPrimitive(channel))
+            put("alias", alias?.let { kotlinx.serialization.json.JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull)
+        }, "mail-alias:$channel", h = channel)
+    }
+
+    /** The left part waiting for the belfry for CHANNEL ("" = back to automatic), else null. */
+    fun pending(channel: String): String? = s.queuedCall("mail-alias:$channel")?.body?.let { b ->
+        val o = parseJsonOrNull(b).obj() ?: return@let null
+        (o["alias"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content ?: ""
+    }
+
+    /** The belfry's answer to a queued set: kept like an [info]. */
+    internal fun took(answer: kotlinx.serialization.json.JsonObject?) {
+        MailAlias.parseInfo(answer)?.let(::keep)
+    }
+
     // ---- the demo ----
 
     private fun automatic(channel: String): String = s.world.value.let { w -> w.group(channel)?.let { w.autoMailLocal(it) } ?: channel }

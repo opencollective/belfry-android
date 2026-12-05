@@ -221,12 +221,13 @@ private fun UsernameSheet(current: String, domain: String, onClose: () -> Unit) 
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
             trailing = { Text("@$domain", fontSize = 15.sp, color = Belfry.colors.muted, maxLines = 1) },
         )
+        UsernameRefused()
         Spacer(Modifier.height(14.dp))
         BusyButton(
             "Save",
             onClick = {
                 try {
-                    if (user != current) session.setUsername(user)
+                    if (user != current) session.claimUsername(user)
                     onClose()
                 } catch (e: ActionException) {
                     error = e.shown()

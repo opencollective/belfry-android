@@ -2448,7 +2448,9 @@ class Session(
         val body = parseJsonOrNull(item.body ?: "{}") as? JsonObject ?: return SendOutcome.Error("invalid: body")
         return try {
             val (status, answer) = api().signedFetch(signer, community.apiBase + path, "POST", body)
-            Outbox.httpOutcome(status, answer?.s("error"), path)
+            val out = Outbox.httpOutcome(status, answer?.s("error"), path)
+            if (status in 200..299 && item.isCall) callDone(item, answer)
+            if (item.isCall && out is SendOutcome.Error && Outbox.classify(out.message) == sh.belfry.core.outbox.ErrorClass.FAILED && callRefused(item, out.message)) SendOutcome.Ok(null) else out
         } catch (e: ApiException) {
             SendOutcome.Error("timeout: the signer did not answer")
         } catch (e: IOException) {
@@ -2472,6 +2474,49 @@ class Session(
         rebuild()
         requestFlush()
         id
+    }
+
+    /**
+     * UI-73: a call to the belfry recorded at once and sent from the outbox ([Outbox.CALL_KIND]). KEY names what it changes
+     * (`username`, `mail-alias:<channel>`…): a newer call for the same KEY replaces one still queued or refused. With H it
+     * counts as one of that channel's settings (the header's mark when refused). What the answer brings is taken in
+     * [callDone]. Returns the item's local id.
+     */
+    internal suspend fun queueCall(path: String, body: JsonObject, key: String, h: String? = null): String {
+        guard()
+        for (o in store.outbox()) if (o.callKey == key) store.dropOutbox(o.localId)
+        return queueApi(path, body, Outbox.CALL_KIND, listOf(listOf("d", key)) + (h?.let { listOf(listOf("h", it)) } ?: emptyList()))
+    }
+
+    /** The queued call for KEY still waiting or refused, else null (its `error` says why it was refused). */
+    fun queuedCall(key: String): OutboxItem? = _world.value.outboxItems.firstOrNull { it.callKey == key }
+
+    /** What a queued call's answer brings (UI-73): my new address goes into my profile, a channel's address is kept. */
+    private fun callDone(item: OutboxItem, answer: JsonObject?) {
+        when (item.path) {
+            "/username" -> answer?.s("nip05")?.let { nip05 ->
+                launchSafely {
+                    val w = _world.value
+                    val p = w.profiles[me]
+                    send(Actions.saveProfile(w.myProfileJson, p?.name ?: "", p?.about ?: "", nip05))
+                }
+            }
+            "/mail-alias" -> mailAlias.took(answer)
+        }
+    }
+
+    /**
+     * A queued call refused for good, where something else does the job (true: the call counts as done). An older belfry
+     * that can't take someone out of a group through `/group-roles`: my own 9001, as before.
+     */
+    private fun callRefused(item: OutboxItem, error: String): Boolean {
+        if (item.path != "/group-roles") return false
+        val b = parseJsonOrNull(item.body ?: "").obj() ?: return false
+        if (b.s("role") != "removed" || !sh.belfry.core.net.EventsApi.roleUnsupported(error)) return false
+        val g = b.s("channel") ?: return false
+        val p = b.s("pubkey") ?: return false
+        launchSafely { send(Actions.decline(g, p)) }
+        return true
     }
 
     /** Try again every refused change to GROUP_ID's settings ([World.failedSettings]). */
@@ -3501,6 +3546,20 @@ class Session(
         return res
     }
 
+    /**
+     * Claims a new username (UI-73): recorded at once, `POST /username` from the outbox, then the address goes into my
+     * profile when the belfry answers. A name that can't be one is refused here (`invalid`). The demo does it at once.
+     */
+    suspend fun claimUsername(username: String) {
+        val u = username.trim().lowercase()
+        if (!USERNAME_RE.matches(u)) throw ActionException("invalid", "A username is 1 to 30 lowercase letters, digits, dots, dashes or underscores.")
+        if (localOnly) { setUsername(u); return }
+        queueCall("/username", kotlinx.serialization.json.buildJsonObject { put("username", JsonPrimitive(u)) }, "username")
+    }
+
+    /** The username waiting for the belfry (queued or refused), else null. */
+    fun pendingUsername(): String? = queuedCall("username")?.body?.let { parseJsonOrNull(it).obj()?.s("username") }
+
     /** Changes my address here (`<username>@<domain>`) and puts it in my profile. Codes: `taken`, `invalid`, `not_member`, `own_key`. */
     suspend fun setUsername(username: String): String {
         guard()
@@ -3587,3 +3646,6 @@ class Session(
         const val ANSWER_WAIT_MS = 24 * 3600 * 1000L
     }
 }
+
+/** A username the belfry can take (docs/membership.md): 1 to 30 of a-z 0-9 . _ -, letters or digits at both ends. */
+private val USERNAME_RE = Regex("^[a-z0-9](?:[a-z0-9._-]{0,28}[a-z0-9])?$")

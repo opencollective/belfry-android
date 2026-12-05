@@ -1,0 +1,207 @@
+package sh.belfry.core.engine
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import sh.belfry.core.FakeRelay
+import sh.belfry.core.model.GroupRole
+import sh.belfry.core.net.Community
+import sh.belfry.core.net.EventsApi
+import sh.belfry.core.nostr.LocalSigner
+import sh.belfry.core.nostr.obj
+import sh.belfry.core.nostr.parseJsonOrNull
+import sh.belfry.core.nostr.s
+import sh.belfry.core.outbox.Outbox
+import sh.belfry.core.outbox.OutboxItem
+import sh.belfry.core.outbox.OutboxStatus
+import sh.belfry.core.outbox.Target
+import sh.belfry.core.store.MemoryStore
+import java.io.IOException
+import java.time.ZoneOffset
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.fail
+
+/**
+ * UI-73 (Local first): a username, a channel's address and someone's role in a group are recorded at once and sent from
+ * the outbox; what the belfry answers lands later. Against local fakes only.
+ */
+class QueuedCallsTest {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** Only the local fakes may be reached: a test must never touch a real belfry. */
+    private val http = OkHttpClient.Builder().addInterceptor(Interceptor { chain ->
+        val host = chain.request().url.host
+        if (host != "localhost" && host != "127.0.0.1" && host != "::1" && host != "[::1]") throw IOException("no network in tests")
+        chain.proceed(chain.request())
+    }).build()
+    private val fakes = ArrayList<FakeRelay>()
+    private val servers = ArrayList<MockWebServer>()
+    private val sessions = ArrayList<Session>()
+
+    /** What the fake belfry answers per path (status, body); anything else is a 404. */
+    private val answers = ConcurrentHashMap<String, Pair<Int, String>>()
+    private val calls = CopyOnWriteArrayList<RecordedRequest>()
+
+    private fun fake(): FakeRelay = FakeRelay(false).also { it.expect(8); fakes.add(it) }
+
+    private fun belfry(): String {
+        val server = MockWebServer().also { servers.add(it) }
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                calls.add(request)
+                val path = request.path?.substringBefore('?')?.removePrefix("/api/v1") ?: ""
+                val (status, body) = answers[path] ?: (404 to "{}")
+                return MockResponse().setResponseCode(status).setHeader("Content-Type", "application/json").setBody(body)
+            }
+        }
+        server.start()
+        return server.url("/api/v1").toString().removeSuffix("/")
+    }
+
+    @AfterTest
+    fun tearDown() {
+        sessions.forEach { it.stop() }
+        scope.cancel()
+        fakes.forEach { try { it.server.shutdown() } catch (e: Exception) { } }
+        servers.forEach { try { it.shutdown() } catch (e: Exception) { } }
+    }
+
+    private suspend fun until(what: String, timeoutMs: Long = 15_000, cond: suspend () -> Boolean) {
+        val ok = withTimeoutOrNull(timeoutMs) { while (!cond()) delay(20); true }
+        if (ok != true) fail("timed out waiting for: $what")
+    }
+
+    private fun bodyOf(path: String): List<String> = calls.filter { it.path?.removePrefix("/api/v1") == path }.map { it.body.clone().readUtf8() }
+
+    private suspend fun started(): Triple<Session, MemoryStore, Pair<FakeRelay, FakeRelay>> {
+        val g = fake(); val m = fake()
+        val base = belfry()
+        val c = Community.defaults("example.org").copy(groupsRelay = g.url, mainRelay = m.url, blossom = "http://localhost:9", apiBase = base)
+        val store = MemoryStore()
+        val s = Session(c, store, LocalSigner.random(), http, scope, false, { System.currentTimeMillis() / 1000 }, null, ZoneOffset.UTC).also { sessions.add(it) }
+        s.start()
+        until("in") { s.status.value.access == AccessState.IN && store.outbox().isEmpty() }
+        return Triple(s, store, g to m)
+    }
+
+    private fun MemoryStore.call(key: String): OutboxItem? = outbox().firstOrNull { it.callKey == key }
+
+    @Test
+    fun aUsernameIsClaimedFromTheOutboxAndGoesIntoTheProfileWhenTaken() = runBlocking<Unit> {
+        val (s, store, relays) = started()
+        val m = relays.second
+        // the belfry can't be reached yet: the claim waits, and a newer one replaces it
+        answers["/username"] = 503 to """{"error":"signer"}"""
+        s.claimUsername("Ana")
+        until("tried") { (store.call("username")?.tries ?: 0) > 0 }
+        s.claimUsername("bea")
+        assertEquals(1, store.outbox().count { it.callKey == "username" })
+        assertEquals("bea", s.pendingUsername())
+        assertTrue(s.world.value.all.none { it.kind == Outbox.CALL_KIND }, "a call is never an event")
+        // a name that can't be one is refused here, nothing queued
+        assertFailsWith<ActionException> { s.claimUsername("-x-") }
+        assertEquals("bea", s.pendingUsername())
+
+        // taken by the belfry: my address goes into my profile
+        answers["/username"] = 200 to """{"username":"bea","nip05":"bea@example.org"}"""
+        s.flush()
+        until("profile") { m.published.any { it.kind == 0 && parseJsonOrNull(it.content).obj()?.s("nip05") == "bea@example.org" } }
+        until("done") { store.call("username") == null }
+        assertNull(s.pendingUsername())
+        assertEquals("""{"username":"bea"}""", bodyOf("/username").last())
+    }
+
+    @Test
+    fun aRefusedUsernameStaysWithItsReason() = runBlocking<Unit> {
+        val (s, store, _) = started()
+        answers["/username"] = 409 to """{"error":"taken"}"""
+        s.claimUsername("ana")
+        until("refused") { store.call("username")?.status == OutboxStatus.FAILED }
+        assertEquals("taken", Outbox.refusalCode(store.call("username")?.error))
+        assertEquals("ana", s.pendingUsername())
+        assertEquals("That username is taken.", sh.belfry.core.net.BelfryApi.usernameWords("taken"))
+    }
+
+    @Test
+    fun aChannelsAddressIsQueuedAndTheAnswerKept() = runBlocking<Unit> {
+        val (s, store, _) = started()
+        answers["/mail-alias"] = 503 to "{}"
+        s.mailAlias.queueSet("general", "town")
+        until("tried") { (store.call("mail-alias:general")?.tries ?: 0) > 0 }
+        assertEquals("town", s.mailAlias.pending("general"))
+        // one of the channel's settings: refused, it marks the header
+        answers["/mail-alias"] = 409 to """{"error":"taken"}"""
+        s.flush()
+        until("refused") { store.call("mail-alias:general")?.status == OutboxStatus.FAILED }
+        assertEquals(1, s.world.value.failedSettings("general").size)
+        // back to automatic, taken: the answer is kept, the refused one is replaced
+        answers["/mail-alias"] = 200 to """{"channel":"general","alias":"general","address":"general@example.org","custom":false,"may_set":true}"""
+        s.mailAlias.queueSet("general", null)
+        until("kept") { s.mailAlias.infos.value["general"]?.address == "general@example.org" }
+        until("done") { store.call("mail-alias:general") == null }
+        assertTrue(s.world.value.failedSettings("general").isEmpty())
+        assertEquals("""{"channel":"general","alias":null}""", bodyOf("/mail-alias").last())
+    }
+
+    @Test
+    fun aRoleShowsAtOnceAndAnOlderBelfryGetsMyOwnRemoval() = runBlocking<Unit> {
+        val (s, store, relays) = started()
+        val g = relays.first
+        val ben = "b".repeat(64)
+        val key = MembersService.groupRoleKey("general", ben)
+        answers["/group-roles"] = 503 to "{}"
+        assertEquals(GroupRole.ADMIN, s.members.setGroupRole("general", ben, GroupRole.ADMIN))
+        until("tried") { (store.call(key)?.tries ?: 0) > 0 }
+        assertEquals(GroupRole.ADMIN, s.members.pendingGroupRole("general", ben))
+        // refused: no longer shown as given, the reason instead
+        answers["/group-roles"] = 403 to """{"error":"not_allowed"}"""
+        s.flush()
+        until("refused") { store.call(key)?.status == OutboxStatus.FAILED }
+        assertNull(s.members.pendingGroupRole("general", ben))
+        assertEquals("Only the admins can change this.", s.members.refusedGroupRole("general", ben))
+        // removing them on a belfry from before `removed` (404, no code): my own 9001, the call counts as done
+        answers["/group-roles"] = 404 to "{}"
+        s.members.removeFromGroup("general", ben)
+        until("my 9001") { g.published.any { it.kind == 9001 && it.tags.any { t -> t.size >= 2 && t[0] == "p" && t[1] == ben } } }
+        until("done") { store.call(key) == null }
+    }
+
+    @Test
+    fun refusalsInFixedWords() {
+        assertEquals("taken", Outbox.refusalCode("invalid: http 409 taken"))
+        assertNull(Outbox.refusalCode("invalid: http 403"))
+        assertNull(Outbox.refusalCode("http 503"))
+        assertNull(Outbox.refusalCode(null))
+        assertTrue(EventsApi.roleUnsupported("invalid: http 405"))
+        assertTrue(EventsApi.roleUnsupported("invalid: http 404"))
+        assertTrue(EventsApi.roleUnsupported("invalid: http 404 nope"))
+        assertFalse(EventsApi.roleUnsupported("invalid: http 404 not_in_group"))
+        assertFalse(EventsApi.roleUnsupported("invalid: http 403 not_allowed"))
+        assertFalse(EventsApi.roleUnsupported(null))
+        assertEquals("""{"channel":"g","pubkey":"p","role":"removed"}""", EventsApi.groupRoleBody("g", "p", "removed").toString())
+        val call = OutboxItem("c", Target.API, Outbox.CALL_KIND, "", listOf(listOf("d", "username")), 1, path = "/username", body = "{}")
+        assertTrue(call.isCall)
+        assertEquals("username", call.callKey)
+        assertFalse(call.isDecision)
+        val meta = OutboxItem("m", Target.API, 9002, "", listOf(listOf("h", "g")), 1, path = "/group-meta", body = "{}")
+        assertFalse(meta.isCall)
+        assertNull(meta.callKey)
+    }
+}

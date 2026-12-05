@@ -801,6 +801,9 @@ class BelfryApi(val community: Community, private val http: OkHttpClient) {
             "last_admin" to "A belfry needs at least one admin.",
             "not_admin" to "Only admins of the belfry can do this.",
         )
+        /** A username refusal in fixed words (a queued claim's code, UI-73). */
+        fun usernameWords(code: String?): String = USERNAME_ERRORS[code] ?: "The belfry did not take it. Try again."
+
         private val USERNAME_ERRORS = mapOf(
             "taken" to "That username is taken.",
             "invalid" to "A username is 1 to 30 lowercase letters, digits, dots, dashes or underscores.",

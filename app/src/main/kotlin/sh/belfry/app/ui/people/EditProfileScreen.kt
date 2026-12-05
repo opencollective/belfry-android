@@ -141,6 +141,7 @@ fun EditProfileScreen(onClose: () -> Unit) {
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
                 trailing = { Text("@$domain", fontSize = 15.sp, color = c.muted, maxLines = 1) },
             )
+            UsernameRefused()
         }
         Spacer(Modifier.height(14.dp))
         BelfryTextField(
@@ -158,10 +159,12 @@ fun EditProfileScreen(onClose: () -> Unit) {
             onClick = {
                 error = null
                 try {
+                    // UI-73: everything is saved at once; a new username is claimed on its own from the outbox and goes
+                    // into the profile when the belfry takes it (a refusal shows here next time)
                     val wanted = user.trim().lowercase()
-                    val address = if (own && wanted.isNotEmpty() && wanted != user0) session.setUsername(wanted) else null
-                    if (address != null || name.trim() != (p0?.name ?: "") || about.trim() != world.aboutOf(me)) {
-                        session.saveProfile(name.trim(), about.trim(), address)
+                    if (own && wanted.isNotEmpty() && wanted != user0) session.claimUsername(wanted)
+                    if (name.trim() != (p0?.name ?: "") || about.trim() != world.aboutOf(me)) {
+                        session.saveProfile(name.trim(), about.trim())
                     }
                     session.saveExtras(tags.toList(), share, place)
                     onClose()
@@ -172,4 +175,13 @@ fun EditProfileScreen(onClose: () -> Unit) {
             modifier = Modifier.fillMaxWidth().testTag("edit-save"),
         )
     }
+}
+
+/** A username claim the belfry refused (UI-73), in its fixed words; nothing while it waits or once it is taken. */
+@Composable
+internal fun UsernameRefused() {
+    val world = LocalWorld.current
+    val item = world.outboxItems.firstOrNull { it.callKey == "username" && it.status == sh.belfry.core.outbox.OutboxStatus.FAILED } ?: return
+    val asked = sh.belfry.core.nostr.parseJsonOrNull(item.body ?: "").let { (it as? kotlinx.serialization.json.JsonObject)?.get("username") as? kotlinx.serialization.json.JsonPrimitive }?.content ?: ""
+    ErrorLine("“$asked” was not saved: " + sh.belfry.core.net.BelfryApi.usernameWords(sh.belfry.core.outbox.Outbox.refusalCode(item.error)).replaceFirstChar { it.lowercase() })
 }
