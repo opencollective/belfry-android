@@ -76,7 +76,7 @@ object Outbox {
      * How a queued decision on a belfry or agent request shows meanwhile: nothing in the log (NIP-98's kind, never read
      * as an event); its `d` (`application:<id>`, `agent-request:<id>`) gives it a lane of its own.
      */
-    const val DECIDE_KIND = CALL_KIND
+    const val DECIDE_KIND = 27235
 
     /**
      * UI-73: a call to the belfry queued for its own sake (a username, a channel's address, a role…): NIP-98's kind, never
