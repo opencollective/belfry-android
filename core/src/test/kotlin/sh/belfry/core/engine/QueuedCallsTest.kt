@@ -88,7 +88,13 @@ class QueuedCallsTest {
         if (ok != true) fail("timed out waiting for: $what")
     }
 
-    private fun bodyOf(path: String): List<String> = calls.filter { it.path?.removePrefix("/api/v1") == path }.map { it.body.clone().readUtf8() }
+    /** The bodies sent to PATH, without their client_id (checked in [clientIds]). */
+    private fun bodyOf(path: String): List<String> = rawBodies(path).map { b ->
+        val o = parseJsonOrNull(b).obj() ?: return@map b
+        kotlinx.serialization.json.JsonObject(o - "client_id").toString()
+    }
+    private fun rawBodies(path: String): List<String> = calls.filter { it.path?.removePrefix("/api/v1") == path }.map { it.body.clone().readUtf8() }
+    private fun clientIds(path: String): List<String?> = rawBodies(path).map { parseJsonOrNull(it).obj()?.s("client_id") }
 
     private suspend fun started(): Triple<Session, MemoryStore, Pair<FakeRelay, FakeRelay>> {
         val g = fake(); val m = fake()
@@ -126,6 +132,12 @@ class QueuedCallsTest {
         until("done") { store.call("username") == null }
         assertNull(s.pendingUsername())
         assertEquals("""{"username":"bea"}""", bodyOf("/username").last())
+        // docs/retries.md: one client_id per item, the same on every try; none on a call that sets a state
+        val ids = clientIds("/username")
+        assertTrue(ids.all { it != null && Regex("^[A-Za-z0-9-]{8,64}$").matches(it) }, "$ids")
+        val bea = rawBodies("/username").filter { it.contains("\"bea\"") }.map { parseJsonOrNull(it).obj()?.s("client_id") }.toSet()
+        assertEquals(1, bea.size, "every try of one item carries the same client_id")
+        assertFalse(bea.single() in rawBodies("/username").filter { it.contains("\"ana\"") }.map { parseJsonOrNull(it).obj()?.s("client_id") }, "a new claim is a new client_id")
     }
 
     @Test
@@ -158,6 +170,7 @@ class QueuedCallsTest {
         until("done") { store.call("mail-alias:general") == null }
         assertTrue(s.world.value.failedSettings("general").isEmpty())
         assertEquals("""{"channel":"general","alias":null}""", bodyOf("/mail-alias").last())
+        assertTrue(clientIds("/mail-alias").all { it == null }, "a call that sets a state takes no client_id")
     }
 
     @Test
@@ -236,6 +249,31 @@ class QueuedCallsTest {
         s.remoteApps.disconnect("7")
         until("out") { bodyOf("/cards/c-1/retire").isNotEmpty() && bodyOf("/remote-apps/7/disconnect").isNotEmpty() }
         until("done") { store.outbox().none { it.isCall } }
+    }
+
+    @Test
+    fun aRepeatStillRunningIsAskedAgain() = runBlocking<Unit> {
+        val (s, store, _) = started()
+        answers["/username"] = 409 to """{"error":"in_progress"}"""
+        s.claimUsername("ana")
+        until("tried, still queued") { (store.call("username")?.tries ?: 0) > 0 }
+        assertEquals(OutboxStatus.QUEUED, store.call("username")?.status)
+        answers["/username"] = 200 to """{"username":"ana","nip05":"ana@example.org"}"""
+        s.flush()
+        until("done") { store.call("username") == null }
+        assertEquals(1, clientIds("/username").toSet().size, "every try carries the same client_id")
+    }
+
+    @Test
+    fun whichCallsTakeAClientId() {
+        for (p in listOf("/username", "/group-roles", "/group-meta", "/applications", "/agent-requests", "/group-requests/decide", "/agents", "/cards/AB12CD/retire", "/events/x/checkin", "/roles/r1", "/roles/r1/delete")) assertTrue(Outbox.takesClientId(p), p)
+        for (p in listOf("/mail-alias", "/notifications", "/me/follows", "/membership", "/remote-apps/7/disconnect", "/apply/verify", "/session/verify", null)) assertFalse(Outbox.takesClientId(p), "$p")
+        assertEquals("local-0123456789abcdef", Outbox.clientId("local-0123456789abcdef"))
+        val odd = Outbox.clientId("local demo settings!")
+        assertTrue(Regex("^[A-Za-z0-9-]{8,64}$").matches(odd))
+        assertEquals(odd, Outbox.clientId("local demo settings!"))
+        assertTrue(Outbox.httpOutcome(409, "in_progress", "/username") is sh.belfry.core.outbox.SendOutcome.Error)
+        assertEquals(sh.belfry.core.outbox.ErrorClass.RETRY, Outbox.classify((Outbox.httpOutcome(409, "in_progress", "/username") as sh.belfry.core.outbox.SendOutcome.Error).message))
     }
 
     @Test

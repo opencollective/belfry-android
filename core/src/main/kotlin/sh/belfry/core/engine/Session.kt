@@ -2464,7 +2464,9 @@ class Session(
         // the demo plays the belfry: it publishes what the call asked for (a 9002 as its groups key)
         if (localOnly) return SendOutcome.Ok(Demo.groups.signNow(EventTemplate(item.kind, item.content, item.tags, clock())))
         val path = item.path ?: return SendOutcome.Error("invalid: no path")
-        val body = parseJsonOrNull(item.body ?: "{}") as? JsonObject ?: return SendOutcome.Error("invalid: body")
+        val body0 = parseJsonOrNull(item.body ?: "{}") as? JsonObject ?: return SendOutcome.Error("invalid: body")
+        // docs/retries.md: one client_id per item, the same on every try (a repeat gets the first answer)
+        val body = if (Outbox.takesClientId(path) && "client_id" !in body0) JsonObject(body0 + ("client_id" to JsonPrimitive(Outbox.clientId(item.localId)))) else body0
         return try {
             val (status, answer) = api().signedFetch(signer, community.apiBase + path, "POST", body)
             val out = Outbox.httpOutcome(status, answer?.s("error"), path)

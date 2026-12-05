@@ -86,6 +86,31 @@ object Outbox {
      */
     const val CALL_KIND = 27235
 
+    /**
+     * docs/retries.md (SRV-69, server 0f668f9): the writes that take a `client_id`, so a repeat gets the first answer
+     * instead of acting twice. Only these: on a path that also reads it would freeze the reading, and the calls that set a
+     * state (`/membership`, `/mail-alias`, `/notifications`, `/me/follows`, `/remote-apps/<id>/disconnect`) say so again anyway.
+     */
+    fun takesClientId(path: String?): Boolean {
+        val p = path ?: return false
+        return p in CLIENT_ID_PATHS || CLIENT_ID_PATTERNS.any { it.matches(p) }
+    }
+
+    private val CLIENT_ID_PATHS = setOf(
+        "/roles", "/member-roles", "/places", "/meeting-guests", "/meeting-guests/transfer", "/channel-invites", "/channel-guests",
+        "/invites", "/guest/save", "/applications", "/agent-requests", "/agents", "/admins", "/username", "/welcome",
+        "/message-delete", "/group-roles", "/group-meta", "/group-requests/decide", "/group-delete", "/remote-apps", "/push/devices",
+        "/website/publish",
+    )
+    private val CLIENT_ID_PATTERNS = listOf(
+        Regex("^/roles/[^/]+(/delete)?$"), Regex("^/events/[^/]+/(join|apply|decide|checkin)$"), Regex("^/cards/[^/]+/(claim|retire)$"),
+    )
+
+    /** An item's `client_id`: its local id when that is one (8–64 of A-Z a-z 0-9 -), else a hash of it. The same on every try. */
+    fun clientId(localId: String): String =
+        if (Regex("^[A-Za-z0-9-]{8,64}$").matches(localId)) localId
+        else "c-" + sh.belfry.core.crypto.sha256Hex(localId).take(40)
+
     /** How long a change to a state may wait in the outbox before it is dropped rather than sent ([tooOld]). */
     const val SET_MAX_AGE_S = 24 * 3600L
 
@@ -114,6 +139,8 @@ object Outbox {
      */
     fun httpOutcome(status: Int, code: String?, path: String? = null): SendOutcome = when {
         status in 200..299 -> SendOutcome.Ok(null)
+        // docs/retries.md: the first try with this client_id still runs: ask again later
+        status == 409 && code == "in_progress" -> SendOutcome.Error("http 409 in_progress")
         // a decision someone (or this one, sent before) made already, or a request that is gone: done
         status in 400..499 && code != null && code in (DECIDE_DONE[path] ?: emptySet()) -> SendOutcome.Ok(null)
         status in 400..499 && status !in HTTP_MAY_PASS -> SendOutcome.Error("invalid: http $status" + (code?.takeIf { it.isNotEmpty() }?.let { " $it" } ?: ""))

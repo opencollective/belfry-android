@@ -248,6 +248,9 @@ minSdk 26, JDK 17.
   Held as waiting calls on the lead's word until the canvas's clock mark: an agent's `reads`, revoking a session / removing a
   device, `/admins`. Not queued (not safe twice, or only the belfry can make it): invite links, applying, mail-forward set /
   resend, meeting guests without e-mail, guest save, card claim, roles create / delete, agents add / remove.
+- `client_id` (docs/retries.md, SRV-69, server 0f668f9): `Session.sendApi` adds `Outbox.clientId(localId)` (the same on every
+  try) to the body of a queued call whose path `Outbox.takesClientId` (the doc's list of writes only; never a path that also
+  reads, never a call that sets a state, never a code step). 409 `in_progress` = try again later (`Outbox.httpOutcome`).
 - The sync log (UI-75): `core/outbox/SyncLog.kt` (`SyncLog`, `SyncRecord`, `SyncState`, every word in `SyncWords`: never content,
   a relay's reason only by its first word) → `Session.sync` (newest first, 500 kept, store `sync-log`, saved at most every 5 s).
   Fed by `Session.rebuild` (every new outbox item: waiting), the flush (sent / confirmed, refused, retrying), `discard`
