@@ -86,6 +86,21 @@ object Outbox {
      */
     const val CALL_KIND = 27235
 
+    /** How long a change to a state may wait in the outbox before it is dropped rather than sent ([tooOld]). */
+    const val SET_MAX_AGE_S = 24 * 3600L
+
+    /**
+     * A call that sets something to a state (a username, a channel's address or settings, a role) queued over a day ago:
+     * sending it now could undo a newer change made elsewhere, so it is dropped (the lead, 2026-12-05). Decisions on
+     * requests, messages and everything else keep waiting.
+     */
+    fun tooOld(item: OutboxItem, now: Long): Boolean {
+        if (item.target != Target.API || now - item.createdAt <= SET_MAX_AGE_S) return false
+        if (item.path == "/group-meta") return true
+        val key = item.callKey ?: return false
+        return key == "username" || key.startsWith("mail-alias:") || key.startsWith("group-role:")
+    }
+
     /** The code of a final refusal (`invalid: http 409 taken` → `taken`), else null. */
     fun refusalCode(error: String?): String? {
         val m = Regex("^invalid: http \\d{3} ([a-z_]+)").find(error ?: "") ?: return null

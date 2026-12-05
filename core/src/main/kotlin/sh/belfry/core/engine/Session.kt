@@ -986,6 +986,10 @@ class Session(
 
     /** Each send's steps and timing, the last 20 (About Belfry → Diagnostics; SPEC 19.50). No content. */
     val trace = SendTrace({ Relay.nowMs() }, zone = zone)
+
+    /** UI-75: what this app sent and received and how each one went (newest first), for the log screen. */
+    internal val syncLog = sh.belfry.core.outbox.SyncLog(store.get(K_SYNC_LOG), { store.set(K_SYNC_LOG, it) })
+    val sync: StateFlow<List<sh.belfry.core.outbox.SyncRecord>> get() = syncLog.records
     /** Sends not out yet: since when and what they are doing (by direct message id, else outbox local id). */
     val sending: StateFlow<Map<String, SendProgress>> get() = trace.progress
 
@@ -1150,6 +1154,9 @@ class Session(
 
     private fun rebuild() {
         val box = store.outbox()
+        val now = clock()
+        for (o in box) syncLog.waiting(o, now)
+        syncLog.saveIfDue(now)
         val w = synchronized(rebuildLock) { buildWorld(_world.value, box).also { _world.value = it } }
         countOutbox(box)
         askWhoisAbout(w)
@@ -1254,6 +1261,7 @@ class Session(
         if (events.isEmpty()) return
         val fresh = store.addEvents(events)
         if (fresh.isEmpty()) return
+        syncLog.received(fresh, clock())
         synchronized(logLock) { log.addAll(fresh); fresh.mapTo(logIds) { it.id } }
         dm.offer(fresh)
         readSync.offer(fresh)
@@ -2034,6 +2042,7 @@ class Session(
     suspend fun discard(localId: String) = withContext(Dispatchers.Default) {
         val item = store.outbox().firstOrNull { it.localId == localId } ?: return@withContext
         store.dropOutbox(localId)
+        syncLog.cancelled(item, clock())
         trace.forget(item.dm ?: item.localId)
         item.attachments.forEach { store.dropBlob(it.blobKey) }
         rebuild()
@@ -2128,6 +2137,11 @@ class Session(
             val stalledTargets = HashSet<Target>()
             do {
                 again = false
+                // a change to a state queued over a day ago is not sent: it would undo newer ones (the lead, 2026-12-05)
+                for (o in store.outbox()) if (Outbox.tooOld(o, clock())) {
+                    store.dropOutbox(o.localId)
+                    syncLog.dropped(o, sh.belfry.core.outbox.SyncWords.TOO_OLD, clock())
+                }
                 val queued = store.outbox().filter { !held(it) && it.target !in stalledTargets }
                 if (queued.none { it.status == OutboxStatus.QUEUED }) break
                 if (!localOnly && !_status.value.online) break
@@ -2163,6 +2177,10 @@ class Session(
                     outcome
                 } }
                 for (s in result.sent) if (s.item.localId !in handled) sent(s.item, signedNow[s.item.localId] ?: s.item.signed ?: s.item.signedOnce) // duplicates: out already
+                val logNow = clock()
+                for (s in result.sent) syncLog.sent(s.item, logNow)
+                for (f in result.failed) syncLog.refused(f, f.error, logNow)
+                for (left in result.items) if (left.status == OutboxStatus.QUEUED && left.tries > (before[left.localId]?.tries ?: 0)) syncLog.retrying(left, left.error, logNow)
                 for (left0 in result.items) {
                     // a plain item signed in this pass keeps that event for its next tries (never signed again, UI-66)
                     val left = signedPlain[left0.localId]?.takeIf { left0.signedOnce == null && left0.signed == null }?.let { left0.copy(signedOnce = it) } ?: left0
@@ -3608,6 +3626,8 @@ class Session(
         /** Demo-only picture addresses: `https://blob.local/<blob key>` (see [localBlob]). */
         const val LOCAL_BLOB = "https://blob.local/"
         const val K_BRIDGE = "bridge-key"
+        /** UI-75: the sync log ([sh.belfry.core.outbox.SyncLog]). */
+        const val K_SYNC_LOG = "sync-log"
         const val K_GROUPS_KEY = "groups-key"
         /** Set once the groups relay sent everything it shows a member (see [GroupFilters]). */
         const val K_GROUPS_FULL = "groups-full-1"

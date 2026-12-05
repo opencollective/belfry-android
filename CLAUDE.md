@@ -236,6 +236,12 @@ minSdk 26, JDK 17.
   address), `MembersService.setGroupRole` / `removeFromGroup` / `pendingGroupRole` / `refusedGroupRole` (the profile's "In <group>"
   shows the new role at once). The visible pending-value pattern (the new value under the old one with its tick) waits for the
   "Local first" canvas.
+- The sync log (UI-75): `core/outbox/SyncLog.kt` (`SyncLog`, `SyncRecord`, `SyncState`, every word in `SyncWords`: never content,
+  a relay's reason only by its first word) → `Session.sync` (newest first, 500 kept, store `sync-log`, saved at most every 5 s).
+  Fed by `Session.rebuild` (every new outbox item: waiting), the flush (sent / confirmed, refused, retrying), `discard`
+  (cancelled), `addToLog` (received, batches within 10 s merged) and the day rule: a change to a state queued over a day ago
+  (`Outbox.tooOld`: `/group-meta`, `username`, `mail-alias:`, `group-role:`) is dropped, not sent. Receipts are never recorded.
+  Try again / Cancel on a record = `Session.retry` / `discard` with its id (`SyncRecord.open`). The screen waits for the canvas.
 
 - Round 6 (2026-11-18, SPEC 19.41 / 19.42): `core/model/Round6.kt` (visibility with periods,
   closed channels, `NotifyChoice`, proposal options / turnout / versions); `ui/info/NotifySheet.kt`
