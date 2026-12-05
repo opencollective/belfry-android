@@ -242,6 +242,12 @@ minSdk 26, JDK 17.
   address), `MembersService.setGroupRole` / `removeFromGroup` / `pendingGroupRole` / `refusedGroupRole` (the profile's "In <group>"
   shows the new role at once). The visible pending-value pattern (the new value under the old one with its tick) waits for the
   "Local first" canvas.
+- Queued since the lead's go (2026-12-05), each recorded at once in its kept copy: `Session.setNotifications` (key per switch /
+  channel, the answer kept with what still waits on top), `setFollow` (`/me/follows` at its usual place; key `follow:<channel>`),
+  `renameAgent`, `MembersService.setMembership` (`tookMembership`), `GroupCardService.retire`, `RemoteAppsService.disconnect`.
+  Held as waiting calls on the lead's word until the canvas's clock mark: an agent's `reads`, revoking a session / removing a
+  device, `/admins`. Not queued (not safe twice, or only the belfry can make it): invite links, applying, mail-forward set /
+  resend, meeting guests without e-mail, guest save, card claim, roles create / delete, agents add / remove.
 - The sync log (UI-75): `core/outbox/SyncLog.kt` (`SyncLog`, `SyncRecord`, `SyncState`, every word in `SyncWords`: never content,
   a relay's reason only by its first word) → `Session.sync` (newest first, 500 kept, store `sync-log`, saved at most every 5 s).
   Fed by `Session.rebuild` (every new outbox item: waiting), the flush (sent / confirmed, refused, retrying), `discard`

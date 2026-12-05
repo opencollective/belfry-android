@@ -190,6 +190,55 @@ class QueuedCallsTest {
     }
 
     @Test
+    fun settingsChangeAtOnceAndGoFromTheOutbox() = runBlocking<Unit> {
+        val (s, store, _) = started()
+        answers["/notifications"] = 503 to "{}"
+        answers["/me/follows"] = 503 to "{}"
+        answers["/membership"] = 503 to "{}"
+        answers["/agents"] = 503 to "{}"
+        val ana = "a".repeat(64)
+
+        // offline-like: everything shows at once, the calls wait
+        val n = s.setNotifications(kotlinx.serialization.json.buildJsonObject { put("dms", kotlinx.serialization.json.JsonPrimitive(false)) })
+        assertFalse(n.dms)
+        assertEquals(false, s.keptNotificationSettings()?.dms)
+        assertEquals("weekly", s.setFollow("general", "weekly"))
+        assertEquals("vouches", s.members.setMembership(accept = "vouches").accept)
+        s.renameAgent(ana, "Robo")
+        assertEquals("Robo", s.community.agentNames[ana])
+        until("all queued") { listOf("notifications:dms", "follow:general", "membership:accept", "agent-name:$ana").all { k -> store.call(k) != null } }
+        // a newer change of the same switch replaces the queued one
+        s.setNotifications(kotlinx.serialization.json.buildJsonObject { put("dms", kotlinx.serialization.json.JsonPrimitive(true)) })
+        assertEquals(1, store.outbox().count { it.callKey == "notifications:dms" })
+        assertEquals(true, s.keptNotificationSettings()?.dms)
+
+        // the belfry answers: its word is kept
+        answers["/notifications"] = 200 to """{"dms":true,"mentions":false}"""
+        answers["/me/follows"] = 200 to """{"channel":"general","frequency":"weekly","state":"active"}"""
+        answers["/membership"] = 200 to """{"invite":"members","accept":"vouches","vouches":2}"""
+        answers["/agents"] = 200 to """{"name":"Robo"}"""
+        s.flush()
+        until("all out") { store.outbox().none { it.isCall } }
+        until("mentions from the answer") { s.keptNotificationSettings()?.mentions == false }
+        assertEquals("""{"set":{"dms":true}}""", bodyOf("/notifications").last())
+        assertEquals("""{"channel":"general","frequency":"weekly"}""", bodyOf("/me/follows").last())
+        assertEquals("""{"accept":"vouches"}""", bodyOf("/membership").last())
+        assertEquals("""{"pubkey":"$ana","name":"Robo"}""", bodyOf("/agents").last())
+        assertEquals(2, s.members.membership.value.vouches)
+    }
+
+    @Test
+    fun aCardRetiredAndAnAppDisconnectedGoAtOnce() = runBlocking<Unit> {
+        val (s, store, _) = started()
+        answers["/cards/c-1/retire"] = 200 to """{"state":"retired"}"""
+        answers["/remote-apps/7/disconnect"] = 200 to """{"ok":true}"""
+        s.groupCards.retire(sh.belfry.core.net.GroupCard("c-1", false, "Sam", "b".repeat(64), 3))
+        s.remoteApps.disconnect("7")
+        until("out") { bodyOf("/cards/c-1/retire").isNotEmpty() && bodyOf("/remote-apps/7/disconnect").isNotEmpty() }
+        until("done") { store.outbox().none { it.isCall } }
+    }
+
+    @Test
     fun refusalsInFixedWords() {
         assertEquals("taken", Outbox.refusalCode("invalid: http 409 taken"))
         assertNull(Outbox.refusalCode("invalid: http 403"))

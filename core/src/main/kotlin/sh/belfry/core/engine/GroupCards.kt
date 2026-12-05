@@ -31,7 +31,8 @@ class GroupCardService internal constructor(private val s: Session) {
     /** Retires CARD. Throws [ActionException] with fixed words ([sh.belfry.core.net.GroupCards.ERRORS]). */
     suspend fun retire(card: GroupCard) {
         if (demo) { s.checkWrite(); demoRetired.add(card.id); return }
-        s.apiCall(write = true) { GroupCardApi(it, s.signer).retire(card.id) }
+        // UI-73: gone from the section at once, `POST /cards/<id>/retire` from the outbox (a repeat answers retired again)
+        s.queueCall("/cards/" + java.net.URLEncoder.encode(card.id, "UTF-8").replace("+", "%20") + "/retire", kotlinx.serialization.json.JsonObject(emptyMap()), "card-retire:${card.id}")
         Kept.obj(s.store, Kept.GROUP_CARDS)?.keys?.forEach { g -> if (Kept.card(s.store, g)?.value?.id == card.id) Kept.keepCard(s.store, g, null) }
     }
 

@@ -47,9 +47,9 @@ class RemoteAppsService internal constructor(private val s: Session) {
 
     suspend fun disconnect(id: String) {
         if (demo) { _apps.value = _apps.value.orEmpty().filter { it.id != id }; return }
-        api(write = true) { it.disconnect(id) }
+        // UI-73: gone from the list at once, `POST /remote-apps/<id>/disconnect` from the outbox (a repeat answers ok)
+        s.queueCall("/remote-apps/" + java.net.URLEncoder.encode(id, "UTF-8") + "/disconnect", kotlinx.serialization.json.JsonObject(emptyMap()), "remote-app-off:$id")
         keep(_apps.value.orEmpty().filter { it.id != id })
-        try { refresh() } catch (e: Exception) { }
     }
 
     private fun keep(list: List<RemoteApp>) {

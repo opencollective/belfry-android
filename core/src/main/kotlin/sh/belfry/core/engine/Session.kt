@@ -2521,6 +2521,25 @@ class Session(
                 }
             }
             "/mail-alias" -> mailAlias.took(answer)
+            "/notifications" -> if (answer != null) {
+                // the belfry's word, with what is still queued on top of it
+                var got = try { sh.belfry.core.push.NotificationSettings.parse(answer) } catch (e: Exception) { null }
+                if (got != null) {
+                    for (o in store.outbox()) if (o.localId != item.localId && o.callKey?.startsWith("notifications:") == true) {
+                        parseJsonOrNull(o.body ?: "").obj()?.get("set").obj()?.let { got = got!!.merged(it) }
+                    }
+                    try { store.set(K_NOTIF_SETTINGS, got!!.toJson().toString()) } catch (e: Exception) { }
+                }
+            }
+            "/me/follows" -> {
+                val channel = parseJsonOrNull(item.body ?: "").obj()?.s("channel")
+                if (channel != null && answer != null && store.outbox().none { it.localId != item.localId && it.callKey == "follow:$channel" }) {
+                    val f = answer.s("frequency")
+                    keepFollow(channel, if (answer.s("state") == "active" && f in setOf("asap", "daily", "weekly", "monthly")) f else null)
+                }
+            }
+            "/agents" -> launchSafely { refreshCommunity() }
+            "/membership" -> members.tookMembership(answer)
         }
     }
 
@@ -3263,10 +3282,16 @@ class Session(
     suspend fun setNotifications(set: kotlinx.serialization.json.JsonObject): sh.belfry.core.push.NotificationSettings {
         guard()
         if (localOnly) { demoNotifications = demoNotifications.merged(set); return demoNotifications }
-        val got = call { it.notifications(signer, set) }
-        try { store.set(K_NOTIF_SETTINGS, got.toJson().toString()) } catch (e: Exception) { }
-        return got
+        // UI-73: recorded at once (the kept copy), sent from the outbox; the belfry's answer is kept when it comes
+        val next = (keptNotificationSettings() ?: sh.belfry.core.push.NotificationSettings()).merged(set)
+        try { store.set(K_NOTIF_SETTINGS, next.toJson().toString()) } catch (e: Exception) { }
+        queueCall("/notifications", buildJsonObject { put("set", set) }, notificationsKey(set))
+        return next
     }
+
+    /** One queued notifications change per switch or channel: a newer one for the same replaces it. */
+    private fun notificationsKey(set: kotlinx.serialization.json.JsonObject): String =
+        "notifications:" + set.entries.sortedBy { it.key }.joinToString(",") { (k, v) -> (v as? kotlinx.serialization.json.JsonObject)?.keys?.sorted()?.joinToString(",") { "$k.$it" } ?: k }
 
     /** My own agents and how many I may have (kept for [keptMyAgents]). Throws [ActionException]. */
     suspend fun myAgents(): MyAgents {
@@ -3303,10 +3328,10 @@ class Session(
         guard()
         val n = name.trim()
         if (!sh.belfry.core.model.Profiles.nameOk(n)) throw ActionException("invalid_name", sh.belfry.core.model.Profiles.NAME_LIMIT)
-        val back = if (localOnly) n else call { it.renameAgent(signer, pubkey, n) }
-        community = community.copy(agentNames = community.agentNames + (pubkey to (back?.takeIf { it.isNotBlank() } ?: n)))
+        // UI-73: the name shows at once; `POST /agents {pubkey, name}` from the outbox, belfry.json follows its answer
+        if (!localOnly) queueCall("/agents", buildJsonObject { put("pubkey", JsonPrimitive(pubkey)); put("name", JsonPrimitive(n)) }, "agent-name:$pubkey")
+        community = community.copy(agentNames = community.agentNames + (pubkey to n))
         rebuild()
-        if (!localOnly) launchSafely { refreshCommunity() }
     }
 
     /** Who USERNAME is on this belfry (a profile link, UI-68). */
@@ -3553,7 +3578,20 @@ class Session(
             if (choice == "stop") demoFollows.remove(channel) else demoFollows[channel] = choice
             return demoFollows[channel]
         }
+        // UI-73: from the outbox when the belfry takes follows at its usual place; recorded at once
+        if (community.follows == community.apiBase + "/me/follows") {
+            val now = if (choice == "stop") null else choice
+            keepFollow(channel, now)
+            queueCall("/me/follows", buildJsonObject { put("channel", JsonPrimitive(channel)); put("frequency", JsonPrimitive(choice)) }, "follow:$channel")
+            return now
+        }
         val res = call { it.setFollow(signer, channel, choice) }
+        keepFollow(channel, res)
+        return res
+    }
+
+    /** CHANNEL's follow in the kept copy (null = not following). */
+    private fun keepFollow(channel: String, res: String?) {
         try {
             val o = parseJsonOrNull(store.get(K_FOLLOWS) ?: "").obj()
             if (o != null) {
@@ -3566,7 +3604,6 @@ class Session(
                 }.toString())
             }
         } catch (e: Exception) { }
-        return res
     }
 
     /**

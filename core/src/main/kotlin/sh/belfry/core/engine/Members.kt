@@ -155,12 +155,25 @@ class MembersService internal constructor(private val s: Session) {
         return m
     }
 
+    /** UI-73: shown at once, `POST /membership` from the outbox (absolute values: safe twice); the belfry's answer is kept. */
     suspend fun setMembership(invite: String? = null, accept: String? = null, vouches: Int? = null): MembershipSettings {
-        val m = if (demo) _membership.value.let { it.copy(invite = invite ?: it.invite, accept = accept ?: it.accept, vouches = (vouches ?: it.vouches).coerceIn(1, 5)) }
-        else api { it.setMembership(invite, accept, vouches) }
+        val m = _membership.value.let { it.copy(invite = invite ?: it.invite, accept = accept ?: it.accept, vouches = (vouches ?: it.vouches).coerceIn(1, 5)) }
+        if (!demo) s.queueCall("/membership", kotlinx.serialization.json.buildJsonObject {
+            if (invite != null) put("invite", kotlinx.serialization.json.JsonPrimitive(invite))
+            if (accept != null) put("accept", kotlinx.serialization.json.JsonPrimitive(accept))
+            if (vouches != null) put("vouches", kotlinx.serialization.json.JsonPrimitive(vouches))
+        }, "membership:" + listOfNotNull(invite?.let { "invite" }, accept?.let { "accept" }, vouches?.let { "vouches" }).joinToString(","))
         _membership.value = m
         s.store.set(K_MEMBERSHIP, m.toJson().toString())
         return m
+    }
+
+    /** The belfry's answer to a queued membership change, kept unless another change still waits. */
+    internal fun tookMembership(answer: JsonObject?) {
+        if (answer == null || s.store.outbox().any { it.callKey?.startsWith("membership:") == true && it.status == sh.belfry.core.outbox.OutboxStatus.QUEUED }) return
+        val m = try { MembershipSettings.parse(answer) } catch (e: Exception) { return }
+        _membership.value = m
+        s.store.set(K_MEMBERSHIP, m.toJson().toString())
     }
 
     // ---- requests to join (people, agents) ----
