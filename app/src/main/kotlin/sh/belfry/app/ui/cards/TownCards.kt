@@ -215,12 +215,13 @@ fun StewardCardSection(g: Group) {
     val session = LocalSession.current
     val c = Belfry.colors
     if (!world.canAdmin(g)) return
-    var card by remember(g.id) { mutableStateOf<GroupCard?>(null) }
+    // UI-72: the card as last answered here at once; the belfry's answer replaces it
+    var card by remember(g.id) { mutableStateOf(session.groupCards.kept(g.id)?.value) }
     var retired by remember(g.id) { mutableStateOf(false) }
     var asking by remember(g.id) { mutableStateOf(false) }
     var qr by remember(g.id) { mutableStateOf(false) }
     LaunchedEffect(g.id) {
-        card = try { session.groupCards.forGroup(g.id) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+        card = try { session.groupCards.forGroup(g.id) } catch (e: CancellationException) { throw e } catch (e: Exception) { card }
     }
     val gc = card ?: return
     val word = if (gc.topic) "topic" else "group"

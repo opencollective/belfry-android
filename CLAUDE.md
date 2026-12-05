@@ -213,6 +213,18 @@ minSdk 26, JDK 17.
   (`withoutQueued`), except a row the belfry marks `failed` (only `/applications` answers before its work; its failure wins). A group's is its 9000 / 9001 with `h` + `p` (shown at once); a refused one shows nothing, the request is
   back. `decided` / `not_found` / `in_already` / `no_request` count as sent (`Outbox.httpOutcome(…, path)`). `BelfryRequest.failed`
   (the belfry could not carry it out) is read; its mark waits for the board.
+- Kept lists (UI-72 "Local first"): what the belfry answers to a read a screen draws from is kept in the session's `Store`
+  (per account already: no `Slots.key`) and the screen shows it at once, refreshing behind it; a refresh with no answer keeps
+  it silently (an error shows only on an empty screen). `core/engine/Kept.kt` holds the keys and writes each list in the
+  belfry's own shape, read back through the same parser (bad JSON = nothing kept; never a token, code or ticket):
+  `kept-requests` / `kept-agent-requests` (`MembersService.requests` / `agentRequests`: stored after `withoutQueued`, again on
+  each decide / vouch; a refusal `not_admin` / `not_vouching` / `not_here` stores empty, `REFUSED_FOR_ME`), `kept-sessions`
+  (`Session.keptSessions`, `Enc3View.keptSessions`), `kept-my-agents` (`keptMyAgents`), `kept-remote-apps`
+  (`RemoteAppsService.apps` starts from it), `kept-mail-forwards` (per channel, `keptMailForward`), `kept-group-cards` (per
+  group, `GroupCardService.kept`), `kept-public-events` (without `me` / `viewer`), plus the older `public-charter`
+  (`keptCharterToApply`), `notif-settings` (`keptNotificationSettings`) and `follows` (`keptFollows`). `KeptAnswer(value)`
+  tells "none" from "never read". Not kept: the check-in attendee list (ticket codes; live at the door). A new read a screen
+  draws from gets the same: a `kept-…` key, a `kept…()` reader, the copy stored on each success. Tests `KeptListsTest`.
 
 - Round 6 (2026-11-18, SPEC 19.41 / 19.42): `core/model/Round6.kt` (visibility with periods,
   closed channels, `NotifyChoice`, proposal options / turnout / versions); `ui/info/NotifySheet.kt`

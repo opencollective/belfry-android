@@ -74,11 +74,15 @@ class MembersService internal constructor(private val s: Session) {
     private val _membership = MutableStateFlow(stored(K_MEMBERSHIP)?.let { MembershipSettings.parse(it) } ?: MembershipSettings())
     val membership: StateFlow<MembershipSettings> = _membership
 
-    private val _requests = MutableStateFlow<List<BelfryRequest>>(emptyList())
-    /** People asking to join the belfry (stewards; members while it accepts by vouches). */
+    private val _requests = MutableStateFlow(
+        withoutQueued(Kept.read(s.store, Kept.REQUESTS, Kept::requests) ?: emptyList(), queuedDecisions()),
+    )
+    /** People asking to join the belfry (stewards; members while it accepts by vouches). Kept copy first (UI-72). */
     val requests: StateFlow<List<BelfryRequest>> = _requests
 
-    private val _agentRequests = MutableStateFlow<List<AgentRequest>>(emptyList())
+    private val _agentRequests = MutableStateFlow(
+        (Kept.read(s.store, Kept.AGENT_REQUESTS, Kept::agentRequests) ?: emptyList()).let { l -> val q = queuedDecisions(); l.filter { "agent-request:${it.id}" !in q } },
+    )
     val agentRequests: StateFlow<List<AgentRequest>> = _agentRequests
 
     private val _directory = MutableStateFlow(parseDirectory(stored(K_DIRECTORY)))
@@ -95,7 +99,7 @@ class MembersService internal constructor(private val s: Session) {
     /** The charter for those who can't read its group (guests, applicants). */
     val publicCharter: StateFlow<List<Agreement>> = _publicCharter
 
-    private val _publicEvents = MutableStateFlow<List<ApiEvent>>(emptyList())
+    private val _publicEvents = MutableStateFlow(Kept.read(s.store, Kept.PUBLIC_EVENTS) { Kept.publicEvents(it, s.community.domain) } ?: emptyList())
     /** The belfry's public events (a guest's Calendar). */
     val publicEvents: StateFlow<List<ApiEvent>> = _publicEvents
 
@@ -161,16 +165,37 @@ class MembersService internal constructor(private val s: Session) {
 
     // ---- requests to join (people, agents) ----
 
-    /** Both lists, as far as I may see them (best effort: a member who can't see one gets it empty). */
+    /**
+     * Both lists, as far as I may see them (best effort: a member who can't see one gets it empty). Each is kept (UI-72) as
+     * shown: after the queued decisions are left out. A refusal for who I am (not_admin, not_vouching, not_here) empties the
+     * kept copy; no answer (offline, a timeout, a 5xx) keeps it.
+     */
     suspend fun refreshRequests() {
         if (demo) {
             if (_requests.value.isEmpty() && world.isCommunityAdmin) _requests.value = DEMO_REQUESTS
             if (_agentRequests.value.isEmpty() && world.isCommunityAdmin) _agentRequests.value = DEMO_AGENTS
             return
         }
-        try { _requests.value = withoutQueued(api(write = false) { it.applications() }, queuedDecisions()) }
-        catch (e: ActionException) { if (e.code == "not_admin" || e.code == "not_vouching" || e.code == "not_here") _requests.value = emptyList() }
-        if (world.isCommunityAdmin) try { _agentRequests.value = api(write = false) { it.agentRequests() }.let { l -> val q = queuedDecisions(); l.filter { "agent-request:${it.id}" !in q } } } catch (e: ActionException) { }
+        var notAdmin = false
+        try { setRequests(withoutQueued(api(write = false) { it.applications() }, queuedDecisions())) }
+        catch (e: ActionException) {
+            if (e.code in REFUSED_FOR_ME) setRequests(emptyList())
+            notAdmin = e.code == "not_admin" || e.code == "not_here"
+        }
+        if (world.isCommunityAdmin) {
+            try { setAgentRequests(api(write = false) { it.agentRequests() }.let { l -> val q = queuedDecisions(); l.filter { "agent-request:${it.id}" !in q } }) }
+            catch (e: ActionException) { if (e.code in REFUSED_FOR_ME) setAgentRequests(emptyList()) }
+        } else if (notAdmin) setAgentRequests(emptyList())
+    }
+
+    private fun setRequests(list: List<BelfryRequest>) {
+        _requests.value = list
+        if (!demo) Kept.put(s.store, Kept.REQUESTS, Kept.requestsJson(list))
+    }
+
+    private fun setAgentRequests(list: List<AgentRequest>) {
+        _agentRequests.value = list
+        if (!demo) Kept.put(s.store, Kept.AGENT_REQUESTS, Kept.agentRequestsJson(list))
     }
 
     /** The decisions still waiting in the outbox (UI-71): a refreshed list never puts their rows back. A refused one shows again. */
@@ -184,21 +209,21 @@ class MembersService internal constructor(private val s: Session) {
      */
     suspend fun decide(r: BelfryRequest, approve: Boolean) {
         if (!demo) s.queueApi(Outbox.DECIDE_APPLICATION, MembersApi.decideBody(r.id, approve), Outbox.DECIDE_KIND, listOf(listOf("d", "application:${r.id}")))
-        _requests.value = _requests.value.filter { it.id != r.id }
+        setRequests(_requests.value.filter { it.id != r.id })
     }
 
     /** Vouch (or take it back); true when they got in by it. */
     suspend fun vouch(r: BelfryRequest, on: Boolean): Boolean {
         val accepted = if (demo) false else api { it.vouchApplication(r.id, on) }
-        _requests.value = if (accepted) _requests.value.filter { it.id != r.id }
-        else _requests.value.map { if (it.id == r.id) it.copy(vouched = on, vouches = (it.vouches + if (on) 1 else -1).coerceAtLeast(0)) else it }
+        setRequests(if (accepted) _requests.value.filter { it.id != r.id }
+        else _requests.value.map { if (it.id == r.id) it.copy(vouched = on, vouches = (it.vouches + if (on) 1 else -1).coerceAtLeast(0)) else it })
         return accepted
     }
 
     /** Let an agent in (or not), the same way as [decide]. */
     suspend fun decideAgent(r: AgentRequest, approve: Boolean) {
         if (!demo) s.queueApi(Outbox.DECIDE_AGENT, MembersApi.decideBody(r.id, approve), Outbox.DECIDE_KIND, listOf(listOf("d", "agent-request:${r.id}")))
-        _agentRequests.value = _agentRequests.value.filter { it.id != r.id }
+        setAgentRequests(_agentRequests.value.filter { it.id != r.id })
     }
 
     /**
@@ -312,9 +337,12 @@ class MembersService internal constructor(private val s: Session) {
 
     private val demoForwards = HashMap<String, sh.belfry.core.net.MailForward>()
 
-    /** CHANNEL's forward as the belfry has it (null: none). The demo keeps one on this device. */
+    /** CHANNEL's forward as the belfry has it (null: none), kept for [keptMailForward]. The demo keeps one on this device. */
     suspend fun mailForward(channel: String): sh.belfry.core.net.MailForward? =
-        if (demo) demoForwards[channel] else s.apiCall(write = false) { it.mailForward(s.signer, buildJsonObject { put("channel", JsonPrimitive(channel)) }) }
+        if (demo) demoForwards[channel] else s.apiCall(write = false) { it.mailForward(s.signer, buildJsonObject { put("channel", JsonPrimitive(channel)) }) }.also { Kept.keepForward(s.store, channel, it) }
+
+    /** UI-72: CHANNEL's forward as last answered here (its value null: none); null when never read on this device. */
+    fun keptMailForward(channel: String): KeptAnswer<sh.belfry.core.net.MailForward>? = if (demo) KeptAnswer(demoForwards[channel]) else Kept.forward(s.store, channel)
 
     /** Set ADDRESS (pending until the outside address confirms) or turn it off (null). */
     suspend fun setMailForward(channel: String, address: String?): sh.belfry.core.net.MailForward? {
@@ -325,10 +353,12 @@ class MembersService internal constructor(private val s: Session) {
             return f
         }
         return s.apiCall(write = true) { it.mailForward(s.signer, buildJsonObject { put("channel", JsonPrimitive(channel)); put("address", if (address == null) kotlinx.serialization.json.JsonNull else JsonPrimitive(address.trim())) }) }
+            .also { Kept.keepForward(s.store, channel, it) }
     }
 
     suspend fun resendMailForward(channel: String): sh.belfry.core.net.MailForward? =
         if (demo) demoForwards[channel] else s.apiCall(write = true) { it.mailForward(s.signer, buildJsonObject { put("channel", JsonPrimitive(channel)); put("resend", JsonPrimitive(true)) }) }
+            .also { Kept.keepForward(s.store, channel, it) }
 
     // ---- the public charter and events (no auth) ----
 
@@ -339,7 +369,11 @@ class MembersService internal constructor(private val s: Session) {
      */
     suspend fun charterToApply(): List<sh.belfry.core.net.PublicAgreement> =
         if (demo) world.charter().mapIndexed { i, a -> sh.belfry.core.net.PublicAgreement(a.id, a.title, a.about, i, 0, 0) }
-        else s.apiCall(write = false) { it.publicCharter() }
+        else s.apiCall(write = false) { it.publicCharter() }.also { keepPublicCharter(it) }
+
+    /** UI-72: the public charter as last read here (the same copy as [publicCharter]); empty when never read. */
+    fun keptCharterToApply(): List<sh.belfry.core.net.PublicAgreement> =
+        if (demo) emptyList() else stored(K_PUBLIC_CHARTER)?.let { PublicAgreement.parseList(it) } ?: emptyList()
 
     suspend fun myEmail(): String? = try { s.follows().email.trim().ifEmpty { null } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
 
@@ -352,6 +386,11 @@ class MembersService internal constructor(private val s: Session) {
     suspend fun refreshPublicCharter(): List<Agreement> {
         if (demo) return _publicCharter.value.ifEmpty { world.charter().also { _publicCharter.value = it } }
         val list = s.apiCall(write = false) { it.publicCharter() }
+        keepPublicCharter(list)
+        return _publicCharter.value
+    }
+
+    private fun keepPublicCharter(list: List<PublicAgreement>) {
         _publicCharter.value = list.map { it.agreement }
         s.store.set(K_PUBLIC_CHARTER, JsonObject(mapOf("agreements" to JsonArray(list.map { a ->
             buildJsonObject {
@@ -359,13 +398,14 @@ class MembersService internal constructor(private val s: Session) {
                 a.order?.let { put("order", JsonPrimitive(it)) }; put("added", JsonPrimitive(a.added)); put("text_at", JsonPrimitive(a.textAt))
             }
         }))).toString())
-        return _publicCharter.value
     }
 
     suspend fun refreshPublicEvents(): List<ApiEvent> {
         if (demo) return _publicEvents.value
-        val list = s.apiCall(write = false) { it.publicEvents(s.now() - 86400) }.mapNotNull { EventsApi.parse(it, s.community.domain) }
+        val raw = s.apiCall(write = false) { it.publicEvents(s.now() - 86400) }
+        val list = raw.mapNotNull { EventsApi.parse(it, s.community.domain) }
         _publicEvents.value = list
+        Kept.put(s.store, Kept.PUBLIC_EVENTS, Kept.publicEventsJson(raw))
         return list
     }
 
@@ -515,6 +555,9 @@ class MembersService internal constructor(private val s: Session) {
          */
         internal fun withoutQueued(list: List<BelfryRequest>, queued: Set<String>): List<BelfryRequest> =
             list.filter { it.failed || "application:${it.id}" !in queued }
+
+        /** A refusal of a requests list for who I am: the kept copy goes. Anything else (no answer) keeps it. */
+        internal val REFUSED_FOR_ME = setOf("not_admin", "not_vouching", "not_here")
 
         const val K_ROLES = "roles"
         const val K_MEMBERSHIP = "membership"

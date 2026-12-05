@@ -100,11 +100,12 @@ fun ChannelBell(groupId: String, channelName: String, modifier: Modifier = Modif
     val c = Belfry.colors
     val session = LocalSession.current
     val context = LocalContext.current
-    var everything by remember(groupId) { mutableStateOf(initial?.let { it.level(groupId) == PushLevel.ALL }) }
+    // UI-72: the settings as last read here at once; asked again behind them
+    var everything by remember(groupId) { mutableStateOf((initial ?: session.keptNotificationSettings())?.let { it.level(groupId) == PushLevel.ALL }) }
     var open by remember { mutableStateOf(false) }
     var round by remember { mutableIntStateOf(0) }
     LaunchedEffect(groupId, round) {
-        if (round > 0 || everything == null) try { everything = session.notificationSettings().level(groupId) == PushLevel.ALL } catch (e: CancellationException) { throw e } catch (e: Exception) { }
+        if (round > 0 || initial == null) try { everything = session.notificationSettings().level(groupId) == PushLevel.ALL } catch (e: CancellationException) { throw e } catch (e: Exception) { }
     }
     val now = everything == true
     IconButton(

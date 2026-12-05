@@ -14,8 +14,8 @@ import sh.belfry.core.net.RemoteAppsApi
 class RemoteAppsService internal constructor(private val s: Session) {
     private val demo: Boolean get() = s.localOnly
 
-    private val _apps = MutableStateFlow<List<RemoteApp>?>(null)
-    /** The connected apps, null until the belfry answered once in this session. */
+    private val _apps = MutableStateFlow(if (demo) null else Kept.read(s.store, Kept.REMOTE_APPS, Kept::remoteApps))
+    /** The connected apps (the kept copy first, UI-72), null until the belfry answered once on this device. */
     val apps: StateFlow<List<RemoteApp>?> = _apps
 
     private suspend fun <T> api(write: Boolean, block: suspend (RemoteAppsApi) -> T): T = s.apiCall(write) { block(RemoteAppsApi(it, s.signer)) }
@@ -41,15 +41,20 @@ class RemoteAppsService internal constructor(private val s: Session) {
     suspend fun refresh(): List<RemoteApp> {
         if (demo) return _apps.value.orEmpty().also { _apps.value = it }
         val list = api(write = false) { it.list() }
-        _apps.value = list
+        keep(list)
         return list
     }
 
     suspend fun disconnect(id: String) {
         if (demo) { _apps.value = _apps.value.orEmpty().filter { it.id != id }; return }
         api(write = true) { it.disconnect(id) }
-        _apps.value = _apps.value.orEmpty().filter { it.id != id }
+        keep(_apps.value.orEmpty().filter { it.id != id })
         try { refresh() } catch (e: Exception) { }
+    }
+
+    private fun keep(list: List<RemoteApp>) {
+        _apps.value = list
+        Kept.put(s.store, Kept.REMOTE_APPS, Kept.remoteAppsJson(list))
     }
 
     companion object {

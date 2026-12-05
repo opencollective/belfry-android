@@ -5,7 +5,8 @@ import sh.belfry.core.net.GroupCardApi
 
 /**
  * The printed card a group or topic was started from, for its stewards (SPEC 19.76; docs/cards.md
- * §2.5, §2.6): [forGroup] asks the belfry (nothing is kept: the count moves), [retire] retires it.
+ * §2.5, §2.6): [forGroup] asks the belfry, [retire] retires it. The last answer is kept per group ([kept], UI-72): the
+ * section draws from it at once (its count as last read) and the answer replaces it.
  * Retiring is not queued: it is asked for with a confirmation and answers at once, like a
  * channel's address. The demo answers here.
  */
@@ -17,16 +18,21 @@ class GroupCardService internal constructor(private val s: Session) {
     suspend fun forGroup(group: String): GroupCard? {
         if (demo) return demoCard(group)
         return try {
-            s.apiCall(write = false) { GroupCardApi(it, s.signer).forGroup(group) }
+            s.apiCall(write = false) { GroupCardApi(it, s.signer).forGroup(group) }.also { Kept.keepCard(s.store, group, it) }
         } catch (e: ActionException) {
-            null
+            // no answer: the kept card stays (a refusal is a null answer above, kept as none)
+            if (e.code == "network") kept(group)?.value else null
         }
     }
+
+    /** UI-72: GROUP's card as last answered here (its value null: none); null when never read on this device. */
+    fun kept(group: String): KeptAnswer<GroupCard>? = if (demo) KeptAnswer(demoCard(group)) else Kept.card(s.store, group)
 
     /** Retires CARD. Throws [ActionException] with fixed words ([sh.belfry.core.net.GroupCards.ERRORS]). */
     suspend fun retire(card: GroupCard) {
         if (demo) { s.checkWrite(); demoRetired.add(card.id); return }
         s.apiCall(write = true) { GroupCardApi(it, s.signer).retire(card.id) }
+        Kept.obj(s.store, Kept.GROUP_CARDS)?.keys?.forEach { g -> if (Kept.card(s.store, g)?.value?.id == card.id) Kept.keepCard(s.store, g, null) }
     }
 
     // the demo: the two groups Demo seeds from cards, for their stewards and the belfry's admins

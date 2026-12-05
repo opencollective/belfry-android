@@ -28,6 +28,9 @@ interface Enc3View {
     /** My own sessions (`/me/sessions`): their names and last activity. Null when the belfry can't say (not "none"). */
     suspend fun sessions(): List<SessionInfo>?
 
+    /** UI-72: my sessions as last read on this device, to draw at once while [sessions] asks; null when never read. */
+    fun keptSessions(): List<SessionInfo>? = null
+
     // ---- private groups (SPEC 19.88) ----
 
     /** H is a private group in format 3 here (the lock in its header, its lines, its rules). */
@@ -198,7 +201,9 @@ internal class RealEnc3View(
     private val mySessions: suspend () -> List<SessionInfo>,
     private val groups: () -> Enc3Groups? = { null },
     private val privateNow: (String) -> Boolean = { false },
+    private val kept: () -> List<SessionInfo>? = { null },
 ) : Enc3View {
+    override fun keptSessions(): List<SessionInfo>? = kept()
     override fun groupPrivate(h: String): Boolean = groups() != null && privateNow(h)
     override fun groupCantCheck(h: String): Boolean = groups()?.cantCheck(h) == true
     override fun groupChanges(h: String, candidates: Collection<String>): List<KeyChange> = groups()?.keyChanges(h, candidates) ?: emptyList()

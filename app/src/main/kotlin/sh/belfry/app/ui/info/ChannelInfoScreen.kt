@@ -556,17 +556,24 @@ fun ChannelSettingsForm(g: Group, onClose: () -> Unit, askPublicAtOnce: Boolean 
 private fun MailForwardRow(channel: String) {
     val c = Belfry.colors
     val session = LocalSession.current
-    var loaded by remember(channel) { mutableStateOf(false) }
-    var fwd by remember(channel) { mutableStateOf<sh.belfry.core.net.MailForward?>(null) }
-    var on by remember(channel) { mutableStateOf(false) }
-    var address by remember(channel) { mutableStateOf("") }
+    // UI-72: the forward as last answered here draws at once (the switch works); the belfry's answer replaces it
+    val kept = remember(channel) { session.members.keptMailForward(channel) }
+    var loaded by remember(channel) { mutableStateOf(kept != null) }
+    var fwd by remember(channel) { mutableStateOf(kept?.value) }
+    var on by remember(channel) { mutableStateOf(kept?.value != null) }
+    var address by remember(channel) { mutableStateOf(kept?.value?.address ?: "") }
     var note by remember(channel) { mutableStateOf<String?>(null) }
     var error by remember(channel) { mutableStateOf<String?>(null) }
     var saving by remember(channel) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     fun failed(e: Exception) { error = (e as? sh.belfry.core.engine.ActionException)?.message ?: "That did not work. Try again." }
     LaunchedEffect(channel) {
-        try { fwd = session.members.mailForward(channel); on = fwd != null; address = fwd?.address ?: "" } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { failed(e) }
+        try {
+            val got = session.members.mailForward(channel)
+            // nothing touched since the kept copy drew: the answer shows; else what is being typed stays
+            if (on == (fwd != null) && address == (fwd?.address ?: "")) { on = got != null; address = got?.address ?: "" }
+            fwd = got
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { if (kept == null) failed(e) }
         loaded = true
     }
     ActionGroup(Modifier.padding(top = 10.dp)) {

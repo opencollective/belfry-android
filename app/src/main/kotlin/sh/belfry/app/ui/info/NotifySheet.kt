@@ -65,25 +65,27 @@ fun NotifyBody(groupId: String, push: NotificationSettings? = null, follows: Str
     val context = LocalContext.current
     val label = channelLabel(world.group(groupId), groupId)
 
-    var settings by remember { mutableStateOf(push) }
-    var stored by remember { mutableStateOf(push?.channels?.get(groupId)?.key ?: push?.let { "default" }) }
-    var follow by remember { mutableStateOf(follows) }
-    var followKnown by remember { mutableStateOf(follows != null) }
+    // UI-72: what was last read here draws at once (tests pass their own); the belfry's answers replace it
+    val keptPush = remember { push ?: session.keptNotificationSettings() }
+    var settings by remember { mutableStateOf(keptPush) }
+    var stored by remember { mutableStateOf(keptPush?.channels?.get(groupId)?.key ?: keptPush?.let { "default" }) }
+    var follow by remember { mutableStateOf(follows ?: session.keptFollows()?.let { it.byChannel[groupId] ?: "stop" }) }
+    var followKnown by remember { mutableStateOf(follow != null) }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var savingMail by remember { mutableStateOf(false) }
 
     LaunchedEffect(groupId) {
-        if (settings == null) {
+        if (push == null) {
             try {
                 val s = session.notificationSettings()
-                settings = s
-                stored = s.channels[groupId]?.key ?: "default"
+                // a level picked meanwhile stays
+                if (!saving) { settings = s; stored = s.channels[groupId]?.key ?: "default" }
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                error = (e as? ActionException)?.message ?: "Your notification settings could not be loaded."
+                if (settings == null) error = (e as? ActionException)?.message ?: "Your notification settings could not be loaded."
             }
         }
-        if (!followKnown) {
+        if (follows == null && !savingMail) {
             try { follow = session.follows().byChannel[groupId] ?: "stop"; followKnown = true } catch (e: CancellationException) { throw e } catch (e: Exception) { }
         }
     }

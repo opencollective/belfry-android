@@ -40,7 +40,6 @@ import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.engine.ActionException
 import sh.belfry.core.net.GuestLink
 import sh.belfry.core.net.JoinsAs
-import sh.belfry.core.net.MyAgents
 import sh.belfry.core.net.Role
 
 /** The channel a link to the belfry itself is made in (the web's `inviteIn`): its main channel. */
@@ -79,7 +78,7 @@ private fun InviteToCommunity(makeLink: (suspend (who: JoinsAs, people: Int, lin
     val mayMembers = steward || (membership.invite == "members" && membership.mayInviteMembers && !world.amGuest)
 
     var who by remember { mutableStateOf<JoinsAs?>(null) }
-    var mine by remember { mutableStateOf<MyAgents?>(null) }
+    var mine by remember { mutableStateOf(session.keptMyAgents()) }
     var people by remember { mutableIntStateOf(1) }
     var linkDays by remember { mutableIntStateOf(1) }
     var link by remember { mutableStateOf<GuestLink?>(null) }
@@ -120,7 +119,7 @@ private fun InviteToCommunity(makeLink: (suspend (who: JoinsAs, people: Int, lin
         try { session.members.refreshMembership() } catch (e: Exception) { }
         if (steward) try { session.members.refreshRoles() } catch (e: Exception) { }
     }
-    LaunchedEffect(Unit) { mine = try { session.myAgents() } catch (e: Exception) { null } }
+    LaunchedEffect(Unit) { mine = try { session.myAgents() } catch (e: Exception) { mine } }
 
     val w = who
     val room = mine?.room ?: 0

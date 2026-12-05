@@ -182,8 +182,8 @@ fun AgentsSection(pubkey: String, mine: Boolean) {
     val agents = world.ctx.agents.filterValues { it == pubkey }.keys.sortedBy { world.realName(it).lowercase() }
     val canAdd = mine && !world.amGuest && !world.isAgent(world.me)
     if (agents.isEmpty() && !canAdd) return
-    var room by remember { mutableStateOf<Int?>(null) }
-    if (canAdd) LaunchedEffect(Unit) { room = try { session.myAgents().room } catch (e: ActionException) { null } }
+    var room by remember { mutableStateOf(if (canAdd) session.keptMyAgents()?.room else null) }
+    if (canAdd) LaunchedEffect(Unit) { room = try { session.myAgents().room } catch (e: ActionException) { room } }
     var adding by remember { mutableStateOf(false) }
     SectionTitle("Agents")
     ActionGroup(Modifier.testTag("profile-agents")) {

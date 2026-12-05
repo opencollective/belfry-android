@@ -59,7 +59,6 @@ import sh.belfry.core.model.GroupLine
 import sh.belfry.core.model.GroupLines
 import sh.belfry.core.model.Special
 import sh.belfry.core.model.World
-import sh.belfry.core.net.SessionInfo
 import sh.belfry.core.outbox.OutboxItem
 
 /*
@@ -102,8 +101,8 @@ internal fun ColumnScope.GroupWhoBody(groupId: String) {
     val session = LocalSession.current
     val world = LocalWorld.current
     val view = session.enc3View ?: return
-    // null until the belfry answers (UI-67: a placeholder bar meanwhile)
-    var sessions by remember { mutableStateOf<List<SessionInfo>?>(null) }
+    // the names last read here at once (UI-72); null until the belfry answers once (UI-67: a placeholder bar meanwhile)
+    var sessions by remember { mutableStateOf(view.keptSessions()) }
     LaunchedEffect(Unit) { try { view.sessions()?.let { sessions = it } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { } }
     val g = world.group(groupId)
     // the belfry's own keys (the groups key posts e-mail and answers here) are senders, not people of the group

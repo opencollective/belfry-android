@@ -49,7 +49,6 @@ import sh.belfry.core.engine.WhoCanRead
 import sh.belfry.core.engine.WhoText
 import sh.belfry.core.mail.MailThreads
 import sh.belfry.core.model.World
-import sh.belfry.core.net.SessionInfo
 
 /*
  * Format 3, the screens of encrypted people conversations (SPEC 19.84; Encrypted canvas encrypted/conversation,
@@ -113,8 +112,8 @@ internal fun ColumnScope.WhoCanReadBody(conv: String) {
     val world = LocalWorld.current
     val dms = sh.belfry.app.ui.nav.LocalDms.current
     val view = session.enc3View ?: return
-    // null until the belfry answers (UI-67: a placeholder bar meanwhile)
-    var sessions by remember { mutableStateOf<List<SessionInfo>?>(null) }
+    // the names last read here at once (UI-72); null until the belfry answers once (UI-67: a placeholder bar meanwhile)
+    var sessions by remember { mutableStateOf(view.keptSessions()) }
     LaunchedEffect(Unit) { try { view.sessions()?.let { sessions = it } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { } }
     val mail = conv.startsWith("m:")
     val others = if (mail) emptyList() else MailThreads.peers(conv).filter { it != world.me }

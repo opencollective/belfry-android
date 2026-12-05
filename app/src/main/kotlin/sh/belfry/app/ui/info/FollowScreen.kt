@@ -51,7 +51,8 @@ fun FollowScreen(id: String, preloaded: Follows? = null) {
     val nav = LocalNav.current
     val g = world.group(id)
     val label = channelLabel(g, id)
-    var follows by remember { mutableStateOf(preloaded) }
+    // UI-72: the follows as last read here at once; the belfry's answer replaces them
+    var follows by remember { mutableStateOf(preloaded ?: session.keptFollows()) }
     var failed by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf<String?>(null) }
@@ -64,20 +65,21 @@ fun FollowScreen(id: String, preloaded: Follows? = null) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: ActionException) {
-            failed = e.message ?: "Your follows could not be loaded."
+            if (follows == null) failed = e.message ?: "Your follows could not be loaded."
         } catch (e: Exception) {
-            failed = "Your follows could not be loaded."
+            if (follows == null) failed = "Your follows could not be loaded."
         }
     }
-    LaunchedEffect(id) { if (follows == null) load() }
+    LaunchedEffect(id) { if (preloaded == null) load() }
 
     val f = follows
     val current = f?.byChannel?.get(id) ?: "stop"
-    var push by remember { mutableStateOf<NotificationSettings?>(null) }
+    var push by remember { mutableStateOf(session.keptNotificationSettings()) }
     var pushFailed by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(id) {
         push = try { session.notificationSettings() } catch (e: CancellationException) { throw e } catch (e: Exception) {
-            pushFailed = (e as? ActionException)?.message ?: "Your notification settings could not be loaded."; null
+            if (push == null) pushFailed = (e as? ActionException)?.message ?: "Your notification settings could not be loaded."
+            push
         }
     }
     val context = LocalContext.current

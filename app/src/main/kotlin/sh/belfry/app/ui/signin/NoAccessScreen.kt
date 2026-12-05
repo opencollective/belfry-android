@@ -47,7 +47,8 @@ fun NoAccessScreen(
     val signOut = LocalSignOut.current
     val context = LocalContext.current
     val name = session.community.name
-    var agreements by remember { mutableStateOf<List<PublicAgreement>?>(null) }
+    // UI-72: the charter as last read here at once (null: never read); the belfry's answer replaces it
+    var agreements by remember { mutableStateOf<List<PublicAgreement>?>(session.members.keptCharterToApply().ifEmpty { null }?.sortedBy { it.order ?: Int.MAX_VALUE }) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var known by remember { mutableStateOf<String?>(null) }
     var email by rememberSaveable { mutableStateOf("") }
@@ -58,12 +59,12 @@ fun NoAccessScreen(
     suspend fun load() {
         loadError = null
         try { agreements = session.members.charterToApply().sortedBy { it.order ?: Int.MAX_VALUE } } catch (e: CancellationException) { throw e } catch (e: Exception) {
-            loadError = (e as? ActionException)?.message ?: ApplyForm.NETWORK
+            if (agreements == null) loadError = (e as? ActionException)?.message ?: ApplyForm.NETWORK
         }
     }
     LaunchedEffect(Unit) {
         known = session.members.myEmail()?.also { email = it }
-        if (agreements == null) load()
+        load()
     }
     val logOut: suspend () -> Unit = { signOut()?.let { openInBrowser(context, it) } }
     if (sent) {

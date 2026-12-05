@@ -84,7 +84,7 @@ internal fun Enc3RemoveSheet(r: Enc3Removing, onConfirm: suspend () -> Unit, onD
 private fun rememberMySessions(round: Int): List<SessionInfo>? {
     val session = LocalSession.current
     // null until the belfry answers (UI-67: the rows show a placeholder bar, never a name guessed meanwhile)
-    var rows by remember { mutableStateOf<List<SessionInfo>?>(null) }
+    var rows by remember { mutableStateOf(session.enc3View?.keptSessions()) }
     LaunchedEffect(round) {
         val v = session.enc3View
         try { (if (v == null) emptyList() else v.sessions())?.let { rows = it } } catch (e: CancellationException) { throw e } catch (e: Exception) { }

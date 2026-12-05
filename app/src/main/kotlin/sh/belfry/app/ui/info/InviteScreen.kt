@@ -42,7 +42,6 @@ import sh.belfry.core.model.inviteCandidates
 import sh.belfry.core.model.isGuest
 import sh.belfry.core.model.kindLabel
 import sh.belfry.core.net.GuestLink
-import sh.belfry.core.net.MyAgents
 
 private val PEOPLE = listOf(1 to "One person", 50 to "Up to 50")
 private val LINK_DAYS = listOf(1 to "1 day", 7 to "1 week", 30 to "1 month")
@@ -84,8 +83,8 @@ fun InviteScreen(
     val mayMembers = world.isCommunityAdmin || (membership.invite == "members" && membership.mayInviteMembers && !world.amGuest)
 
     var who by remember { mutableStateOf<JoinsAs?>(null) }
-    var mine by remember { mutableStateOf<MyAgents?>(null) }
-    LaunchedEffect(Unit) { mine = try { session.myAgents() } catch (e: ActionException) { null } }
+    var mine by remember { mutableStateOf(session.keptMyAgents()) }
+    LaunchedEffect(Unit) { mine = try { session.myAgents() } catch (e: ActionException) { mine } }
     val room = mine?.room ?: 0
     var people by remember { mutableIntStateOf(1) }
     var linkDays by remember { mutableIntStateOf(1) }

@@ -342,7 +342,7 @@ class Session(
     /** Tests and screenshots only (SPEC 19.84): a made-up format-3 view ([DemoEnc3View]); the demo itself stays format 1. */
     @Volatile var demoEnc3View: Enc3View? = null
 
-    private val realEnc3View: Enc3View? by lazy { enc3?.let { e -> RealEnc3View(e, { encFormat.state().format == 3 }, { sessions() }, { enc3Groups }, { privateNow(it) }) } }
+    private val realEnc3View: Enc3View? by lazy { enc3?.let { e -> RealEnc3View(e, { encFormat.state().format == 3 }, { sessions() }, { enc3Groups }, { privateNow(it) }, { keptSessions() }) } }
 
     /** What the format-3 conversation screens read (SPEC 19.84): the lock, Who can read this; null in the demo and for a guest. */
     val enc3View: Enc3View? get() = demoEnc3View ?: realEnc3View
@@ -3187,6 +3187,10 @@ class Session(
         }
     }
 
+    /** UI-72: my notification settings as last read here (null: never read on this device; the demo: its own). */
+    fun keptNotificationSettings(): sh.belfry.core.push.NotificationSettings? =
+        if (localOnly) demoNotifications else parseJsonOrNull(store.get(K_NOTIF_SETTINGS) ?: "").obj()?.let { try { sh.belfry.core.push.NotificationSettings.parse(it) } catch (e: Exception) { null } }
+
     /** Changes them ([set]: one switch or one channel's level) and returns them as now. Throws [ActionException]. */
     suspend fun setNotifications(set: kotlinx.serialization.json.JsonObject): sh.belfry.core.push.NotificationSettings {
         guard()
@@ -3196,11 +3200,16 @@ class Session(
         return got
     }
 
-    /** My own agents and how many I may have. Throws [ActionException]. */
+    /** My own agents and how many I may have (kept for [keptMyAgents]). Throws [ActionException]. */
     suspend fun myAgents(): MyAgents {
         if (localOnly) return MyAgents(community.agents.filterValues { it == me }.keys.map { MyAgent(it, _world.value.realName(it), "") }, 1)
-        return call { it.myAgents(signer) }
+        return call { it.myAgents(signer) }.also { Kept.put(store, Kept.MY_AGENTS, Kept.myAgentsJson(it)) }
     }
+
+    /** UI-72: my agents as last answered here; null when never read on this device (the demo: its own answer). */
+    fun keptMyAgents(): MyAgents? =
+        if (localOnly) MyAgents(community.agents.filterValues { it == me }.keys.map { MyAgent(it, _world.value.realName(it), "") }, 1)
+        else Kept.read(store, Kept.MY_AGENTS, Kept::myAgents)
 
     /**
      * MINE: a guest agent becomes my own (a member for as long as I am one); else my agent (or, for
@@ -3211,6 +3220,7 @@ class Session(
     suspend fun setMyAgent(pubkey: String, mine: Boolean): MyAgents {
         guard()
         val out = if (localOnly) null else call { it.setMyAgent(signer, pubkey, mine) }
+        if (out != null) Kept.put(store, Kept.MY_AGENTS, Kept.myAgentsJson(out))
         community = community.copy(agents = if (mine) community.agents + (pubkey to me) else community.agents - pubkey)
         rebuild()
         if (!localOnly) launchSafely { refreshCommunity() }
@@ -3454,13 +3464,18 @@ class Session(
             } catch (e: Exception) { }
             got
         } catch (e: ActionException) {
-            val o = parseJsonOrNull(store.get(K_FOLLOWS) ?: "").obj()
-            if (e.code == "network" && o != null) {
-                val email = (o["email"] as? JsonPrimitive)?.content ?: ""
-                val by = o["by"].obj()?.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.content?.let { k to it } }?.toMap() ?: emptyMap()
-                Follows(email, by)
-            } else throw e
+            val kept = keptFollows()
+            if (e.code == "network" && kept != null) kept else throw e
         }
+    }
+
+    /** UI-72: my e-mail follows as last read here (null: never read on this device; the demo: its own). */
+    fun keptFollows(): Follows? {
+        if (localOnly) return Follows("you@example.org", HashMap(demoFollows))
+        val o = parseJsonOrNull(store.get(K_FOLLOWS) ?: "").obj() ?: return null
+        val email = (o["email"] as? JsonPrimitive)?.content ?: ""
+        val by = o["by"].obj()?.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.content?.let { k to it } }?.toMap() ?: emptyMap()
+        return Follows(email, by)
     }
 
     /** CHOICE: `asap`, `weekly`, `monthly` or `stop`. Returns what is in force now (null = not following). */
@@ -3496,11 +3511,14 @@ class Session(
         return nip05
     }
 
-    /** Every session open on my key (this app on this phone is one of them). */
+    /** Every session open on my key (this app on this phone is one of them), kept for [keptSessions]. */
     suspend fun sessions(): List<SessionInfo> {
         if (localOnly) return emptyList()
-        return call { api -> spaced(community.apiBase + "/me/sessions") { api.sessions(signer) } }
+        return call { api -> spaced(community.apiBase + "/me/sessions") { api.sessions(signer) } }.also { Kept.put(store, Kept.SESSIONS, Kept.sessionsJson(it)) }
     }
+
+    /** UI-72: my sessions as last read here (names, keys, dates: no token); null when never read on this device. */
+    fun keptSessions(): List<SessionInfo>? = if (localOnly) null else Kept.read(store, Kept.SESSIONS, Kept::sessions)
 
     /** True when this row is the session this app runs on. */
     fun isThisSession(s: SessionInfo): Boolean = (signer as? BunkerSigner)?.bunker?.remotePubkey == s.bunkerPubkey

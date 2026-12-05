@@ -51,7 +51,8 @@ import java.util.Locale
 @Composable
 fun SessionsScreen() {
     val session = LocalSession.current
-    var rows by remember { mutableStateOf<List<SessionInfo>?>(null) }
+    // UI-72: the list as last read here at once; the belfry's answer replaces it
+    var rows by remember { mutableStateOf(session.keptSessions()) }
     var error by remember { mutableStateOf<String?>(null) }
     var round by remember { mutableIntStateOf(0) }
     var ending by remember { mutableStateOf<SessionInfo?>(null) }
@@ -63,7 +64,8 @@ fun SessionsScreen() {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            error = e.shown("The list of sessions is not available right now.")
+            // a kept list stays on screen without an error (only an empty screen says why)
+            if (rows == null) error = e.shown("The list of sessions is not available right now.")
         }
     }
     SessionsContent(

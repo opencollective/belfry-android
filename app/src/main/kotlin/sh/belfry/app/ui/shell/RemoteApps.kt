@@ -343,7 +343,8 @@ fun ConnectedAppsScreen() {
     var error by remember { mutableStateOf<String?>(null) }
     var confirming by remember { mutableStateOf<RemoteApp?>(null) }
     LaunchedEffect(Unit) {
-        try { session.remoteApps.refresh(); error = null } catch (e: Exception) { error = e.message ?: "Your connected apps could not be loaded. Try again." }
+        // UI-72: a kept list stays on screen when the refresh gets no answer; the error is for an empty screen only
+        try { session.remoteApps.refresh(); error = null } catch (e: Exception) { if (session.remoteApps.apps.value == null) error = e.message ?: "Your connected apps could not be loaded. Try again." }
     }
     val now = session.now()
     val c = Belfry.colors

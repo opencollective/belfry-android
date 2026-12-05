@@ -100,7 +100,8 @@ fun NotificationsScreen(
     val context = LocalContext.current
     val world = LocalWorld.current
     val session = LocalSession.current
-    var settings by remember { mutableStateOf<NotificationSettings?>(null) }
+    // UI-72: the settings as last read here at once (not when a test passes its own load)
+    var settings by remember { mutableStateOf(if (load == null) session.keptNotificationSettings() else null) }
     var failed by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var levelOf by remember { mutableStateOf<String?>(null) }
@@ -115,7 +116,7 @@ fun NotificationsScreen(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            failed = (e as? ActionException)?.message ?: "Your notification settings could not be loaded."
+            if (settings == null) failed = (e as? ActionException)?.message ?: "Your notification settings could not be loaded."
         }
     }
     LaunchedEffect(Unit) { reload() }
