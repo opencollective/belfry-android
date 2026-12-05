@@ -282,7 +282,7 @@ class EventsService internal constructor(private val s: Session) {
         val named = m.named.filter { it.name.isNotBlank() }
         if (named.isEmpty()) return d
         // UI-76: offline, or a first try that can't reach the belfry, ends here at once (MeetingGuests)
-        val added = MeetingGuests.add(named, s.status.value.online || s.localOnly) { n -> accountFor("ev-$d", n) }
+        val added = MeetingGuests.add(named, s.status.value.online || s.localOnly, add = { n -> accountFor("ev-$d", n) })
         val keys = added.keys
         if (keys.isNotEmpty()) {
             // the new version needs the event as this device sees it: wait (2 s at most) for the snapshot that has it
