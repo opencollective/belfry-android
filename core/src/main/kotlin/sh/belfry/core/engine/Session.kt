@@ -2507,12 +2507,16 @@ class Session(
 
     /**
      * A queued call refused for good, where something else does the job (true: the call counts as done). An older belfry
-     * that can't take someone out of a group through `/group-roles`: my own 9001, as before.
+     * that can't take someone out of a group through `/group-roles`: my own 9001, as before; a removal sent twice (409
+     * `not_in_group`): done.
      */
     private fun callRefused(item: OutboxItem, error: String): Boolean {
         if (item.path != "/group-roles") return false
         val b = parseJsonOrNull(item.body ?: "").obj() ?: return false
-        if (b.s("role") != "removed" || !sh.belfry.core.net.EventsApi.roleUnsupported(error)) return false
+        if (b.s("role") != "removed") return false
+        // the same removal again (the answer was lost): they are out already
+        if (Outbox.refusalCode(error) == "not_in_group") return true
+        if (!sh.belfry.core.net.EventsApi.roleUnsupported(error)) return false
         val g = b.s("channel") ?: return false
         val p = b.s("pubkey") ?: return false
         launchSafely { send(Actions.decline(g, p)) }

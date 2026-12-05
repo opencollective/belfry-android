@@ -181,6 +181,12 @@ class QueuedCallsTest {
         s.members.removeFromGroup("general", ben)
         until("my 9001") { g.published.any { it.kind == 9001 && it.tags.any { t -> t.size >= 2 && t[0] == "p" && t[1] == ben } } }
         until("done") { store.call(key) == null }
+        // the same removal sent twice (the answer lost): the belfry's not_in_group counts as done, no 9001 of mine
+        val before = g.published.count { it.kind == 9001 }
+        answers["/group-roles"] = 409 to """{"error":"not_in_group"}"""
+        s.members.removeFromGroup("general", ben)
+        until("done again") { store.call(key) == null }
+        assertEquals(before, g.published.count { it.kind == 9001 })
     }
 
     @Test
