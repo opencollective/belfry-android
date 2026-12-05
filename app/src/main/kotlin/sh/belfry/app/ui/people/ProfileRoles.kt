@@ -96,7 +96,7 @@ fun RoleChip(pubkey: String) {
             }
         }
     }
-    (error ?: refused)?.let { Hint(it, Modifier.padding(top = 6.dp)) }
+    error?.let { Hint(it, Modifier.padding(top = 6.dp)) }
     asking?.let { r ->
         val who = world.displayName(pubkey)
         ConfirmSheet(
@@ -167,7 +167,7 @@ fun InGroupSection(pubkey: String, groupId: String) {
             ActionRow("Remove from ${g.name}", onClick = { removing = true }, icon = BelfryIcons.Close, danger = true, modifier = Modifier.testTag("in-group-remove"))
         }
     }
-    error?.let { Hint(it, Modifier.padding(top = 6.dp)) }
+    (error ?: refused)?.let { Hint(it, Modifier.padding(top = 6.dp)) }
     if (removing) {
         ConfirmSheet(
             title = "Remove ${world.displayName(pubkey)} from ${g.name}?", confirmLabel = "Remove",
