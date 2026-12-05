@@ -227,7 +227,7 @@ minSdk 26, JDK 17.
   each decide / vouch; a refusal `not_admin` / `not_vouching` / `not_here` stores empty, `REFUSED_FOR_ME`), `kept-sessions`
   (`Session.keptSessions`, `Enc3View.keptSessions`), `kept-my-agents` (`keptMyAgents`), `kept-remote-apps`
   (`RemoteAppsService.apps` starts from it), `kept-mail-forwards` (per channel, `keptMailForward`), `kept-group-cards` (per
-  group, `GroupCardService.kept`), `kept-public-events` (without `me` / `viewer`), plus the older `public-charter`
+  group, `GroupCardService.kept`), `kept-public-events` (without `me` / `viewer`), `kept-remote-events` (an event read by its link through the belfry's API, `EventsService.fetch`; without `me` / `viewer`, 100 kept, forgotten on 404 / members only: offline it opens from here, "No connection" only for one never read here), plus the older `public-charter`
   (`keptCharterToApply`), `notif-settings` (`keptNotificationSettings`) and `follows` (`keptFollows`). `KeptAnswer(value)`
   tells "none" from "never read". Not kept: the check-in attendee list (ticket codes; live at the door). A new read a screen
   draws from gets the same: a `kept-…` key, a `kept…()` reader, the copy stored on each success. Tests `KeptListsTest`.

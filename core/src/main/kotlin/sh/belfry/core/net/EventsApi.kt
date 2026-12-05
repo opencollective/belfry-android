@@ -41,12 +41,15 @@ class EventsApi(private val api: BelfryApi, private val signer: Signer) {
     }
 
     /** The event as the belfry tells it to me. Codes: `not_found`, `members_only`. */
-    suspend fun event(link: String): ApiEvent {
+    suspend fun event(link: String): ApiEvent = eventWithBody(link).first
+
+    /** The event and the belfry's JSON for it (kept on the device, UI-72). */
+    suspend fun eventWithBody(link: String): Pair<ApiEvent, JsonObject> {
         val (status, body) = api.signedFetch(signer, "$base/${encodeURIComponent(link)}")
         if (status == 403) throw ApiException("members_only", 403, ERRORS.getValue("members_only"))
         if (status == 404) throw ApiException("not_found", 404, ERRORS.getValue("not_found"))
         if (status !in 200..299 || body == null) fail(status, body, "The event could not be read just now.")
-        return parse(body, api.community.domain) ?: throw ApiException("http", status, "The event could not be read just now.")
+        return (parse(body, api.community.domain) ?: throw ApiException("http", status, "The event could not be read just now.")) to body
     }
 
     /** Is that custom URL free? EVENT: the event it is for (its own name counts as free). */

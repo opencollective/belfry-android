@@ -90,12 +90,21 @@ class EventsService internal constructor(private val s: Session) {
         val got = if (s.localOnly) RemoteEvent(error = if (link == Demo.MEMBERS_EVENT && s.guest.value != null) "members_only" else "not_found", at = s.now())
         else if (!s.status.value.online) RemoteEvent(error = "network", at = s.now()) // offline: not asked (UI-76), asked again once back
         else try {
-            RemoteEvent(api = api(write = false) { it.event(link) }, at = s.now())
+            val (ev, body) = api(write = false) { it.eventWithBody(link) }
+            Kept.keepRemoteEvent(s.store, link, body)
+            RemoteEvent(api = ev, at = s.now())
         } catch (e: ActionException) {
+            if (e.code == "not_found" || e.code == "members_only") Kept.keepRemoteEvent(s.store, link, null)
             RemoteEvent(error = e.code, at = s.now())
         }
-        // no connection never takes away what the belfry said before: the event stays on screen
+        // no connection never takes away what the belfry said before: the event stays on screen, from memory or (UI-72)
+        // as this device kept it the last time it was read (dated 0: asked again as soon as the belfry can be reached)
         if (got.unreachable && had?.api != null) return had
+        if (got.unreachable) Kept.remoteEvent(s.store, link, s.community.domain)?.let { kept ->
+            val k = RemoteEvent(api = kept, at = 0)
+            _remote.update { it + (link to k) }
+            return k
+        }
         _remote.update { it + (link to got) }
         return got
     }

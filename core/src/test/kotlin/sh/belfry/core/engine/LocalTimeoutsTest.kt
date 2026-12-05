@@ -131,4 +131,44 @@ class LocalTimeoutsTest {
             s.stop()
         }
     }
+
+    @Test fun anEventReadOnceOpensFromTheDeviceOfflineWithoutItsTicket() = runBlocking<Unit> {
+        val a = "a".repeat(64)
+        val json = """{"d":"d1","coord":"31923:$a:d1","kind":31923,"group":"ev-d1","link":"garden-day","url":"https://example.org/events/garden-day",
+            "title":"Garden day","description":"x","all_day":false,"start":"2026-11-15T10:00:00Z","end":null,"tz":"UTC","location":"The garden",
+            "online":true,"links":[],"cover":null,"visibility":"link","status":"scheduled","status_reason":"","hosts":[{"pubkey":"$a","name":"Ana"}],
+            "tickets":[],"going":12,"community":"Example","me":{"host":false,"ticket":"d1:std","ticket_code":"ABCD-1234","rsvp":"accepted","member":false}}"""
+        var answer: (() -> Response)? = null
+        val http = OkHttpClient.Builder().addInterceptor(Interceptor { chain ->
+            val got = answer ?: throw IOException("no network in tests")
+            got().newBuilder().request(chain.request()).build()
+        }).build()
+        fun status(code: Int, body: String) = { Response.Builder().request(okhttp3.Request.Builder().url("https://x.example/").build()).protocol(Protocol.HTTP_1_1).code(code).message("t").body(body.toResponseBody("application/json".toMediaType())).build() }
+        val store = MemoryStore()
+        val first = Session(Community.defaults("example.org"), store, LocalSigner.random(), http, scope, false, { 1_800_000_000L }, null, ZoneOffset.UTC)
+        try {
+            answer = status(200, json)
+            assertEquals("Garden day", first.events.fetch("garden-day").api?.title)
+        } finally { first.stop() }
+        // kept without the viewer's part: no ticket code on the device's copy
+        val kept = store.get(Kept.REMOTE_EVENTS) ?: ""
+        assertTrue(kept.contains("Garden day"))
+        assertFalse(kept.contains("ABCD-1234"))
+        assertFalse(kept.contains("\"me\""))
+        // a later start, offline: the event opens from the device, never "no connection"
+        answer = null
+        val later = Session(Community.defaults("example.org"), store, LocalSigner.random(), http, scope, false, { 1_800_000_100L }, null, ZoneOffset.UTC)
+        try {
+            later.setOnline(false)
+            val off = later.events.fetch("garden-day")
+            assertNull(off.error)
+            assertEquals("Garden day", off.api?.title)
+            assertNull(off.api?.me)
+            // the belfry says it is gone: forgotten here too
+            later.setOnline(true)
+            answer = status(404, """{"error":"not_found"}""")
+            assertEquals("not_found", later.events.fetch("garden-day").error)
+            assertFalse((store.get(Kept.REMOTE_EVENTS) ?: "").contains("Garden day"))
+        } finally { later.stop() }
+    }
 }

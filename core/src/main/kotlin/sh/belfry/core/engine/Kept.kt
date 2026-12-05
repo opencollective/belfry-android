@@ -48,6 +48,22 @@ internal object Kept {
     /** group → {"card": … | null}. */
     const val GROUP_CARDS = "kept-group-cards"
     const val PUBLIC_EVENTS = "kept-public-events"
+    /** Events read through the belfry's API by their link (a guest, another belfry's link): link → its JSON, without `me` / `viewer`. */
+    const val REMOTE_EVENTS = "kept-remote-events"
+    const val MAX_REMOTE_EVENTS = 100
+
+    /** Keeps (or with null forgets) the belfry's JSON for the event at LINK; the oldest go past [MAX_REMOTE_EVENTS]. */
+    fun keepRemoteEvent(store: Store, link: String, body: JsonObject?) {
+        val all = LinkedHashMap(obj(store, REMOTE_EVENTS) ?: JsonObject(emptyMap()))
+        all.remove(link)
+        if (body != null) all[link] = JsonObject(body - "me" - "viewer")
+        while (all.size > MAX_REMOTE_EVENTS) all.remove(all.keys.first())
+        put(store, REMOTE_EVENTS, JsonObject(all))
+    }
+
+    /** The event at LINK as last read here, or null. */
+    fun remoteEvent(store: Store, link: String, domain: String): ApiEvent? =
+        obj(store, REMOTE_EVENTS)?.get(link).obj()?.let { try { EventsApi.parse(it, domain) } catch (e: Exception) { null } }
 
     /** A list kept longer than this keeps its first rows only (stored JSON stays small). */
     const val MAX_ROWS = 300
