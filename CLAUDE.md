@@ -110,6 +110,12 @@ minSdk 26, JDK 17.
   key; the member's identity key never leaves the belfry's signer.
 - Relay events are signature-checked before storage; seals always.
 - Never render text from a URL; server errors are mapped to fixed messages by their `error` code.
+- Every call has a timeout (UI-76, "Local first"): `core/net/Timeouts.kt` `HttpTimeouts` (connect 10 s, a whole API call
+  20 s, a file `transferMs` = the outbox's upload limit by size). The shared `Relay.defaultClient()` has no call / read
+  timeout (relay sockets live on it): every HTTP call goes through `fetch` / `bounded` / `boundedTo`, never a bare
+  `newCall`. A timeout is an IOException → code `network` and our fixed words. No button waits on retries while offline
+  (`MeetingGuests`: no connection ends at once); "no such …" only for the belfry's own 404, never for no connection
+  (`RemoteEvent.words`, `unreachable`; asked again when `LocalStatus.online` comes back).
 - Forms keep a draft on the device (`ui/kit/FormDraft.kt`: `rememberFormDraft(key) { restore }`,
   `draft.Keep(…)`, `draft.clear()` once sent; keys in `core/model/Drafts.kt` `FormDrafts`). A new
   create screen should do the same.

@@ -73,6 +73,7 @@ import sh.belfry.core.net.Access
 import sh.belfry.core.net.Reopen
 import sh.belfry.core.net.ApiException
 import sh.belfry.core.net.BelfryApi
+import sh.belfry.core.net.boundedTo
 import sh.belfry.core.net.Backoff
 import sh.belfry.core.net.BunkerSigner
 import sh.belfry.core.net.Connections
@@ -2434,7 +2435,7 @@ class Session(
     }
 
     private fun fetchCapped(url: String, max: Long): ByteArray? =
-        http.newCall(Request.Builder().url(url).build()).execute().use { res ->
+        http.boundedTo(Request.Builder().url(url).build(), sh.belfry.core.net.HttpTimeouts.transferMs(max)).execute().use { res ->
             if (!res.isSuccessful) return null
             val body = res.body ?: return null
             if (body.contentLength() > max) return null
@@ -3104,7 +3105,7 @@ class Session(
         // (SPEC 19.91: on a signed-in socket; no whole answer = nothing this time, asked again at the next check)
         override suspend fun queryMain(filter: JsonObject): List<Event> = mainRelay?.queryAuthed(listOf(filter)) ?: emptyList()
         override suspend fun fetchBytes(url: String): ByteArray = withContext(Dispatchers.IO) {
-            http.newCall(Request.Builder().url(url).build()).execute().use { res ->
+            http.boundedTo(Request.Builder().url(url).build(), sh.belfry.core.net.HttpTimeouts.transferMs(0)).execute().use { res ->
                 if (!res.isSuccessful) throw IOException("HTTP ${res.code}")
                 res.body?.bytes() ?: ByteArray(0)
             }

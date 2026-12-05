@@ -53,7 +53,7 @@ object RelayInfo {
         val url = httpUrl(relay) ?: return Read.NoAnswer
         return try {
             withContext(Dispatchers.IO) {
-                http.newCall(Request.Builder().url(url).header("Accept", "application/nostr+json").build()).execute().use { res ->
+                http.bounded(Request.Builder().url(url).header("Accept", "application/nostr+json").build()).execute().use { res ->
                     if (res.code != 200) Read.NoAnswer else parse(res.peekBody(MAX_BYTES).string())
                 }
             }

@@ -24,11 +24,38 @@ import sh.belfry.core.model.eventByLink
 import sh.belfry.core.model.eventPeople
 import sh.belfry.core.model.tickets
 import sh.belfry.core.net.EventsApi
+import sh.belfry.core.net.boundedTo
 import sh.belfry.core.nostr.Event
 import sh.belfry.core.nostr.EventTemplate
 
-/** What the belfry said about an event read through its API (cached a minute). */
-data class RemoteEvent(val api: ApiEvent? = null, val error: String? = null, val at: Long = 0)
+/** What the belfry said about an event read through its API (cached a minute; no answer is never kept). */
+data class RemoteEvent(val api: ApiEvent? = null, val error: String? = null, val at: Long = 0) {
+    /** The belfry could not be reached (offline, a timeout, the signer silent): it may load later. Never "no such event". */
+    val unreachable: Boolean get() = error != null && error in UNREACHABLE
+
+    /** What an event page says when it has no event to show (UI-76: "no such event" only for the belfry's own 404). */
+    data class Words(val title: String, val text: String?)
+
+    companion object {
+        val UNREACHABLE = setOf("network", "signer")
+        const val OPENING = "Opening the event…"
+        const val MISSING = "There is no such event here."
+        const val MEMBERS = "This event is for members."
+        const val OFFLINE = "No connection"
+        const val OFFLINE_TEXT = "The event will load when you are back online."
+        const val FAILED = "The event could not be read just now."
+        const val FAILED_TEXT = "Try again in a moment."
+
+        /** The words for the belfry's answer GOT about a link (null: not asked yet). */
+        fun words(got: RemoteEvent?): Words = when {
+            got == null -> Words(OPENING, null)
+            got.error == "members_only" -> Words(MEMBERS, null)
+            got.error == "not_found" -> Words(MISSING, null)
+            got.unreachable -> Words(OFFLINE, OFFLINE_TEXT)
+            else -> Words(FAILED, FAILED_TEXT)
+        }
+    }
+}
 
 /**
  * Belfry events for one [Session] (PROTOCOL.md; the web chat's src/core/events.ts): making and
@@ -57,13 +84,18 @@ class EventsService internal constructor(private val s: Session) {
      */
     suspend fun fetch(link: String, force: Boolean = false): RemoteEvent {
         val had = _remote.value[link]
-        if (!force && had != null && s.now() - had.at < 60) return had
+        // an answer is kept a minute; "no connection" is not an answer: asked again every time
+        if (!force && had != null && !had.unreachable && s.now() - had.at < 60) return had
         // the demo knows no event by its address, but one that a guest is told is for members (SPEC 19.71)
-        val got = if (s.localOnly) RemoteEvent(error = if (link == Demo.MEMBERS_EVENT && s.guest.value != null) "members_only" else "not_found", at = s.now()) else try {
+        val got = if (s.localOnly) RemoteEvent(error = if (link == Demo.MEMBERS_EVENT && s.guest.value != null) "members_only" else "not_found", at = s.now())
+        else if (!s.status.value.online) RemoteEvent(error = "network", at = s.now()) // offline: not asked (UI-76), asked again once back
+        else try {
             RemoteEvent(api = api(write = false) { it.event(link) }, at = s.now())
         } catch (e: ActionException) {
             RemoteEvent(error = e.code, at = s.now())
         }
+        // no connection never takes away what the belfry said before: the event stays on screen
+        if (got.unreachable && had?.api != null) return had
         _remote.update { it + (link to got) }
         return got
     }
@@ -120,7 +152,7 @@ class EventsService internal constructor(private val s: Session) {
         if (s.localOnly) return null
         val bytes = try {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                s.httpClient.newCall(okhttp3.Request.Builder().url(image).build()).execute().use { r ->
+                s.httpClient.boundedTo(okhttp3.Request.Builder().url(image).build(), sh.belfry.core.net.HttpTimeouts.transferMs(15_000_000)).execute().use { r ->
                     val type = r.header("Content-Type").orEmpty()
                     if (!r.isSuccessful || !type.startsWith("image/")) null else r.body?.bytes()?.takeIf { it.size in 1..15_000_000 }?.let { it to type.substringBefore(';') }
                 }
@@ -238,8 +270,8 @@ class EventsService internal constructor(private val s: Session) {
     /**
      * A meeting made from CHANNEL: a members-only event with a closed chat, the members picked put
      * in it; then an account for each person added by name (once the chat is on the relay: tried a
-     * few times), who are invited on a new version of the event. Returns the event's id (`d`).
-     * Throws [ActionException]; code `named`: the meeting is made, someone could not be added.
+     * few times; no connection: not at all), who are invited on a new version of the event. Returns the event's id (`d`).
+     * Throws [ActionException]; [MeetingNamedException] (code `named`): the meeting is made, someone could not be added.
      */
     suspend fun createMeeting(channel: String, m: MeetingForm, announce: Boolean = false): String {
         s.refuseExtras(channel) // SPEC 19.88: not in a private group yet
@@ -249,28 +281,17 @@ class EventsService internal constructor(private val s: Session) {
         if (announce) s.postMessage(channel, EventLinks.url(s.community.domain, d))
         val named = m.named.filter { it.name.isNotBlank() }
         if (named.isEmpty()) return d
-        val keys = ArrayList<String>()
-        for (n in named) {
-            var tries = 0
-            while (true) {
-                try {
-                    keys.add(accountFor("ev-$d", n))
-                    break
-                } catch (x: ActionException) {
-                    // the belfry does not know the meeting's chat yet: it is on its way through the outbox
-                    if (tries >= 5 || x.code !in RETRY_LATER) {
-                        throw ActionException("named", "The meeting is made, but ${n.name.trim().take(100)} could not be added: ${x.message} Add them from the meeting.")
-                    }
-                    tries++
-                    delay(1000L * tries)
-                }
-            }
+        // UI-76: offline, or a first try that can't reach the belfry, ends here at once (MeetingGuests)
+        val added = MeetingGuests.add(named, s.status.value.online || s.localOnly) { n -> accountFor("ev-$d", n) }
+        val keys = added.keys
+        if (keys.isNotEmpty()) {
+            // the new version needs the event as this device sees it: wait (2 s at most) for the snapshot that has it
+            var e = world.calendar.firstOrNull { it.d == d }
+            var waited = 0
+            while (e == null && waited < 20) { delay(100); waited++; e = world.calendar.firstOrNull { it.d == d } }
+            if (e != null) s.send(Meetings.invite(e, keys, world.group(e.groupId), s.community.groupsRelay, s.zoneId))
         }
-        // the new version needs the event as this device sees it: wait for the snapshot that has it
-        var e = world.calendar.firstOrNull { it.d == d }
-        var waited = 0
-        while (e == null && waited < 20) { delay(100); waited++; e = world.calendar.firstOrNull { it.d == d } }
-        if (e != null) s.send(Meetings.invite(e, keys, world.group(e.groupId), s.community.groupsRelay, s.zoneId))
+        added.message?.let { throw MeetingNamedException(d, added.missing, added.offline, it) }
         return d
     }
 
@@ -354,9 +375,6 @@ class EventsService internal constructor(private val s: Session) {
     }
 
     companion object {
-        /** The belfry may not have seen the meeting's chat yet, or its signer is busy: worth another try. */
-        private val RETRY_LATER = setOf("no_channel", "not_host", "signer", "network")
-
         /** A ticket id for a new ticket type. */
         fun newTicketId(): String = Random.hex(3)
     }

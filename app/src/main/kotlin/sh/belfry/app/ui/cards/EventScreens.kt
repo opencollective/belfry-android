@@ -240,7 +240,9 @@ fun EventScreen(key: String, ticket: String? = null) {
     if (local != null) return EventView(local, null, ticket)
     val remote by session.events.remote.collectAsState()
     val isLink = !key.contains(':')
-    LaunchedEffect(key) { if (isLink) session.events.fetch(key) }
+    // asked again when the connection comes back (offline is never "no such event", UI-76)
+    val online = sh.belfry.app.ui.nav.LocalStatus.current.online
+    LaunchedEffect(key, online) { if (isLink) session.events.fetch(key) }
     val got = remote[key]
     val api = got?.api
     if (api != null) return EventView(api.toCalEvent(world.ctx.zone, world.me), api, ticket)
@@ -254,13 +256,12 @@ fun EventScreen(key: String, ticket: String? = null) {
         }
         return
     }
-    val title = when {
-        !isLink -> "This event is not here (yet)"
-        got == null -> "Opening the event…"
-        got.error == "members_only" -> "This event is for members."
-        else -> "There is no such event here."
+    val words = if (!isLink) sh.belfry.core.engine.RemoteEvent.Words("This event is not here (yet)", "It may still be syncing.") else sh.belfry.core.engine.RemoteEvent.words(got)
+    CardScreen("Event") {
+        EmptyState(words.title, text = words.text, icon = BelfryIcons.Calendar, modifier = Modifier.testTag(if (got?.unreachable == true) "event-offline" else "event-empty"), action = if (isLink && got != null && got.error != "not_found" && got.error != "members_only") {
+            { BusyButton("Try again", onClick = { session.events.fetch(key, force = true) }, kind = ButtonKind.Ghost, small = true) }
+        } else null)
     }
-    CardScreen("Event") { EmptyState(title, text = if (!isLink) "It may still be syncing." else null, icon = BelfryIcons.Calendar) }
 }
 
 /** The sheets of an event's screen. */

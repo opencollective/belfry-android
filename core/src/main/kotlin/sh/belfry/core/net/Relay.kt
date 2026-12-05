@@ -693,10 +693,13 @@ class Relay(
         /** A clock for durations: never jumps with the wall clock. */
         fun nowMs(): Long = System.nanoTime() / 1_000_000
 
-        /** A client suited to relays: pings keep phone connections honest. */
+        /**
+         * A client suited to relays: pings keep phone connections honest. No read or call timeout here (a socket
+         * stays open); every HTTP call on it is bounded by itself ([bounded], [HttpTimeouts]).
+         */
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
             .pingInterval(25, TimeUnit.SECONDS)
-            .connectTimeout(15, TimeUnit.SECONDS)
+            .connectTimeout(HttpTimeouts.CONNECT_MS, TimeUnit.MILLISECONDS)
             .readTimeout(0, TimeUnit.MILLISECONDS)
             .build()
     }

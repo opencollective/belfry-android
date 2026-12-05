@@ -92,7 +92,9 @@ internal fun EventRefCard(r: EventRef, modifier: Modifier = Modifier) {
     if (local != null) return EventCardView(local, null, modifier)
     val link = r.link ?: r.coord?.split(":")?.getOrNull(2) ?: return
     val remote by session.events.remote.collectAsState()
-    LaunchedEffect(link) { session.events.fetch(link) }
+    // offline: nothing shows, and it is asked again when the connection comes back (UI-76)
+    val online = sh.belfry.app.ui.nav.LocalStatus.current.online
+    LaunchedEffect(link, online) { session.events.fetch(link) }
     val api = remote[link]?.api ?: return
     EventCardView(api.toCalEvent(world.ctx.zone, world.me), api, modifier)
 }

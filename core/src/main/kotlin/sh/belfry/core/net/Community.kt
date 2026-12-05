@@ -422,9 +422,9 @@ data class InviteLink(val domain: String, val token: String) {
     }
 }
 
-/** Blocking OkHttp calls moved off the caller's thread. */
+/** Blocking OkHttp calls moved off the caller's thread, within [HttpTimeouts.CALL_MS] (a timeout is an IOException: "no connection"). */
 internal suspend fun OkHttpClient.fetch(request: Request): Pair<Int, String> = withContext(Dispatchers.IO) {
-    newCall(request).execute().use { res -> res.code to (res.body?.string() ?: "") }
+    bounded(request).execute().use { res -> res.code to (res.body?.string() ?: "") }
 }
 
 /** belfry.json fetched again: a new document (with its ETag), or "the copy you have is current" (304). */
@@ -449,7 +449,7 @@ object Discovery {
         val b = Request.Builder().url("https://$d/.well-known/belfry.json").header("Accept", "application/json").header("Cache-Control", "no-cache")
         if (!etag.isNullOrEmpty()) b.header("If-None-Match", etag)
         return withContext(Dispatchers.IO) {
-            http.newCall(b.build()).execute().use { res ->
+            http.bounded(b.build()).execute().use { res ->
                 if (res.code == 304 && !etag.isNullOrEmpty()) return@use Revalidated.NotModified
                 val doc = parseJsonOrNull(res.body?.string() ?: "") as? JsonObject
                 if (res.code != 200 || doc == null) throw IOException("no belfry.json")

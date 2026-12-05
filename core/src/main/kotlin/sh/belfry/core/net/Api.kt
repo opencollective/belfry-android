@@ -674,7 +674,8 @@ class BelfryApi(val community: Community, private val http: OkHttpClient) {
             .put(if (onProgress == null) plain else Counting(plain, bytes.size.toLong(), onProgress))
             .build()
         return withContext(Dispatchers.IO) {
-            http.newCall(req).execute().use { res ->
+            // bounded by its size, as the outbox's upload try (SendState.uploadMs); a timeout is an IOException: retried
+            http.boundedTo(req, HttpTimeouts.transferMs(bytes.size.toLong())).execute().use { res ->
                 val text = res.body?.string() ?: ""
                 if (!res.isSuccessful) throw IOException("upload failed (${res.code})")
                 val url = (parseJsonOrNull(text) as? JsonObject)?.s("url")

@@ -204,6 +204,7 @@ fun CreateMeetingScreen(from: String) {
     val session = LocalSession.current
     val world = LocalWorld.current
     val nav = LocalNav.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val zone = world.ctx.zone
     val first = remember { Instant.ofEpochSecond(session.now()).atZone(zone).plusHours(1).withMinute(0).withSecond(0).withNano(0) }
     var topic by remember { mutableStateOf("") }
@@ -296,9 +297,16 @@ fun CreateMeetingScreen(from: String) {
                 modifier = Modifier.fillMaxWidth().testTag("create-submit"),
                 enabled = topic.isNotBlank() && !done,
                 onError = { x ->
-                    error = shown(x)
-                    // made, but someone could not be added: nothing to make again
-                    if ((x as? sh.belfry.core.engine.ActionException)?.code == "named") draft.clear() else done = false
+                    if (x is sh.belfry.core.engine.MeetingNamedException) {
+                        // made, but someone could not be added (UI-76: offline says so at once): the screen closes, the words stay a moment
+                        draft.clear()
+                        android.widget.Toast.makeText(context, x.message, android.widget.Toast.LENGTH_LONG).show()
+                        nav.back()
+                        if (!posts) nav.go(Routes.event(x.d))
+                    } else {
+                        error = shown(x)
+                        if ((x as? sh.belfry.core.engine.ActionException)?.code == "named") draft.clear() else done = false
+                    }
                 },
             )
             Muted(

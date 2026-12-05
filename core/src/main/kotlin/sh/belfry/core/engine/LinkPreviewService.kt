@@ -9,6 +9,7 @@ import sh.belfry.core.model.World
 import sh.belfry.core.nostr.Tag
 import sh.belfry.core.preview.LinkPreview
 import sh.belfry.core.preview.LinkPreviews
+import sh.belfry.core.net.boundedTo
 import sh.belfry.core.preview.OkPreviewNet
 import sh.belfry.core.preview.PictureEncoder
 import sh.belfry.core.preview.PreviewBuilder
@@ -93,7 +94,7 @@ class LinkPreviewService internal constructor(private val s: Session) {
     }
 
     private fun fetch(url: String): ByteArray? =
-        noRedirects.newCall(Request.Builder().url(url).build()).execute().use { res ->
+        noRedirects.boundedTo(Request.Builder().url(url).build(), sh.belfry.core.net.HttpTimeouts.transferMs(LinkPreviews.PICTURE_READ_MAX.toLong())).execute().use { res ->
             if (res.code != 200) return null
             val body = res.body ?: return null
             if (body.contentLength() > LinkPreviews.PICTURE_READ_MAX) return null
