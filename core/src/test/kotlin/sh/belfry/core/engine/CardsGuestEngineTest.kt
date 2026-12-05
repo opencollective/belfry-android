@@ -93,7 +93,8 @@ class CardsGuestEngineTest {
         // the composer's message: through the outbox like any other, kind 9 with [[h, T]] and the client tag only
         s.postGuestMessage(Demo.GARDEN, "  Spare cordless drill, ask me at no. 7 ")
         assertFalse(s.joinAsked.value, "the Join sheet does not open for it")
-        assertEquals(before + 1, mine())
+        // the demo sends it by itself and World is rebuilt within 100 ms: wait for the snapshot that holds it
+        until("the message is mine") { mine() == before + 1 }
         val sent = s.world.value.messages(Demo.GARDEN).last { it.pubkey == s.me && it.text == "Spare cordless drill, ask me at no. 7" }
         assertEquals(9, sent.ev.kind)
         assertEquals(listOf(listOf("h", Demo.GARDEN), sh.belfry.core.model.Actions.CLIENT_TAG), sent.ev.tags)
