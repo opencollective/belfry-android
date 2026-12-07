@@ -272,7 +272,6 @@ fun EncryptionContent(seal: ConvSeal, mine: List<MyDevice>, world: World, now: L
                 )
             }
         }
-        if (seal.others.isNotEmpty()) Hint(SealedText.COUNTS_ONLY, Modifier.padding(top = 8.dp).testTag("seal-counts-only"))
     }
     Spacer(Modifier.height(10.dp))
     Sentence(BelfryIcons.Shield, SealedText.SERVER)

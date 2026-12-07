@@ -335,8 +335,7 @@ object SealedText {
     }
 
     const val ONLY_THESE = "Only these devices can read this conversation"
-    const val COUNTS_ONLY = "You see only how many devices others have, not which."
-    const val SERVER = "The server and the belfry's admins can't read it."
+    const val SERVER = "The server and the belfry's admins can't read this conversation."
     const val LOCK_CHANGES = "When a device is removed, the lock changes: that device can't read anything new."
     const val LOCK_CHANGES_GROUP = "When a device is removed or someone leaves, the lock changes: they can't read anything new."
     const val MAIL = "E-mails are locked as soon as they arrive. They pass through the belfry's mail server, and the other side's mail provider keeps its own copy."

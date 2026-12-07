@@ -93,7 +93,7 @@ class Enc3ScreensTest : DemoShots() {
         // Maya: a person and a count, nothing else
         assertEquals(1, count("enc3-who-other"))
         compose.onNodeWithText("2 devices").assertExists()
-        compose.onNodeWithText(WhoText.ONLY_COUNTS).assertExists()
+        compose.onNodeWithText("You see how many devices others have, never which.").assertDoesNotExist() // Encrypted v50 (Xavier: self explanatory)
         compose.onNodeWithText("Only Maya’s devices and yours can read this conversation.").assertExists()
         compose.onNodeWithText(WhoText.HOW_1).assertExists()
     }

@@ -73,7 +73,7 @@ class EncryptionShotsTest : DemoShots() {
         compose.onNodeWithText("2 devices").assertExists()
         compose.onNodeWithText("You (you)").assertDoesNotExist()
         compose.onNodeWithText("Removed a device today").assertExists()
-        compose.onNodeWithTag("seal-counts-only").assertExists()
+        compose.onNodeWithTag("seal-counts-only").assertDoesNotExist() // Messages v36: the line is gone
         compose.onNodeWithTag("seal-people").assertDoesNotExist()
         compose.onNodeWithText("When a device is removed, the lock changes: that device can't read anything new.").assertExists()
     }

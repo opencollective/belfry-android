@@ -145,7 +145,6 @@ internal fun ColumnScope.GroupWhoContent(who: GroupWho, world: World, onRemove: 
         if (with.isNotEmpty()) {
             WhoHead(WhoText.OTHERS)
             WhoCard { for (o in with) WhoRow(lead = { Avatar(world.face(o.account), size = 32.dp) }, title = world.displayName(o.account), end = o.count?.let { WhoText.devices(it) } ?: "…", tag = "enc3-group-other") }
-            Text(WhoText.ONLY_COUNTS, fontSize = 13.sp, lineHeight = 18.sp, color = c.muted, modifier = Modifier.padding(top = 6.dp, start = 4.dp))
         }
         // §23: a member signed in nowhere gets nothing until they are
         if (none.isNotEmpty()) {

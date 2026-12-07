@@ -147,7 +147,6 @@ internal fun ColumnScope.WhoContent(who: WhoCanRead, world: World, mailName: Str
                     end = o.count?.let { WhoText.devices(it) } ?: "…", tag = "enc3-who-other")
             }
         }
-        if (!who.mail) Text(WhoText.ONLY_COUNTS, fontSize = 13.sp, lineHeight = 18.sp, color = c.muted, modifier = Modifier.padding(top = 6.dp, start = 4.dp))
     }
     val me = world.realName(world.me).ifEmpty { world.displayName(world.me) }
     WhoHead(WhoText.you(me), end = who.myCount?.let { WhoText.devices(it) })
