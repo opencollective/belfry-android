@@ -49,6 +49,9 @@ class EncryptionShotsTest : DemoShots() {
         compose.onNodeWithTag("seal-notice-amber").assertDoesNotExist()
         compose.onNodeWithText("Maya Okafor signed in on a new device that can't read earlier messages yet").assertDoesNotExist()
         compose.onNodeWithText("You added a device · Firefox on Linux").assertExists()
+        // ENC-26 (the lead, 2026-12-07): in one-to-one only my own device lines, none of the other person's
+        compose.onNodeWithText("Maya Okafor added a device").assertDoesNotExist()
+        compose.onNodeWithText("Maya Okafor removed a device").assertDoesNotExist()
     }
 
     /** The lock opens Encryption. */
@@ -343,7 +346,7 @@ class EncryptionShotsTest : DemoShots() {
         compose.onNodeWithText("A new phone · signed in today 9:50").assertExists()
     }
 
-    /** Shared: the amber line becomes the plain "<name> added a device" (canvas v81). */
+    /** Shared: the amber line becomes the plain "<name> added a device" (canvas v81), which a one-to-one conversation no longer shows (ENC-26). */
     @Test fun sharedBecomesPlain() {
         runBlocking { session.encryption.shareHistory(maya) }
         val seal = session.encryption.state.value.seal(maya)!!

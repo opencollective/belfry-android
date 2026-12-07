@@ -2182,11 +2182,12 @@ fills them on the device. A guest, or a session without a device key, has nothin
   "Lina removed a device" (no device name), mine with it: "You added a device · Safari on Mac".
   The amber "Lina signed in on a new device that can't read earlier messages yet" opens the share
   sheet; once shared (or allowed by another of her devices) it becomes the plain "Lina added a
-  device" (v81).
+  device" (v81). In a one-to-one conversation only my own device lines show: none of the other
+  person's, amber or plain (Messages v35; ENC-26, the lead 2026-12-07); groups keep them.
 - Encryption screen: "Only these devices can read this conversation"; my devices in full (name,
   "Added 12 Aug · from Pixel 8", "This device"); each other person one row with "N devices" and
-  a grey change line in the last 30 days; "You see only how many devices others have, not which.";
-  then the sentences. Groups: "5 people · 11 devices", only You unfolds. E-mail: "<name> · by
+  a grey change line in the last 30 days (no line saying only counts show: Messages v36); then the
+  sentences ("The server and the belfry's admins can't read this conversation."). Groups: "5 people · 11 devices", only You unfolds. E-mail: "<name> · by
   e-mail" / "not on this belfry", no count, the mail sentence.
 - A device not yet allowed reads no sealed message, old or new (v84): the banner "Messages are
   locked on this device" (+ Show how, three steps), every sealed conversation's row "Locked on this
@@ -3442,10 +3443,11 @@ the boards and the web differ the web's) and `EncText`.
 - **Who can read this**: a ModalBottomSheet; beside the conversation (a 360 dp panel with Close) when the window is at least
   1000 dp wide (encrypted/laptop-who). The lead line ("Only Maya’s devices and yours…", "Only the devices of the people
   here…", "Only your devices…"); Others: each other person (a face, the name, "2 devices", "…" while the list is unknown),
-  never which devices, never expandable, then "You see how many devices others have, never which."; my name "(you)" with my
+  never which devices, never expandable (no line saying so: Encrypted v50); my name "(you)" with my
   count, my devices by the name `/me/sessions` gives them ("A device" when it names none), "This device" marked in words,
   "Added 12 Aug"; my agent (a reader on my list) as "Your agent · access given …". No list here: "This device isn’t set up
-  for encrypted messages yet." Then How it works (§1: what it protects and what the belfry still sees). In an e-mail thread:
+  for encrypted messages yet." Then How it works (§1: what it protects and what the belfry still sees; "Only the devices above can read this
+  conversation."). In an e-mail thread:
   "On the belfry, only your devices can read this conversation.", the correspondent "By e-mail · not on this belfry", and
   the E-mail paragraph. The trash icon on my devices (the web's v19) is not here: removing a device is part 5's.
 - **Message states**: Opening this message… with a spinner, offline "Opens when you’re back online" (`Status.online`);

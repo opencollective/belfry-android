@@ -158,7 +158,7 @@ fun ConversationScreen(conv: String) {
         val shown = DmGroups.collapse(inline.filter { it.at < until })
         // format 3: version 1's device lines never show (other people's devices are a count in Who can read this)
         val merged = if (seal == null || seal.notices.isEmpty() || format3) shown
-        else (shown.map { r -> (if (r is DmGroup) r.at else (r as Dm).at) to r } + seal.notices.filter { it.at < until && (peers.size > 1 || it.kind != DeviceNotice.Kind.NEW_LOCKED) }.map { it.at to it }).sortedBy { it.first }.map { it.second }
+        else (shown.map { r -> (if (r is DmGroup) r.at else (r as Dm).at) to r } + seal.notices.filter { it.at < until && (peers.size > 1 || it.who == world.me) }.map { it.at to it }).sortedBy { it.first }.map { it.second }
         // history someone shared with this device (canvas v86): a "Shared by" line above each block
         val out = ArrayList<Any>()
         var open: SharedBlock? = null

@@ -416,9 +416,9 @@ minSdk 26, JDK 17.
   `NotesShotsTest`. Demo: `EncryptionService.demoNotSealed()` for the unsealed look.
 - No "Not sealed" mark under a message (Messages canvas v34; Xavier 2026-12-07: "It should always be sealed. So remove that."):
   `Dm.notSealed` / `Seal.isNotSealed` are still read but drawn nowhere; `NotSealedMark` only says "Not encrypted" (§17.2, `Dm.clear`).
-- No amber "<name> signed in on a new device that can't read earlier messages yet" in a one-to-one conversation (Messages
-  canvas v35; Xavier 2026-12-07): `ConversationScreen` drops `DeviceNotice.Kind.NEW_LOCKED` unless the conversation has
-  more than one peer, so the share sheet opens only from a group. The group boards (Encrypted canvas v49) are DRAFT: not built.
+- In a one-to-one conversation only my own device lines (Messages canvas v35; ENC-26, the lead 2026-12-07): no amber
+  "<name> signed in on a new device…", no "<name> added / removed a device". `ConversationScreen` keeps a `DeviceNotice`
+  of someone else only when the conversation has more than one peer, so the share sheet opens only from a group. The group boards (Encrypted canvas v49) are DRAFT: not built.
 - Silent wraps (SPEC 19.67; sealed.md §4): a wrap that addresses only its own sender carries `["silent","1"]` (no push):
   `GiftWrap.wrap(silent =)` / `Sealing.seal(silent =)`, set by the callers named in the SPEC. A new place that wraps to
   myself or to one of my devices must pass it; a wrap to anyone else never does. Vectors `sealed.json` → `silent`.
