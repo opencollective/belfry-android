@@ -364,6 +364,8 @@ minSdk 26, JDK 17.
   showTyping` (demo and tests). App: `Composer(typingPlace =)`, `ui/chat/TypingLine.kt` (`TypingLine`,
   zero layout height, drawn over the feed; `ChannelTyping`, `WatchTyping`), the DM list's "typing…",
   `ui/people/PrivacyScreen.kt` (`TypingSetting`, per device).
+  MSG-43: in a private group (`Group.isPrivate`, any write format, or `privateNow`) no 20100 is sent, asked for
+  or shown (`SessionTyping.private`; `PrivateTypingTest`). Typing inside format-3 conversations: unbuilt, Xavier to answer.
 
 - One shape, the to-do (SPEC 19.54): `core/model/TodoShape.kt` (due labels, `Actions.setTaskDue` = the
   author's 1010 keeping every tag, `World.todoLines` the conversation's words, `todoNeedsMe`, `todoDescription`);

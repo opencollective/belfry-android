@@ -74,7 +74,7 @@ internal class SessionTyping(
 
     private fun resubscribeGroups() {
         val r = relay(Target.GROUPS) ?: return
-        val groups = synchronized(watched) { watched.keys.sorted() }
+        val groups = synchronized(watched) { watched.keys.sorted() }.filterNot { private(it) }
         if (groups.isEmpty()) { r.unsubscribe(SUB_GROUPS); return }
         r.subscribe(SUB_GROUPS, listOf(filter(Typing.KIND, "#h", groups)))
     }
@@ -105,6 +105,7 @@ internal class SessionTyping(
         val place = Typing.placeOfGroupEvent(e) ?: return
         val w = world()
         val g = w.group(place.group!!) ?: return // a group I don't know
+        if (private(g.id)) return // MSG-43: nothing in the clear is shown in a private group
         if (e.pubkey in w.readingOnly) return
         if (g.members.isNotEmpty() && g.closed && e.pubkey !in g.members) return
         if (board.apply(place, e.pubkey, e.createdAt, Typing.isStop(e.tags), nowS())) changed()
@@ -166,11 +167,17 @@ internal class SessionTyping(
         if (!canSend()) return false
         val g = place.group
         if (g != null && world().isArchived(g)) return false
-        if (g != null && isSealed("g:$g")) return false // SPEC 19.88: no typing in a private group in format 3
+        if (g != null && private(g)) return false // MSG-43 / SPEC 19.88: no typing in a private group, in any format
         if (place.conv != null && Typing.recipients(place.conv, me).isEmpty()) return false
         if (place.conv != null && isSealed(place.conv)) return false
         return true
     }
+
+    /**
+     * MSG-43: everything in a private group is encrypted, so no kind 20100 (`h` in the clear) is sent, asked for or shown
+     * there: a group marked Private (NIP-29 `private`, whatever its write format) or one written in format 3.
+     */
+    private fun private(group: String): Boolean = world().group(group)?.isPrivate == true || isSealed("g:$group")
 
     private fun send(place: TypingPlace, stop: Boolean) {
         val target = if (place.isDm) Target.MAIN else Target.GROUPS
