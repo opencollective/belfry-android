@@ -39,12 +39,15 @@ class EncryptionShotsTest : DemoShots() {
     private val trio get() = MailThreads.nostrConv(Demo.tomas.pubkey, listOf(Demo.lena.pubkey, session.me), session.me)
     private val mail get() = MailThreads.mailThreadOf("permits@cityhall.example", "Street party permit")
 
-    /** messages/encryption-thread: the lock by the name, device lines, the amber one. */
+    /**
+     * messages/encryption-thread: the lock by the name, device lines. No amber "new device" line in a one-to-one
+     * conversation (Messages canvas v35; Xavier 2026-12-07: "That's the problem of the other person. Not yours.").
+     */
     @Test fun thread() {
         demoShot("encryption-thread") { ConversationScreen(maya) }
         compose.onNodeWithTag("seal-lock").assertExists()
-        compose.onNodeWithTag("seal-notice-amber").assertExists()
-        compose.onNodeWithText("Maya Okafor signed in on a new device that can't read earlier messages yet").assertExists()
+        compose.onNodeWithTag("seal-notice-amber").assertDoesNotExist()
+        compose.onNodeWithText("Maya Okafor signed in on a new device that can't read earlier messages yet").assertDoesNotExist()
         compose.onNodeWithText("You added a device · Firefox on Linux").assertExists()
     }
 
@@ -338,12 +341,6 @@ class EncryptionShotsTest : DemoShots() {
         }
         compose.onNodeWithText("Share this conversation's history with Maya Okafor's new device?").assertExists()
         compose.onNodeWithText("A new phone · signed in today 9:50").assertExists()
-    }
-
-    /** The amber line opens the sheet. */
-    @Test fun amberOpensSheet() {
-        demoScreenShot("encryption-share-history-sheet", act = { compose.onNodeWithTag("seal-notice-amber").performClick() }) { ConversationScreen(maya) }
-        compose.onNodeWithTag("seal-share").assertExists()
     }
 
     /** Shared: the amber line becomes the plain "<name> added a device" (canvas v81). */

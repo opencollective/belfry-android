@@ -610,6 +610,7 @@ fun AccessAskDialog(
 /**
  * messages/encryption-share-history: from the amber line, share the conversation's history with
  * someone's new device that nobody of theirs could unlock. Share history / Not now lock together.
+ * One-to-one: superseded (Messages canvas v35), the amber line no longer shows there, so this opens only from a group's.
  */
 @Composable
 internal fun ShareHistorySheet(conv: String, seal: ConvSeal, onClose: () -> Unit) {
