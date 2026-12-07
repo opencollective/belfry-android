@@ -90,7 +90,7 @@ class OneHeaderShotsTest : DemoShots() {
     /** The e-mails as a list like the to-dos: Open / Mine / Answered / Closed, who has each one (no Claim button, CH-92). */
     @Test fun emailsList() {
         demoShot("oneshape-emails") { EmailsScreen(Demo.HELLO) }
-        compose.onAllNodesWithTag("emails-row").fetchSemanticsNodes().isNotEmpty().let { assertTrue(it) }
+        compose.onAllNodesWithTag("emails-row", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty().let { assertTrue(it) }
     }
 
     /** A long press offers Assign to me (CH-92; the swipe does the same), then the row says "You have it". */
