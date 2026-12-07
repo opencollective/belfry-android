@@ -47,6 +47,8 @@ object BelfryIcons {
     val Bell by lazy { icon("bell", BELL, CLAPPER) }
     /** Following: e-mails come. */
     val BellFilled by lazy { icon("bell-filled", P(BELL, filled = true), P(CLAPPER)) }
+    /** Struck through: nothing from this channel (Xavier, 2026-12-07). */
+    val BellOff by lazy { icon("bell-off", BELL, CLAPPER, "M3 3l18 18") }
     val Send by lazy { icon("send", "M21 3 10 14", "M21 3l-7 18-4-7-7-4z") }
     val Plus by lazy { icon("plus", "M12 5v14M5 12h14") }
     val Reply by lazy { icon("reply", "M9 17 4 12l5-5", "M20 18v-2a4 4 0 0 0-4-4H4") }
@@ -121,7 +123,7 @@ object BelfryIcons {
     /** Every icon with its name, for the kit gallery. */
     val all: List<Pair<String, ImageVector>> by lazy {
         listOf(
-            "menu" to Menu, "search" to Search, "bell" to Bell, "bell on" to BellFilled, "send" to Send, "plus" to Plus,
+            "menu" to Menu, "search" to Search, "bell" to Bell, "bell on" to BellFilled, "bell off" to BellOff, "send" to Send, "plus" to Plus,
             "reply" to Reply, "thread" to Thread, "edit" to Edit, "trash" to Trash, "copy" to Copy, "link" to Link,
             "qr" to Qr, "share" to Share, "users" to Users, "user" to User, "settings" to Settings, "mail" to Mail,
             "hash" to Hash, "calendar" to Calendar, "pod" to Pod, "proposal" to Proposal, "megaphone" to Megaphone,

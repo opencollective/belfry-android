@@ -91,9 +91,9 @@ fun threadTitle(world: World, root: Message?): String {
 
 /**
  * The bell at a channel's top right (CH-61 as changed, board channels/bell-android): it opens the "Notify me about #x"
- * sheet (the same as the pull-down's Notifications row) and never toggles by itself. Filled when the choice is
- * Everything (level `all`); the glyph changes (outline / filled), not only its colour (e-ink). The level is read again
- * when the sheet closes.
+ * sheet (the same as the pull-down's Notifications row) and never toggles by itself. It always draws the stored level
+ * (Xavier, 2026-12-07; iOS SPEC 19.73): filled = Everything (`all`), struck through = Nothing (`off`), outline = the rest
+ * (when it's for me). The glyph changes, not only its colour (e-ink). The level is read again when the sheet closes.
  */
 @Composable
 fun ChannelBell(groupId: String, channelName: String, modifier: Modifier = Modifier, initial: NotificationSettings? = null) {
@@ -101,22 +101,28 @@ fun ChannelBell(groupId: String, channelName: String, modifier: Modifier = Modif
     val session = LocalSession.current
     val context = LocalContext.current
     // UI-72: the settings as last read here at once; asked again behind them
-    var everything by remember(groupId) { mutableStateOf((initial ?: session.keptNotificationSettings())?.let { it.level(groupId) == PushLevel.ALL }) }
+    var level by remember(groupId) { mutableStateOf((initial ?: session.keptNotificationSettings())?.level(groupId)) }
     var open by remember { mutableStateOf(false) }
     var round by remember { mutableIntStateOf(0) }
     LaunchedEffect(groupId, round) {
-        if (round > 0 || initial == null) try { everything = session.notificationSettings().level(groupId) == PushLevel.ALL } catch (e: CancellationException) { throw e } catch (e: Exception) { }
+        if (round > 0 || initial == null) try { level = session.notificationSettings().level(groupId) } catch (e: CancellationException) { throw e } catch (e: Exception) { }
     }
-    val now = everything == true
     IconButton(
         onClick = { open = true },
         modifier = modifier.testTag("channel-bell").semantics {
             contentDescription = "Notifications for $channelName"
-            stateDescription = if (now) "Everything" else "Not every message"
+            stateDescription = when (level) { PushLevel.ALL -> "Everything"; PushLevel.OFF -> "Nothing"; else -> "When it's for me" }
         },
     ) {
-        Icon(if (now) BelfryIcons.BellFilled else BelfryIcons.Bell, contentDescription = null, tint = c.text, modifier = Modifier.size(22.dp))
+        Icon(bellIcon(level), contentDescription = null, tint = c.text, modifier = Modifier.size(22.dp))
     }
     if (open) sh.belfry.app.ui.info.NotifySheet(groupId, onDismiss = { open = false; round++ })
     LaunchedEffect(Unit) { AndroidPush.refreshState(context, session) }
+}
+
+/** The channel bell's glyph for a stored level (null = not known yet: outline). */
+internal fun bellIcon(level: PushLevel?) = when (level) {
+    PushLevel.ALL -> BelfryIcons.BellFilled
+    PushLevel.OFF -> BelfryIcons.BellOff
+    else -> BelfryIcons.Bell
 }
