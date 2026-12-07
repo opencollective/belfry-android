@@ -737,7 +737,7 @@ fun SharedWhyContent(name: String, onClose: () -> Unit) {
     }
 }
 
-/** canvas v89: open lock + "Not sealed" after the time of a message that came the old way. */
+/** Open lock + "Not encrypted" after the time of a message sent in the clear after its conversation's first key (§17.2). ("Not sealed", canvas v89, removed: Messages canvas v34.) */
 @Composable
 internal fun NotSealedMark(onClick: () -> Unit, label: String = SealedText.NOT_SEALED) {
     val c = Belfry.colors

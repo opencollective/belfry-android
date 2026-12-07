@@ -180,7 +180,6 @@ fun ConversationScreen(conv: String) {
         else -> null
     }
     var why by remember(conv) { mutableStateOf<SharedBlock?>(null) }
-    var notSealedOpen by remember(conv) { mutableStateOf(false) }
     var notEncryptedOpen by remember(conv) { mutableStateOf(false) }
     var plusOpen by remember(conv) { mutableStateOf(false) }
     var recording by remember(conv) { mutableStateOf(false) }
@@ -261,9 +260,9 @@ fun ConversationScreen(conv: String) {
                             val replies = dms.replies(conv, r.rid).size
                             val openReplies = if (replies > 0) ({ nav.go(Routes.dmThread(conv, r.rid)) }) else null
                             if (shared) {
-                                SharedRule { Bubble(r, dms, world, group = peers.size > 1, onMenu = { emojiOnly -> acting = r.rid to emojiOnly }, notSealed = if (!format3 && (seal?.isNotSealed(r.at) == true || r.notSealed)) ({ notSealedOpen = true }) else if (r.clear) ({ notEncryptedOpen = true }) else null, onCancelHeld = { session.cancelHeldDm(r.rid)?.let { t -> composer.value = androidx.compose.ui.text.input.TextFieldValue(t); true } ?: false }, replies = replies, onReplies = openReplies) }
+                                SharedRule { Bubble(r, dms, world, group = peers.size > 1, onMenu = { emojiOnly -> acting = r.rid to emojiOnly }, notSealed = if (r.clear) ({ notEncryptedOpen = true }) else null, onCancelHeld = { session.cancelHeldDm(r.rid)?.let { t -> composer.value = androidx.compose.ui.text.input.TextFieldValue(t); true } ?: false }, replies = replies, onReplies = openReplies) }
                             } else {
-                                Bubble(r, dms, world, group = peers.size > 1, onMenu = { emojiOnly -> acting = r.rid to emojiOnly }, notSealed = if (!format3 && (seal?.isNotSealed(r.at) == true || r.notSealed)) ({ notSealedOpen = true }) else if (r.clear) ({ notEncryptedOpen = true }) else null, onCancelHeld = { session.cancelHeldDm(r.rid)?.let { t -> composer.value = androidx.compose.ui.text.input.TextFieldValue(t); true } ?: false }, replies = replies, onReplies = openReplies)
+                                Bubble(r, dms, world, group = peers.size > 1, onMenu = { emojiOnly -> acting = r.rid to emojiOnly }, notSealed = if (r.clear) ({ notEncryptedOpen = true }) else null, onCancelHeld = { session.cancelHeldDm(r.rid)?.let { t -> composer.value = androidx.compose.ui.text.input.TextFieldValue(t); true } ?: false }, replies = replies, onReplies = openReplies)
                             }
                         }
                         is DmGroup -> FilesBubble(r, dms, world, group = peers.size > 1, onMenu = { rid, emojiOnly -> acting = rid to emojiOnly }) {
@@ -283,7 +282,6 @@ fun ConversationScreen(conv: String) {
             sh.belfry.app.ui.chat.TypingLine(sh.belfry.core.typing.TypingPlace.dm(conv)) { lastDm[it] ?: 0L }
         }
         why?.let { b -> SharedWhySheet(b, world) { why = null } }
-        if (notSealedOpen) NotSealedSheet { notSealedOpen = false }
         if (notEncryptedOpen) NotSealedSheet(sh.belfry.core.enc.EncText.NOT_ENCRYPTED_WHY) { notEncryptedOpen = false }
         Hairline()
         if (newMail) {
@@ -423,7 +421,7 @@ internal fun Bubble(d: Dm, dms: DmSnapshot, world: World, group: Boolean, onMenu
             Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(ChatFormat.time(world, d.at), fontSize = 11.sp, color = c.muted)
                 // canvas v89: arrived the old way after the conversation was sealed
-                if (notSealed != null) NotSealedMark(notSealed, if (d.clear) sh.belfry.core.enc.EncText.NOT_ENCRYPTED else sh.belfry.core.model.SealedText.NOT_SEALED)
+                if (notSealed != null) NotSealedMark(notSealed, sh.belfry.core.enc.EncText.NOT_ENCRYPTED)
                 if (d.isMail && !d.mine) {
                     Spacer(Modifier.width(8.dp))
                     if (d.verified == true) {

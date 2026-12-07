@@ -20,7 +20,6 @@ import sh.belfry.app.ui.people.AccessAskDialog
 import sh.belfry.app.ui.people.ConversationScreen
 import sh.belfry.app.ui.people.EncryptionScreen
 import sh.belfry.app.ui.people.MessagesScreen
-import sh.belfry.app.ui.people.NotSealedContent
 import sh.belfry.app.ui.people.DevicesScreen
 import sh.belfry.app.ui.people.MeScreen
 import sh.belfry.app.ui.people.ShareHistoryContent
@@ -378,15 +377,11 @@ class EncryptionShotsTest : DemoShots() {
         compose.onNodeWithText("Where you're signed in").assertExists()
     }
 
-    /** canvas v89: "Not sealed" on a message that came the old way after the conversation was sealed. */
-    @Test fun notSealedMark() {
-        demoShot("encryption-not-sealed-mark") { ConversationScreen(maya) }
-        assertEquals(1, compose.onAllNodesWithTag("seal-not-sealed", useUnmergedTree = true).fetchSemanticsNodes().size)
-    }
-
-    @Test fun notSealedWhy() {
-        demoShot("encryption-not-sealed-why") { Column(Modifier.padding(16.dp)) { NotSealedContent {} } }
-        compose.onNodeWithText("This message was not sent with the lock. It may come from an old app version.").assertExists()
+    /** Messages canvas v34 (Xavier, 2026-12-07: "It should always be sealed. So remove that."): no "Not sealed" mark, even on a message that came the old way. */
+    @Test fun noNotSealedMark() {
+        demoShot("encryption-no-not-sealed-mark") { ConversationScreen(maya) }
+        assertEquals(0, compose.onAllNodesWithTag("seal-not-sealed", useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("Not sealed", useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 
     /** canvas v90: a 21st device can't be allowed. */

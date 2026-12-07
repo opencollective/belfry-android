@@ -414,6 +414,8 @@ minSdk 26, JDK 17.
   way on a device that can seal (`SealedEngine.planHere`, `makeChain`; held as `DirectMessages.NOTES_CHAIN` = "Sending…");
   `NotesLine` in `ConversationScreen`. Vectors `sealed.json` → `notes` (`tools/sealed_notes_vectors.py`), `NotesTest`,
   `NotesShotsTest`. Demo: `EncryptionService.demoNotSealed()` for the unsealed look.
+- No "Not sealed" mark under a message (Messages canvas v34; Xavier 2026-12-07: "It should always be sealed. So remove that."):
+  `Dm.notSealed` / `Seal.isNotSealed` are still read but drawn nowhere; `NotSealedMark` only says "Not encrypted" (§17.2, `Dm.clear`).
 - Silent wraps (SPEC 19.67; sealed.md §4): a wrap that addresses only its own sender carries `["silent","1"]` (no push):
   `GiftWrap.wrap(silent =)` / `Sealing.seal(silent =)`, set by the callers named in the SPEC. A new place that wraps to
   myself or to one of my devices must pass it; a wrap to anyone else never does. Vectors `sealed.json` → `silent`.
