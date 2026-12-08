@@ -2785,7 +2785,7 @@ class Session(
     /** CH-96: why the deletion of thread [threadId] was refused, or null. */
     fun mailDeleteRefused(threadId: String): String? = queuedCall(mailDeleteKey(threadId))?.takeIf { it.status == OutboxStatus.FAILED }?.error
 
-    private fun mailDeleteKey(threadId: String) = "message-delete:$threadId"
+    private fun mailDeleteKey(threadId: String) = sh.belfry.core.model.MailSwipe.deleteKey(threadId)
 
     /** CH-96: `/message-delete`'s body for a whole e-mail thread: its first e-mail, `thread`, the others in `also`. */
     fun mailDeleteBody(groupId: String, t: sh.belfry.core.model.InboxThread): JsonObject = buildJsonObject {

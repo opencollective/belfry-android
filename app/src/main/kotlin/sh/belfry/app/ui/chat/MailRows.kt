@@ -37,7 +37,7 @@ import sh.belfry.core.model.plainRefs
  * e-mail", time; the subject; a line of the latest e-mail; the state, who has it, the counts.
  */
 @Composable
-fun MailThreadRow(t: InboxThread, privateGroup: Boolean = false, onOpen: () -> Unit) {
+fun MailThreadRow(t: InboxThread, privateGroup: Boolean = false, tappable: Boolean = true, onOpen: () -> Unit) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val latest = t.latest
@@ -49,7 +49,7 @@ fun MailThreadRow(t: InboxThread, privateGroup: Boolean = false, onOpen: () -> U
         if (t.replies > 0) "${t.replies} ${if (t.replies == 1) "comment" else "comments"}" else null,
     ).joinToString(" · ")
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen).padding(horizontal = 12.dp, vertical = 6.dp).testTag("mail-row"),
+        Modifier.fillMaxWidth().then(if (tappable) Modifier.clickable(role = Role.Button, onClick = onOpen) else Modifier).padding(horizontal = 12.dp, vertical = 6.dp).testTag("mail-row"),
         verticalAlignment = Alignment.Top,
     ) {
         sh.belfry.app.ui.cards.MailFace(who)

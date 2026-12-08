@@ -50,6 +50,7 @@ import sh.belfry.app.ui.nav.LocalWorld
 import sh.belfry.app.ui.nav.Routes
 import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.model.channelCounts
+import sh.belfry.core.model.mailShown
 import sh.belfry.core.model.isLocked
 import sh.belfry.core.model.lineDay
 import sh.belfry.core.model.pinned
@@ -96,7 +97,7 @@ fun ChannelMenu(groupId: String, chat: ChatState, now: Long, onShowMessage: (Str
         // rows with nothing in them are left out (like the iPhone); People, Notifications, Log and Settings stay
         // a channel that takes e-mails: its e-mails first (one-shape/inbox-open), a list like the to-dos
         if (inbox) {
-            val open = world.mailThreads(groupId).shown.count { it.state.status == sh.belfry.core.model.CardStatus.OPEN }
+            val open = world.mailShown(groupId).count { it.state.status == sh.belfry.core.model.CardStatus.OPEN }
             MenuRow(Icons.Outlined.MailOutline, "E-mails", 0, "pd-emails", sub = if (open > 0) "$open open" else "None open") { place(ChannelPlaceKey.EMAILS) }
         }
         // CH-96: e-mails whose sender couldn't be checked; only the channel's stewards and belfry admins, gone at zero

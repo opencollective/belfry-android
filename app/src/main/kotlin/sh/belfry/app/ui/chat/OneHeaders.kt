@@ -37,6 +37,7 @@ import sh.belfry.core.markdown.Markdown
 import sh.belfry.core.model.CardStatus
 import sh.belfry.core.model.Message
 import sh.belfry.core.model.World
+import sh.belfry.core.model.mailShown
 import sh.belfry.core.model.channelCounts
 import sh.belfry.core.push.NotificationSettings
 import sh.belfry.core.push.PushLevel
@@ -52,7 +53,7 @@ fun channelRowItems(world: World, groupId: String, now: Long): List<RowItem> {
     val n = world.channelCounts(groupId, now)
     val out = ArrayList<RowItem>()
     if (world.isInbox(g)) {
-        val threads = world.mailThreads(groupId).shown.filter { it.state.status == CardStatus.OPEN }
+        val threads = world.mailShown(groupId).filter { it.state.status == CardStatus.OPEN }
         val mine = threads.count { it.state.assignee == world.me }
         if (threads.isNotEmpty()) {
             out.add(RowItem("lead", BelfryIcons.Mail, "${threads.size} open", count(threads.size, "open e-mail"), lead = true))

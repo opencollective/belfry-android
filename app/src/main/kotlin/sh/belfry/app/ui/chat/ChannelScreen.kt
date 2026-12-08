@@ -541,7 +541,10 @@ private fun FeedRowView(groupId: String, row: FeedRow, chat: ChatState, thread: 
                 }
             }
             is FeedItem.BelfryJoined -> BelfryJoinRow(item.j)
-            is FeedItem.MailThread -> MailThreadRow(item.t, privateGroup = LocalSession.current.enc3View?.groupPrivate(groupId) == true) { openThread(item.t.id) }
+            // the iPhone's swipes on a thread row (Xavier 2026-12-08): the swipe row owns the tap and the long press
+            is FeedItem.MailThread -> MailSwipeRow(groupId, item.t, onOpen = { openThread(item.t.id) }) {
+                MailThreadRow(item.t, privateGroup = LocalSession.current.enc3View?.groupPrivate(groupId) == true, tappable = false) { openThread(item.t.id) }
+            }
             is FeedItem.Preview -> ActivityPreviewRow(groupId, item.p, now, lines = lines)
             is FeedItem.Run -> ActivityRunRow(groupId, item, lines)
             is FeedItem.Answer -> sh.belfry.app.ui.cards.AnswerLine(item)

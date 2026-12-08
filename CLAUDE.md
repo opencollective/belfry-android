@@ -611,6 +611,17 @@ minSdk 26, JDK 17.
   Me first, search, "Assigning…" lock; for to-dos too) and `ui/kit/AssignSwipe.kt` (`AssignSwipeRow`: drag toward the
   end = Me / Someone else…, long press menu, accessibility actions). Tests `MailAssignTest` (core and app), pictures
   `MailAssignShotsTest` (by hand).
+- E-mail thread rows swipe like the iPhone's (Xavier 2026-12-08: "swipe left and right on android like on iphone to assign or
+  close or delete an email thread"; iOS App/Sources/MailSwipe.swift at ee06571): every rule and word in `core/model/MailSwipe.kt`
+  (`leading`: Me — not when already mine — then Someone else…, never on a closed thread; `trailing`: Close / Reopen, then Delete
+  for stewards and belfry admins; `chosen` / `stage` at 80 dp then 190 dp; Close / assign for anyone who `mayAssignMail`, as
+  iOS). App: `ui/kit/SwipeRow.kt` (`SwipeRow` + `SwipeAct`: one or two stages per side, the word grey until chosen then its
+  colour, haptic per stage, long-press menu and accessibility actions with each act's `label`, `leaves` = slides out) and
+  `ui/chat/MailSwipeRow.kt` (the e-mail acts; the people list), on the feed's thread rows (`MailThreadRow(tappable = false)`
+  inside) and the E-mails list (replacing `AssignSwipeRow` there; tags `emails-swipe-<id>` kept). Delete = CH-96's queued
+  `/message-delete`, no question; **every list of threads reads `World.mailShown`** (= `shown` without `mailDeletes`, the
+  deletes waiting in the outbox; the feed leaves them out too and `feedKey` carries `mailDeletes`, compared by value): a
+  refused delete brings the row back. Tests `MailSwipeTest` (core and app), pictures `MailSwipeShotsTest` (by hand).
 - Unverified senders (CH-96; Inbound e-mail canvas email/unverified-*; server docs/mail.md "Unverified senders"): a thread none
   of whose e-mails carries `belfry-auth` = `pass`, that the channel never answered by e-mail and that nobody who may has
   accepted is `InboxThread.unverified`. Accepted = the latest `belfry/mail-sender` label (`accepted` / `unverified`, any card of

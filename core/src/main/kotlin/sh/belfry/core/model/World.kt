@@ -638,12 +638,12 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
      * in another channel redraws nothing here.
      */
     fun feedKey(groupId: String): FeedKey =
-        FeedKey(arrayOf(epoch, messages(groupId), allReplies(groupId), reactions(groupId), threadsOf(groupId), guestJoins(groupId), belfryJoins(groupId), previews(groupId), calEventFor(groupId)?.rsvpEvents ?: emptyMap<String, Event>()))
+        FeedKey(arrayOf(epoch, messages(groupId), allReplies(groupId), reactions(groupId), threadsOf(groupId), guestJoins(groupId), belfryJoins(groupId), previews(groupId), calEventFor(groupId)?.rsvpEvents ?: emptyMap<String, Event>(), mailDeletes))
 
     /** Compared part by part, by identity (the activity previews by value: they are made anew per snapshot). */
     class FeedKey internal constructor(private val parts: Array<Any>) {
         override fun equals(other: Any?): Boolean =
-            other is FeedKey && parts.size == other.parts.size && parts.indices.all { parts[it] === other.parts[it] || (parts[it] is PreviewList && parts[it] == other.parts[it]) }
+            other is FeedKey && parts.size == other.parts.size && parts.indices.all { parts[it] === other.parts[it] || ((parts[it] is PreviewList || parts[it] is Set<*>) && parts[it] == other.parts[it]) }
         override fun hashCode(): Int = parts.size
     }
 
@@ -659,7 +659,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         val items = ArrayList<FeedItem>(list.size + 8)
         for (m in list) if (m.id !in mt.of) items.add(FeedItem.Msg(m))
         if (topic == null) {
-            for (t in mt.shown) items.add(FeedItem.MailThread(t)) // CH-96: never an unverified sender's thread
+            for (t in mt.shown) if (t.id !in mailDeletes) items.add(FeedItem.MailThread(t)) // CH-96: never an unverified sender's; nor one being deleted
             for (j in guestJoins(groupId)) items.add(FeedItem.Join(j))
             for (j in belfryJoins(groupId)) items.add(FeedItem.BelfryJoined(j))
             // an event's chat: each person's latest answer, where they gave it (one shape)
@@ -959,6 +959,11 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
      * description, access), `POST /group-meta`, the shared-inbox switch, its web page setting.
      * They still show; the header carries an error mark until they are tried again or discarded.
      */
+    /** E-mail threads whose delete waits in the outbox (not refused): every list leaves them out meanwhile ([MailSwipe]). */
+    val mailDeletes: Set<String> by lazy {
+        outboxItems.mapNotNullTo(HashSet()) { o -> o.callKey?.takeIf { o.status != sh.belfry.core.outbox.OutboxStatus.FAILED && it.startsWith(MailSwipe.DELETE_PREFIX) }?.removePrefix(MailSwipe.DELETE_PREFIX) }
+    }
+
     fun failedSettings(groupId: String): List<OutboxItem> = outboxItems.filter { o ->
         o.status == sh.belfry.core.outbox.OutboxStatus.FAILED && o.signed == null &&
             o.tags.any { it.size >= 2 && it[0] == "h" && it[1] == groupId } &&
