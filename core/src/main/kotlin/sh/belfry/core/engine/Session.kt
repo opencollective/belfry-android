@@ -3167,7 +3167,7 @@ class Session(
         override val enc3: Enc3? get() = this@Session.enc3
         override suspend fun encWrite(conv: String): sh.belfry.core.enc.EncWrite = encWriteDm(conv)
         override suspend fun enqueueEnc(event: Event, dm: String, key: String): String = this@Session.enqueueEnc(event, dm, key)
-        override suspend fun dropOutbox(localId: String) { store.dropOutbox(localId); countOutbox() }
+        override suspend fun dropOutbox(localId: String) { enqueueLock.withLock { store.dropOutbox(localId) }; countOutbox() } // never brought back by a pass in flight
         override fun format3Since(): Long? = if (localOnly) null else encFormat.state().format3Since
         override suspend fun requeue(items: List<OutboxItem>) {
             for (o in items) store.putOutbox(o.copy(status = OutboxStatus.QUEUED, error = null))
