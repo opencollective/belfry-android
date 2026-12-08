@@ -135,6 +135,22 @@ class ParityTest {
         assertTrue(World(v["events"].events(), emptyList(), WorldContext(me = v["me"].s()!!)).mailThreads(group).list.isEmpty())
     }
 
+    /** CH-96: who counts for "Not spam" (vectors/mailthreads.json "senders", from belfry-ios 1bf18f9). */
+    @Test
+    fun unverifiedSendersVector() {
+        val v = Vectors.load("mailthreads.json")
+        val group = v["group"].s()!!
+        val s = v["senders"].obj()!!
+        val cases = s["cases"].list()
+        assertEquals(11, cases.size)
+        for (c in cases) {
+            val events = v["events"].events() + s["base"].events() + c["events"].events()
+            val admins = c["admins"]?.strs()?.toSet() ?: emptySet()
+            val world = World(events, emptyList(), WorldContext(me = v["me"].s()!!, groupsKey = v["groups_key"].s(), communityAdmins = admins))
+            assertEquals(c["unverified"].strs(), world.mailThreads(group).unverified.map { it.id }, c["name"].s())
+        }
+    }
+
     @Test
     fun mailLocal() {
         val admin = ME

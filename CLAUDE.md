@@ -621,7 +621,7 @@ minSdk 26, JDK 17.
   through `ThreadScreen`: the orange box, the e-mail, Not spam and Delete; no reply). No question anywhere (CH-98). Not spam =
   `Session.acceptMailSender` (`Actions.acceptMailSender`, the outbox); Delete = `Session.deleteMailThread` (`/message-delete`
   with `thread` and `also`, a queued call keyed per thread; the lists leave it out while it waits, `deletingMail`; the demo
-  publishes the 9005). Not built: "Move to #channel". Tests `UnverifiedMailTest` (core and app), pictures
+  publishes the 9005). Not built: "Move to #channel". Vectors: `mailthreads.json` "senders" (belfry-ios 1bf18f9, sha256 4c4cc580…; copy as is), `ParityTest.unverifiedSendersVector`. Tests `UnverifiedMailTest` (core and app), pictures
   `UnverifiedShotsTest` (by hand).
 - Activity runs and reactions on activity lines (CH-85 / CH-86; Channels canvas v30 channels/activity-folded, -expanded,
   -react, -react-hold, -react-folded): `core/model/ActivityRuns.kt` (`ActivityRuns.fold`: FOUR or more similar lines in a
