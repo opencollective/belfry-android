@@ -28,6 +28,7 @@ import sh.belfry.app.ui.chat.EmailsScreen
 import sh.belfry.app.ui.chat.ThreadScreen
 import sh.belfry.app.ui.chat.UnverifiedScreen
 import sh.belfry.app.ui.chat.UnverifiedText
+import sh.belfry.app.ui.chat.unverifiedMail
 import sh.belfry.app.ui.nav.ChannelPlaceKey
 import sh.belfry.app.ui.nav.Routes
 import sh.belfry.app.ui.theme.BelfryTheme
@@ -119,7 +120,11 @@ class UnverifiedMailTest : DemoShots() {
             .performTouchInput { swipeLeft(startX = right - 10f, endX = left + 10f) }
         val t = world.mailThreads(hello).list.first { it.subject == prize }
         compose.waitUntil(10_000) { session.deletingMail(t.id) }
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("unverified-row", useUnmergedTree = true).fetchSemanticsNodes().size == 1 }
+        assertEquals(listOf(account), world.unverifiedMail(hello) { session.deletingMail(it) }.map { it.subject })
+        val gone = runCatching { compose.waitUntil(10_000) { compose.onAllNodesWithText(prize, useUnmergedTree = true).fetchSemanticsNodes().isEmpty() } }.isSuccess
+        val rows = compose.onAllNodesWithTag("unverified-row", useUnmergedTree = true).fetchSemanticsNodes()
+            .map { n -> n.children.flatMap { it.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Text) { emptyList() } }.joinToString { it.text } }
+        assertTrue("rows still drawn: $rows", gone)
     }
 
     @Test fun swipeRightIsNotSpam() {
