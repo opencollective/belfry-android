@@ -75,7 +75,7 @@ class UnverifiedMailTest : DemoShots() {
     @Test fun theList() {
         show { UnverifiedScreen(hello) }
         compose.onNodeWithText(UnverifiedText.lead("hello")).assertExists()
-        assertEquals(2, compose.onAllNodesWithTag("unverified-row").fetchSemanticsNodes().size)
+        assertEquals(2, compose.onAllNodesWithTag("unverified-row", useUnmergedTree = true).fetchSemanticsNodes().size)
         compose.onNodeWithText(account).assertExists()
         compose.onNodeWithText("billing@paypa1-secure.example", substring = true).assertExists()
         compose.onNodeWithText(account).performClick()
@@ -110,7 +110,7 @@ class UnverifiedMailTest : DemoShots() {
         compose.onNode(hasTestTag("unverified-swipe") and hasAnyDescendant(hasText(prize)), useUnmergedTree = true).performTouchInput { longClick() }
         compose.onNodeWithTag("unverified-menu-not-spam").performClick()
         compose.waitUntil(10_000) { world.mailThreads(hello).unverified.none { it.subject == prize } }
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("unverified-row").fetchSemanticsNodes().size == 1 }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("unverified-row", useUnmergedTree = true).fetchSemanticsNodes().size == 1 }
     }
 
     @Test fun swipeLeftDeletesWithoutAQuestion() {
@@ -119,7 +119,7 @@ class UnverifiedMailTest : DemoShots() {
             .performTouchInput { swipeLeft(startX = right - 10f, endX = left + 10f) }
         val t = world.mailThreads(hello).list.first { it.subject == prize }
         compose.waitUntil(10_000) { session.deletingMail(t.id) }
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("unverified-row").fetchSemanticsNodes().size == 1 }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("unverified-row", useUnmergedTree = true).fetchSemanticsNodes().size == 1 }
     }
 
     @Test fun swipeRightIsNotSpam() {
@@ -151,6 +151,6 @@ class UnverifiedMailTest : DemoShots() {
         assertTrue(session.deletingMail(t.id))
         // gone from the list (and the row's count) at once
         show { UnverifiedScreen(hello) }
-        assertEquals(1, compose.onAllNodesWithTag("unverified-row").fetchSemanticsNodes().size)
+        assertEquals(1, compose.onAllNodesWithTag("unverified-row", useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 }
