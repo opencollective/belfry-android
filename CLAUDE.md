@@ -607,6 +607,16 @@ minSdk 26, JDK 17.
   Me first, search, "Assigning…" lock; for to-dos too) and `ui/kit/AssignSwipe.kt` (`AssignSwipeRow`: drag toward the
   end = Me / Someone else…, long press menu, accessibility actions). Tests `MailAssignTest` (core and app), pictures
   `MailAssignShotsTest` (by hand).
+- Unverified senders (CH-96; Inbound e-mail canvas email/unverified-*): a thread none of whose e-mails carries
+  `belfry-auth` = `pass` and that the channel never answered by e-mail is `InboxThread.unverified`. `MailThreadIndex.list`
+  keeps every thread; **what the channel shows reads `shown`** (feed, "E-mails N open", the E-mails list, `mailsOn`), the
+  unread count skips `unverifiedIds`, and a push for one is dropped when the open session knows it (`Push.fromUnverified`,
+  `AndroidPush.openSession`; the payload says nothing of the check). App `ui/chat/UnverifiedMail.kt`: the menu row (hidden for
+  guests and at zero), `UnverifiedScreen` (`ChannelPlaceKey.UNVERIFIED`), `UnverifiedMailScreen` (opened through
+  `ThreadScreen`: the orange box, the e-mail, Delete for stewards and belfry admins; no reply, no conversation).
+  Delete = `Session.deleteMailThread` (`/message-delete` with `thread` and `also`, a queued call keyed per thread; the
+  lists leave it out while it waits, `deletingMail`; the demo publishes the 9005). Not built: "Move to #channel",
+  email/unverified-not-spam. Tests `UnverifiedMailTest` (core and app), pictures `UnverifiedShotsTest` (by hand).
 - Activity runs and reactions on activity lines (CH-85 / CH-86; Channels canvas v30 channels/activity-folded, -expanded,
   -react, -react-hold, -react-folded): `core/model/ActivityRuns.kt` (`ActivityRuns.fold`: FOUR or more similar lines in a
   row, same author + kind + verb, same day, are one `FeedItem.Run`; 1–3 stay plain; `phrase`, `sum`, `indexOf` / `runOf` for

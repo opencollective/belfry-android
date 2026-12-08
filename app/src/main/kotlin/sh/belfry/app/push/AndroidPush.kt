@@ -68,6 +68,8 @@ object AndroidPush {
 
     /** The app is in the foreground (BelfryApp's lifecycle observer). */
     @Volatile var foreground = false
+    /** The open account's session (BelfryApp keeps it): what it knows drops an unverified sender's e-mail (CH-96). */
+    @Volatile var openSession: sh.belfry.core.engine.Session? = null
     /** Messages or a conversation is on screen (counted by those screens). */
     val dmScreens = java.util.concurrent.atomic.AtomicInteger(0)
     /** Channel currently visible in the foreground, if any (suppresses redundant push alerts). */
@@ -252,6 +254,8 @@ object AndroidPush {
             // my own copy of a DM I just sent (NIP-17), or my messages / active channel are on screen: nothing to tell
             if (open && Push.quiet(note, System.currentTimeMillis(), lastDmSentMs, foreground && dmScreens.get() > 0)) return null
             if (open && foreground && note.type != "dm" && note.channel != null && activeChannel.get() == note.channel) return null
+            // CH-96: never a notification for an unverified sender's e-mail (older belfries still push them)
+            if (open) openSession?.let { s -> if (Push.fromUnverified(note, s.world.value, s::messageIdFor)) return null }
             if (!open) try { secrets.set(Slots.key(S_UNREAD, a.slot), "1") } catch (e: Exception) { }
             post(context, note, Push.target(note, a.domain), a, several = list.accounts.size > 1)
             return if (open) null else a.id

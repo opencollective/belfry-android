@@ -659,7 +659,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         val items = ArrayList<FeedItem>(list.size + 8)
         for (m in list) if (m.id !in mt.of) items.add(FeedItem.Msg(m))
         if (topic == null) {
-            for (t in mt.list) items.add(FeedItem.MailThread(t))
+            for (t in mt.shown) items.add(FeedItem.MailThread(t)) // CH-96: never an unverified sender's thread
             for (j in guestJoins(groupId)) items.add(FeedItem.Join(j))
             for (j in belfryJoins(groupId)) items.add(FeedItem.BelfryJoined(j))
             // an event's chat: each person's latest answer, where they gave it (one shape)

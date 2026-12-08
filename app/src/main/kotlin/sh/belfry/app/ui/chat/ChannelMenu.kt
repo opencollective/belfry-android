@@ -67,6 +67,7 @@ fun ChannelMenu(groupId: String, chat: ChatState, now: Long, onShowMessage: (Str
     val c = Belfry.colors
     val world = LocalWorld.current
     val nav = LocalNav.current
+    val session = sh.belfry.app.ui.nav.LocalSession.current
     val g = world.group(groupId) ?: return
     val n = world.channelCounts(groupId, now)
     val inbox = world.isInbox(g)
@@ -95,8 +96,13 @@ fun ChannelMenu(groupId: String, chat: ChatState, now: Long, onShowMessage: (Str
         // rows with nothing in them are left out (like the iPhone); People, Notifications, Log and Settings stay
         // a channel that takes e-mails: its e-mails first (one-shape/inbox-open), a list like the to-dos
         if (inbox) {
-            val open = world.mailThreads(groupId).list.count { it.state.status == sh.belfry.core.model.CardStatus.OPEN }
+            val open = world.mailThreads(groupId).shown.count { it.state.status == sh.belfry.core.model.CardStatus.OPEN }
             MenuRow(Icons.Outlined.MailOutline, "E-mails", 0, "pd-emails", sub = if (open > 0) "$open open" else "None open") { place(ChannelPlaceKey.EMAILS) }
+        }
+        // CH-96: e-mails whose sender couldn't be checked; never for a guest, gone at zero
+        if (!world.amGuest) {
+            val unverified = world.unverifiedMail(groupId) { session.deletingMail(it) }.size
+            if (unverified > 0) MenuRow(Icons.Outlined.MailOutline, UnverifiedText.TITLE, unverified, "pd-unverified") { place(ChannelPlaceKey.UNVERIFIED) }
         }
         if (n.showsRow("pinned")) MenuRow(Icons.Outlined.PushPin, "Pinned", n.pins, "pd-pinned") { place(ChannelPlaceKey.PINNED) }
         if (!g.isEvent && n.showsRow("events")) MenuRow(BelfryIcons.Calendar, "Events", n.events, "pd-events") { go(Routes.events(groupId)) }

@@ -9,11 +9,12 @@ object Unread {
     fun channel(w: World, r: ReadState, groupId: String, now: Long): Int {
         val upTo = r.readUpTo('c', groupId, now)
         val list = w.messages(groupId)
+        val unverified = w.mailThreads(groupId).unverifiedIds // CH-96: an unverified sender's e-mail is never unread
         var n = 0
         for (i in list.indices.reversed()) {
             val m = list[i]
             if (m.ev.createdAt <= upTo) break // oldest first: nothing older is unread
-            if (m.ev.pubkey != w.me) n++
+            if (m.ev.pubkey != w.me && m.id !in unverified) n++
         }
         return n
     }

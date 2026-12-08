@@ -76,7 +76,8 @@ fun ThreadScreen(
     val resolvedFocus = remember(focus, world) { focus?.let { session.messageIdFor(it) } }
     // an e-mail thread of a shared inbox has its own view (SPEC 19.33)
     world.mailThread(groupId, resolvedRootId)?.let { t ->
-        sh.belfry.app.ui.cards.MailThreadScreen(groupId, t, onClose)
+        // CH-96: an unverified sender's e-mail opens on its own (the box, the e-mail, Delete; no reply)
+        if (t.unverified) UnverifiedMailScreen(groupId, t, onClose) else sh.belfry.app.ui.cards.MailThreadScreen(groupId, t, onClose)
         return
     }
     val nav = LocalNav.current

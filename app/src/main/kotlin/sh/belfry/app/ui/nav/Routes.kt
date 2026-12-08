@@ -189,4 +189,6 @@ object ChannelPlaceKey {
     const val SETTINGS = "settings"
     /** A channel that takes e-mails: its threads as a list (one-shape/inbox-emails). */
     const val EMAILS = "emails"
+    /** CH-96: the e-mails of senders that couldn't be checked (email/unverified-list). */
+    const val UNVERIFIED = "unverified"
 }

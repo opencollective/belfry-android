@@ -113,4 +113,4 @@ fun World.mailAssignees(groupId: String): List<String> = todoAssignees(groupId).
 
 /** How many threads of [groupId] that are not closed [pubkey] has. */
 fun World.mailsOn(groupId: String, pubkey: String): Int =
-    mailThreads(groupId).list.count { it.state.assignee == pubkey && it.state.status != CardStatus.CLOSED }
+    mailThreads(groupId).shown.count { it.state.assignee == pubkey && it.state.status != CardStatus.CLOSED }

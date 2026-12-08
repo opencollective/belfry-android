@@ -52,7 +52,7 @@ import sh.belfry.core.model.World
 enum class MailTab(val label: String) { OPEN("Open"), MINE("Mine"), ANSWERED("Answered"), CLOSED("Closed") }
 
 fun World.mailTab(groupId: String, tab: MailTab): List<InboxThread> {
-    val all = mailThreads(groupId).list.asReversed() // newest first
+    val all = mailThreads(groupId).shown.asReversed() // newest first; CH-96: never an unverified sender's
     return when (tab) {
         MailTab.OPEN -> all.filter { it.state.status == CardStatus.OPEN }
         MailTab.MINE -> all.filter { it.state.assignee == me && it.state.status != CardStatus.CLOSED }

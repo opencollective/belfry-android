@@ -523,7 +523,10 @@ object Demo {
         post(me, now - 19 * h, Actions.assignCard(HELLO, bikes.id, me.pubkey))
         val party = card(now - 5 * h, "noor.p@example.org", "Noor Haddad", "Room for a birthday?", "Could we rent the hall on a Saturday afternoon in December for a child's birthday, about 15 people?", "<party-12@example.org>", true)
         post(maya, now - 4 * h, Actions.assignCard(HELLO, party.id, maya.pubkey))
-        card(now - 2 * h, "delivery@gardenshop.example", "The Garden Shop", "Your order is on its way", "Your order of 6 bags of potting soil will be delivered on Friday between 8 and 12. Someone needs to be there to sign.", "<order-7781@gardenshop.example>", false)
+        card(now - 2 * h, "delivery@gardenshop.example", "The Garden Shop", "Your order is on its way", "Your order of 6 bags of potting soil will be delivered on Friday between 8 and 12. Someone needs to be there to sign.", "<order-7781@gardenshop.example>", true)
+        // CH-96: senders that couldn't be checked: only under "Unverified senders", never in the feed or the counts
+        card(now - 30 * h, "win@prize-draw.example", "Prize Desk", "You have won a garden voucher", "Congratulations! Reply with your address and bank details to receive your 500 voucher.", "<win-90@prize-draw.example>", false)
+        card(now - 7 * h, "billing@paypa1-secure.example", "Payments", "Action needed: confirm your account", "Your account will be closed in 24 hours. Confirm your details at the link below to keep it open.", "<acct-5521@paypa1-secure.example>", false)
 
         // the charter (SPEC 19.32): three agreements by me (a steward), two ticked by me, one changed since
         run {

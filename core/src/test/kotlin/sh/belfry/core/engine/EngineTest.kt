@@ -710,7 +710,9 @@ class EngineTest {
         assertTrue(w.isInbox(w.group(Demo.HELLO)))
         // one closed by an answer, one on me, one on Maya (one shape: "✉ N open · 👤 1 on you"), + Lou's thread (the e-mail thread)
         assertEquals(4, w.inboxStates(Demo.HELLO).size)
-        assertTrue(w.messages(Demo.HELLO).count { it.special is sh.belfry.core.model.Special.InboxCard } == 5)
+        assertTrue(w.messages(Demo.HELLO).count { it.special is sh.belfry.core.model.Special.InboxCard } == 7)
+        // CH-96: two of them from senders that couldn't be checked, under "Unverified senders" only
+        assertEquals(listOf("You have won a garden voucher", "Action needed: confirm your account"), w.mailThreads(Demo.HELLO).unverified.map { it.subject })
         assertTrue(w.messages(Demo.GENERAL).any { it.special is sh.belfry.core.model.Special.MemberMail })
         assertTrue(w.extras.size >= 9)
         assertTrue(w.allTags.isNotEmpty())

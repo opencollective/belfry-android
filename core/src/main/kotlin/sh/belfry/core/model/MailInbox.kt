@@ -68,11 +68,25 @@ data class InboxThread(
 ) {
     val root: Message? get() = mails.firstOrNull()?.m
     val latest: MailItem? get() = mails.lastOrNull()
+    /**
+     * CH-96: no e-mail in it carries `belfry-auth` = `pass` and the channel never answered it by e-mail (what went out counts
+     * as verified). Out of the feed, the counts, the E-mails list and the unread count; only under "Unverified senders".
+     */
+    val unverified: Boolean get() = mails.none { it.verified }
 }
 
-/** A group's threads, oldest first, and which thread (index in [list]) each e-mail is in. */
+/**
+ * A group's threads, oldest first, and which thread (index in [list]) each e-mail is in. [list] holds every thread, the
+ * unverified ones too (CH-96); what the channel shows reads [shown].
+ */
 class MailThreadIndex(val list: List<InboxThread>, val of: Map<String, Int>) {
     fun threadOf(id: String): InboxThread? = of[id]?.let { list[it] }
+    /** The threads the channel shows: every one but the unverified (CH-96). */
+    val shown: List<InboxThread> by lazy { list.filter { !it.unverified } }
+    /** CH-96: the threads only "Unverified senders" lists, oldest first. */
+    val unverified: List<InboxThread> by lazy { list.filter { it.unverified } }
+    /** Every e-mail of an unverified thread (the unread count leaves them out). */
+    val unverifiedIds: Set<String> by lazy { unverified.flatMapTo(HashSet()) { it.ids } }
     companion object { val EMPTY = MailThreadIndex(emptyList(), emptyMap()) }
 }
 

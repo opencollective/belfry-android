@@ -131,6 +131,18 @@ object Push {
      */
     fun quiet(note: PushNote, nowMs: Long, lastDmSentMs: Long, dmsOpen: Boolean): Boolean =
         note.type == "dm" && (dmsOpen || (lastDmSentMs > 0 && nowMs - lastDmSentMs in 0 until OWN_COPY_MS))
+
+    /**
+     * CH-96: a push for an e-mail of an unverified sender's thread (an older belfry still sends them) is dropped. The payload
+     * says nothing of the check, so only what the open session already knows decides: [world] has the event (its id through
+     * [idFor], a private group's outer id → its rumor) in a thread with no verified e-mail. Not known yet = shown.
+     */
+    fun fromUnverified(note: PushNote, world: sh.belfry.core.model.World, idFor: (String) -> String = { it }): Boolean {
+        if (note.type == "dm") return false
+        val g = note.channel ?: return false
+        val ev = note.event ?: return false
+        return world.mailThread(g, idFor(ev))?.unverified == true
+    }
 }
 
 /** Per-channel push levels (docs/push.md §3). A channel not listed is `default`. */

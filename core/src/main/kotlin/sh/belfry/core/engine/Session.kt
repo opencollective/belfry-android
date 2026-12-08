@@ -2462,7 +2462,7 @@ class Session(
     /** A queued API call (SPEC 19.37): NIP-98 signed now, POSTed; the answer's status decides. */
     private suspend fun sendApi(item: OutboxItem): SendOutcome {
         // the demo plays the belfry: it publishes what the call asked for (a 9002 as its groups key)
-        if (localOnly) return SendOutcome.Ok(Demo.groups.signNow(EventTemplate(item.kind, item.content, item.tags, clock())))
+        if (localOnly) return SendOutcome.Ok(Demo.groups.signNow(demoApiEvent(item) ?: EventTemplate(item.kind, item.content, item.tags, clock())))
         val path = item.path ?: return SendOutcome.Error("invalid: no path")
         val body0 = parseJsonOrNull(item.body ?: "{}") as? JsonObject ?: return SendOutcome.Error("invalid: body")
         // docs/retries.md: one client_id per item, the same on every try (a repeat gets the first answer)
@@ -2477,6 +2477,15 @@ class Session(
         } catch (e: IOException) {
             SendOutcome.Error("timeout: no connection")
         }
+    }
+
+    /** What the demo's belfry publishes for a call, when it is more than the item itself: `/message-delete`'s 9005 (CH-96). */
+    private fun demoApiEvent(item: OutboxItem): EventTemplate? {
+        if (item.path != "/message-delete") return null
+        val body = parseJsonOrNull(item.body ?: "{}") as? JsonObject ?: return null
+        val g = body.s("channel") ?: return null
+        val ids = listOfNotNull(body.s("id")) + ((body["also"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content } ?: emptyList())
+        return EventTemplate(9005, "", listOf(listOf("h", g)) + ids.map { listOf("e", it) }, clock())
     }
 
     /**
@@ -2741,6 +2750,28 @@ class Session(
     suspend fun deleteMessage(groupId: String, id: String) {
         if (_world.value.isPending(id)) discard(id) else send(Actions.deleteMessage(groupId, id))
     }
+
+    /**
+     * CH-96: deletes an unverified sender's e-mail thread for everyone (a steward of the channel or a belfry admin):
+     * `POST /message-delete` with its first e-mail, `thread`, and its other e-mails in `also` (moderation.md), from the
+     * outbox. Its relay 9005 removes it; meanwhile [deletingMail] says it is on its way.
+     */
+    suspend fun deleteMailThread(groupId: String, t: sh.belfry.core.model.InboxThread) {
+        val body = buildJsonObject {
+            put("channel", JsonPrimitive(groupId)); put("id", JsonPrimitive(t.id)); put("thread", JsonPrimitive(true))
+            val also = t.ids.filter { it != t.id }
+            if (also.isNotEmpty()) put("also", JsonArray(also.map { JsonPrimitive(it) }))
+        }
+        queueCall("/message-delete", body, mailDeleteKey(t.id))
+    }
+
+    /** CH-96: the deletion of thread [threadId] waits in the outbox (not refused): the lists leave it out. */
+    fun deletingMail(threadId: String): Boolean = queuedCall(mailDeleteKey(threadId))?.let { it.status != OutboxStatus.FAILED } == true
+
+    /** CH-96: why the deletion of thread [threadId] was refused, or null. */
+    fun mailDeleteRefused(threadId: String): String? = queuedCall(mailDeleteKey(threadId))?.takeIf { it.status == OutboxStatus.FAILED }?.error
+
+    private fun mailDeleteKey(threadId: String) = "message-delete:$threadId"
 
     /** Adds my reaction, or takes it back when I reacted with this emoji already. */
     suspend fun toggleReaction(groupId: String, messageId: String, author: String, emoji: String, kind: Int = 9) {

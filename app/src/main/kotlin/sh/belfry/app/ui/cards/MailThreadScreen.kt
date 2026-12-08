@@ -340,7 +340,7 @@ private fun ReplyAllIcon(onClick: () -> Unit) {
 
 /** One e-mail on top: From leads the row, the Cc line, the subject, the text (two lines at MID). */
 @Composable
-private fun MailCard(m: MailItem, whole: Boolean, canMail: Boolean, onReply: () -> Unit, onFull: () -> Unit) {
+internal fun MailCard(m: MailItem, whole: Boolean, canMail: Boolean, onReply: () -> Unit, onFull: () -> Unit) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val clipboard = LocalClipboardManager.current
