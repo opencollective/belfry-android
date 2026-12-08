@@ -27,7 +27,7 @@ class MailAssignTest {
     )
     private val card = ev(gk, 1000, 9, listOf(
         listOf("h", g), listOf("subject", "Park cleaning on Saturday"), listOf("mail-from", "lou@example.com"), listOf("mail-name", "Lou"),
-        listOf("message-id", "<p1@example.com>"), listOf("client", "belfry-mail"),
+        listOf("message-id", "<p1@example.com>"), listOf("belfry-auth", "pass"), listOf("client", "belfry-mail"), // CH-96: verified, or it is under Unverified senders
     ), "**Park cleaning on Saturday**\n\nRakes?")
 
     private fun label(by: String, at: Long, to: String) = ev(by, at, 1985, Actions.assignCard(g, card.id, to).tags)
