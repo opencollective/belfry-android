@@ -231,7 +231,12 @@ object Outbox {
                 (signerOut && item.signed == null && !item.byDevice) // a device-signed item needs no signer
             if (held) { stalled.add(item.target); continue }
             attempted.add(item.localId)
-            when (val outcome = send(item)) {
+            val outcome = send(item)
+            // taken out while it was being sent (Discard, a newer call for the same key): out is out; a failed try keeps
+            // nothing (never written back, never "Not sent"), though what it says about the relay or signer still holds
+            val takenOut = outcome is SendOutcome.Error && current != null && current(item.localId) == null
+            if (takenOut) box.removeAll { it.localId == item.localId }
+            when (outcome) {
                 is SendOutcome.Ok -> {
                     box.removeAll { it.localId == item.localId }
                     sent.add(Sent(item, outcome.event ?: item.signed))
@@ -243,14 +248,16 @@ object Outbox {
                     }
                     ErrorClass.FAILED -> {
                         val next = item.copy(tries = item.tries + 1, status = OutboxStatus.FAILED, error = outcome.message)
-                        if (item.isReceipt) { box.removeAll { it.localId == item.localId }; dropped.add(next) } // silent
+                        if (takenOut) Unit
+                        else if (item.isReceipt) { box.removeAll { it.localId == item.localId }; dropped.add(next) } // silent
                         else { replace(next); failed.add(next) }
                     }
                     ErrorClass.RETRY -> {
                         // the first "not in whitelist" from the community relay starts that item's 10 minutes
                         val listedAt = if (item.notListedAt == 0L && item.target == Target.MAIN && notListed(outcome.message)) now else item.notListedAt
                         val next = item.copy(tries = item.tries + 1, status = OutboxStatus.QUEUED, error = outcome.message, notListedAt = listedAt)
-                        if (item.isReceipt && next.tries >= RECEIPT_TRIES) { box.removeAll { it.localId == item.localId }; dropped.add(next) } // silent
+                        if (takenOut) Unit
+                        else if (item.isReceipt && next.tries >= RECEIPT_TRIES) { box.removeAll { it.localId == item.localId }; dropped.add(next) } // silent
                         else replace(next)
                         stalled.add(item.target)
                         lanes.add(lane)

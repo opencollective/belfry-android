@@ -222,7 +222,7 @@ class TextMailOutboxTest {
         for (s in v.list("sequences")) {
             var items = s.list("items").map {
                 OutboxItem(
-                    localId = it.s("localId")!!, target = Target.of(it.s("target")!!), kind = 9, content = "", tags = emptyList(),
+                    localId = it.s("localId")!!, target = Target.of(it.s("target")!!), kind = 9, content = it.s("content") ?: "", tags = emptyList(),
                     createdAt = it["created_at"].long()!!,
                     status = if (it.s("status") == "failed") OutboxStatus.FAILED else OutboxStatus.QUEUED,
                     tries = it["tries"].int() ?: 0,
@@ -233,12 +233,22 @@ class TextMailOutboxTest {
                 // Retry: back to queued (the web keeps the old reason until the next try)
                 items = items.map { if (it.localId in retry) it.copy(status = OutboxStatus.QUEUED, error = null) else it }
                 val outcomes = r["outcomes"].obj()!!
-                val result = Outbox.run(items) { item ->
+                // the store as the pass finds it at each turn; "while_sending" changes it while that item is being sent
+                val store = LinkedHashMap(items.associateBy { it.localId })
+                val whileSending = r["while_sending"].obj()
+                val sentContent = LinkedHashMap<String, String>()
+                val result = Outbox.run(items, current = { store[it] }) { item ->
+                    whileSending?.get(item.localId).obj()?.let { w ->
+                        for (d in w.strs("drop")) store.remove(d)
+                        for (u in w.list("update")) store[u.s("localId")!!]?.let { o -> store[o.localId] = o.copy(content = u.s("content") ?: o.content) }
+                    }
                     val msg = outcomes.s(item.localId)
+                    if (msg == null) sentContent[item.localId] = item.content
                     if (msg != null) SendOutcome.Error(msg) else SendOutcome.Ok()
                 }
                 val e = r["expect"].obj()!!
                 val name = s.s("name")
+                e["sent_content"].obj()?.let { want -> assertEquals(want.mapValues { it.value.str() }, sentContent, name) }
                 assertEquals(e.strs("attempted"), result.attempted, name)
                 assertEquals(e.strs("sent"), result.sent.map { it.item.localId }, name)
                 val remaining = e.list("remaining")
