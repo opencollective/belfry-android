@@ -15,7 +15,7 @@ data class PersonLine(val name: String, val state: String)
 
 /**
  * The details sheet of one message of mine (Messages canvas messages/ticks-sheet-*): the big mark and its title, the
- * "Message to Lina Moreau · Today" line, the steps, a second group only after an error or retries (Tries, Last try,
+ * "Message to Lina Moreau · Today" line, the steps, a second group only after an error or retries (Attempts, Last attempt,
  * Connection), People, and whether Try again / Discard / Copy details show ([actions]; Try again only with [canRetry]).
  */
 data class SendDetails(
@@ -87,9 +87,14 @@ object SendDetailsText {
     const val PICKUP_S = 120L
     const val PEOPLE = "People"
     const val RECIPIENTS = "Recipients"
-    const val TRIES = "Tries"
-    const val LAST_TRY = "Last try"
+    // Messages v45 (the iPhone's words): "Attempts", "Last attempt", "2 automatic"; a Belfry status row after Connection
+    const val TRIES = "Attempts"
+    const val LAST_TRY = "Last attempt"
     const val CONNECTION = "Connection"
+    const val BELFRY_STATUS = "Belfry status"
+    const val CHECK = "Check ›"
+    /** The belfry's status page, shown as "<domain>/status" and opened as https://. */
+    fun statusPage(domain: String): String = domain.trim().trimEnd('/') + "/status"
 
     /** The line under the title, before " · Today". */
     fun what(place: SendPlace, name: String): String = when (place) {
@@ -107,11 +112,11 @@ object SendDetailsText {
         else -> "Good"
     }
 
-    /** "3 · 2 by itself, 1 by you", "2", "none yet". */
+    /** "3 · 2 automatic, 1 by you", "2", "none yet". */
     fun tries(total: Int, byYou: Int): String {
         if (total <= 0) return "none yet"
         val you = byYou.coerceIn(0, total)
-        return if (you == 0) "$total" else "$total · ${total - you} by itself, $you by you"
+        return if (you == 0) "$total" else "$total · ${total - you} automatic, $you by you"
     }
 
     /**

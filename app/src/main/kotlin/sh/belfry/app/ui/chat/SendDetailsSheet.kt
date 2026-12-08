@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -105,6 +106,8 @@ fun SendDetailsContent(
                 d.facts.forEachIndexed { i, (k, v) ->
                     LineRow(k, v, divider = i > 0) { SendMarkGlyph(SendMark.CLOCK, c.muted) }
                 }
+                // Messages v45: the belfry's own status page, after Connection, whenever something went wrong
+                if (d.actions) StatusRow()
             }
         }
         if (d.people.isNotEmpty() && d.peopleTitle != null) {
@@ -196,6 +199,31 @@ private fun LineRow(label: String, value: String, divider: Boolean, lead: @Compo
         Text(label, fontSize = 15.sp, color = c.text, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(8.dp))
         Text(value, fontSize = 15.sp, color = c.muted)
+    }
+}
+
+/** Messages v45 "Belfry status": "<domain>/status" and "Check ›", opening the page in the browser. */
+@Composable
+private fun StatusRow() {
+    val c = Belfry.colors
+    val session = LocalSession.current
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    val page = SendDetailsText.statusPage(session.community.shownDomain)
+    Box(Modifier.fillMaxWidth().padding(start = 48.dp).height(1.dp).background(c.line))
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .clickable(onClickLabel = "Open the belfry's status page") { runCatching { uri.openUri("https://$page") } }
+            .padding(horizontal = 12.dp, vertical = 10.dp).testTag("send-details-status"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) { SendMarkGlyph(SendMark.CLOCK, c.muted) }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(SendDetailsText.BELFRY_STATUS, fontSize = 15.sp, color = c.text)
+            Text(page, fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(SendDetailsText.CHECK, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text)
     }
 }
 

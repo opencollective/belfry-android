@@ -93,7 +93,7 @@ class SendWhyTest {
             "What failed" to "The relay refused it",
             "Its words" to "rate-limited: slow down",
             "When" to "Today 10:42 and 10:43",
-            "Tries" to "2, each given 30 seconds",
+            "Attempts" to "2, each given 30 seconds",
         ), why.rows)
         assertTrue(why.canRetry)
         assertNull(why.warning)
@@ -156,7 +156,7 @@ class SendWhyTest {
         assertEquals("Your reply reached the belfry, but it didn't say that it sent the e-mail.", why.summary)
         assertEquals("What failed" to "The belfry did not answer in time", why.rows[0])
         assertEquals("Its words" to "no answer within 2 minutes", why.rows[1])
-        assertEquals("Tries" to "1", why.rows.last())
+        assertEquals("Attempts" to "1", why.rows.last())
         assertTrue(why.canRetry)
         assertEquals("It may already have gone out to Lou. Discard only removes it here.", why.warning)
         val waiting = SendWhy.email(sent, 1, "Lou", confirmed = false, deliveryFailed = null, nowS = sent + 5, zone = utc, app = "x")

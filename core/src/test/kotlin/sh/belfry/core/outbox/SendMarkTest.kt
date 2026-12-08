@@ -60,7 +60,7 @@ class SendMarkTest {
         assertEquals(StepState.FAILED, d.steps[1].state)
         assertEquals(StepState.NOT_YET, d.steps[2].state)
         assertNull(d.steps[2].right)
-        assertEquals(listOf("Tries" to "3 · 2 by itself, 1 by you", "Last try" to "s220 · refused", "Connection" to "Wi-Fi, good"), d.facts)
+        assertEquals(listOf("Attempts" to "3 · 2 automatic, 1 by you", "Last attempt" to "s220 · refused", "Connection" to "Wi-Fi, good"), d.facts)
         assertTrue(d.actions && d.canRetry)
     }
 
@@ -192,7 +192,7 @@ class SendMarkTest {
         assertEquals(listOf("Sent", "The belfry got it", "Refused by Lou's mail"), failed.steps.map { it.label })
         assertEquals("Lou's mailbox is full (552 mailbox full for <address>)", failed.steps[2].sub)
         assertEquals(StepState.DONE, failed.steps[1].state)
-        assertEquals("Tries" to "2 · 1 by itself, 1 by you", failed.facts.first())
+        assertEquals("Attempts" to "2 · 1 automatic, 1 by you", failed.facts.first())
         assertTrue(failed.actions)
         assertFalse(failed.canRetry)
 
@@ -220,7 +220,7 @@ class SendMarkTest {
         assertEquals("The belfry got it", d.title)
         assertEquals(SendStep("Delivered to Lou's mail", StepState.NOT_YET, null, "The belfry has not confirmed yet"), d.steps[2])
         // no Connection row: it is at the belfry; Tries stays
-        assertEquals(listOf("Tries"), d.facts.map { it.first })
+        assertEquals(listOf("Attempts"), d.facts.map { it.first })
         assertEquals(StepState.DONE, d.steps[1].state)
         assertTrue(d.actions && d.canRetry)
         // not yet unconfirmed: nothing to do

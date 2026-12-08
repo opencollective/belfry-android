@@ -106,7 +106,7 @@ data class SendWhy(
             rows.add("What failed" to step)
             if (words != null) rows.add("Its words" to words)
             whenWords(p, f.writtenAt, wallMs, zone)?.let { rows.add("When" to it) }
-            rows.add("Tries" to if (tries > 0) "$tries, each given ${SendState.span(limitMs)}" else "none yet")
+            rows.add("Attempts" to if (tries > 0) "$tries, each given ${SendState.span(limitMs)}" else "none yet")
             return SendWhy(SendState.NOT_SENT, summary, rows, canRetry = true, details = details(f, SendState.NOT_SENT, rows, tries, wallMs, zone, app))
         }
 
@@ -123,7 +123,7 @@ data class SendWhy(
             val f = SendFacts(SendWhat.EMAIL, failed = true)
             if (deliveryFailed != null) {
                 val rows = listOfNotNull("What failed" to "The belfry could not send the e-mail", ("Its words" to scrub(deliveryFailed, "")).takeIf { deliveryFailed.isNotEmpty() },
-                    sent?.let { "When" to it }, "Tries" to "${maxOf(tries, 1)}")
+                    sent?.let { "When" to it }, "Attempts" to "${maxOf(tries, 1)}")
                 return SendWhy("Not delivered", "Your reply reached the belfry, but it could not send the e-mail.", rows, canRetry = false,
                     warning = "Discard only removes it here.", details = details(f, "Not delivered", rows, tries, wallMs, zone, app))
             }
@@ -134,7 +134,7 @@ data class SendWhy(
                     canRetry = false, warning = warning, details = details(f, "Waiting for the belfry", rows, tries, wallMs, zone, app))
             }
             val rows = listOfNotNull("What failed" to "The belfry did not answer in time", "Its words" to "no answer within ${SendState.span(MailConfirm.CONFIRM_S * 1000)}",
-                sent?.let { "When" to it }, "Tries" to "${maxOf(tries, 1)}")
+                sent?.let { "When" to it }, "Attempts" to "${maxOf(tries, 1)}")
             return SendWhy(EMAIL_TITLE_UNCONFIRMED, "Your reply reached the belfry, but it didn't say that it sent the e-mail.", rows, canRetry = true,
                 warning = warning, details = details(f, EMAIL_TITLE_UNCONFIRMED, rows, tries, wallMs, zone, app))
         }
@@ -220,7 +220,7 @@ data class SendWhy(
                 lines.add("Step: ${p.step.substringBefore(" of ")}")
                 lines.add("Tries: ${maxOf(p.tries, tries)} (since Try again: ${p.round}), limit ${SendState.limitMs(p) / 1000} s")
                 if (p.firstWall > 0) lines.add("First try: " + at(p.firstWall) + (p.firstSaid?.let { " → " + scrub(it, f.text) } ?: ""))
-                if (p.tryWall > 0) lines.add("Last try: " + at(p.tryWall) + (p.lastSaid?.let { " → " + scrub(it, f.text) } ?: ""))
+                if (p.tryWall > 0) lines.add("Last attempt: " + at(p.tryWall) + (p.lastSaid?.let { " → " + scrub(it, f.text) } ?: ""))
             } else lines.add("Tries: $tries")
             f.error?.let { lines.add("Error: " + scrub(it, f.text)) }
             lines.add("Connection: " + if (f.online) "online" else "offline")

@@ -53,6 +53,8 @@ class SendFailuresTest : DemoShots() {
         compose.onNodeWithTag("send-details-try", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("send-details-discard", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("send-details-copy", useUnmergedTree = true).assertExists()
+        // Messages v45: the belfry's status page after Connection
+        compose.onNodeWithTag("send-details-status", useUnmergedTree = true).assertExists()
         val why = session.sendWhy(SendFailuresFixture.ID, SEND_APP)!!
         assertFalse(why.details.contains(SendFailuresFixture.TEXT))
         assertTrue(why.details.contains("rate-limited: slow down"))
