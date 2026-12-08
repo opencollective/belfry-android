@@ -2,6 +2,7 @@ package sh.belfry.app.ui.people
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,6 +18,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -24,6 +29,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Alignment
@@ -46,6 +52,7 @@ import sh.belfry.app.ui.kit.BusyButton
 import sh.belfry.app.ui.kit.ButtonKind
 import sh.belfry.app.ui.kit.ChannelGlyph
 import sh.belfry.app.ui.kit.ChannelIcon
+import sh.belfry.app.ui.kit.Chip
 import sh.belfry.app.ui.kit.EmptyState
 import sh.belfry.app.ui.kit.IconAction
 import sh.belfry.app.ui.kit.TopBar
@@ -59,6 +66,7 @@ import sh.belfry.core.dm.DmSnapshot
 import sh.belfry.core.dm.DmThread
 import sh.belfry.core.markdown.Markdown
 import sh.belfry.core.model.World
+import sh.belfry.core.model.isAgent
 import sh.belfry.core.model.namedRefs
 
 /**
@@ -80,6 +88,7 @@ internal fun ConvFace(conv: String, dms: DmSnapshot, world: World, size: Dp = 44
  * Direct messages and e-mail in one place: members by NIP-17, anyone else by e-mail through the
  * belfry. Your address here is name@domain; mail to it lands here too.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun MessagesScreen(
     /** Navigation v2: the bar's Messages place (a root: ☰ or nothing, never ‹). */
@@ -108,6 +117,18 @@ fun MessagesScreen(
     // the one switch for version-1 lock screens (Session.format3Here): never on a format-3 belfry, runtime up or not
     val f3here by session.format3Here.collectAsState()
     val v1Off = dev.on || f3here
+    // All · Agents (boards messages/filter-*, Messages v32; Xavier, 2026-12-07); a chip per hashtag may join later
+    var filter by rememberSaveable { mutableStateOf(MessagesFilter.ALL) }
+    val agentsOnly = filter == MessagesFilter.AGENTS
+    // a conversation with agents only (a community's agents too), never e-mail nor Notes to myself
+    val withAgents = remember(rows, world) { rows.filter { !it.notes && agentsOnlyConv(it.conv, dms, world) }.map { it.conv }.toSet() }
+    // my agents I have not written with yet: a row each, so the filter shows every one of mine
+    val myAgents = remember(world) { world.ctx.agents.filterValues { it == world.me }.keys.sortedBy { world.realName(it).lowercase() } }
+    val quiet = if (agentsOnly) myAgents.filter { a -> rows.none { it.conv == "n:$a" } } else emptyList()
+    val shown = if (agentsOnly) rows.filter { it.conv in withAgents } else rows
+    // who may add an agent: as on Me → Agents (not a guest, not an agent)
+    val mayAdd = !world.amGuest && !world.isAgent(world.me)
+    var addingAgent by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(c.bg)) {
         // the address small under the title; a tap copies it (home/messages, Home canvas v4)
         val context = androidx.compose.ui.platform.LocalContext.current
@@ -123,6 +144,15 @@ fun MessagesScreen(
             },
             actions = { IconAction(BelfryIcons.Plus, "New message", { nav.go(Routes.NEW_CONVERSATION) }) },
         )
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (f in MessagesFilter.entries) {
+                FilterChip(
+                    selected = filter == f, onClick = { filter = f }, label = { Text(f.label, fontSize = 15.sp, fontWeight = if (filter == f) FontWeight.SemiBold else FontWeight.Normal) },
+                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = c.accent, selectedLabelColor = c.onAccent, labelColor = c.text),
+                    modifier = Modifier.testTag("messages-filter-" + f.name.lowercase()),
+                )
+            }
+        }
         LazyColumn(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding(), contentPadding = PaddingValues(vertical = 6.dp)) {
             // format 3 (SPEC 19.82): this device not on its list after 60 s, or the twenty-first (part 4 draws the final screens)
             if (enc3.line != null) item(key = "enc3-setup") { Enc3SetupLine(enc3) }
@@ -151,16 +181,38 @@ fun MessagesScreen(
                 // added, the key on its way (messages/encryption-locked-added): goes by itself
                 item(key = "seal-added-here") { AddedHereBanner(seal) }
             }
-            items(rows, key = { it.conv }) { r ->
+            items(shown, key = { it.conv }) { r ->
                 val t = r.thread
                 // encrypted/list: no lock in the list on a format-3 belfry (SPEC 19.84 / 19.86), the version-1 locked look neither
                 val f3 = session.enc3View?.format3 == true || v1Off
                 if (r.notes) NotesRow(r, dms, world, now, sealed = seal.seal(r.conv) != null && !f3, locked = !f3 && r.conv in seal.locked) { nav.go(Routes.conversation(r.conv)) }
                 else if (t != null) ThreadRow(t, dms, world, now, locked = !f3 && t.conv in seal.locked) { nav.go(Routes.conversation(t.conv)) }
             }
+            if (agentsOnly) {
+                items(quiet, key = { "quiet:$it" }) { a -> QuietAgentRow(a, world) { nav.go(Routes.conversation("n:$a")) } }
+                if (shown.isEmpty() && quiet.isEmpty()) {
+                    item(key = "no-agents") {
+                        EmptyState(
+                            "No agents yet",
+                            text = "An agent is an AI assistant, like Claude or ChatGPT, that joins ${world.ctx.communityName.ifEmpty { session.community.name }} as yours. " +
+                                "It reads the channels you choose, answers you here, and can take notes or keep to-dos. Everyone sees it is your agent.",
+                            icon = Icons.Outlined.AutoAwesome,
+                            action = if (mayAdd) ({
+                                BusyButton("Add an agent", onClick = { addingAgent = true }, icon = BelfryIcons.Plus, small = true, modifier = Modifier.testTag("messages-add-agent"))
+                            }) else null,
+                            modifier = Modifier.testTag("messages-no-agents"),
+                        )
+                    }
+                } else if (mayAdd && (myAgents.isEmpty() || world.isCommunityAdmin)) {
+                    // with agents: Add an agent at the end of the list (one agent each; stewards have no limit)
+                    item(key = "add-agent") {
+                        sh.belfry.app.ui.kit.ActionRow("Add an agent", onClick = { addingAgent = true }, icon = BelfryIcons.Plus, modifier = Modifier.padding(horizontal = 4.dp).testTag("messages-add-agent"))
+                    }
+                }
+            }
             // part 5 (encrypted/new-list, new-asked, transition, lost-all): where the oldest conversations are
-            if (dev.on) item(key = "enc3-earlier") { Enc3EarlierLine(EarlierWhere.LIST) }
-            if (rows.none { !it.notes }) {
+            if (dev.on && !agentsOnly) item(key = "enc3-earlier") { Enc3EarlierLine(EarlierWhere.LIST) }
+            if (!agentsOnly && rows.none { !it.notes }) {
                 item(key = "empty") {
                     EmptyState(
                         "No messages yet",
@@ -169,7 +221,7 @@ fun MessagesScreen(
                     )
                 }
             }
-            item(key = "new") {
+            if (!agentsOnly) item(key = "new") {
                 Box(Modifier.fillMaxWidth().padding(16.dp)) {
                     BusyButton(
                         "New message", onClick = { nav.go(Routes.NEW_CONVERSATION) }, kind = ButtonKind.Ghost, icon = BelfryIcons.Plus,
@@ -177,6 +229,50 @@ fun MessagesScreen(
                     )
                 }
             }
+        }
+    }
+    if (addingAgent) AddAgentDialog(onDismiss = { addingAgent = false })
+}
+
+/** The Messages list's chips (boards messages/filter-*). Tags `messages-filter-all`, `messages-filter-agents`. */
+enum class MessagesFilter(val label: String) { ALL("All"), AGENTS("Agents") }
+
+/** A conversation whose other people are all agents (not e-mail, not Notes to myself). */
+internal fun agentsOnlyConv(conv: String, dms: DmSnapshot, world: World): Boolean {
+    if (dms.isMail(conv)) return false
+    val others = dms.peers(conv).filter { it != world.me }
+    return others.isNotEmpty() && others.all { world.isAgent(it) }
+}
+
+/** The one other person of a conversation when that is an agent: its row carries the Agent chip (board messages/filter-all). */
+internal fun agentPeer(conv: String, dms: DmSnapshot, world: World): String? {
+    if (dms.isMail(conv)) return null
+    return dms.peers(conv).filter { it != world.me }.singleOrNull()?.takeIf { world.isAgent(it) }
+}
+
+/** The small "Agent" chip after a name. */
+@Composable
+internal fun AgentChip() {
+    Chip("Agent", icon = Icons.Outlined.AutoAwesome, modifier = Modifier.testTag("agent-chip"))
+}
+
+/** One of my agents I have not written with yet (board messages/filter-agents): opens our conversation. */
+@Composable
+private fun QuietAgentRow(agent: String, world: World, onClick: () -> Unit) {
+    val c = Belfry.colors
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp).testTag("messages-quiet-agent"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Avatar(world.face(agent), size = 44.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(world.displayName(agent), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Spacer(Modifier.width(6.dp))
+                AgentChip()
+            }
+            Text("No messages yet", fontSize = 14.sp, color = c.muted, maxLines = 1)
         }
     }
 }
@@ -230,8 +326,11 @@ private fun ThreadRow(t: DmThread, dms: DmSnapshot, world: World, now: Long, loc
     val first = LocalDms.current.fileLine(t.last) ?: Markdown.plain(world.namedRefs(t.last.text)).lineSequence().firstOrNull { it.isNotBlank() } ?: if (t.last.attachments.isNotEmpty()) "Attachment" else ""
     val preview = if (mail) dms.threadName(t.conv) else (if (t.last.mine) "You: " else "") + first
     val typing by sh.belfry.app.ui.nav.LocalSession.current.typing.collectAsState()
-    val oneToOne = !mail && dms.peers(t.conv).let { it.size == 1 && it[0] != world.me }
-    val typingHere = oneToOne && typing.who(sh.belfry.core.typing.TypingPlace.dm(t.conv)) { pk -> if (t.last.from == pk) t.last.at else 0L }.isNotEmpty()
+    val others = if (mail) emptyList<String>() else dms.peers(t.conv).filter { it != world.me }
+    val oneToOne = others.size == 1
+    // board messages/writing-list: whoever writes here (never e-mail, never Notes to myself)
+    val writer = if (others.isEmpty()) null else typing.who(sh.belfry.core.typing.TypingPlace.dm(t.conv)) { pk -> if (t.last.from == pk) t.last.at else 0L }.firstOrNull()
+    val agent = agentPeer(t.conv, dms, world)
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -239,20 +338,22 @@ private fun ThreadRow(t: DmThread, dms: DmSnapshot, world: World, now: Long, loc
         ConvFace(t.conv, dms, world)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 16.sp, fontWeight = if (t.unread > 0) FontWeight.Bold else FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, fontSize = 16.sp, fontWeight = if (t.unread > 0) FontWeight.Bold else FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                // a conversation with an agent carries the Agent chip (board messages/filter-all)
+                if (agent != null) { Spacer(Modifier.width(6.dp)); AgentChip() }
+            }
             if (locked) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("seal-locked-row")) {
                     androidx.compose.material3.Icon(BelfryIcons.Lock, contentDescription = null, tint = c.muted, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(5.dp))
                     Text(sh.belfry.core.model.SealedText.LOCKED_HERE, fontSize = 14.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-            } else if (typingHere) {
-                // canvas v110 messages/typing-list: a one-to-one DM says "typing…" in place of its preview
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("dm-row-typing")) {
-                    sh.belfry.app.ui.chat.TypingDots(c.muted)
-                    Spacer(Modifier.width(6.dp))
-                    Text(sh.belfry.core.typing.Typing.LIST_WORD, fontSize = 14.sp, color = c.muted, maxLines = 1)
-                }
+            } else if (writer != null) {
+                // board messages/writing-list: "writing…" in blue in place of the last message; a group says who
+                // (semi-bold: on e-ink the weight carries it, not the hue)
+                val words = if (oneToOne) sh.belfry.core.typing.Typing.LIST_WORD else sh.belfry.core.typing.Typing.firstName(world.displayName(writer)) + " is writing…"
+                Text(words, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = sh.belfry.app.ui.kit.leadColor(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("dm-row-typing"))
             } else {
                 Text(preview, fontSize = 14.sp, color = if (t.unread > 0) c.text else c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

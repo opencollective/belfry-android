@@ -94,7 +94,10 @@ object Typing {
 
     // ---- showing ----
 
-    /** "Lina is typing…", "Lina and Tom are typing…", "Several people are typing…", or null. */
+    /**
+     * The shared vectors' words (vectors/typing.json `texts`, kept as iOS keeps them): "Lina is typing…",
+     * "Lina and Tom are typing…", "Several people are typing…", or null. The app shows [writing].
+     */
     fun line(names: List<String>): String? = when (names.size) {
         0 -> null
         1 -> "${names[0]} is typing…"
@@ -102,8 +105,23 @@ object Typing {
         else -> "Several people are typing…"
     }
 
-    /** The conversations list's word in place of a DM's preview. */
-    const val LIST_WORD = "typing…"
+    /**
+     * Who writes, as the app says it (boards messages/writing-*, Messages v32; Xavier, 2026-12-07: "like
+     * WhatsApp"; iOS 369cebe `WritingWords`): one "Lina Moreau is writing…" (the whole name), two "Lina and
+     * Ben are writing…" (first names), more "3 people are writing…"; null for nobody.
+     */
+    fun writing(names: List<String>): String? = when (names.size) {
+        0 -> null
+        1 -> "${names[0]} is writing…"
+        2 -> "${firstName(names[0])} and ${firstName(names[1])} are writing…"
+        else -> "${names.size} people are writing…"
+    }
+
+    /** A name's first word ("Lina Moreau" → "Lina"); an address stays whole. */
+    fun firstName(name: String): String = if (name.contains('@')) name else name.trim().substringBefore(' ').ifEmpty { name }
+
+    /** A person's conversation (the list's row, the header's line): only the word, in blue. */
+    const val LIST_WORD = "writing…"
 }
 
 /**

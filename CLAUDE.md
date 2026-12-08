@@ -366,8 +366,16 @@ minSdk 26, JDK 17.
   ephemeral sends, `GiftWrap.wrapEphemeral`; typing events never reach the log: `Relay.onEvent` hands
   them over first). `Session.typing / watchTyping / typed / typingCleared / typingSent / sendTyping /
   showTyping` (demo and tests). App: `Composer(typingPlace =)`, `ui/chat/TypingLine.kt` (`TypingLine`,
-  zero layout height, drawn over the feed; `ChannelTyping`, `WatchTyping`), the DM list's "typing…",
-  `ui/people/PrivacyScreen.kt` (`TypingSetting`, per device).
+  zero layout height, drawn over the feed: the writers' pictures (`faces`; none in a person's conversation) and a
+  dots bubble, the words only spoken; `ChannelTyping`, `WatchTyping`), `ui/people/PrivacyScreen.kt` (`TypingSetting`, per device).
+  The words are "writing…" (boards messages/writing-*, iOS 369cebe): `Typing.writing` ("Lina Moreau is writing…", "Lina and
+  Ben are writing…", "3 people are writing…") in a channel's header in place of its counts (`channelWriters`, `writingItems`:
+  the lead's blue, semi-bold), "writing…" under a person's name in a DM header and in the Messages row (a group's row:
+  "Lina is writing…"). `Typing.line` keeps the shared vectors' "typing…" words (vectors/typing.json; iOS keeps them too).
+- Messages filter (boards messages/filter-*): `MessagesFilter` All · Agents chips (`rememberSaveable`), `agentsOnlyConv`
+  (every other person an agent, not e-mail, not Notes), my agents with no conversation as "No messages yet" rows, "No agents
+  yet" / "Add an agent" (`AddAgentDialog`) for who may add; the "Agent" chip on a 1:1 row with an agent (`agentPeer`).
+  Tests `MessagesFilterTest`, pictures `MessagesFilterShotsTest`.
   MSG-43: in a private group (`Group.isPrivate`, any write format, or `privateNow`) no 20100 is sent, asked for
   or shown (`SessionTyping.private`; `PrivateTypingTest`). Typing inside format-3 conversations: unbuilt, Xavier to answer.
 - The channel bell (`ui/chat/OneHeaders.kt` `ChannelBell`, `bellIcon`) always draws the stored level (Xavier 2026-12-07,

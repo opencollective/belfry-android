@@ -7,6 +7,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -32,15 +32,14 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import sh.belfry.app.ui.kit.Avatar
+import sh.belfry.app.ui.kit.Face
+import sh.belfry.app.ui.kit.RowItem
 import sh.belfry.app.ui.nav.LocalSession
 import sh.belfry.app.ui.nav.LocalWorld
 import sh.belfry.app.ui.theme.Belfry
@@ -48,22 +47,25 @@ import sh.belfry.core.typing.Typing
 import sh.belfry.core.typing.TypingPlace
 
 /** Room left under every feed's last row for the typing line, so it never covers a message (nor moves the feed). */
-val TYPING_ROOM = 22.dp
+val TYPING_ROOM = 28.dp
 
 /**
- * canvas v110 messages/typing-channel, typing-dm, typing-thread: "Lina is typing…" under the last
- * message, above the composer (docs/typing.md §3). It takes no room of its own: it is drawn over
- * the feed's bottom [TYPING_ROOM], which the feeds always leave empty, so nothing moves or hides. [lastMessageAt] = the
- * created_at of a person's latest message in this place (their message ends their typing).
+ * boards messages/writing-channel, writing-dm (Messages v32; was canvas v110 messages/typing-*): where
+ * the message will appear, under the last one and above the composer, the writers' pictures
+ * (overlapping, three at most; none in a person's conversation: [faces] false) and a bubble with three
+ * moving dots. The words ("Lina is writing…") are the header's; here they are only spoken. It takes no
+ * room of its own: it is drawn over the feed's bottom [TYPING_ROOM], which the feeds always leave
+ * empty, so nothing moves or hides. [lastMessageAt] = the created_at of a person's latest message in
+ * this place (their message ends their writing).
  */
 @Composable
-fun TypingLine(place: TypingPlace, lastMessageAt: (String) -> Long) {
+fun TypingLine(place: TypingPlace, faces: Boolean = true, lastMessageAt: (String) -> Long) {
     val session = LocalSession.current
     val world = LocalWorld.current
     val state by session.typing.collectAsState()
     val who = state.who(place, lastMessageAt)
     if (who.isEmpty()) return
-    val h = 22.dp
+    val h = TYPING_ROOM
     Box(
         Modifier
             .fillMaxWidth()
@@ -72,42 +74,59 @@ fun TypingLine(place: TypingPlace, lastMessageAt: (String) -> Long) {
                 layout(p.width, 0) { p.place(0, -p.height) } // no height of its own: over the feed's bottom
             },
     ) {
-        TypingRow(who.map { world.displayName(it) })
+        TypingRow(who.map { world.face(it) }, faces = faces)
     }
 }
 
-/** The line itself (also the screenshot tests' and the gallery's): dots, then the words, one line. */
+/** Who writes in [place] now ([lastMessageAt] as [TypingLine]'s), in the order they started: for a header's line. */
 @Composable
-fun TypingRow(names: List<String>, modifier: Modifier = Modifier) {
+fun writersIn(place: TypingPlace?, lastMessageAt: (String) -> Long): List<String> {
+    val session = LocalSession.current
+    val state by session.typing.collectAsState()
+    return if (place == null) emptyList() else state.who(place, lastMessageAt)
+}
+
+/** The row itself (also the screenshot tests'): the pictures, then the dots in a bubble; the words are spoken. */
+@Composable
+fun TypingRow(who: List<Face>, modifier: Modifier = Modifier, faces: Boolean = true) {
     val c = Belfry.colors
-    val text = Typing.line(names) ?: return
-    val bold = if (names.size in 1..2) names else emptyList()
-    val annotated = buildAnnotatedString {
-        var rest = text
-        for (n in bold) {
-            val i = rest.indexOf(n)
-            if (i < 0) continue
-            append(rest.substring(0, i))
-            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(n) }
-            rest = rest.substring(i + n.length)
-        }
-        append(rest)
-    }
+    val text = Typing.writing(who.map { it.name }) ?: return
     Row(
         modifier
             .fillMaxWidth()
-            .height(22.dp)
+            .height(TYPING_ROOM)
             .background(c.bg)
             .padding(horizontal = 16.dp)
-            .semantics { liveRegion = LiveRegionMode.Polite }
+            .semantics(mergeDescendants = true) { contentDescription = text; liveRegion = LiveRegionMode.Polite }
             .testTag("typing-line"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TypingDots(c.muted)
-        Spacer(Modifier.width(6.dp))
-        Text(annotated, fontSize = 13.sp, lineHeight = 18.sp, color = c.muted, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        if (faces) {
+            val shown = who.take(3)
+            Box(Modifier.testTag("typing-faces")) {
+                // the pictures' initials are not read: the row's words say who
+                Box(Modifier.clearAndSetSemantics { }) {
+                    shown.forEachIndexed { i, f ->
+                        Box(Modifier.padding(start = (i * 15).dp).clip(CircleShape).background(c.bg).padding(1.5.dp)) {
+                            Avatar(f, size = 22.dp)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.width(6.dp))
+        }
+        Box(
+            Modifier.height(22.dp).clip(CircleShape).background(c.surface).border(1.dp, c.line, CircleShape).padding(horizontal = 10.dp).testTag("typing-bubble"),
+            contentAlignment = Alignment.Center,
+        ) { TypingDots(c.muted) }
     }
 }
+
+/**
+ * A header's second line while someone writes (boards messages/writing-*): in the lead's blue and
+ * semi-bold (e-ink: the weight carries it), in place of the counts.
+ */
+fun writingItems(line: String): List<RowItem> = listOf(RowItem("lead", null, line, line, lead = true))
 
 /** Three dots lit in turn over 1.2 s; still when the system's animations are off (Remove animations). */
 @Composable
@@ -160,4 +179,13 @@ fun ChannelTyping(groupId: String) {
     val messages = world.messages(groupId)
     val last = remember(messages) { HashMap<String, Long>().also { m -> for (x in messages) if (x.at > (m[x.pubkey] ?: 0L)) m[x.pubkey] = x.at } }
     TypingLine(TypingPlace.channel(groupId)) { last[it] ?: 0L }
+}
+
+/** Who writes in channel [groupId] (no thread), for its header's line (board messages/writing-channel). */
+@Composable
+fun channelWriters(groupId: String): List<String> {
+    val world = LocalWorld.current
+    val messages = world.messages(groupId)
+    val last = remember(messages) { HashMap<String, Long>().also { m -> for (x in messages) if (x.at > (m[x.pubkey] ?: 0L)) m[x.pubkey] = x.at } }
+    return writersIn(TypingPlace.channel(groupId)) { last[it] ?: 0L }
 }

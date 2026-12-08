@@ -197,9 +197,19 @@ fun ConversationScreen(conv: String) {
         // face); an e-mail thread's line 2 says who it is with. A tap on one person's name: their profile.
         val dmFiles = list.mapNotNull { it.file }
         val dmPhotos = dmFiles.count { it.mime.startsWith("image/") }
+        // boards messages/writing-dm (never for e-mail, never in Notes to myself): while the other person writes,
+        // "writing…" in blue under the name in place of the row; in a group, who ("Lina is writing…")
+        val lastDm = remember(list) { HashMap<String, Long>().also { m -> for (d in list) if (d.at > (m[d.from] ?: 0L)) m[d.from] = d.at } }
+        val writers = sh.belfry.app.ui.chat.writersIn(if (mail || toSelf) null else sh.belfry.core.typing.TypingPlace.dm(conv)) { lastDm[it] ?: 0L }
+        val writingLine = when {
+            writers.isEmpty() -> null
+            peer != null -> sh.belfry.core.typing.Typing.LIST_WORD
+            else -> sh.belfry.core.typing.Typing.writing(writers.map { world.displayName(it) })
+        }
         sh.belfry.app.ui.kit.OneHeader(
             title,
-            items = if (mail) listOf(sh.belfry.app.ui.kit.RowItem("lead", BelfryIcons.Mail, sub, "E-mail with $sub", lead = true))
+            items = if (writingLine != null) sh.belfry.app.ui.chat.writingItems(writingLine)
+            else if (mail) listOf(sh.belfry.app.ui.kit.RowItem("lead", BelfryIcons.Mail, sub, "E-mail with $sub", lead = true))
             else if (notesDevices != null) listOf(sh.belfry.app.ui.kit.RowItem("notes-devices", null, sh.belfry.core.enc.EncText.notesDevices(notesDevices), sh.belfry.core.enc.EncText.notesDevices(notesDevices)))
             else sh.belfry.app.ui.chat.dmRowItems(0, dmFiles.size - dmPhotos + list.sumOf { it.attachments.size }, dmPhotos),
             navigation = { BackButton { nav.back() } },
@@ -275,10 +285,10 @@ fun ConversationScreen(conv: String) {
                 }
             }
         }
-        // canvas v110 messages/typing-dm (never for e-mail, never in Notes to myself)
+        // boards messages/writing-dm (never for e-mail, never in Notes to myself): the dots in a bubble above the
+        // composer; a person's conversation shows no picture (the header says who), a group's their pictures
         if (!mail && !toSelf) {
-            val lastDm = remember(list) { HashMap<String, Long>().also { m -> for (d in list) if (d.at > (m[d.from] ?: 0L)) m[d.from] = d.at } }
-            sh.belfry.app.ui.chat.TypingLine(sh.belfry.core.typing.TypingPlace.dm(conv)) { lastDm[it] ?: 0L }
+            sh.belfry.app.ui.chat.TypingLine(sh.belfry.core.typing.TypingPlace.dm(conv), faces = peer == null) { lastDm[it] ?: 0L }
         }
         if (notEncryptedOpen) NotSealedSheet(sh.belfry.core.enc.EncText.NOT_ENCRYPTED_WHY) { notEncryptedOpen = false }
         Hairline()

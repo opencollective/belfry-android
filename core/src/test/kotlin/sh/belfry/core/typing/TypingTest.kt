@@ -110,4 +110,15 @@ class TypingTest {
         assertEquals("Lina and Tom are typing…", Typing.line(listOf("Lina", "Tom")))
         assertEquals("Several people are typing…", Typing.line(listOf("Lina", "Tom", "Ana")))
     }
+
+    /** boards messages/writing-*: what the app says (iOS 369cebe WritingWords). */
+    @Test fun writingWords() {
+        assertNull(Typing.writing(emptyList()))
+        assertEquals("Lina Moreau is writing…", Typing.writing(listOf("Lina Moreau")))
+        assertEquals("Lina and Ben are writing…", Typing.writing(listOf("Lina Moreau", "Ben Okafor")))
+        assertEquals("3 people are writing…", Typing.writing(listOf("Lina Moreau", "Ben Okafor", "Ana Silva")))
+        assertEquals("4 people are writing…", Typing.writing(listOf("a", "b", "c", "d")))
+        assertEquals("ana@example.org and Ben are writing…", Typing.writing(listOf("ana@example.org", "Ben Okafor")))
+        assertEquals("writing…", Typing.LIST_WORD)
+    }
 }

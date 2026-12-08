@@ -280,9 +280,15 @@ fun ChannelScreen(
 
     Column(modifier.fillMaxSize().background(c.bg).imePadding()) {
         // one-shape header (docs/one-shape.md 2): the name, one icon row, the bell; tap or drag for the rest
+        val writers = if (embedded) emptyList<String>() else channelWriters(groupId)
         if (!embedded) OneHeader(
             title = g?.name ?: "Channel", // never the id (SPEC 19.39)
-            items = if (g != null) channelRowItems(world, groupId, now, session.community.shownDomain) else emptyList(),
+            // who writes here, in blue, in place of the counts (board messages/writing-channel)
+            items = when {
+                g == null -> emptyList()
+                writers.isNotEmpty() -> writingItems(sh.belfry.core.typing.Typing.writing(writers.map { world.displayName(it) }).orEmpty())
+                else -> channelRowItems(world, groupId, now, session.community.shownDomain)
+            },
             onPull = { chat.pullLine() },
             onPush = { chat.closeLine() },
             pulled = chat.lineOpen,

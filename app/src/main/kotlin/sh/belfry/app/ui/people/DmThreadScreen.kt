@@ -170,7 +170,7 @@ fun DmThreadScreen(conv: String, root: String) {
             }
         }
         if (first != null) {
-            if (!sh.belfry.core.model.Notes.isNotes(conv, world.me)) sh.belfry.app.ui.chat.TypingLine(sh.belfry.core.typing.TypingPlace.dm(conv)) { 0L }
+            if (!sh.belfry.core.model.Notes.isNotes(conv, world.me)) sh.belfry.app.ui.chat.TypingLine(sh.belfry.core.typing.TypingPlace.dm(conv), faces = sh.belfry.core.mail.MailThreads.peers(conv).size > 1) { 0L }
         }
         acting?.let { (rid, emojiOnly) ->
             val d = all.firstOrNull { it.rid == rid }
