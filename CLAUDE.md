@@ -251,7 +251,7 @@ minSdk 26, JDK 17.
 - `client_id` (docs/retries.md, SRV-69, server 0f668f9): `Session.sendApi` adds `Outbox.clientId(localId)` (the same on every
   try) to the body of a queued call whose path `Outbox.takesClientId` (the doc's list of writes only; never a path that also
   reads, never a call that sets a state, never a code step). 409 `in_progress` = try again later (`Outbox.httpOutcome`).
-- A pass reads each item again at its turn (the lead, 2026-12-08; `vectors/outbox.json` from belfry-ios c098b7d, copy as is):
+- A pass reads each item again at its turn (the lead, 2026-12-08; `vectors/outbox.json` from belfry-ios ee06571, copy as is):
   `Outbox.run(current =)`: gone from the store = skipped; changed = sent as stored; taken out while being sent and that try failed =
   kept nowhere; sent anyway = sent (the log says so). Every drop from the outbox (`discard`, `queueCall`'s replace, a DM's
   Discard) and the flush's write-back run under `enqueueLock`; the write-back touches only items still in the store.
