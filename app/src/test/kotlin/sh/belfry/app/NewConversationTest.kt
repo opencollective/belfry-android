@@ -31,7 +31,7 @@ class NewConversationTest : DemoShots() {
         compose.onNodeWithText("Next").assertExists()
         // typing a name: Recent goes, the members that match stay
         val one = lists.members.first()
-        compose.onNodeWithTag("new-to").performTextInput(one.name.take(3))
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction() and (hasTestTag("new-to") or hasAnyAncestor(hasTestTag("new-to")))).performTextInput(one.name.take(3))
         compose.waitForIdle()
         assertTrue(compose.onAllNodesWithText("Recent").fetchSemanticsNodes().isEmpty())
         compose.onNode(androidx.compose.ui.test.hasText(one.name) and hasAnyAncestor(hasTestTag("new-members")), useUnmergedTree = true).assertExists()
