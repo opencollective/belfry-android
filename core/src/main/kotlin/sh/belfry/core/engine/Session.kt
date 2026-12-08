@@ -35,6 +35,7 @@ import sh.belfry.core.dm.DmHost
 import sh.belfry.core.dm.DmSnapshot
 import sh.belfry.core.dm.Report
 import sh.belfry.core.mail.MailPart
+import sh.belfry.core.model.memberKeys
 import sh.belfry.core.model.Actions
 import sh.belfry.core.model.Buttons
 import sh.belfry.core.model.MessageButton
@@ -3193,6 +3194,13 @@ class Session(
         }
         // someone waits on Next: an answer in 6 s or none (iOS DirectMessages.quick)
         override suspend fun nip05At(name: String, domain: String): Discovery.Nip05Answer = Discovery.nip05Answer(name, domain, quickHttp)
+        // known on this device first (the register's answers, the members), else the belfry's register (POST /whois)
+        override suspend fun accountKind(pubkey: String): String {
+            val w = _world.value
+            w.ctx.kinds[pubkey]?.let { return it }
+            if (pubkey in w.memberKeys() || members.directory.value.any { it.pubkey == pubkey }) return "member"
+            return api().whois(signer, listOf(pubkey))[pubkey].orEmpty()
+        }
         override fun later(delayMs: Long, block: suspend () -> Unit) {
             scope.launch(Dispatchers.Default) {
                 delay(delayMs)

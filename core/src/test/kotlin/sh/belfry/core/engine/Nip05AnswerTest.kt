@@ -33,9 +33,17 @@ class Nip05AnswerTest {
     @Volatile private var mode = "key"
     private val key = "ab".repeat(32)
     private val xavier = "cd".repeat(32)
+    private val outsider = "ef".repeat(32)
+    @Volatile private var whoisDown = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val http = OkHttpClient.Builder().addInterceptor(Interceptor { chain ->
         val req = chain.request()
+        // the belfry's register: Xavier's key is a member here, the outsider's isn't
+        if (req.url.host == "belfry.example.org" && req.url.encodedPath == "/api/v1/whois") {
+            if (whoisDown) throw IOException("offline")
+            return@Interceptor Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(200).message("x")
+                .body("""{"people":{"$xavier":"member"}}""".toResponseBody("application/json".toMediaType())).build()
+        }
         if (req.url.encodedPath != "/.well-known/nostr.json") throw IOException("no network in tests")
         // other domains (iOS 7060d13's cases): xavierdamman.com knows "_" and "xavier"; nobody.example knows nobody
         if (req.url.host != "example.org") {
@@ -43,6 +51,7 @@ class Nip05AnswerTest {
             val body = when (req.url.host) {
                 "xavierdamman.com" -> if (q == "_" || q == "xavier") """{"names":{"$q":"$xavier"}}""" else """{"names":{}}"""
                 "nobody.example" -> """{"names":{}}"""
+                "outside.example" -> """{"names":{"$q":"$outsider"}}"""
                 else -> throw IOException("offline")
             }
             return@Interceptor Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(200).message("x")
@@ -99,6 +108,12 @@ class Nip05AnswerTest {
         assertEquals("m:ana@nobody.example", s.convFor("ana@nobody.example"), "nobody by that name there: an e-mail")
         assertEquals("m:ana@down.example", s.convFor("ana@down.example"), "no answer elsewhere: still an e-mail")
         assertFailsWith<DmException> { s.convFor("down.example") }
+        // a key from elsewhere that is no account of this belfry is not a direct message (the lead, 2026-12-08)
+        assertEquals("m:bob@outside.example", s.convFor("bob@outside.example"), "an outside key: its address is e-mail")
+        assertEquals(sh.belfry.core.dm.DirectMessages.NOT_HERE, assertFailsWith<DmException> { s.convFor("outside.example") }.message)
+        whoisDown = true
+        assertEquals(sh.belfry.core.dm.DirectMessages.CANT_LOOK_UP, assertFailsWith<DmException> { s.convFor("bob@outside.example") }.message)
+        whoisDown = false
         // the belfry's other names count as its own: no answer there is never e-mail
         val doc = parseJsonOrNull("""{"domains":{"primary":"example.org","also":["old.example"]}}""") as kotlinx.serialization.json.JsonObject
         val t = Session(Community.parse("example.org", doc), MemoryStore(), LocalSigner.random(), http, scope, false, { 1_800_000_000L }, null, ZoneOffset.UTC)

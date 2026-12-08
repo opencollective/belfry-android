@@ -553,6 +553,11 @@ interface DmHost {
     suspend fun fetchBytes(url: String): ByteArray
     /** NIP-05 on the community's domain. */
     suspend fun nip05(name: String): String?
+    /**
+     * What this belfry's register says PUBKEY is: "member", "agent", "guest", or "" (not an account here).
+     * Throws when the belfry gives no answer.
+     */
+    suspend fun accountKind(pubkey: String): String = "member"
     /** NIP-05 of NAME at any DOMAIN, quick (someone waits on it): a key, nobody, or no answer. */
     suspend fun nip05At(name: String, domain: String): sh.belfry.core.net.Discovery.Nip05Answer =
         if (!isOwnDomain(domain)) sh.belfry.core.net.Discovery.Nip05Answer.Failed
@@ -2114,7 +2119,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         if (BARE_DOMAIN.matches(v)) {
             if (host.localOnly) return null
             return when (val a = host.nip05At("_", v)) {
-                is sh.belfry.core.net.Discovery.Nip05Answer.Key -> "n:" + a.pubkey
+                is sh.belfry.core.net.Discovery.Nip05Answer.Key -> if (host.isOwnDomain(v) || isAccount(a.pubkey)) "n:" + a.pubkey else throw DmException(NOT_HERE)
                 sh.belfry.core.net.Discovery.Nip05Answer.None -> null
                 sh.belfry.core.net.Discovery.Nip05Answer.Failed -> throw DmException(CANT_LOOK_UP)
             }
@@ -2125,12 +2130,18 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         // No answer at one of this belfry's names (belfry.json `domains`) never downgrades a member to e-mail in clear (P5).
         val domain = m.groupValues[2]
         when (val a = host.nip05At(m.groupValues[1], domain)) {
-            is sh.belfry.core.net.Discovery.Nip05Answer.Key -> return "n:" + a.pubkey
+            // a key from elsewhere is a direct message only when it is an account of this belfry (the lead,
+            // 2026-12-08): another key has no devices here and can't read our relay; its address is e-mail
+            is sh.belfry.core.net.Discovery.Nip05Answer.Key -> if (host.isOwnDomain(domain) || isAccount(a.pubkey)) return "n:" + a.pubkey
             sh.belfry.core.net.Discovery.Nip05Answer.Failed -> if (host.isOwnDomain(domain)) throw DmException(CANT_LOOK_UP)
             sh.belfry.core.net.Discovery.Nip05Answer.None -> {}
         }
         return "m:$v"
     }
+
+    /** Is PUBKEY a member, agent or guest of this belfry (its register)? No answer: [CANT_LOOK_UP]. */
+    private suspend fun isAccount(pubkey: String): Boolean =
+        try { host.accountKind(pubkey).isNotEmpty() } catch (e: Exception) { throw DmException(CANT_LOOK_UP) }
 
     /** Demo mode only: an e-mail arrives from SENDER (`"Name" <address>`) as the belfry would deliver it. */
     suspend fun demoMail(bridge: sh.belfry.core.nostr.LocalSigner, sender: String, subject: String, text: String, verified: Boolean = true, at: Long = host.now(), messageId: String = "<${UUID.randomUUID()}@example.org>", inReplyTo: String? = null): Event {
@@ -2179,6 +2190,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         const val CANT_LOOK_UP = "This address could not be checked just now. Try again."
         /** Neither a member nor an address (iOS New message). */
         const val NOT_UNDERSTOOD = "That's not a member nor an e-mail address."
+        /** A NIP-05 name elsewhere whose key has no account here (the lead, 2026-12-08). */
+        const val NOT_HERE = "Not a member of this belfry."
         private val BARE_DOMAIN = Regex("^[a-z0-9-]+(\\.[a-z0-9-]+)+$")
         private val ADDRESS = Regex("^([^@\\s]+)@([^@\\s]+\\.[^@\\s]+)$")
     }
