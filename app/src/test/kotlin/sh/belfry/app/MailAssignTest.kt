@@ -137,7 +137,7 @@ class MailAssignTest : DemoShots() {
     @Test fun swipeFurtherOpensThePeople() {
         started()
         show { EmailsScreen(hello) }
-        row(nobodys).performTouchInput { swipeRight(startX = left + 20f, endX = left + 20f + 200.dp2px(this.density)) }
+        row(nobodys).performTouchInput { swipeRight(startX = left + 20f, endX = left + 20f + 260.dp2px(this.density)) } // past the second stage (190 dp, the iPhone's) with the touch slop taken off
         waitFor { compose.onAllNodesWithTag("mail-picker").fetchSemanticsNodes().isNotEmpty() }
         assertNull(thread(nobodys).state.assignee)
     }
