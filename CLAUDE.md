@@ -614,7 +614,7 @@ minSdk 26, JDK 17.
 - E-mail thread rows swipe like the iPhone's (Xavier 2026-12-08: "swipe left and right on android like on iphone to assign or
   close or delete an email thread"; iOS App/Sources/MailSwipe.swift at ee06571): every rule and word in `core/model/MailSwipe.kt`
   (`leading`: Me — not when already mine — then Someone else…, never on a closed thread; `trailing`: Close / Reopen, then Delete
-  for stewards and belfry admins; `chosen` / `stage` at 80 dp then 190 dp; Close / assign for anyone who `mayAssignMail`, as
+  for stewards and belfry admins; `chosen` / `stage` at 80 dp then 190 dp; Close / assign for anyone who `mayAssignMail` — also the thread screen's Close / Reopen, the lead 2026-12-08 —, as
   iOS). App: `ui/kit/SwipeRow.kt` (`SwipeRow` + `SwipeAct`: one or two stages per side, the word grey until chosen then its
   colour, haptic per stage, long-press menu and accessibility actions with each act's `label`, `leaves` = slides out) and
   `ui/chat/MailSwipeRow.kt` (the e-mail acts; the people list), on the feed's thread rows (`MailThreadRow(tappable = false)`

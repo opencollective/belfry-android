@@ -447,12 +447,15 @@ private fun ThreadRows(groupId: String, t: InboxThread, n: ThreadCounts, admin: 
             ActionRow("Notifications", onClick = { notify = true }, icon = BelfryIcons.Bell, chevron = true)
             ActionRow("Settings", onClick = { nav.go(Routes.channelPlace(groupId, ChannelPlaceKey.SETTINGS)) }, icon = BelfryIcons.Settings, chevron = true)
         }
-        if (admin) {
+        // Close / Reopen: anyone who may write here, as the row's swipe and iOS (the lead, 2026-12-08); Mark answered stays the
+        // stewards'. Delete is the swipe's, stewards and belfry admins only.
+        val mayClose = LocalWorld.current.mayAssignMail(groupId)
+        if (admin || mayClose) {
             val closed = t.state.status == CardStatus.CLOSED
             // who has it is "Who has it" on top (CH-92): no Claim / Take it / Let it go here
             ActionGroup {
-                if (t.state.status == CardStatus.OPEN) BusyRow("Mark answered", onClick = { session.send(Actions.markAnswered(groupId, t.id)) }, icon = BelfryIcons.Check, modifier = Modifier.testTag("mail-answered"))
-                BusyRow(if (closed) "Reopen" else "Close", onClick = { session.send(Actions.setCardStatus(groupId, t.id, !closed)) }, icon = if (closed) BelfryIcons.Retry else BelfryIcons.Close, modifier = Modifier.testTag("mail-close"))
+                if (admin && t.state.status == CardStatus.OPEN) BusyRow("Mark answered", onClick = { session.send(Actions.markAnswered(groupId, t.id)) }, icon = BelfryIcons.Check, modifier = Modifier.testTag("mail-answered"))
+                if (mayClose) BusyRow(if (closed) "Reopen" else "Close", onClick = { session.send(Actions.setCardStatus(groupId, t.id, !closed)) }, icon = if (closed) BelfryIcons.Retry else BelfryIcons.Close, modifier = Modifier.testTag("mail-close"))
             }
         }
     }
