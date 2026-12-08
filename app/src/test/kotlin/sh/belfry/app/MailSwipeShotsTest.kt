@@ -5,6 +5,8 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import org.junit.Test
 import sh.belfry.app.ui.chat.ChannelScreen
@@ -24,6 +26,13 @@ class MailSwipeShotsTest : DemoShots() {
 
     @Test fun menu() = demoScreenShot("mail-swipe-menu", act = {
         compose.onNode(hasTestTag("emails-swipe") and hasAnyDescendant(hasText(order)), useUnmergedTree = true).performTouchInput { longClick() }
+    }) { EmailsScreen(hello) }
+
+    // CH-98: closed from Open, it stays at its place with "Closed"; the tab says Open 3
+    @Test fun closedInPlace() = demoShot("mail-swipe-closed", act = {
+        compose.onNode(hasTestTag("emails-swipe") and hasAnyDescendant(hasText(order)), useUnmergedTree = true).performTouchInput { longClick() }
+        compose.onNodeWithTag("emails-swipe-close").performClick()
+        compose.waitForIdle()
     }) { EmailsScreen(hello) }
 
     @Test fun feed() = demoShot("mail-swipe-feed", act = {
