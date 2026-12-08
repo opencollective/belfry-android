@@ -14,6 +14,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,6 +40,8 @@ data class RowItem(
     val strong: Boolean = false,
     /** Its own colour, also in semi-bold (an event's "✓ Going": green); null = the row's colour or the lead's. */
     val tint: Color? = null,
+    /** A link (a public channel's address, CH-100): opens in the browser, not the header; cut with "…", never dropped. */
+    val href: String? = null,
 )
 
 /** The lead item's colour: blue on both themes, also set in semi-bold (e-ink: weight carries it, not hue). */
@@ -53,21 +57,26 @@ fun IconRow(items: List<RowItem>, modifier: Modifier = Modifier, color: Color = 
     if (items.isEmpty()) return
     val gapPx = 10
     val lead = leadColor()
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
     Layout(
         modifier = modifier.testTag("icon-row"),
         content = {
             for (it in items) {
                 val tint = it.tint ?: if (it.lead) lead else if (it.strong) Belfry.colors.text else color
+                val link = it.href
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.testTag("row-item-${it.key}").clearAndSetSemantics { contentDescription = it.spoken },
+                    modifier = Modifier.testTag("row-item-${it.key}")
+                        .then(if (link != null) Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Open the public page") { uri.openUri(link) } else Modifier)
+                        .then(if (link != null) Modifier.semantics(mergeDescendants = true) { contentDescription = it.spoken } else Modifier.clearAndSetSemantics { contentDescription = it.spoken }),
                 ) {
                     if (it.icon != null) {
                         Icon(it.icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
                         if (it.text.isNotEmpty()) Spacer(Modifier.width(3.dp))
                     }
                     if (it.text.isNotEmpty()) Text(
-                        it.text, color = tint, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Clip,
+                        it.text, color = tint, fontSize = 13.sp, maxLines = 1, overflow = if (link != null) TextOverflow.Ellipsis else TextOverflow.Clip,
+                        textDecoration = if (link != null) androidx.compose.ui.text.style.TextDecoration.Underline else null,
                         fontWeight = if (it.lead || it.tint != null) FontWeight.SemiBold else if (it.strong) FontWeight.Medium else FontWeight.Normal,
                     )
                 }
@@ -76,7 +85,9 @@ fun IconRow(items: List<RowItem>, modifier: Modifier = Modifier, color: Color = 
     ) { measurables, constraints ->
         val gap = (gapPx * density).toInt()
         val free = constraints.copy(minWidth = 0, maxWidth = androidx.compose.ui.unit.Constraints.Infinity)
-        val placeables = measurables.map { it.measure(free) }
+        // a link (the public address) takes at most 60% of the row and is cut with "…" (CH-100)
+        val linkMax = if (constraints.hasBoundedWidth) (constraints.maxWidth * 0.6f).toInt() else androidx.compose.ui.unit.Constraints.Infinity
+        val placeables = measurables.mapIndexed { i, m -> m.measure(if (items[i].href != null) free.copy(maxWidth = linkMax) else free) }
         val indexed = placeables.indices.toList()
         val budget = if (constraints.hasBoundedWidth) constraints.maxWidth else Int.MAX_VALUE
         val kept = OneShape.fitRow(indexed, { items[it].key }, { placeables[it].width }, gap, budget).toMutableList()
@@ -84,7 +95,7 @@ fun IconRow(items: List<RowItem>, modifier: Modifier = Modifier, color: Color = 
         // leaves next, so nothing is ever drawn past the row's end; lead and people still stay
         fun total() = kept.sumOf { placeables[it].width } + gap * (kept.size - 1).coerceAtLeast(0)
         while (total() > budget) {
-            val i = kept.indexOfLast { items[it].key != "lead" && items[it].key != "people" }
+            val i = kept.indexOfLast { items[it].key != "lead" && items[it].key != "people" && items[it].key != "public" }
             if (i < 0) break
             kept.removeAt(i)
         }

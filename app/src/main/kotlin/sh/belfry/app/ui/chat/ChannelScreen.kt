@@ -282,7 +282,7 @@ fun ChannelScreen(
         // one-shape header (docs/one-shape.md 2): the name, one icon row, the bell; tap or drag for the rest
         if (!embedded) OneHeader(
             title = g?.name ?: "Channel", // never the id (SPEC 19.39)
-            items = if (g != null) channelRowItems(world, groupId, now) else emptyList(),
+            items = if (g != null) channelRowItems(world, groupId, now, session.community.shownDomain) else emptyList(),
             onPull = { chat.pullLine() },
             onPush = { chat.closeLine() },
             pulled = chat.lineOpen,
