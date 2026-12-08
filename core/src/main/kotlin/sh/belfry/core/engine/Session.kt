@@ -254,6 +254,8 @@ class Session(
     private val placeNames: Boolean = false,
 ) {
     @Volatile var community: Community = community
+    /** For lookups someone waits on (New message's NIP-05): 6 s at most. */
+    private val quickHttp: OkHttpClient by lazy { http.newBuilder().callTimeout(6, java.util.concurrent.TimeUnit.SECONDS).build() }
         private set
 
     /** My public key (hex). */
@@ -3189,6 +3191,8 @@ class Session(
             Discovery.Nip05Answer.None -> null
             Discovery.Nip05Answer.Failed -> throw java.io.IOException("no NIP-05 answer")
         }
+        // someone waits on Next: an answer in 6 s or none (iOS DirectMessages.quick)
+        override suspend fun nip05At(name: String, domain: String): Discovery.Nip05Answer = Discovery.nip05Answer(name, domain, quickHttp)
         override fun later(delayMs: Long, block: suspend () -> Unit) {
             scope.launch(Dispatchers.Default) {
                 delay(delayMs)

@@ -553,6 +553,10 @@ interface DmHost {
     suspend fun fetchBytes(url: String): ByteArray
     /** NIP-05 on the community's domain. */
     suspend fun nip05(name: String): String?
+    /** NIP-05 of NAME at any DOMAIN, quick (someone waits on it): a key, nobody, or no answer. */
+    suspend fun nip05At(name: String, domain: String): sh.belfry.core.net.Discovery.Nip05Answer =
+        if (!isOwnDomain(domain)) sh.belfry.core.net.Discovery.Nip05Answer.Failed
+        else try { nip05(name)?.let { sh.belfry.core.net.Discovery.Nip05Answer.Key(it) } ?: sh.belfry.core.net.Discovery.Nip05Answer.None } catch (e: Exception) { sh.belfry.core.net.Discovery.Nip05Answer.Failed }
     fun later(delayMs: Long, block: suspend () -> Unit)
     /** Sealed conversations on this device (null: the demo, a guest, not started). */
     val sealed: sh.belfry.core.sealed.SealedEngine? get() = null
@@ -2095,8 +2099,10 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     }
 
     /**
-     * Where a new conversation goes: a member (name, name@this-domain, 64-hex key or npub) → "n:…",
-     * any other address → "m:<address>" (a new e-mail). Null when the input is neither.
+     * Where a new conversation goes (iOS DirectMessages.conv(for:) 7060d13 + 278247b, Xavier 2026-12-08):
+     * a known name or nip05, a 64-hex key or an npub → "n:…"; a bare domain → its NIP-05 "_" ("n:…", or null);
+     * name@domain (any domain) → NIP-05 there first ("n:…"), else "m:<address>" (a new e-mail), except no
+     * answer at one of this belfry's names, which throws. Null when the input is none of these.
      */
     suspend fun convFor(input: String, candidates: List<DmCandidate>): String? {
         val v = input.trim().lowercase()
@@ -2104,13 +2110,24 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         if (hit != null) return "n:" + hit.pubkey
         if (Hex.isKey(v)) return "n:$v"
         if (v.startsWith("npub1")) sh.belfry.core.crypto.Bech32.npubToHex(v)?.let { return "n:$it" }
-        val m = ADDRESS.matchEntire(v) ?: return null
-        if (host.isOwnDomain(m.groupValues[2]) && !host.localOnly) {
-            // an address on this belfry (on any of its names: belfry.json `domains`): a failed lookup never downgrades a member to e-mail in clear (P5)
-            val pk = try { host.nip05(m.groupValues[1]) } catch (e: Exception) {
-                throw DmException("No answer from the belfry about this address yet. Check your connection and try again.")
+        // a bare domain is its NIP-05 "_" name (xavierdamman.com = _@xavierdamman.com): a direct message or nothing
+        if (BARE_DOMAIN.matches(v)) {
+            if (host.localOnly) return null
+            return when (val a = host.nip05At("_", v)) {
+                is sh.belfry.core.net.Discovery.Nip05Answer.Key -> "n:" + a.pubkey
+                sh.belfry.core.net.Discovery.Nip05Answer.None -> null
+                sh.belfry.core.net.Discovery.Nip05Answer.Failed -> throw DmException(CANT_LOOK_UP)
             }
-            if (pk != null) return "n:$pk"
+        }
+        val m = ADDRESS.matchEntire(v) ?: return null
+        if (host.localOnly) return "m:$v"
+        // name@domain, any domain: a NIP-05 name there opens a direct message (Xavier, 2026-12-08), else an e-mail.
+        // No answer at one of this belfry's names (belfry.json `domains`) never downgrades a member to e-mail in clear (P5).
+        val domain = m.groupValues[2]
+        when (val a = host.nip05At(m.groupValues[1], domain)) {
+            is sh.belfry.core.net.Discovery.Nip05Answer.Key -> return "n:" + a.pubkey
+            sh.belfry.core.net.Discovery.Nip05Answer.Failed -> if (host.isOwnDomain(domain)) throw DmException(CANT_LOOK_UP)
+            sh.belfry.core.net.Discovery.Nip05Answer.None -> {}
         }
         return "m:$v"
     }
@@ -2158,6 +2175,11 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         private const val K3_UNREADABLE = 1
         private const val K3_PLACED = 2
         private const val K3_SILENT = 3
+        /** A lookup at this belfry got no answer (iOS DirectMessages.cantLookUp). */
+        const val CANT_LOOK_UP = "This address could not be checked just now. Try again."
+        /** Neither a member nor an address (iOS New message). */
+        const val NOT_UNDERSTOOD = "That's not a member nor an e-mail address."
+        private val BARE_DOMAIN = Regex("^[a-z0-9-]+(\\.[a-z0-9-]+)+$")
         private val ADDRESS = Regex("^([^@\\s]+)@([^@\\s]+\\.[^@\\s]+)$")
     }
 }

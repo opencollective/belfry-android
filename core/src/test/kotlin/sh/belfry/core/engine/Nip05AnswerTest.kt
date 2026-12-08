@@ -16,6 +16,7 @@ import sh.belfry.core.net.Community
 import sh.belfry.core.net.Discovery
 import sh.belfry.core.nostr.LocalSigner
 import sh.belfry.core.store.MemoryStore
+import sh.belfry.core.nostr.parseJsonOrNull
 import java.io.IOException
 import java.time.ZoneOffset
 import kotlin.test.AfterTest
@@ -31,10 +32,22 @@ import kotlin.test.assertFailsWith
 class Nip05AnswerTest {
     @Volatile private var mode = "key"
     private val key = "ab".repeat(32)
+    private val xavier = "cd".repeat(32)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val http = OkHttpClient.Builder().addInterceptor(Interceptor { chain ->
         val req = chain.request()
-        if (req.url.host != "example.org" || req.url.encodedPath != "/.well-known/nostr.json") throw IOException("no network in tests")
+        if (req.url.encodedPath != "/.well-known/nostr.json") throw IOException("no network in tests")
+        // other domains (iOS 7060d13's cases): xavierdamman.com knows "_" and "xavier"; nobody.example knows nobody
+        if (req.url.host != "example.org") {
+            val q = req.url.queryParameter("name")
+            val body = when (req.url.host) {
+                "xavierdamman.com" -> if (q == "_" || q == "xavier") """{"names":{"$q":"$xavier"}}""" else """{"names":{}}"""
+                "nobody.example" -> """{"names":{}}"""
+                else -> throw IOException("offline")
+            }
+            return@Interceptor Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(200).message("x")
+                .body(body.toResponseBody("application/json".toMediaType())).build()
+        }
         val (code, body) = when (mode) {
             "key" -> 200 to """{"names":{"lina":"$key"}}"""
             "none" -> 200 to """{"names":{}}"""
@@ -74,6 +87,22 @@ class Nip05AnswerTest {
             mode = m
             assertFailsWith<DmException>(m) { s.convFor("lina@example.org") }
         }
-        assertEquals("m:ana@other.org", s.convFor("ana@other.org"), "another domain is e-mail, no lookup")
+        assertEquals("m:ana@other.org", s.convFor("ana@other.org"), "another domain without an answer is e-mail")
+    }
+
+    // Xavier 2026-12-08 (iOS 7060d13, 278247b): any name@domain is looked up first; a bare domain is its "_" name
+    @Test fun nip05AnywhereThenEmail() = runBlocking<Unit> {
+        val s = Session(Community.defaults("example.org"), MemoryStore(), LocalSigner.random(), http, scope, false, { 1_800_000_000L }, null, ZoneOffset.UTC)
+        assertEquals("n:$xavier", s.convFor("xavier@xavierdamman.com"))
+        assertEquals("n:$xavier", s.convFor("XavierDamman.com"))
+        assertEquals(null, s.convFor("nobody.example"))
+        assertEquals("m:ana@nobody.example", s.convFor("ana@nobody.example"), "nobody by that name there: an e-mail")
+        assertEquals("m:ana@down.example", s.convFor("ana@down.example"), "no answer elsewhere: still an e-mail")
+        assertFailsWith<DmException> { s.convFor("down.example") }
+        // the belfry's other names count as its own: no answer there is never e-mail
+        val doc = parseJsonOrNull("""{"domains":{"primary":"example.org","also":["old.example"]}}""") as kotlinx.serialization.json.JsonObject
+        val t = Session(Community.parse("example.org", doc), MemoryStore(), LocalSigner.random(), http, scope, false, { 1_800_000_000L }, null, ZoneOffset.UTC)
+        val e = assertFailsWith<DmException> { t.convFor("lina@old.example") }
+        assertEquals(sh.belfry.core.dm.DirectMessages.CANT_LOOK_UP, e.message)
     }
 }
