@@ -2280,6 +2280,17 @@ Android also did nothing when the phone changed network while online (Wi-Fi to m
   the secondary colour, one line, drawn over the feed's bottom so the feed never moves; a polite
   live region. A one-to-one DM's row in the list says "typing…" in place of its preview.
 - Setting: Me → Privacy → "Show others when I'm typing", per device, on by default.
+- Encrypted conversations (format 3; 2026-12-08, Xavier via the lead; contract open-belfry/server docs/typing.md §7 @a7f508c;
+  vectors `vectors/typing-encrypted.json` from the web chat f70f79d, sha256 44deb3b1…929b, copied byte for byte): the 20100
+  rumor (people: `p` for every other person; group: `h`, `e` in a thread; `["status","stop"]`) framed exactly as an 8572,
+  outer kind **28572** dated now. People: one copy per OTHER person (none to oneself), each by a one-time key, tags `p`, `d` =
+  alias(K, person), community relay. Private group: one event signed by the account, tags `h`, `d` = K, content the seal,
+  groups relay. Only under a key this device already holds for that conversation and would use for a message now, picked
+  from what it knows (no read on this connection: the lead's ruling); no such key = no typing event; never a key made, an
+  envelope published or a list waited for. Readers ask `{"kinds":[28572],"#p":[me],"since":now-5}` (with the 21059 one)
+  and `{"kinds":[28572],"#h":[private groups on screen],"since":now-5}`; open only with a held key (no envelope fetched),
+  accept as a message is (a wait is a drop), the rumor a 20100 not by me, |created_at − now| ≤ 10; anything else dropped
+  without a trace. Same 4 s / 6 s / stop rules and setting; never in Notes to myself; never pushed or counted.
 
 ### 19.52 Sealed conversations: files, typing, only device, Start fresh (2026-11-21; Xavier via the lead; canvas v84, v117)
 
@@ -3409,8 +3420,8 @@ the screens of parts 4–6 (Who can read this, Ask for earlier messages, the dev
   does (docs/encrypted.md §27). Reports stay kind 7679 to the account key, read as before. In: an 8572 by the belfry key
   in {belfry key, me}, opened like any (its key `service`, never sent with); its 1301 is placed like the bridge's (the
   belfry key counts as the bridge for it), "By e-mail" as today.
-- **No typing indicators** in a conversation seen encrypted or, on format 3, in any people conversation (neither sent
-  nor shown). No link previews exist in conversations (a guard comment where the composer is).
+- **No typing indicators in the clear** in a conversation seen encrypted or, on format 3, in any people conversation
+  (no 21059 sent or shown); since 2026-12-08 their typing is a 28572 (19.51, typing.md §7). No link previews exist in conversations (a guard comment where the composer is).
 - **Push** needs nothing: the belfry announces a person's 8572 as a `dm` payload like a 1059, `["silent","1"]`
   respected (server side), and the app shows any `dm` payload the same way.
 - **Demo** keeps format 1 (`localOnly`: the decision is V1, nothing is subscribed or opened).

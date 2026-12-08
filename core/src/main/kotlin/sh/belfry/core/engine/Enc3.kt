@@ -479,6 +479,55 @@ class Enc3(
     }
 
 
+    // ---- typing (docs/typing.md §7 @a7f508c): the key a message would go under now, never a new one ----------
+
+    /**
+     * The people key a message to ACCOUNTS (me added) would go under NOW, from what this device knows (no read on this
+     * connection, the lead's ruling for §7): this device on my list, every list known, none forked or above an invalid
+     * one, then [EncKeys.pickKey] for those lists. Null (no typing event) when any of that is missing, or when the key's
+     * envelopes aren't confirmed out yet. Never makes a key, never asks for a list.
+     */
+    fun typingPeopleKey(accounts: Collection<String>): ConvKey? {
+        val all = (accounts + me).filter { Enc.isKey(it) }.toSortedSet().toList()
+        if (all.size < 2 || here() != Here.YES) return null
+        val lines = ArrayList<Pair<String, String>>()
+        for (a in all) {
+            when (val d = devices(a)) {
+                Devices.Unknown -> return null
+                Devices.Service -> {}
+                is Devices.Listed -> {
+                    if (d.chain.fork || d.chain.invalidAbove) return null
+                    lines += a to d.chain.current.id
+                }
+            }
+        }
+        val k = EncKeys.pickKey(held(), peopleConv(all, me), EncKeys.peopleLists(lines), nowS())?.let { key(it.pub) } ?: return null
+        return if (k.unconfirmed.isEmpty()) k else null
+    }
+
+    /**
+     * A private group's device set (what [EncKeys.pickKey] adopts a group key by) from MEMBERS as this device knows them
+     * now ([groupReady] without its reads: a member with no list known is skipped, a guest member gets no entry); null
+     * when this device isn't on my list, a list is forked, or over 1000 devices.
+     */
+    fun typingGroupSet(members: Collection<String>, isGuest: (String) -> Boolean): String? {
+        if (me !in members || here() != Here.YES) return null
+        val devices = ArrayList<String>()
+        for (a in members.filter { Enc.isKey(it) }.toSortedSet()) {
+            when (val d = devices(a)) {
+                Devices.Unknown -> continue
+                Devices.Service -> devices += a
+                is Devices.Listed -> {
+                    if (isGuest(a)) continue
+                    if (d.chain.fork || d.chain.invalidAbove) return null
+                    devices += d.chain.current.receivers
+                }
+            }
+        }
+        if (devices.size > Enc.MAX_GROUP_DEVICES) return null
+        return EncKeys.deviceSet(devices)
+    }
+
     // ---- people conversations: reading (SPEC 19.83; §5, §6, §17.12, §20, §21) ----------------------
 
     /** Envelopes (8571) for my account, by id (at most [MAX_ENVELOPES]), and those judged for good. */

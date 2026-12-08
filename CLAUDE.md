@@ -377,7 +377,16 @@ minSdk 26, JDK 17.
   yet" / "Add an agent" (`AddAgentDialog`) for who may add; the "Agent" chip on a 1:1 row with an agent (`agentPeer`).
   Tests `MessagesFilterTest`, pictures `MessagesFilterShotsTest`.
   MSG-43: in a private group (`Group.isPrivate`, any write format, or `privateNow`) no 20100 is sent, asked for
-  or shown (`SessionTyping.private`; `PrivateTypingTest`). Typing inside format-3 conversations: unbuilt, Xavier to answer.
+  or shown (`SessionTyping.private`; `PrivateTypingTest`), nor a 21059 in a format-3 or version-1 sealed people conversation.
+  Format 3 (typing.md §7 @a7f508c, SPEC 19.51): kind 28572 = the 20100 rumor framed as an 8572 (`core/enc/EncTyping.kt`,
+  port of the web's `peopleTyping / groupTyping / readPeopleTyping / readGroupTyping`): people, one copy per OTHER person
+  by one-time keys (`p` + `d` alias), community relay; a private group, one event by my account (`h` + `d` = K), groups
+  relay. **Only under a key already held that a message would use now** (`Enc3.typingPeopleKey`, `Enc3Groups.typingKey`:
+  from what the device knows, no read on this connection, never a new key, never one whose envelopes aren't out); readers
+  open only with a held key (`Enc3.keyByAlias`, `Enc3Groups.heldKey`), accepted as a message (a wait is a drop) + 10 s.
+  `SessionTyping.way` picks clear / encrypted / none; `#p` 28572 rides the `typing-dm` subscription (with format 3),
+  `#h` 28572 the `typing` one for private groups on screen. Never the outbox. `vectors/typing-encrypted.json` is the
+  web's file byte for byte (sha256 pinned in `TypingEncryptedVectorsTest`).
 - The channel bell (`ui/chat/OneHeaders.kt` `ChannelBell`, `bellIcon`) always draws the stored level (Xavier 2026-12-07,
   iOS SPEC 19.73): filled = `all`, struck through (`BelfryIcons.BellOff`) = `off`, outline = the rest; `ChannelBellTest`.
 
@@ -536,8 +545,8 @@ minSdk 26, JDK 17.
   `Enc3.envelopesFirst` (lost envelopes made again, same K). Holds: `heldWhy = enc3:<REASON>[:who]`, `DmSnapshot.enc3Hold`,
   Try again. E-mail out = an 8572 with `["p", belfry]` (the belfry key as one more person); 7679 reports unchanged. On
   format 3 `SessionSealedPorts(v1Writes)` publishes nothing of version 1. §17.2 `Dm.clear` / `plain` (re-judged when keys come);
-  plain NIP-17 from a listed account dropped from `EncFormatState.since3`. Typing off in encrypted conversations
-  (`Session.encryptedHere`). Tests `Enc3PeopleTest`. Never send anything of a people conversation around `encWrite`.
+  plain NIP-17 from a listed account dropped from `EncFormatState.since3`. Typing in encrypted conversations is a 28572
+  (`Session.encryptedHere` → `SessionTyping.way`; the typing bullet). Tests `Enc3PeopleTest`. Never send anything of a people conversation around `encWrite`.
 - Format 3, part 4 (SPEC 19.84): the screens. They read `Session.enc3View` (`core/engine/Enc3View.kt`: `Enc3View`, words
   `WhoText`, `WhoCanRead.of`; tests set `demoEnc3View` = `DemoEnc3View`, `demoEnc3State`). App: `ui/people/WhoCanRead.kt`
   (`Enc3Lock` next to the name, `WhoCanReadSheet` / `WhoCanReadPanel` beside the conversation from 1000 dp, `NotBeforeLine`);

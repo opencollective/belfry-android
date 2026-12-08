@@ -697,8 +697,8 @@ class Session(
     }
 
     /**
-     * Format 3 (SPEC 19.83; §6 "no typing indicators in encrypted conversations"): CONV is (or will be written)
-     * encrypted here: seen encrypted, or a people conversation on a belfry this device knows as format 3.
+     * Format 3 (SPEC 19.83): CONV is (or will be written) encrypted here: seen encrypted, or a people conversation on a
+     * belfry this device knows as format 3. Its typing is a 28572 (docs/typing.md §7 @a7f508c), never a 21059.
      */
     private fun encryptedHere(conv: String): Boolean =
         enc3?.everEncrypted(conv) == true || (conv.startsWith("n:") && !localOnly && encFormat.state().format == 3)
@@ -1029,7 +1029,8 @@ class Session(
     @Volatile private var started = false
     @Volatile private var stopped = false
 
-    private val typingEngine = SessionTyping(scope, signer.pubkey, signer, clock, { if (localOnly) clock().toDouble() else System.currentTimeMillis() / 1000.0 }, { relay(it) }, { _world.value }, { !reading && !localOnly && !stopped }, { c -> if (c.startsWith("g:")) privateNow(c.removePrefix("g:")) else sealed?.sealedSince?.containsKey(c) == true || encryptedHere(c) })
+    private val typingEngine = SessionTyping(scope, signer.pubkey, signer, clock, { if (localOnly) clock().toDouble() else System.currentTimeMillis() / 1000.0 }, { relay(it) }, { _world.value }, { !reading && !localOnly && !stopped }, { c -> if (c.startsWith("g:")) privateNow(c.removePrefix("g:")) else sealed?.sealedSince?.containsKey(c) == true || encryptedHere(c) },
+        encDm = { c -> encryptedHere(c) }, enc3 = { enc3 }, enc3Groups = { enc3Groups })
 
     /** Who is typing where (docs/typing.md; SPEC 19.51): for the line above the composer and the DM list. */
     val typing: StateFlow<sh.belfry.core.typing.TypingState> get() = typingEngine.state

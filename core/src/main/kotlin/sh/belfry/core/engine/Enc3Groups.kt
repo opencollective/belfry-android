@@ -311,6 +311,23 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
         return e3.groupReady(m, ports::isGuest)
     }
 
+    /**
+     * docs/typing.md §7 @a7f508c: the key a message of H would go under NOW, from what this device knows (the relay-signed
+     * member list read before or a newer one that came live, the lists here: no read on this connection, the lead's
+     * ruling), never a new key and never one whose envelopes aren't out yet. Null: no typing event.
+     */
+    fun typingKey(h: String): ConvKey? {
+        val read = synchronized(lock) { fetched[h] }
+        val live = ports.relayMembers(h)
+        val members = (if (live != null && (read == null || live.first > read.first)) live.second else read?.second) ?: return null
+        val set = e3.typingGroupSet(members, ports::isGuest) ?: return null
+        val k = EncKeys.pickKey(e3.held(), Enc3.groupConv(h), set, e3.nowS())?.let { e3.key(it.pub) } ?: return null
+        return if (k.envPending || k.conv != Enc3.groupConv(h)) null else k
+    }
+
+    /** A held key K that opens only H's events (§17.12), for reading a typing event; never looked for elsewhere. */
+    fun heldKey(h: String, K: String): ConvKey? = e3.key(K)?.takeIf { it.group && it.conv == Enc3.groupConv(h) }
+
     /** The members' list is read again before the next write (a new connection does it too). */
     fun forgetMembers(h: String) { synchronized(lock) { membersOn.remove(h) } }
 

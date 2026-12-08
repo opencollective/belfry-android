@@ -8,7 +8,7 @@ import sh.belfry.core.nostr.EventTemplate
 
 /** §6 + §17.14 + §18.2 + §20 + §21: encrypted messages (kind 8572), people and group. */
 object EncMessages {
-    private fun sealFor(device: ByteArray, r: Event, K: String, f: Fixed?, i: Int): Event {
+    internal fun sealFor(device: ByteArray, r: Event, K: String, f: Fixed?, i: Int): Event {
         val json = EncJson.rumorJson(r)
         if (Enc.utf8(json) > Enc.MAX_RUMOR) throw EncException("the message is too long to encrypt")
         return Enc.signWith(device, Enc.SEAL, f?.sealAt ?: f?.at ?: Enc.now(), emptyList(), Nip44.encrypt(json, Enc.conv(device, K), f.nonceOf(i)), f?.aux)
@@ -48,16 +48,16 @@ object EncMessages {
         return Opened(seal, rumor)
     }
 
-    /** (seal, rumor) of a people 8572 with the conversation secret K_SECRET. Throws [EncException] when it doesn't open. */
-    fun openPeopleMessage(kSecret: String, msg: Event): Opened {
-        if (!Enc.valid(msg) || msg.kind != Enc.MSG) throw EncException("not a message")
+    /** (seal, rumor) of a people 8572 (or KIND: typing's 28572) with the conversation secret K_SECRET. Throws [EncException] when it doesn't open. */
+    fun openPeopleMessage(kSecret: String, msg: Event, kind: Int = Enc.MSG): Opened {
+        if (!Enc.valid(msg) || msg.kind != kind) throw EncException("not a message")
         val sealJson = try { Nip44.decrypt(msg.content, Enc.conv(Hex.decode(kSecret), msg.pubkey)) } catch (e: Exception) { throw EncException("the message does not open with this key") }
         return openSeal(kSecret, sealJson)
     }
 
-    /** (seal, rumor) of a group 8572 with the secret K_SECRET. */
-    fun openGroupMessage(kSecret: String, msg: Event): Opened {
-        if (!Enc.valid(msg) || msg.kind != Enc.MSG) throw EncException("not a message")
+    /** (seal, rumor) of a group 8572 (or KIND: typing's 28572) with the secret K_SECRET. */
+    fun openGroupMessage(kSecret: String, msg: Event, kind: Int = Enc.MSG): Opened {
+        if (!Enc.valid(msg) || msg.kind != kind) throw EncException("not a message")
         return openSeal(kSecret, msg.content)
     }
 

@@ -58,6 +58,13 @@ class PrivateTypingTest {
         assertTrue(typing.allowed(TypingPlace.channel("general")))
     }
 
+    /** typing.md §7: a 28572 is a typing event (handled here, never stored); without format 3 on this device none opens. */
+    @Test fun anEncryptedTypingEventIsHandledNeverStored() {
+        val e = Event("e".repeat(64), ben, now, sh.belfry.core.enc.EncTyping.KIND, listOf(listOf("h", "pod-garden-00"), listOf("d", "c".repeat(64))), "{}")
+        assertTrue(typing.offer(e))
+        assertEquals(emptyList(), typing.state.value.who(TypingPlace.channel("pod-garden-00")))
+    }
+
     @Test fun aPrivateGroupShowsNone() {
         assertTrue(typing.offer(typingEvent("pod-garden-00")), "still handled here (never stored)")
         assertEquals(emptyList(), typing.state.value.who(TypingPlace.channel("pod-garden-00")))
