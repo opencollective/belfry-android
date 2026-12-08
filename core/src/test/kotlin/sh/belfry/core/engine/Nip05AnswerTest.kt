@@ -111,6 +111,10 @@ class Nip05AnswerTest {
         // a key from elsewhere that is no account of this belfry is not a direct message (the lead, 2026-12-08)
         assertEquals("m:bob@outside.example", s.convFor("bob@outside.example"), "an outside key: its address is e-mail")
         assertEquals(sh.belfry.core.dm.DirectMessages.NOT_HERE, assertFailsWith<DmException> { s.convFor("outside.example") }.message)
+        // a key typed as such (hex, npub) goes through the same check (MSG-94)
+        assertEquals("n:$xavier", s.convFor(xavier))
+        assertEquals(sh.belfry.core.dm.DirectMessages.NOT_HERE, assertFailsWith<DmException> { s.convFor(outsider) }.message)
+        assertEquals(sh.belfry.core.dm.DirectMessages.NOT_HERE, assertFailsWith<DmException> { s.convFor(sh.belfry.core.crypto.Bech32.npub(outsider)) }.message)
         whoisDown = true
         assertEquals(sh.belfry.core.dm.DirectMessages.CANT_LOOK_UP, assertFailsWith<DmException> { s.convFor("bob@outside.example") }.message)
         whoisDown = false

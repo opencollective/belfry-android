@@ -300,7 +300,8 @@ class EngineTest {
         b.markRead(t.conv)
         assertEquals(0, b.dms.value.unreadTotal)
         // convFor
-        assertEquals("n:" + alice.pubkey, b.convFor(alice.pubkey))
+        // a typed key is checked with the belfry's register first (MSG-94); no register in this test: no answer
+        assertEquals(sh.belfry.core.dm.DirectMessages.CANT_LOOK_UP, kotlin.test.assertFailsWith<sh.belfry.core.dm.DmException> { b.convFor(alice.pubkey) }.message)
         assertEquals("m:ana@elsewhere.example", b.convFor("Ana@Elsewhere.example"))
         assertNull(b.convFor("not an address"))
     }

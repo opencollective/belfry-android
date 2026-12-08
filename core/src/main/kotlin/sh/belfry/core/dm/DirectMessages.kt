@@ -2113,8 +2113,9 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val v = input.trim().lowercase()
         val hit = candidates.firstOrNull { it.nip05?.lowercase() == v || it.name.lowercase() == v }
         if (hit != null) return "n:" + hit.pubkey
-        if (Hex.isKey(v)) return "n:$v"
-        if (v.startsWith("npub1")) sh.belfry.core.crypto.Bech32.npubToHex(v)?.let { return "n:$it" }
+        // a key typed as such: a direct message only to an account of this belfry (MSG-94, the lead 2026-12-08)
+        val typed = if (Hex.isKey(v)) v else if (v.startsWith("npub1")) sh.belfry.core.crypto.Bech32.npubToHex(v) else null
+        if (typed != null) return if (host.localOnly || isAccount(typed)) "n:$typed" else throw DmException(NOT_HERE)
         // a bare domain is its NIP-05 "_" name (xavierdamman.com = _@xavierdamman.com): a direct message or nothing
         if (BARE_DOMAIN.matches(v)) {
             if (host.localOnly) return null
@@ -2190,8 +2191,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         const val CANT_LOOK_UP = "This address could not be checked just now. Try again."
         /** Neither a member nor an address (iOS New message). */
         const val NOT_UNDERSTOOD = "That's not a member nor an e-mail address."
-        /** A NIP-05 name elsewhere whose key has no account here (the lead, 2026-12-08). */
-        const val NOT_HERE = "Not a member of this belfry."
+        /** A key with no account here, from a bare domain or typed (MSG-94; until DMs to outside keys exist). */
+        const val NOT_HERE = "Messages to people outside this belfry aren't possible yet."
         private val BARE_DOMAIN = Regex("^[a-z0-9-]+(\\.[a-z0-9-]+)+$")
         private val ADDRESS = Regex("^([^@\\s]+)@([^@\\s]+\\.[^@\\s]+)$")
     }
