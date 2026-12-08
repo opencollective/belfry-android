@@ -266,8 +266,8 @@ private fun UnverifiedSwipeRow(onOpen: () -> Unit, onNotSpam: suspend () -> Unit
                     onDragStopped = {
                         when (unverifiedPull(dx, at, deleteAt)) {
                             UnverifiedPull.NOT_SPAM -> { notSpam(); scope.launch { animate(dx, 0f) { v, _ -> dx = v } } }
-                            // the row slides out, then it goes (CH-98: no question)
-                            UnverifiedPull.DELETE -> scope.launch { animate(dx, -width) { v, _ -> dx = v }; delete() }
+                            // it goes at once (CH-98: no question) and the row slides out meanwhile
+                            UnverifiedPull.DELETE -> { delete(); scope.launch { animate(dx, -width) { v, _ -> dx = v } } }
                             UnverifiedPull.NONE -> scope.launch { animate(dx, 0f) { v, _ -> dx = v } }
                         }
                     },

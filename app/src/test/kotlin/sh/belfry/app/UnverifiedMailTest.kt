@@ -127,6 +127,15 @@ class UnverifiedMailTest : DemoShots() {
         assertTrue("rows still drawn: $rows", gone)
     }
 
+    @Test fun listLongPressDelete() {
+        show { UnverifiedScreen(hello) }
+        compose.onNode(hasTestTag("unverified-swipe") and hasAnyDescendant(hasText(account)), useUnmergedTree = true).performTouchInput { longClick() }
+        compose.onNodeWithTag("unverified-menu-delete").performClick()
+        val t = world.mailThreads(hello).list.first { it.subject == account }
+        compose.waitUntil(10_000) { session.deletingMail(t.id) }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText(account, useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
+    }
+
     @Test fun swipeRightIsNotSpam() {
         show { UnverifiedScreen(hello) }
         compose.onNode(hasTestTag("unverified-swipe") and hasAnyDescendant(hasText(account)), useUnmergedTree = true)
@@ -147,6 +156,8 @@ class UnverifiedMailTest : DemoShots() {
     @Test fun deleteCallBody() {
         val t = world.mailThreads(hello).unverified.first { it.subject == prize }
         kotlinx.coroutines.runBlocking { session.deleteMailThread(hello, t) }
+        // the world is rebuilt a moment later (coalesced)
+        compose.waitUntil(10_000) { world.outboxItems.any { it.path == "/message-delete" } }
         val item = world.outboxItems.single { it.path == "/message-delete" }
         val body = Json.parseToJsonElement(item.body!!).jsonObject
         assertEquals(hello, body["channel"]!!.jsonPrimitive.content)
