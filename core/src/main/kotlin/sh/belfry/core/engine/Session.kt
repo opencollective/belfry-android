@@ -2182,10 +2182,16 @@ class Session(
                 for (s in result.sent) syncLog.sent(s.item, logNow)
                 for (f in result.failed) syncLog.refused(f, f.error, logNow)
                 for (left in result.items) if (left.status == OutboxStatus.QUEUED && left.tries > (before[left.localId]?.tries ?: 0)) syncLog.retrying(left, left.error, logNow)
-                for (left0 in result.items) {
-                    // a plain item signed in this pass keeps that event for its next tries (never signed again, UI-66)
-                    val left = signedPlain[left0.localId]?.takeIf { left0.signedOnce == null && left0.signed == null }?.let { left0.copy(signedOnce = it) } ?: left0
-                    if (before[left.localId] != left) store.putOutbox(left)
+                // under the enqueue lock, and only items still there: one dropped meanwhile (a newer call for the same key,
+                // Discard) must not come back, or both would be sent (QueuedCallsTest's flake, 2026-12-08)
+                enqueueLock.withLock {
+                    val present = store.outbox().mapTo(HashSet()) { it.localId }
+                    for (left0 in result.items) {
+                        if (left0.localId !in present) continue
+                        // a plain item signed in this pass keeps that event for its next tries (never signed again, UI-66)
+                        val left = signedPlain[left0.localId]?.takeIf { left0.signedOnce == null && left0.signed == null }?.let { left0.copy(signedOnce = it) } ?: left0
+                        if (before[left.localId] != left) store.putOutbox(left)
+                    }
                 }
                 for (d in result.dropped) store.dropOutbox(d.localId) // receipts given up: silently
                 for (f in result.failed) {
@@ -2514,7 +2520,7 @@ class Session(
      */
     internal suspend fun queueCall(path: String, body: JsonObject, key: String, h: String? = null): String {
         guard()
-        for (o in store.outbox()) if (o.callKey == key) store.dropOutbox(o.localId)
+        enqueueLock.withLock { for (o in store.outbox()) if (o.callKey == key) store.dropOutbox(o.localId) }
         return queueApi(path, body, Outbox.CALL_KIND, listOf(listOf("d", key)) + (h?.let { listOf(listOf("h", it)) } ?: emptyList()))
     }
 
