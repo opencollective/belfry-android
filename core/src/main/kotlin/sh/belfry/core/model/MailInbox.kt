@@ -68,8 +68,12 @@ data class InboxThread(
     /** CH-96: a steward, a belfry admin or the groups key said "Not spam" (`belfry/mail-sender` `accepted`, latest counts). */
     val accepted: Boolean = false,
 ) {
-    /** The sender passed DKIM/SPF (CH-96): their first e-mail in the thread says. Unverified: the grey face (CH-99). */
-    val senderVerified: Boolean get() = mails.firstOrNull { it.incoming }?.verified ?: true
+    /**
+     * CH-99 (the lead, 2026-12-08, all three apps): the sender's face follows the e-mails' own proof, never the thread's
+     * CH-96 state: true only when an e-mail of this sender in the thread has belfry-auth pass. Not spam or an answer
+     * changes nothing: a forged From never borrows a member's picture or the belfry's face (grey generic avatar).
+     */
+    val senderVerified: Boolean get() = mails.any { it.incoming && it.verified && it.address.equals(address, ignoreCase = true) }
     val root: Message? get() = mails.firstOrNull()?.m
     val latest: MailItem? get() = mails.lastOrNull()
     /**

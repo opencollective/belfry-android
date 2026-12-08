@@ -52,6 +52,17 @@ class UnverifiedMailTest {
         assertFalse(w.mailThread("hello", answered.id)!!.unverified)
     }
 
+    /** CH-99 (the lead): the face follows the e-mails' own belfry-auth pass, never Not spam or an answer. */
+    @Test
+    fun theFaceFollowsTheProof() {
+        assertTrue(w.mailThread("hello", good.id)!!.senderVerified)
+        assertFalse(w.mailThread("hello", bad.id)!!.senderVerified)
+        assertFalse(w.mailThread("hello", noAuth.id)!!.senderVerified)
+        // answered: shown in the channel, but a forged From still gets the grey face
+        assertFalse(w.mailThread("hello", answered.id)!!.unverified)
+        assertFalse(w.mailThread("hello", answered.id)!!.senderVerified)
+    }
+
     @Test
     fun notInTheFeed() {
         val threads = w.feed("hello").filterIsInstance<FeedItem.MailThread>().map { it.t.id }
