@@ -6,6 +6,7 @@ import sh.belfry.core.outbox.OutboxItem
 import sh.belfry.core.outbox.OutboxStatus
 import sh.belfry.core.outbox.Target
 import java.time.ZoneId
+import sh.belfry.core.model.MailSwipe.Action as A
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -19,7 +20,6 @@ class MailSwipeTest {
     private val groupsKey = "9".repeat(64)
     private var n = 0
     private val t0 = 1_793_000_000L
-    private val A = MailSwipe.Action
 
     @Test
     fun towardTheEndMeThenSomeoneElse() {
