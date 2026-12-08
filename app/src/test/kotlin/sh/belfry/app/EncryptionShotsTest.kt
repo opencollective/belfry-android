@@ -3,6 +3,8 @@ package sh.belfry.app
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -23,7 +25,6 @@ import sh.belfry.app.ui.people.MessagesScreen
 import sh.belfry.app.ui.people.DevicesScreen
 import sh.belfry.app.ui.people.MeScreen
 import sh.belfry.app.ui.people.ShareHistoryContent
-import sh.belfry.app.ui.people.SharedWhyContent
 import sh.belfry.app.ui.people.UnlockStepsScreen
 import sh.belfry.app.ui.shell.LinkDeviceScreen
 import sh.belfry.core.engine.Demo
@@ -295,9 +296,10 @@ class EncryptionShotsTest : DemoShots() {
         assertEquals(3, compose.onAllNodesWithTag("seal-shared-message").fetchSemanticsNodes().size)
     }
 
-    @Test fun sharedHistoryWhy() {
-        demoShot("encryption-shared-history-why") { Column(Modifier.padding(16.dp)) { SharedWhyContent("Lena Fischer") {} } }
-        compose.onNodeWithText("Lena Fischer sent you these earlier messages. They come from Lena Fischer's device, so the app can't check them the way it checks new ones.").assertExists()
+    /** Messages v41: the "Shared by" line is not tappable (shared-history-why superseded). */
+    @Test fun sharedByNotTappable() {
+        demoShot("encryption-shared-history-plain") { ConversationScreen(trio) }
+        compose.onNodeWithTag("seal-shared-by").assertHasNoClickAction()
     }
 
     /** No banner on a device that isn't new. */
@@ -414,7 +416,7 @@ class EncryptionShotsTest : DemoShots() {
         assertTrue(compose.onAllNodesWithTag("dm-bubble").fetchSemanticsNodes().isNotEmpty())
     }
 
-    /** canvas v96 messages/encryption-allow-waiting: "Not allowed yet: waiting for your other device". */
+    /** messages/encryption-allow-waiting, worded by Messages v41 / the lead: the waiting state stays, without "not allowed yet". */
     @Test fun allowWaiting() {
         session.encryption.demoAsk("Firefox on Linux")
         val ask = session.encryption.state.value.asks.first()
@@ -422,7 +424,8 @@ class EncryptionShotsTest : DemoShots() {
             MessagesScreen()
             AccessAskDialog(ask, "Alex Morgan", session.now(), onDismiss = {}, onAllow = {}, onNotMe = {}, startWaiting = true)
         }
-        compose.onNodeWithText("Not allowed yet: waiting for your other device").assertExists()
+        compose.onNodeWithText("Open Belfry on one of your other devices to finish.").assertExists()
+        compose.onNodeWithTag("seal-allow-waiting-devices").assertHasClickAction()
         compose.onNodeWithTag("seal-not-me").assertExists()
     }
 

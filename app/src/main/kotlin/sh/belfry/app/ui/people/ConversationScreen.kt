@@ -179,7 +179,6 @@ fun ConversationScreen(conv: String) {
         is SharedBlock -> r.from
         else -> null
     }
-    var why by remember(conv) { mutableStateOf<SharedBlock?>(null) }
     var notEncryptedOpen by remember(conv) { mutableStateOf(false) }
     var plusOpen by remember(conv) { mutableStateOf(false) }
     var recording by remember(conv) { mutableStateOf(false) }
@@ -269,7 +268,7 @@ fun ConversationScreen(conv: String) {
                             Bubble(it, dms, world, group = false, onMenu = { emojiOnly -> acting = it.rid to emojiOnly })
                         }
                         is DeviceNotice -> DeviceNoticeRow(r, world) { openNotice(r) }
-                        is SharedBlock -> SharedByRow(r, world) { why = r }
+                        is SharedBlock -> SharedByRow(r, world)
                         NotBefore -> NotBeforeLine()
                         else -> LockedBlock(sealState) { nav.go(Routes.UNLOCK_STEPS) }
                     }
@@ -281,7 +280,6 @@ fun ConversationScreen(conv: String) {
             val lastDm = remember(list) { HashMap<String, Long>().also { m -> for (d in list) if (d.at > (m[d.from] ?: 0L)) m[d.from] = d.at } }
             sh.belfry.app.ui.chat.TypingLine(sh.belfry.core.typing.TypingPlace.dm(conv)) { lastDm[it] ?: 0L }
         }
-        why?.let { b -> SharedWhySheet(b, world) { why = null } }
         if (notEncryptedOpen) NotSealedSheet(sh.belfry.core.enc.EncText.NOT_ENCRYPTED_WHY) { notEncryptedOpen = false }
         Hairline()
         if (newMail) {
@@ -537,7 +535,7 @@ private fun HeldLine(d: Dm, dms: DmSnapshot, world: World, onCancel: (suspend ()
     if (alreadySent) LaunchedEffect(Unit) { kotlinx.coroutines.delay(2_000); alreadySent = false }
     val why = d.heldWhy
     val who = if (why != null && why.startsWith("device:")) why.removePrefix("device:") else null
-    val text = if (alreadySent) "Already sent" else dms.stateLine(d) { world.displayName(it) } ?: DmSnapshot.heldDevice(if (who != null) world.displayName(who) else "Their")
+    val text = if (alreadySent) "Already sent" else dms.stateLine(d) { world.displayName(it) } ?: DmSnapshot.heldDevice(if (who != null) world.displayName(who) else "They")
     // format 3 (SPEC 19.83): the text stays here; Try again decides it again now
     val enc3 = DmSnapshot.enc3Hold(d)
     val session = LocalSession.current

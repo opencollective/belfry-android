@@ -1170,7 +1170,7 @@ class SealedEngine(
             val heads = people.associateWith { chains[it]?.head?.lb ?: lastHead[it] }
             // nothing sealed or sent into a sealed conversation while this device isn't in my head (0.7.7)
             if (!inHeadNow()) return Plan.Locked
-            heads.entries.firstOrNull { it.value == null }?.let { return Plan.Refuse("Not sent yet: their new device isn't ready.", who = it.key) }
+            heads.entries.firstOrNull { it.value == null }?.let { return Plan.Refuse("Not sent yet: they can't receive encrypted messages yet.", who = it.key) }
             return Plan.Seal(heads.mapValues { it.value!! })
         }
         if (notes) return Plan.Hold // never the old way on a device that can seal

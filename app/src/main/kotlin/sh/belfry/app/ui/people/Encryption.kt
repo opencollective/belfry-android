@@ -540,14 +540,19 @@ fun SealAskHost() {
     var gone by remember(ask.id) { mutableStateOf(false) }
     if (gone) return
     val nav = LocalNav.current
+    // the devices that hold the key: my other allowed devices, not the one asking
+    val holders = st.myDevices.filter { !it.thisDevice && it.allowed && it.id != ask.id && it.name != ask.device }
     AccessAskDialog(ask, LocalWorld.current.face(session.me).name, session.now(), onDismiss = { gone = true },
-        onAllow = { session.encryption.allow(ask.id) }, onNotMe = { session.encryption.notMe(ask.id) }, onDevices = { nav.go(Routes.DEVICES) })
+        onAllow = { session.encryption.allow(ask.id) }, onNotMe = { session.encryption.notMe(ask.id) }, onDevices = { nav.go(Routes.DEVICES) },
+        keyHolder = holders.singleOrNull()?.name)
 }
 
 @Composable
 fun AccessAskDialog(
     ask: AccessAsk, myName: String, now: Long, onDismiss: () -> Unit, onAllow: suspend () -> Unit, onNotMe: suspend () -> Unit,
     onDevices: () -> Unit = {}, startFull: Boolean = false, startWaiting: Boolean = false,
+    /** The one other device of mine that holds the key, named in the waiting words; null = several or unknown. */
+    keyHolder: String? = null,
 ) {
     val c = Belfry.colors
     val busy = rememberBusy()
@@ -585,7 +590,11 @@ fun AccessAskDialog(
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("seal-allow-waiting")) {
                     sh.belfry.app.ui.kit.Spinner(size = 14.dp)
                     Spacer(Modifier.width(8.dp))
-                    Text(SealedText.ALLOW_WAITING, fontSize = 13.sp, color = c.muted)
+                    // Messages v41: "Open Belfry on <device> to finish."; several: "…one of your other devices…" opens Devices
+                    Text(
+                        SealedText.allowWaiting(keyHolder), fontSize = 13.sp, color = c.muted,
+                        modifier = if (keyHolder == null) Modifier.clickable(role = Role.Button) { onDismiss(); onDevices() }.testTag("seal-allow-waiting-devices") else Modifier,
+                    )
                 }
             } else BusyButton(
                 "Allow", onClick = { onAllow() }, busy = busy, small = true,
@@ -698,18 +707,17 @@ internal fun LockedBlock(state: sh.belfry.core.model.SealState, onShowHow: () ->
     }
 }
 
-/** canvas messages/encryption-shared-history: the grey line above a block someone shared with this device. */
+/** canvas messages/encryption-shared-history: the grey line above a block someone shared with this device; not tappable (Messages v41). */
 @Composable
-internal fun SharedByRow(b: sh.belfry.core.model.SharedBlock, world: World, onClick: () -> Unit) {
+internal fun SharedByRow(b: sh.belfry.core.model.SharedBlock, world: World) {
     val c = Belfry.colors
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp).testTag("seal-shared-by"),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("seal-shared-by"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(BelfryIcons.Share, contentDescription = null, tint = c.faint, modifier = Modifier.size(15.dp))
         Spacer(Modifier.width(8.dp))
         Text(SealedText.sharedBy(world.displayName(b.by)), fontSize = 13.sp, color = c.muted, modifier = Modifier.weight(1f))
-        Icon(BelfryIcons.Chevron, contentDescription = null, tint = c.faint, modifier = Modifier.size(14.dp))
     }
 }
 
@@ -719,21 +727,6 @@ internal fun SharedRule(content: @Composable () -> Unit) {
     Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).padding(start = 12.dp).testTag("seal-shared-message")) {
         Box(Modifier.width(2.dp).fillMaxHeight().background(Belfry.colors.line))
         Box(Modifier.weight(1f)) { content() }
-    }
-}
-
-/** canvas messages/encryption-shared-history-why: one sentence, OK closes it. */
-@Composable
-internal fun SharedWhySheet(b: sh.belfry.core.model.SharedBlock, world: World, onClose: () -> Unit) {
-    BelfrySheet(onDismiss = onClose) { SharedWhyContent(world.displayName(b.by), onClose) }
-}
-
-@Composable
-fun SharedWhyContent(name: String, onClose: () -> Unit) {
-    Column(Modifier.fillMaxWidth().testTag("seal-shared-why")) {
-        Text(SealedText.sharedWhy(name), fontSize = 16.sp, lineHeight = 22.sp, color = Belfry.colors.text)
-        Spacer(Modifier.height(16.dp))
-        BusyButton("OK", onClick = { onClose() }, modifier = Modifier.fillMaxWidth())
     }
 }
 

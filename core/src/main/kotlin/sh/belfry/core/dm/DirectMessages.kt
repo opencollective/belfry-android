@@ -135,7 +135,7 @@ data class Dm(
     val failed: String? = null,
     /** Held undecided since (sealed.md §6, 64a07fa): the device couldn't tell yet whether to seal it. */
     val heldSince: Long? = null,
-    /** Why it is held (canvas v98): null = can't check yet, "device:<pubkey>" = their new device isn't ready, "too_long". */
+    /** Why it is held (canvas v98): null = can't check yet, "device:<pubkey>" = they can't receive encrypted messages yet, "too_long". */
     val heldWhy: String? = null,
     /** Came the old, unsealed way after this device saw the conversation sealed (canvas v89). */
     val notSealed: Boolean = false,
@@ -487,7 +487,7 @@ class DmSnapshot(
             d.heldWhy == "too_long" -> HELD_TOO_LONG
             d.heldWhy == DirectMessages.LOCKED -> sh.belfry.core.model.SealedText.WRITE_LATER
             d.heldWhy == DirectMessages.NOTES_CHAIN -> "Sending…" // a note waiting for my chain (SPEC 19.66)
-            d.heldWhy?.startsWith("device:") == true -> null // named by the screen ("‹Name›'s new device isn't ready.")
+            d.heldWhy?.startsWith("device:") == true -> null // named by the screen ([heldDevice])
             now - held >= 60 -> HELD_LONG
             else -> HELD_FIRST
         }
@@ -505,9 +505,11 @@ class DmSnapshot(
     companion object {
         /** A held message after a minute (64a07fa: say why). */
         const val HELD_FIRST = "Saved · waiting for the connection"
-        const val HELD_LONG = "Not sent yet: this device can't reach the belfry to check how to lock it."
+        /** Messages v41: the belfry can't be reached (was "…to check how to lock it"). */
+        const val HELD_LONG = "Not sent yet: the belfry can't be reached."
         const val HELD_TOO_LONG = "Not sent: the message is too long to lock. Shorten it and send again."
-        fun heldDevice(name: String) = "Not sent yet: $name's new device isn't ready."
+        /** A v1 hold for a participant with no chain head: words only, still held, the text kept (ENC-29, the lead 2026-12-07). */
+        fun heldDevice(name: String) = "Not sent yet: $name can't receive encrypted messages yet."
 
         /** [Dm.heldWhy] of a message format 3 holds: `enc3:<reason>[:<who>]` (SPEC 19.83). */
         fun enc3Why(h: sh.belfry.core.enc.EncWrite.Hold): String = "enc3:" + h.reason.name + (h.who?.let { ":$it" } ?: "")
@@ -1238,7 +1240,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                     is sh.belfry.core.sealed.SealedEngine.Plan.Refuse -> if (plan.who != null) { hold(rumor, to, self, conv, "device:${plan.who}"); return false } else throw DmException(plan.why)
                     sh.belfry.core.sealed.SealedEngine.Plan.Hold -> {
                         // a reaction or a take-back has no bubble to wait in: not sent, said at once (the review's 16)
-                        if (rumor.kind == 7 || rumor.kind == 5) throw DmException("Not sent yet: this device can't reach the belfry to check how to lock it. Try again in a moment.")
+                        if (rumor.kind == 7 || rumor.kind == 5) throw DmException(DmSnapshot.HELD_LONG + " Try again in a moment.")
                         // a note written before my chain is anchored: shown as sending, sealed once it is
                         hold(rumor, to, self, conv, if (sh.belfry.core.model.Notes.isNotes(conv, host.me)) NOTES_CHAIN else null); return false
                     }
@@ -1675,7 +1677,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val plan = eng?.plan(conv, others)
         when (plan) {
             is sh.belfry.core.sealed.SealedEngine.Plan.Refuse ->
-                if (plan.who != null) throw FileWaits("waiting: their new device isn't ready for the lock") else throw IllegalStateException("invalid: " + plan.why)
+                if (plan.who != null) throw FileWaits("waiting: they can't receive encrypted messages yet") else throw IllegalStateException("invalid: " + plan.why)
             sh.belfry.core.sealed.SealedEngine.Plan.Hold -> throw FileWaits("waiting: can't check yet how to lock it")
             sh.belfry.core.sealed.SealedEngine.Plan.Locked -> throw FileWaits("waiting: this device isn't allowed yet")
             else -> {}

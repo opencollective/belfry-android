@@ -384,7 +384,13 @@ object SealedText {
         "Messages from ${day(since, now, zone)} on can be read once another device of yours adds this one."
     const val WRITE_LATER = "You can write here once this device is added."
     const val WAITING_KEYS = "Waiting for another of your devices…"
-    const val ALLOW_WAITING = "Not allowed yet: waiting for your other device"
+    /**
+     * Allow from a device that doesn't hold the key yet (Messages v41; the lead's rule: the v1 waiting state stays, worded
+     * without "not allowed yet"): the device that holds it by name when there is exactly one, else "one of your other
+     * devices" ([ALLOW_WAITING_LINK], opening Devices).
+     */
+    fun allowWaiting(holder: String?): String = "Open Belfry on ${holder ?: ALLOW_WAITING_LINK} to finish."
+    const val ALLOW_WAITING_LINK = "one of your other devices"
     const val NOT_SEALED = "Not sealed"
     const val TOO_MANY = "You already have 20 devices. Remove one in Devices, then try again."
     const val NOT_SEALED_WHY = "This message was not sent with the lock. It may come from an old app version."

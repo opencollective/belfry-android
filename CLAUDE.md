@@ -421,6 +421,11 @@ minSdk 26, JDK 17.
 - In a one-to-one conversation only my own device lines (Messages canvas v35; ENC-26, the lead 2026-12-07): no amber
   "<name> signed in on a new device…", no "<name> added / removed a device". `ConversationScreen` keeps a `DeviceNotice`
   of someone else only when the conversation has more than one peer, so the share sheet opens only from a group. The group boards (Encrypted canvas v49) are DRAFT: not built.
+- Version-1 sealed words (Messages v41; the lead 2026-12-07: words only, v1's sending and key hand-over never re-opened):
+  held = `DmSnapshot.HELD_LONG` "Not sent yet: the belfry can't be reached."; a participant with no chain head stays held,
+  `heldDevice` "Not sent yet: <name> can't receive encrypted messages yet." (ENC-29); Allow from a device without the key
+  keeps waiting, `SealedText.allowWaiting(holder)` "Open Belfry on <device> to finish." (several: "one of your other
+  devices", opens Devices); the "Shared by" line is not tappable (no why sheet).
 - Silent wraps (SPEC 19.67; sealed.md §4): a wrap that addresses only its own sender carries `["silent","1"]` (no push):
   `GiftWrap.wrap(silent =)` / `Sealing.seal(silent =)`, set by the callers named in the SPEC. A new place that wraps to
   myself or to one of my devices must pass it; a wrap to anyone else never does. Vectors `sealed.json` → `silent`.

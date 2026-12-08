@@ -184,7 +184,7 @@ class EncryptionService internal constructor(private val s: Session) {
         s.checkWrite()
         if (!demo) {
             // this device has no key to hand over yet: another of my devices will (canvas v96)
-            if (engine().inHeadWithoutKey && !engine().behind) throw ActionException("waiting_other", sh.belfry.core.model.SealedText.ALLOW_WAITING)
+            if (engine().inHeadWithoutKey && !engine().behind) throw ActionException("waiting_other", sh.belfry.core.model.SealedText.allowWaiting(null))
             shown("Not allowed: try again.") { engine().allow(ask) }
             _state.value = _state.value.let { st -> st.copy(asks = st.asks.filter { it.id != ask }) }
             refresh()
