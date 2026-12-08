@@ -282,6 +282,8 @@ private fun MailHeader(groupId: String, t: InboxThread, n: ThreadCounts, level: 
         onPush = { onLevel(if (level == MailLevel.FULL) MailLevel.TINY else MailLevel.entries[(level.ordinal - 1).coerceAtLeast(0)]) },
         pulled = level != MailLevel.TINY,
         pullLabel = if (level == MailLevel.TINY) "Show the e-mails" else "Fold",
+        // CH-99: the thread header shows its sender
+        leading = { sh.belfry.app.ui.people.SenderFace(t.address, t.name, t.senderVerified, size = 32.dp) },
     )
 }
 
@@ -625,15 +627,3 @@ internal fun StatePill(status: CardStatus, modifier: Modifier = Modifier) {
     )
 }
 
-/** An outsider's initials on grey: guests by e-mail have no profile. */
-@Composable
-internal fun MailFace(name: String, size: Dp = 36.dp) {
-    val c = Belfry.colors
-    val letters = name.split(' ', '.', '@').filter { it.isNotEmpty() }.let { w ->
-        val one = w.firstOrNull() ?: "?"
-        one.take(1).uppercase() + (one.drop(1).firstOrNull { it.isLetter() }?.toString() ?: "")
-    }
-    Box(Modifier.size(size).clip(CircleShape).background(c.surface2), contentAlignment = Alignment.Center) {
-        Text(letters, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.text)
-    }
-}

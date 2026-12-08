@@ -119,7 +119,10 @@ private fun MailListRow(groupId: String, t: InboxThread, stray: Boolean = false,
     // CH-92 + the iPhone's swipes (Xavier 2026-12-08): toward the end Me / Someone else…, toward the start Close or
     // Reopen / Delete; a long press gives the same as a menu
     MailSwipeRow(groupId, t, onOpen, tag = "emails-swipe") { busy ->
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).testTag("emails-row")) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
+        // CH-99: every e-mail row shows its sender
+        sh.belfry.app.ui.people.SenderFace(t.address, t.name, t.senderVerified, size = 40.dp)
+        Column(Modifier.weight(1f).padding(start = 12.dp, end = 16.dp).testTag("emails-row")) {
             Text(t.subject.ifEmpty { "(no subject)" }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // its new state, in place (CH-98): "Closed" in Open, "Open" in Closed…
             if (stray) sh.belfry.app.ui.cards.StatePill(t.state.status, Modifier.padding(vertical = 4.dp).testTag("emails-state"))
@@ -139,6 +142,7 @@ private fun MailListRow(groupId: String, t: InboxThread, stray: Boolean = false,
                     else -> Text(MailAssignText.NOBODY, fontSize = 14.sp, color = c.muted, modifier = Modifier.weight(1f).testTag("emails-who"))
                 }
             }
+        }
         }
     }
 }

@@ -129,9 +129,13 @@ fun UnverifiedScreen(groupId: String) {
                     onNotSpam = { session.acceptMailSender(groupId, t) },
                     onDelete = { session.deleteMailThread(groupId, t) },
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).testTag("unverified-row")) {
-                        Text(t.subject.ifEmpty { "(no subject)" }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${t.address} · ${ChatFormat.short(world, t.last, session.now())}", fontSize = 14.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
+                        // CH-99: an unverified sender gets the grey generic avatar
+                        sh.belfry.app.ui.people.SenderFace(t.address, t.name, t.senderVerified, size = 40.dp)
+                        Column(Modifier.weight(1f).padding(start = 12.dp, end = 16.dp).testTag("unverified-row")) {
+                            Text(t.subject.ifEmpty { "(no subject)" }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${t.address} · ${ChatFormat.short(world, t.last, session.now())}", fontSize = 14.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
                 Hairline(Modifier.padding(start = 16.dp))

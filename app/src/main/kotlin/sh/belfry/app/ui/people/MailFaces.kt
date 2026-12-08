@@ -40,6 +40,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import sh.belfry.app.ui.kit.BelfryIcons
+import sh.belfry.app.ui.chat.face
 import sh.belfry.app.ui.kit.LocalNetworkImages
 import sh.belfry.app.ui.kit.avatarColor
 import sh.belfry.app.ui.nav.LocalSession
@@ -167,5 +168,29 @@ object MailFaceCache {
     } catch (e: Exception) {
         laterUntil[key] = now() + MailFace.LATER_SECONDS
         p.takeIf { it.exists() }
+    }
+}
+
+/**
+ * The sender of an inbound e-mail (CH-99, Inbound e-mail v20 / One shape v18): never a generic mail icon.
+ * A member's picture when the address is theirs (their NIP-05), else the face the belfry serves for the address
+ * (`/api/v1/avatar/<sha256>`, never the sender's domain or Gravatar: PRIV-23), else their initial on a colour from
+ * the address. An unverified sender (CH-96) gets the grey generic avatar.
+ */
+@Composable
+fun SenderFace(address: String, name: String?, verified: Boolean, size: Dp = 36.dp, modifier: Modifier = Modifier) {
+    val world = sh.belfry.app.ui.nav.LocalWorld.current
+    val a = address.trim().lowercase()
+    val member = remember(a, world.profiles) {
+        if (a.isEmpty()) null else world.profiles.entries.firstOrNull { it.value.nip05?.trim()?.lowercase() == a }?.key
+    }
+    when {
+        !verified -> Box(
+            modifier.size(size).clip(CircleShape).background(Belfry.colors.surface2)
+                .semantics { contentDescription = "Unverified sender" }.testTag("sender-face-unverified"),
+            contentAlignment = Alignment.Center,
+        ) { Icon(BelfryIcons.User, contentDescription = null, tint = Belfry.colors.muted, modifier = Modifier.size(size * 0.55f)) }
+        member != null -> sh.belfry.app.ui.kit.Avatar(world.face(member), modifier.testTag("sender-face-member"), size)
+        else -> MailFaceView(address, name, size = size, envelope = false, modifier = modifier)
     }
 }

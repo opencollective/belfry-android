@@ -52,7 +52,8 @@ fun MailThreadRow(t: InboxThread, privateGroup: Boolean = false, tappable: Boole
         Modifier.fillMaxWidth().then(if (tappable) Modifier.clickable(role = Role.Button, onClick = onOpen) else Modifier).padding(horizontal = 12.dp, vertical = 6.dp).testTag("mail-row"),
         verticalAlignment = Alignment.Top,
     ) {
-        sh.belfry.app.ui.cards.MailFace(who)
+        // CH-99: the sender's face, never a generic mail icon
+        sh.belfry.app.ui.people.SenderFace(t.address, t.name, t.senderVerified, size = 36.dp)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -69,11 +69,14 @@ fun OneHeader(
     titleLoading: Boolean = false,
     titleMark: (@Composable () -> Unit)? = null,
     quick: (@Composable RowScope.() -> Unit)? = null,
+    /** Before the title: whose conversation it is (an e-mail thread's sender, CH-99). */
+    leading: (@Composable () -> Unit)? = null,
 ) {
     val c = Belfry.colors
     Column(modifier.fillMaxWidth().background(c.bg).windowInsetsPadding(WindowInsets.statusBars).testTag("one-header")) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (navigation != null) navigation() else Spacer(Modifier.width(12.dp))
+            if (leading != null) { leading(); Spacer(Modifier.width(8.dp)) }
             val drag = if (onPull != null && onPush != null) Modifier.pointerInput(onPull, onPush) {
                 var moved = 0f
                 detectVerticalDragGestures(onDragStart = { moved = 0f }, onDragEnd = {

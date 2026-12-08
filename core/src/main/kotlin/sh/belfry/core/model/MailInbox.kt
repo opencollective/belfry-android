@@ -68,6 +68,8 @@ data class InboxThread(
     /** CH-96: a steward, a belfry admin or the groups key said "Not spam" (`belfry/mail-sender` `accepted`, latest counts). */
     val accepted: Boolean = false,
 ) {
+    /** The sender passed DKIM/SPF (CH-96): their first e-mail in the thread says. Unverified: the grey face (CH-99). */
+    val senderVerified: Boolean get() = mails.firstOrNull { it.incoming }?.verified ?: true
     val root: Message? get() = mails.firstOrNull()?.m
     val latest: MailItem? get() = mails.lastOrNull()
     /**
