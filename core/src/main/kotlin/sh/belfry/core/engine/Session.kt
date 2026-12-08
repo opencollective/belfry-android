@@ -255,9 +255,9 @@ class Session(
     private val placeNames: Boolean = false,
 ) {
     @Volatile var community: Community = community
+        private set
     /** For lookups someone waits on (New message's NIP-05): 6 s at most. */
     private val quickHttp: OkHttpClient by lazy { http.newBuilder().callTimeout(6, java.util.concurrent.TimeUnit.SECONDS).build() }
-        private set
 
     /** My public key (hex). */
     val me: String = signer.pubkey
