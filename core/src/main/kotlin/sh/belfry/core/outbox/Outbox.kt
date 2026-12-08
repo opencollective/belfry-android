@@ -193,7 +193,17 @@ object Outbox {
      *   [STALLS_RELAY_UNTIL] times already (then it stops holding back the others), and never a
      *   direct message for another item's sake.
      */
-    suspend fun run(items: List<OutboxItem>, now: Long = System.currentTimeMillis() / 1000, send: suspend (OutboxItem) -> SendOutcome): PassResult {
+    suspend fun run(
+        items: List<OutboxItem>,
+        now: Long = System.currentTimeMillis() / 1000,
+        /**
+         * The item as stored at its turn (null: gone). An item dropped or replaced after the pass began (behind a slow
+         * send) is skipped, not attempted; one changed meanwhile is sent as its current copy (vectors/outbox.json, the
+         * shared rule of 2026-12-08). Null: the list given is taken as it is (tests).
+         */
+        current: (suspend (String) -> OutboxItem?)? = null,
+        send: suspend (OutboxItem) -> SendOutcome,
+    ): PassResult {
         val box = items.toMutableList()
         val attempted = ArrayList<String>()
         val sent = ArrayList<Sent>()
@@ -208,7 +218,12 @@ object Outbox {
             val i = box.indexOfFirst { it.localId == next.localId }
             if (i >= 0) box[i] = next
         }
-        for (item in items.sortedBy { it.createdAt }) {
+        for (given in items.sortedBy { it.createdAt }) {
+            val item = if (current == null) given else current(given.localId) ?: run {
+                box.removeAll { it.localId == given.localId } // gone: nothing to try, nothing to write back
+                null
+            } ?: continue
+            if (item != given) replace(item)
             if (item.status == OutboxStatus.FAILED) continue
             val lane = item.target.key + "/" + lane(item)
             val isDm = item.dm != null

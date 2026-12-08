@@ -251,6 +251,35 @@ class TextMailOutboxTest {
         }
     }
 
+    // the shared rule (2026-12-08, iOS and web had it too): the pass reads each item again at its turn
+    @Test
+    fun aPassTakesEachItemAsStoredAtItsTurn() = runBlocking {
+        val slow = OutboxItem("slow", Target.MAIN, 9, "", emptyList(), 1)
+        val gone = OutboxItem("gone", Target.GROUPS, 9, "", emptyList(), 2)
+        val changed = OutboxItem("changed", Target.API, Outbox.CALL_KIND, "", listOf(listOf("d", "k")), 3, path = "/notifications", body = """{"set":{"dms":false}}""")
+        val store = linkedMapOf(slow.localId to slow, gone.localId to gone, changed.localId to changed)
+        val sentAs = ArrayList<OutboxItem>()
+        val r = Outbox.run(listOf(slow, gone, changed), current = { store[it] }) { item ->
+            if (item.localId == "slow") { // meanwhile, behind the slow send: one dropped, one changed (Try again, a newer body)
+                store.remove("gone")
+                store["changed"] = changed.copy(body = """{"set":{"dms":true}}""", tries = 2)
+            }
+            sentAs.add(item)
+            if (item.localId == "changed") SendOutcome.Error("timeout: no answer") else SendOutcome.Ok()
+        }
+        assertEquals(listOf("slow", "changed"), r.attempted, "a gone item is skipped, not attempted")
+        assertEquals("""{"set":{"dms":true}}""", sentAs.last().body, "sent as its current copy")
+        assertEquals(listOf("changed"), r.items.map { it.localId }, "nothing left for the gone one")
+        assertEquals(3, r.items.single().tries, "the try counts on the current copy")
+        assertEquals("""{"set":{"dms":true}}""", r.items.single().body)
+        // two items of the same second keep the order they were made in (sortedBy is stable; Session dates each one a
+        // second after the last, Outbox.nextCreatedAt, so a same-key pair never shares a second here anyway)
+        val first = OutboxItem("first", Target.API, Outbox.CALL_KIND, "", emptyList(), 5, path = "/a")
+        val second = OutboxItem("second", Target.API, Outbox.CALL_KIND, "", emptyList(), 5, path = "/b")
+        assertEquals(listOf("first", "second"), Outbox.run(listOf(first, second)) { SendOutcome.Ok() }.attempted)
+        assertEquals(6, Outbox.nextCreatedAt(5, 5))
+    }
+
     @Test
     fun outboxRules() = runBlocking {
         assertEquals(101, Outbox.nextCreatedAt(100, 50))

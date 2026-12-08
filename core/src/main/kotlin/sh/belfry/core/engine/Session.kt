@@ -2160,7 +2160,7 @@ class Session(
                 val signedNow = HashMap<String, Event>()
                 val signedPlain = HashMap<String, Event>() // signed for a first try: kept for every later one (UI-66)
                 val handled = HashSet<String>()
-                val result = Outbox.run(items, clock()) { item -> if (item.isReceipt) {
+                val result = Outbox.run(items, clock(), current = { id -> store.outbox().firstOrNull { it.localId == id } }) { item -> if (item.isReceipt) {
                     // a receipt leaves no trace: no "Not sent" line, no diagnostics row (receipts.md §3: a failure is silent)
                     val outcome = sendOne(item, signedNow, signedPlain)
                     if (outcome is SendOutcome.Ok) { handled.add(item.localId); sent(item, outcome.event ?: item.signed) }
