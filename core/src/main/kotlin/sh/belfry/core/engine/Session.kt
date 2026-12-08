@@ -2757,12 +2757,7 @@ class Session(
      * outbox. Its relay 9005 removes it; meanwhile [deletingMail] says it is on its way.
      */
     suspend fun deleteMailThread(groupId: String, t: sh.belfry.core.model.InboxThread) {
-        val body = buildJsonObject {
-            put("channel", JsonPrimitive(groupId)); put("id", JsonPrimitive(t.id)); put("thread", JsonPrimitive(true))
-            val also = t.ids.filter { it != t.id }
-            if (also.isNotEmpty()) put("also", JsonArray(also.map { JsonPrimitive(it) }))
-        }
-        queueCall("/message-delete", body, mailDeleteKey(t.id))
+        queueCall("/message-delete", mailDeleteBody(groupId, t), mailDeleteKey(t.id))
     }
 
     /** CH-96 "Not spam": the thread's sender is accepted (a `belfry/mail-sender` label, from the outbox; shown at once). */
@@ -2777,6 +2772,13 @@ class Session(
     fun mailDeleteRefused(threadId: String): String? = queuedCall(mailDeleteKey(threadId))?.takeIf { it.status == OutboxStatus.FAILED }?.error
 
     private fun mailDeleteKey(threadId: String) = "message-delete:$threadId"
+
+    /** CH-96: `/message-delete`'s body for a whole e-mail thread: its first e-mail, `thread`, the others in `also`. */
+    fun mailDeleteBody(groupId: String, t: sh.belfry.core.model.InboxThread): JsonObject = buildJsonObject {
+        put("channel", JsonPrimitive(groupId)); put("id", JsonPrimitive(t.id)); put("thread", JsonPrimitive(true))
+        val also = t.ids.filter { it != t.id }
+        if (also.isNotEmpty()) put("also", JsonArray(also.map { JsonPrimitive(it) }))
+    }
 
     /** Adds my reaction, or takes it back when I reacted with this emoji already. */
     suspend fun toggleReaction(groupId: String, messageId: String, author: String, emoji: String, kind: Int = 9) {

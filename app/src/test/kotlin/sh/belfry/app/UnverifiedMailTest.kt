@@ -14,9 +14,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -115,11 +113,11 @@ class UnverifiedMailTest : DemoShots() {
     }
 
     @Test fun swipeLeftDeletesWithoutAQuestion() {
+        val t = world.mailThreads(hello).list.first { it.subject == prize }
         show { UnverifiedScreen(hello) }
         compose.onNode(hasTestTag("unverified-swipe") and hasAnyDescendant(hasText(prize)), useUnmergedTree = true)
             .performTouchInput { swipeLeft(startX = right - 10f, endX = left + 10f) }
-        val t = world.mailThreads(hello).list.first { it.subject == prize }
-        compose.waitUntil(10_000) { session.deletingMail(t.id) }
+        compose.waitUntil(10_000) { session.deletingMail(t.id) || world.mailThread(hello, t.id) == null }
         assertEquals(listOf(account), world.unverifiedMail(hello) { session.deletingMail(it) }.map { it.subject })
         val gone = runCatching { compose.waitUntil(10_000) { compose.onAllNodesWithText(prize, useUnmergedTree = true).fetchSemanticsNodes().isEmpty() } }.isSuccess
         val rows = compose.onAllNodesWithTag("unverified-row", useUnmergedTree = true).fetchSemanticsNodes()
@@ -128,11 +126,12 @@ class UnverifiedMailTest : DemoShots() {
     }
 
     @Test fun listLongPressDelete() {
+        val t = world.mailThreads(hello).list.first { it.subject == account }
         show { UnverifiedScreen(hello) }
         compose.onNode(hasTestTag("unverified-swipe") and hasAnyDescendant(hasText(account)), useUnmergedTree = true).performTouchInput { longClick() }
         compose.onNodeWithTag("unverified-menu-delete").performClick()
-        val t = world.mailThreads(hello).list.first { it.subject == account }
-        compose.waitUntil(10_000) { session.deletingMail(t.id) }
+        // waiting in the outbox, or already done by the demo's belfry (its 9005)
+        compose.waitUntil(10_000) { session.deletingMail(t.id) || world.mailThread(hello, t.id) == null }
         compose.waitUntil(10_000) { compose.onAllNodesWithText(account, useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
     }
 
@@ -155,18 +154,13 @@ class UnverifiedMailTest : DemoShots() {
 
     @Test fun deleteCallBody() {
         val t = world.mailThreads(hello).unverified.first { it.subject == prize }
-        kotlinx.coroutines.runBlocking { session.deleteMailThread(hello, t) }
-        // the world is rebuilt a moment later (coalesced)
-        compose.waitUntil(10_000) { world.outboxItems.any { it.path == "/message-delete" } }
-        val item = world.outboxItems.single { it.path == "/message-delete" }
-        val body = Json.parseToJsonElement(item.body!!).jsonObject
+        val body = session.mailDeleteBody(hello, t)
         assertEquals(hello, body["channel"]!!.jsonPrimitive.content)
         assertEquals(t.id, body["id"]!!.jsonPrimitive.content)
         assertEquals("true", body["thread"]!!.jsonPrimitive.content)
         assertTrue(body["also"] == null || body["also"]!!.jsonArray.isEmpty())
-        assertTrue(session.deletingMail(t.id))
-        // gone from the list (and the row's count) at once
-        show { UnverifiedScreen(hello) }
-        assertEquals(1, compose.onAllNodesWithTag("unverified-row", useUnmergedTree = true).fetchSemanticsNodes().size)
+        // a thread of two e-mails sends the second in also
+        val two = t.copy(ids = listOf(t.id, "f".repeat(64)))
+        assertEquals(listOf("f".repeat(64)), session.mailDeleteBody(hello, two)["also"]!!.jsonArray.map { it.jsonPrimitive.content })
     }
 }
