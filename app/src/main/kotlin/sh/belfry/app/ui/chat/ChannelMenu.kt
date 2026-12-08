@@ -99,8 +99,8 @@ fun ChannelMenu(groupId: String, chat: ChatState, now: Long, onShowMessage: (Str
             val open = world.mailThreads(groupId).shown.count { it.state.status == sh.belfry.core.model.CardStatus.OPEN }
             MenuRow(Icons.Outlined.MailOutline, "E-mails", 0, "pd-emails", sub = if (open > 0) "$open open" else "None open") { place(ChannelPlaceKey.EMAILS) }
         }
-        // CH-96: e-mails whose sender couldn't be checked; never for a guest, gone at zero
-        if (!world.amGuest) {
+        // CH-96: e-mails whose sender couldn't be checked; only the channel's stewards and belfry admins, gone at zero
+        if (world.seesUnverified(groupId)) {
             val unverified = world.unverifiedMail(groupId) { session.deletingMail(it) }.size
             if (unverified > 0) MenuRow(Icons.Outlined.MailOutline, UnverifiedText.TITLE, unverified, "pd-unverified") { place(ChannelPlaceKey.UNVERIFIED) }
         }

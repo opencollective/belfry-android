@@ -66,6 +66,43 @@ class UnverifiedMailTest {
         assertEquals(4, Unread.channel(w, ReadState.EMPTY, "hello", t0 + 100))
     }
 
+    private fun sender(pk: String, at: Long, value: String, card: String, ns: String = MailInbox.SENDER_NS) =
+        ev(pk, at, 1985, "", t("h", "hello"), t("L", ns), t("l", value, ns), t("e", card))
+
+    @Test
+    fun notSpamCountsOnlyFromThoseWhoMay() {
+        val steward = alice // the channel's maker
+        val admin = "d".repeat(64)
+        fun w2(vararg extra: Event) = World(listOf(create, good, bad, noAuth, answered, answer, chat) + extra, emptyList(),
+            WorldContext(me = alice, domain = "example.org", communityName = "Example", communityAdmins = setOf(admin), groupsKey = groupsKey, zone = ZoneId.of("UTC")))
+        // a member's label is ignored; a steward's, a belfry admin's or the groups key's counts
+        assertTrue(w2(sender(bob, t0 + 100, "accepted", bad.id)).mailThread("hello", bad.id)!!.unverified)
+        for (who in listOf(steward, admin, groupsKey)) {
+            val w = w2(sender(who, t0 + 100, "accepted", bad.id))
+            assertFalse(w.mailThread("hello", bad.id)!!.unverified, who)
+            assertTrue(bad.id in w.mailThreads("hello").shown.map { it.id })
+            assertTrue(bad.id in w.feed("hello").filterIsInstance<FeedItem.MailThread>().map { it.t.id })
+            // the sender itself stays unverified on its e-mail
+            assertFalse(w.mailThread("hello", bad.id)!!.mails.single().verified)
+        }
+        // the old namespace does nothing
+        assertTrue(w2(sender(steward, t0 + 100, "accepted", bad.id, ns = "belfry/inbox")).mailThread("hello", bad.id)!!.unverified)
+        // "unverified" takes it back; latest wins, the lower id on a tie
+        assertTrue(w2(sender(steward, t0 + 100, "accepted", bad.id), sender(admin, t0 + 200, "unverified", bad.id)).mailThread("hello", bad.id)!!.unverified)
+        val x = sender(steward, t0 + 300, "accepted", bad.id); val y = sender(admin, t0 + 300, "unverified", bad.id)
+        val first = if (x.id < y.id) "accepted" else "unverified"
+        assertEquals(first == "unverified", w2(x, y).mailThread("hello", bad.id)!!.unverified)
+        // only that thread
+        assertTrue(w2(sender(steward, t0 + 100, "accepted", bad.id)).mailThread("hello", noAuth.id)!!.unverified)
+    }
+
+    @Test
+    fun theLabel() {
+        val d = Actions.acceptMailSender("hello", bad.id)
+        assertEquals(1985, d.kind)
+        assertEquals(listOf(t("h", "hello"), t("L", "belfry/mail-sender"), t("l", "accepted", "belfry/mail-sender"), t("e", bad.id)), d.tags)
+    }
+
     @Test
     fun pushDroppedOnlyWhenKnownUnverified() {
         fun note(ev: String?, type: String = "message") = PushNote(type, "example.org", "#hello", "x", "hello", ev, null)

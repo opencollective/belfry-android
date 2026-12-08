@@ -1210,6 +1210,9 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         // state: Open → Answered once something went out → Open again when they write back; Closed
         // and who has it are NIP-32 labels (belfry/inbox) on any of its e-mails, latest wins
         val labels = inGroupSorted(groupId).filter { e -> e.kind == 1985 && e.id !in deleted && e.tags.any { it.size >= 2 && it[0] == "L" && it[1] == INBOX_NS } }
+        // CH-96: "Not spam", counted only from the channel's stewards, the belfry's admins and the groups key
+        val senderLabels = inGroupSorted(groupId).filter { e -> e.kind == 1985 && e.id !in deleted && e.tags.any { it.size >= 2 && it[0] == "L" && it[1] == MailInbox.SENDER_NS } }
+        val mayAccept: (String) -> Boolean = { pk -> pk in admins || pk in ctx.communityAdmins || pk == ctx.groupsKey }
         val out = list.map { th ->
             val ids = th.ids.toSet()
             val own = labels.filter { (it.t("e") ?: "") in ids }
@@ -1219,6 +1222,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
                 lastIn = th.lastIn, last = th.last, replies = th.replies, who = th.who, refs = th.refs,
                 state = MailInbox.state(th.id, th.mails, own),
                 drafts = MailInbox.drafts(draftsOf[th.id].orEmpty(), admins, sent), labels = own,
+                accepted = senderLabels.isNotEmpty() && MailInbox.accepted(ids, senderLabels, mayAccept),
             )
         }
         return MailThreadIndex(out, of)

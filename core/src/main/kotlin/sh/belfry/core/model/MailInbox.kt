@@ -65,14 +65,17 @@ data class InboxThread(
     val drafts: List<Message> = emptyList(),
     /** Its `belfry/inbox` labels (any of its e-mails), oldest first: the activity lines. */
     val labels: List<sh.belfry.core.nostr.Event> = emptyList(),
+    /** CH-96: a steward, a belfry admin or the groups key said "Not spam" (`belfry/mail-sender` `accepted`, latest counts). */
+    val accepted: Boolean = false,
 ) {
     val root: Message? get() = mails.firstOrNull()?.m
     val latest: MailItem? get() = mails.lastOrNull()
     /**
-     * CH-96: no e-mail in it carries `belfry-auth` = `pass` and the channel never answered it by e-mail (what went out counts
-     * as verified). Out of the feed, the counts, the E-mails list and the unread count; only under "Unverified senders".
+     * CH-96: no e-mail in it carries `belfry-auth` = `pass`, the channel never answered it by e-mail (what went out counts
+     * as verified) and nobody who may has said "Not spam" ([accepted]). Out of the feed, the counts, the E-mails list and
+     * the unread count; only under "Unverified senders", for the channel's stewards and belfry admins.
      */
-    val unverified: Boolean get() = mails.none { it.verified }
+    val unverified: Boolean get() = !accepted && mails.none { it.verified }
 }
 
 /**
@@ -91,6 +94,26 @@ class MailThreadIndex(val list: List<InboxThread>, val of: Map<String, Int>) {
 }
 
 object MailInbox {
+    /** CH-96: the namespace of "Not spam" (docs/mail.md "Unverified senders"), apart from `belfry/inbox` so older apps ignore it. */
+    const val SENDER_NS = "belfry/mail-sender"
+
+    /**
+     * CH-96: is a thread with e-mails [ids] accepted? The latest `belfry/mail-sender` label (`accepted` or `unverified`) on any
+     * of them, signed by someone in [who] (the channel's stewards, the belfry's admins, the groups key); later created_at
+     * wins, the lower id on a tie. Anyone else's label is ignored.
+     */
+    fun accepted(ids: Set<String>, labels: List<sh.belfry.core.nostr.Event>, who: (String) -> Boolean): Boolean {
+        var best: sh.belfry.core.nostr.Event? = null
+        var value: String? = null
+        for (e in labels) {
+            if (e.kind != 1985 || !who(e.pubkey)) continue
+            if (e.tags.none { it.size >= 2 && it[0] == "e" && it[1] in ids }) continue
+            val l = e.tags.firstOrNull { it.size >= 3 && it[0] == "l" && it[2] == SENDER_NS && (it[1] == "accepted" || it[1] == "unverified") }?.get(1) ?: continue
+            val b = best
+            if (b == null || e.createdAt > b.createdAt || (e.createdAt == b.createdAt && e.id < b.id)) { best = e; value = l }
+        }
+        return value == "accepted"
+    }
     /** A card's `to` / `cc` tags (docs/one-shape.md 4), at most 20 in all, first of each address. */
     fun people(tags: List<List<String>>, kind: String): List<MailPerson> {
         val seen = HashSet<String>()

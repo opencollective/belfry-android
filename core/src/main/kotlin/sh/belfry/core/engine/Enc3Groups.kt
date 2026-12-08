@@ -451,7 +451,7 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
         const val PRESS = "belfry/action"
         const val RESULT = "belfry/action-result"
         /** The ruling of d7acb17 (§26): label spaces that count from inside an 8572. */
-        val THROUGH = setOf("belfry/pin", "belfry/inbox", "belfry/event-status", "belfry/proposal-status")
+        val THROUGH = setOf("belfry/pin", "belfry/inbox", "belfry/event-status", "belfry/proposal-status", "belfry/mail-sender")
         const val MAX_PER_KEY = 50
     }
 }

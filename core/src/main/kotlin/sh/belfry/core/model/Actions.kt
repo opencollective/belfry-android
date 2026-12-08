@@ -218,6 +218,13 @@ object Actions {
     fun setCardStatus(groupId: String, card: String, closed: Boolean): Draft =
         Draft(Target.GROUPS, 1985, tags = listOf(listOf("h", groupId), listOf("L", World.INBOX_NS), listOf("l", if (closed) "closed" else "open", World.INBOX_NS), listOf("e", card)))
 
+    /**
+     * CH-96 "Not spam": a `belfry/mail-sender` label `accepted` on the thread's first card (docs/mail.md "Unverified senders");
+     * counted only from a steward of the channel, a belfry admin or the groups key.
+     */
+    fun acceptMailSender(groupId: String, card: String): Draft =
+        Draft(Target.GROUPS, 1985, tags = listOf(listOf("h", groupId), listOf("L", MailInbox.SENDER_NS), listOf("l", "accepted", MailInbox.SENDER_NS), listOf("e", card)))
+
     /** docs/one-shape.md 4: the thread's first card is answered (sent by the app whose reply was delivered, or by hand). */
     fun markAnswered(groupId: String, card: String): Draft =
         Draft(Target.GROUPS, 1985, tags = listOf(listOf("h", groupId), listOf("L", World.INBOX_NS), listOf("l", "answered", World.INBOX_NS), listOf("e", card)))

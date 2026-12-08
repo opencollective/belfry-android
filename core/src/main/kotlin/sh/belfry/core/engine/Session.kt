@@ -2765,6 +2765,11 @@ class Session(
         queueCall("/message-delete", body, mailDeleteKey(t.id))
     }
 
+    /** CH-96 "Not spam": the thread's sender is accepted (a `belfry/mail-sender` label, from the outbox; shown at once). */
+    suspend fun acceptMailSender(groupId: String, t: sh.belfry.core.model.InboxThread) {
+        send(sh.belfry.core.model.Actions.acceptMailSender(groupId, t.id))
+    }
+
     /** CH-96: the deletion of thread [threadId] waits in the outbox (not refused): the lists leave it out. */
     fun deletingMail(threadId: String): Boolean = queuedCall(mailDeleteKey(threadId))?.let { it.status != OutboxStatus.FAILED } == true
 

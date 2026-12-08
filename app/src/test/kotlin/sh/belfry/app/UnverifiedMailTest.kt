@@ -1,6 +1,12 @@
 package sh.belfry.app
 
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -32,6 +38,8 @@ class UnverifiedMailTest : DemoShots() {
     private val hello = Demo.HELLO
     private val prize = "You have won a garden voucher"
     private val account = "Action needed: confirm your account"
+
+    private fun Int.dp2px(density: Float): Float = this * density
 
     private fun show(content: @androidx.compose.runtime.Composable () -> Unit) {
         compose.setContent { BelfryTheme { InDemo(content) } }
@@ -65,7 +73,7 @@ class UnverifiedMailTest : DemoShots() {
 
     @Test fun theList() {
         show { UnverifiedScreen(hello) }
-        compose.onNodeWithText(UnverifiedText.lead("hello", mayDelete = true)).assertExists()
+        compose.onNodeWithText(UnverifiedText.lead("hello")).assertExists()
         assertEquals(2, compose.onAllNodesWithTag("unverified-row").fetchSemanticsNodes().size)
         compose.onNodeWithText(account).assertExists()
         compose.onNodeWithText("billing@paypa1-secure.example", substring = true).assertExists()
@@ -82,15 +90,49 @@ class UnverifiedMailTest : DemoShots() {
         assertTrue(compose.onAllNodesWithTag("reply-all").fetchSemanticsNodes().isEmpty())
         assertTrue(compose.onAllNodesWithTag("mail-who").fetchSemanticsNodes().isEmpty())
         compose.onNodeWithTag("unverified-delete").performScrollTo().assertExists()
+        compose.onNodeWithTag("unverified-not-spam").assertExists()
+    }
+
+    @Test fun notSpamFromTheThread() {
+        started()
+        val t = world.mailThreads(hello).unverified.first { it.subject == account }
+        show { ThreadScreen(hello, t.id) }
+        compose.onNodeWithTag("unverified-not-spam").performScrollTo().performClick()
+        // at once: the label waits in the outbox and already counts
+        compose.waitUntil(10_000) { world.mailThreads(hello).shown.any { it.id == t.id } }
+        assertTrue(world.feed(hello).filterIsInstance<FeedItem.MailThread>().any { it.t.id == t.id })
+        assertEquals(listOf(prize), world.mailThreads(hello).unverified.map { it.subject })
+    }
+
+    @Test fun listLongPressNotSpam() {
+        show { UnverifiedScreen(hello) }
+        compose.onNode(hasTestTag("unverified-swipe") and hasAnyDescendant(hasText(prize)), useUnmergedTree = true).performTouchInput { longClick() }
+        compose.onNodeWithTag("unverified-menu-not-spam").performClick()
+        compose.waitUntil(10_000) { world.mailThreads(hello).unverified.none { it.subject == prize } }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("unverified-row").fetchSemanticsNodes().size == 1 }
+    }
+
+    @Test fun swipeLeftDeletesWithoutAQuestion() {
+        show { UnverifiedScreen(hello) }
+        compose.onNode(hasTestTag("unverified-swipe") and hasAnyDescendant(hasText(prize)), useUnmergedTree = true)
+            .performTouchInput { swipeLeft(startX = right - 10f, endX = left + 10f) }
+        val t = world.mailThreads(hello).list.first { it.subject == prize }
+        compose.waitUntil(10_000) { session.deletingMail(t.id) }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("unverified-row").fetchSemanticsNodes().size == 1 }
+    }
+
+    @Test fun swipeRightIsNotSpam() {
+        show { UnverifiedScreen(hello) }
+        compose.onNode(hasTestTag("unverified-swipe") and hasAnyDescendant(hasText(account)), useUnmergedTree = true)
+            .performTouchInput { swipeRight(startX = left + 10f, endX = left + 10f + 130.dp2px(this.density)) }
+        compose.waitUntil(10_000) { world.mailThreads(hello).unverified.none { it.subject == account } }
     }
 
     @Test fun deleteGoesToTheBelfry() {
         started()
         val t = world.mailThreads(hello).unverified.first { it.subject == prize }
         show { ThreadScreen(hello, t.id) }
-        compose.onNodeWithTag("unverified-delete").performScrollTo().performClick()
-        compose.onNodeWithText(UnverifiedText.askTitle()).assertExists()
-        compose.onNodeWithTag("unverified-delete-go").performClick()
+        compose.onNodeWithTag("unverified-delete").performScrollTo().performClick() // no question (CH-98)
         // the demo plays the belfry: its 9005 removes the thread
         compose.waitUntil(10_000) { world.mailThreads(hello).unverified.none { it.id == t.id } }
         assertEquals(listOf(account), world.mailThreads(hello).unverified.map { it.subject })
