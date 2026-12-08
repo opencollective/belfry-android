@@ -1,6 +1,7 @@
 package sh.belfry.app
 
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -17,6 +18,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.belfry.app.ui.chat.ChannelScreen
 import sh.belfry.app.ui.chat.EmailsScreen
+import sh.belfry.app.ui.chat.MailTab
+import sh.belfry.app.ui.chat.mailTab
 import sh.belfry.app.ui.theme.BelfryTheme
 import sh.belfry.core.engine.Demo
 import sh.belfry.core.model.CardStatus
@@ -75,12 +78,41 @@ class MailSwipeTest : DemoShots() {
         compose.onNodeWithTag("emails-swipe-close").performClick()
         compose.waitUntil(10_000) { thread(order)?.state?.status == CardStatus.CLOSED }
         // the Closed tab
-        compose.onNode(hasText("Closed") and androidx.compose.ui.test.hasAnyAncestor(hasTestTag("emails-tabs"))).performClick()
+        compose.onNode(hasText("Closed") and hasAnyAncestor(hasTestTag("emails-tabs"))).performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithText(order, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         row("emails-swipe", order).performTouchInput { longClick() }
         assertTrue(compose.onAllNodesWithText("Assign to me").fetchSemanticsNodes().isEmpty())
         compose.onNodeWithTag("emails-swipe-reopen").performClick()
         compose.waitUntil(10_000) { thread(order)?.state?.status == CardStatus.OPEN }
+    }
+
+    // CH-98 / one-shape/mail-swipe-closed: the list does not move while I stay on the tab
+    @Test fun closedInOpenStaysInPlaceUntilTheTabIsLeft() {
+        show { EmailsScreen(hello) }
+        val openBefore = world.mailTab(hello, MailTab.OPEN).size
+        compose.onNode(hasText("Open $openBefore") and hasAnyAncestor(hasTestTag("emails-tabs"))).assertExists()
+        row("emails-swipe", order).performTouchInput { longClick() }
+        compose.onNodeWithTag("emails-swipe-close").performClick()
+        compose.waitUntil(10_000) { thread(order)?.state?.status == CardStatus.CLOSED }
+        compose.waitForIdle()
+        // still here, with its new state; the count already dropped
+        row("emails-swipe", order).assertExists()
+        compose.onNode(hasTestTag("emails-state") and hasText("Closed"), useUnmergedTree = true).assertExists()
+        compose.onNode(hasText("Open ${openBefore - 1}") and hasAnyAncestor(hasTestTag("emails-tabs"))).assertExists()
+        // Reopen before leaving: Open again, no chip
+        row("emails-swipe", order).performTouchInput { longClick() }
+        compose.onNodeWithTag("emails-swipe-reopen").performClick()
+        compose.waitUntil(10_000) { thread(order)?.state?.status == CardStatus.OPEN }
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodes(hasTestTag("emails-state"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        // closed again, then the tab left and opened again: gone from Open
+        row("emails-swipe", order).performTouchInput { longClick() }
+        compose.onNodeWithTag("emails-swipe-close").performClick()
+        compose.waitUntil(10_000) { thread(order)?.state?.status == CardStatus.CLOSED }
+        compose.onNode(hasText("Mine", substring = true) and hasAnyAncestor(hasTestTag("emails-tabs"))).performClick()
+        compose.onNode(hasText("Open", substring = true) and hasAnyAncestor(hasTestTag("emails-tabs"))).performClick()
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodesWithText(order, useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
     }
 
     @Test fun theChannelFeedRowSwipesToo() {

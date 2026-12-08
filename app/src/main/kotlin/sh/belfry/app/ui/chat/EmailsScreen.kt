@@ -76,7 +76,15 @@ fun EmailsScreen(groupId: String) {
     Column(Modifier.fillMaxSize().background(c.bg).testTag("place-emails")) {
         TopBar("E-mails", subtitle = world.group(groupId)?.name, navigation = { BackButton { nav.back() } })
         Tabs(tabs.map { t -> world.mailTab(groupId, t).size.let { if (it > 0 && t != MailTab.ANSWERED && t != MailTab.CLOSED) "${t.label} $it" else t.label } }, tab, { tab = it }, Modifier.testTag("emails-tabs"))
-        val list = world.mailTab(groupId, tabs[tab])
+        // CH-98 (one-shape/mail-swipe-closed): the list does not move while the person stays on the tab. A thread that no
+        // longer belongs here (closed from Open, reopened from Closed, given to someone else from Mine) keeps its place with
+        // its new state's chip; the tab's count drops at once; it leaves once the tab is left and opened again. A thread
+        // being deleted leaves at once (`mailShown`).
+        val live = world.mailTab(groupId, tabs[tab])
+        val shownOrder = remember(groupId, tab) { mutableListOf<String>() }
+        val liveIds = live.mapTo(HashSet()) { it.id }
+        val list = keepPlaces(live, shownOrder, world.mailShown(groupId).associateBy { it.id })
+        shownOrder.clear(); list.mapTo(shownOrder) { it.id }
         if (list.isEmpty()) {
             EmptyState(
                 when (tabs[tab]) { MailTab.OPEN -> "No open e-mails"; MailTab.MINE -> "Nothing on you"; MailTab.ANSWERED -> "Nothing answered yet"; MailTab.CLOSED -> "Nothing closed" },
@@ -86,15 +94,23 @@ fun EmailsScreen(groupId: String) {
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding()) {
             items(list, key = { it.id }) { t ->
-                MailListRow(groupId, t) { nav.go(Routes.thread(groupId, t.id)) }
+                MailListRow(groupId, t, stray = t.id !in liveIds) { nav.go(Routes.thread(groupId, t.id)) }
                 Hairline(Modifier.padding(start = 16.dp))
             }
         }
     }
 }
 
+/** The tab's live list, with the rows shown before that left it kept at their place (CH-98). Gone threads drop out. */
+internal fun keepPlaces(live: List<InboxThread>, before: List<String>, all: Map<String, InboxThread>): List<InboxThread> {
+    val out = live.toMutableList()
+    val liveIds = live.mapTo(HashSet()) { it.id }
+    before.forEachIndexed { i, id -> if (id !in liveIds) all[id]?.let { out.add(i.coerceAtMost(out.size), it) } }
+    return out
+}
+
 @Composable
-private fun MailListRow(groupId: String, t: InboxThread, onOpen: () -> Unit) {
+private fun MailListRow(groupId: String, t: InboxThread, stray: Boolean = false, onOpen: () -> Unit) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val session = LocalSession.current
@@ -105,6 +121,8 @@ private fun MailListRow(groupId: String, t: InboxThread, onOpen: () -> Unit) {
     MailSwipeRow(groupId, t, onOpen, tag = "emails-swipe") { busy ->
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).testTag("emails-row")) {
             Text(t.subject.ifEmpty { "(no subject)" }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // its new state, in place (CH-98): "Closed" in Open, "Open" in Closed…
+            if (stray) sh.belfry.app.ui.cards.StatePill(t.state.status, Modifier.padding(vertical = 4.dp).testTag("emails-state"))
             Text("$who · ${ChatFormat.short(world, t.last, session.now())}", fontSize = 14.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 when {
