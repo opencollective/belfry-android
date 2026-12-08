@@ -2041,8 +2041,11 @@ class Session(
 
     /** Gives up on a queued or refused item: it is removed from the outbox (and from the feed). */
     suspend fun discard(localId: String) = withContext(Dispatchers.Default) {
-        val item = store.outbox().firstOrNull { it.localId == localId } ?: return@withContext
-        store.dropOutbox(localId)
+        // under the enqueue lock, like the flush's write-back: a pass in flight never brings it back. If that send goes
+        // through anyway, the log says sent (what really happened), not cancelled.
+        val item = enqueueLock.withLock {
+            store.outbox().firstOrNull { it.localId == localId }?.also { store.dropOutbox(localId) }
+        } ?: return@withContext
         syncLog.cancelled(item, clock())
         trace.forget(item.dm ?: item.localId)
         item.attachments.forEach { store.dropBlob(it.blobKey) }
@@ -2178,13 +2181,9 @@ class Session(
                     outcome
                 } }
                 for (s in result.sent) if (s.item.localId !in handled) sent(s.item, signedNow[s.item.localId] ?: s.item.signed ?: s.item.signedOnce) // duplicates: out already
-                val logNow = clock()
-                for (s in result.sent) syncLog.sent(s.item, logNow)
-                for (f in result.failed) syncLog.refused(f, f.error, logNow)
-                for (left in result.items) if (left.status == OutboxStatus.QUEUED && left.tries > (before[left.localId]?.tries ?: 0)) syncLog.retrying(left, left.error, logNow)
                 // under the enqueue lock, and only items still there: one dropped meanwhile (a newer call for the same key,
-                // Discard) must not come back, or both would be sent (QueuedCallsTest's flake, 2026-12-08)
-                enqueueLock.withLock {
+                // Discard) must not come back, or it would be sent again (QueuedCallsTest's flake, 2026-12-08)
+                val present = enqueueLock.withLock {
                     val present = store.outbox().mapTo(HashSet()) { it.localId }
                     for (left0 in result.items) {
                         if (left0.localId !in present) continue
@@ -2192,9 +2191,18 @@ class Session(
                         val left = signedPlain[left0.localId]?.takeIf { left0.signedOnce == null && left0.signed == null }?.let { left0.copy(signedOnce = it) } ?: left0
                         if (before[left.localId] != left) store.putOutbox(left)
                     }
+                    present
                 }
+                // the sync log says what really happened: out is out (even if Discard came meanwhile); a try that failed for
+                // an item dropped meanwhile changes nothing (it stays cancelled / replaced), and its send line goes
+                val logNow = clock()
+                for (s in result.sent) syncLog.sent(s.item, logNow)
+                for (f in result.failed) if (f.localId in present) syncLog.refused(f, f.error, logNow)
+                for (left in result.items) if (left.localId in present && left.status == OutboxStatus.QUEUED && left.tries > (before[left.localId]?.tries ?: 0)) syncLog.retrying(left, left.error, logNow)
+                for (left in result.items + result.failed) if (left.localId !in present) trace.forget(left.dm ?: left.localId)
                 for (d in result.dropped) store.dropOutbox(d.localId) // receipts given up: silently
                 for (f in result.failed) {
+                    if (f.localId !in present) continue // dropped meanwhile: nothing to mark
                     dm.onFailed(f)
                     // format 3: an envelope refused for good goes; the copies under its key make it again (envelopesFirst)
                     if (f.kind == sh.belfry.core.enc.Enc.KEY && f.dm == null && f.signed != null) store.dropOutbox(f.localId)

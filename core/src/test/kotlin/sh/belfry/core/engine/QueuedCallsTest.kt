@@ -58,6 +58,10 @@ class QueuedCallsTest {
     /** What the fake belfry answers per path (status, body); anything else is a 404. */
     private val answers = ConcurrentHashMap<String, Pair<Int, String>>()
     private val calls = CopyOnWriteArrayList<RecordedRequest>()
+    /** Answers given once each, before [answers] (in order). */
+    private val nextAnswers = ConcurrentHashMap<String, java.util.concurrent.ConcurrentLinkedQueue<Pair<Int, String>>>()
+    /** A call to a path here waits for its latch: the send is in flight meanwhile. */
+    private val gates = ConcurrentHashMap<String, java.util.concurrent.CountDownLatch>()
 
     private fun fake(): FakeRelay = FakeRelay(false).also { it.expect(8); fakes.add(it) }
 
@@ -67,7 +71,8 @@ class QueuedCallsTest {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 calls.add(request)
                 val path = request.path?.substringBefore('?')?.removePrefix("/api/v1") ?: ""
-                val (status, body) = answers[path] ?: (404 to "{}")
+                gates[path]?.await(15, java.util.concurrent.TimeUnit.SECONDS) // a send held in flight
+                val (status, body) = nextAnswers[path]?.poll() ?: answers[path] ?: (404 to "{}")
                 return MockResponse().setResponseCode(status).setHeader("Content-Type", "application/json").setBody(body)
             }
         }
@@ -238,6 +243,80 @@ class QueuedCallsTest {
         assertEquals("""{"accept":"vouches"}""", bodyOf("/membership").last())
         assertEquals("""{"pubkey":"$ana","name":"Robo"}""", bodyOf("/agents").last())
         assertEquals(2, s.members.membership.value.vouches)
+    }
+
+    private fun dms(on: Boolean) = kotlinx.serialization.json.buildJsonObject { put("dms", kotlinx.serialization.json.JsonPrimitive(on)) }
+    private fun requestsTo(path: String) = calls.count { it.path?.removePrefix("/api/v1") == path }
+
+    /** Holds the next call to PATH in flight; its answer is FIRST. Returns the latch that lets it go. */
+    private fun holdNext(path: String, first: Pair<Int, String>): java.util.concurrent.CountDownLatch {
+        nextAnswers.getOrPut(path) { java.util.concurrent.ConcurrentLinkedQueue() }.add(first)
+        return java.util.concurrent.CountDownLatch(1).also { gates[path] = it }
+    }
+
+    /** Every pass started so far has ended: a later call went out (passes never overlap). */
+    private suspend fun passesDone(s: Session, store: MemoryStore) {
+        answers["/username"] = 200 to """{"username":"marker","nip05":"marker@example.org"}"""
+        s.claimUsername("marker")
+        until("a later pass") { requestsTo("/username") > 0 && store.call("username") == null }
+    }
+
+    // QueuedCallsTest's flake (2026-12-08): a call replaced while its send was in flight, whose try failed, came back
+    // from the pass's write-back and was sent again after the new one: the old value won.
+    @Test
+    fun aCallReplacedWhileItsSendIsInFlightIsNeverSentAgain() = runBlocking<Unit> {
+        val (s, store, _) = started()
+        answers["/notifications"] = 200 to """{"dms":true}"""
+        val gate = holdNext("/notifications", 503 to "{}")
+        s.setNotifications(dms(false))
+        until("in flight") { requestsTo("/notifications") == 1 }
+        s.setNotifications(dms(true))
+        assertEquals(1, store.outbox().count { it.callKey == "notifications:dms" })
+        gates.remove("/notifications"); gate.countDown()
+        s.flush()
+        until("the new one out") { bodyOf("/notifications").contains("""{"set":{"dms":true}}""") && store.call("notifications:dms") == null }
+        passesDone(s, store)
+        delay(1500) // a written-back item would be tried again by now
+        assertNull(store.call("notifications:dms"), "the replaced call is not back in the outbox")
+        assertEquals(listOf("""{"set":{"dms":false}}""", """{"set":{"dms":true}}"""), bodyOf("/notifications"))
+    }
+
+    @Test
+    fun aCallDiscardedWhileItsSendIsInFlightAndFailsStaysDiscarded() = runBlocking<Unit> {
+        val (s, store, _) = started()
+        answers["/notifications"] = 200 to """{"dms":false}"""
+        val gate = holdNext("/notifications", 503 to "{}")
+        s.setNotifications(dms(false))
+        until("in flight") { requestsTo("/notifications") == 1 }
+        val id = store.call("notifications:dms")!!.localId
+        s.discard(id)
+        assertNull(store.call("notifications:dms"))
+        gates.remove("/notifications"); gate.countDown()
+        passesDone(s, store)
+        delay(1500)
+        assertTrue(store.outbox().none { it.localId == id }, "not written back")
+        assertEquals(1, requestsTo("/notifications"), "never tried again")
+        val rec = s.sync.value.first { it.id == id }
+        assertEquals(sh.belfry.core.outbox.SyncState.CANCELLED, rec.state)
+        assertFalse(rec.open)
+    }
+
+    @Test
+    fun aCallDiscardedWhileItsSendIsInFlightAndGoesThroughIsLoggedSent() = runBlocking<Unit> {
+        val (s, store, _) = started()
+        answers["/notifications"] = 200 to """{"dms":false}"""
+        val gate = holdNext("/notifications", 200 to """{"dms":false}""")
+        s.setNotifications(dms(false))
+        until("in flight") { requestsTo("/notifications") == 1 }
+        val id = store.call("notifications:dms")!!.localId
+        s.discard(id)
+        assertEquals(sh.belfry.core.outbox.SyncState.CANCELLED, s.sync.value.first { it.id == id }.state)
+        gates.remove("/notifications"); gate.countDown()
+        until("logged as it happened") { s.sync.value.first { it.id == id }.state == sh.belfry.core.outbox.SyncState.CONFIRMED }
+        passesDone(s, store)
+        assertTrue(store.outbox().none { it.localId == id }, "not pending again")
+        assertFalse(s.sync.value.first { it.id == id }.open)
+        assertEquals(1, requestsTo("/notifications"))
     }
 
     @Test
