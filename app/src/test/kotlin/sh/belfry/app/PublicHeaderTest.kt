@@ -31,7 +31,7 @@ class PublicHeaderTest : DemoShots() {
         runBlocking { session.send(Actions.setWebPage(hello, true, "hello", "public")) }
         compose.waitUntil(10_000) { world.isPublicChannel(world.group(hello)) }
         compose.waitForIdle()
-        compose.onNode(hasTestTag("row-item-public") and hasText("${Demo.DOMAIN}/hello"), useUnmergedTree = true).assertExists()
+        compose.onNode(hasTestTag("row-item-public") and androidx.compose.ui.test.hasAnyDescendant(hasText("${Demo.DOMAIN}/hello")), useUnmergedTree = true).assertExists()
         // the row is never wider than the header: the address is cut, the counts drop, nothing is drawn past the edge
         val row = compose.onAllNodesWithTag("icon-row", useUnmergedTree = true).fetchSemanticsNodes().first()
         val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
