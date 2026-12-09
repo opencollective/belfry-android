@@ -2,6 +2,7 @@ package sh.belfry.app.ui.signin
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -46,12 +47,15 @@ import sh.belfry.core.net.WayInApi
 
 enum class WayInStart { LOGIN, APPLY, PENDING }
 
+/** What the application form sent (sent again once with a proof after a 503 on /apply/verify). */
+private data class SentForm(val why: String, val agreed: List<String>, val name: String, val username: String?)
+
 private sealed interface Step {
     data object Email : Step
     data class Code(val email: String, val forApply: Boolean = false) : Step
     data class Unknown(val email: String, val proof: String) : Step
     data class Form(val email: String, val proof: String?) : Step
-    data class Pending(val info: Map<String, String>?) : Step
+    data class Pending(val info: Map<String, String>?, val thread: WayIn.ApplyThread? = null) : Step
     data object Declined : Step
 }
 
@@ -77,12 +81,22 @@ fun WayInFlow(
     var step by remember(c.domain) { mutableStateOf<Step>(if (start == WayInStart.PENDING) Step.Pending(null) else Step.Email) }
     var error by remember { mutableStateOf<String?>(null) }
     fun go(s: Step) { error = null; step = s }
+    // what the form sent, for a 503 with a proof after the code (docs/join-requests.md §2): sent again once, with the proof
+    var lastForm by remember { mutableStateOf<SentForm?>(null) }
 
     suspend fun handle(o: WayIn.Outcome, email: String, forApply: Boolean) {
         when (o.screen) {
             WayIn.Screen.CODE -> go(Step.Code(email, forApply))
             WayIn.Screen.SIGNED_IN -> o.signed?.let { onSigned(it) } ?: run { error = WayIn.TRY_AGAIN }
-            WayIn.Screen.PENDING -> { onPending(true); go(Step.Pending(o.pending)) }
+            WayIn.Screen.PENDING -> { onPending(true); go(Step.Pending(o.pending, o.thread)) }
+            WayIn.Screen.AGAIN_WITH_PROOF -> {
+                val f = lastForm
+                if (f == null || o.proof == null) error = WayIn.TRY_AGAIN
+                else {
+                    val again = api.applyStart(email, f.why, f.agreed, f.name, f.username, o.proof)
+                    if (again.screen == WayIn.Screen.AGAIN_WITH_PROOF) error = WayIn.TRY_AGAIN else handle(again, email, true)
+                }
+            }
             WayIn.Screen.UNKNOWN -> go(if (start == WayInStart.APPLY) Step.Form(email, o.proof) else Step.Unknown(email, o.proof!!))
             WayIn.Screen.DECLINED -> { onPending(false); go(Step.Declined) }
             WayIn.Screen.START -> { onPending(false); go(Step.Email) }
@@ -119,6 +133,7 @@ fun WayInFlow(
         is Step.Form -> {
             BackHandler { go(Step.Email) }
             WayInForm(c, s.email, api, charter, error, onLogIn = onSignInInstead.let { f -> { f(null) } }) { name, username, why, agreed ->
+                lastForm = SentForm(why, agreed, name, username)
                 val o = api.applyStart(s.email, why, agreed, name, username, s.proof)
                 if (o.screen == WayIn.Screen.WITHOUT_PROOF) {
                     handle(api.applyStart(s.email, why, agreed, name, username, null), s.email, true)
@@ -127,7 +142,11 @@ fun WayInFlow(
             }
         }
         is Step.Pending -> {
-            WayInPending(c, s.info)
+            WayInPending(c, s.info, s.thread, onReply = { text, clientId ->
+                val (comment, why) = api.applyComment(text, clientId)
+                if (comment != null) (step as? Step.Pending)?.let { cur -> cur.thread?.let { t -> step = cur.copy(thread = t.copy(comments = t.comments + comment)) } }
+                why
+            })
             if (poll) {
                 val owner = LocalLifecycleOwner.current
                 // every 5 s while the screen is open and the app in front, and at once on coming back
@@ -135,7 +154,10 @@ fun WayInFlow(
                     owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                         while (true) {
                             val o = api.applyStatus()
-                            if (o.screen == WayIn.Screen.PENDING) { if (o.pending != null && s.info == null) step = Step.Pending(o.pending) }
+                            if (o.screen == WayIn.Screen.PENDING) {
+                                val cur = step as? Step.Pending
+                                if (cur != null) step = Step.Pending(cur.info ?: o.pending, o.thread ?: cur.thread)
+                            }
                             else if (o.screen != WayIn.Screen.STAY) handle(o, "", false)
                             delay(5_000)
                         }
@@ -326,7 +348,13 @@ internal fun UsernameField(username: String, onChange: (String) -> Unit, domain:
 
 /** onboarding/apply-pending-name: what they sent, and what happens next. */
 @Composable
-internal fun WayInPending(c: Community, info: Map<String, String>?) {
+internal fun WayInPending(
+    c: Community,
+    info: Map<String, String>?,
+    thread: WayIn.ApplyThread? = null,
+    /** Posts a reply (text, client_id); null = sent, else our words for why not. */
+    onReply: suspend (String, String) -> String? = { _, _ -> null },
+) {
     val col = Belfry.colors
     SignedOutPage {
         Heading("Your request is pending", null)
@@ -347,12 +375,60 @@ internal fun WayInPending(c: Community, info: Map<String, String>?) {
             }
             Spacer(Modifier.height(16.dp))
         }
+        if (thread != null) { ApplyThreadView(thread, onReply); Spacer(Modifier.height(16.dp)) }
         Text(
             "Once approved, you're logged in to ${c.name} on this phone. To log in on another device, enter " + (info?.get("email") ?: "your e-mail") + " there to receive a new 6-digit code.",
             fontSize = 15.sp, lineHeight = 21.sp, color = col.muted, modifier = Modifier.testTag("wayin-pending"),
         )
     }
 }
+
+/**
+ * Stage 2 (docs/join-requests.md §4; the web's ApplyThreadView, chat 14e6efc): the person asking sees what members said on their
+ * request and replies (names only; the belfry posts the reply as them). One client_id per reply, kept until it is sent.
+ */
+@Composable
+internal fun ApplyThreadView(thread: WayIn.ApplyThread, onReply: suspend (String, String) -> String?) {
+    val col = Belfry.colors
+    var text by remember { mutableStateOf("") }
+    var clientId by remember { mutableStateOf(newClientId()) }
+    var error by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxWidth().testTag("apply-thread")) {
+        if (thread.reactions.isNotEmpty()) {
+            Row(Modifier.padding(bottom = 10.dp).semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for ((e, n) in thread.reactions) Text("$e $n", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = col.text,
+                    modifier = Modifier.clip(RoundedCornerShape(15.dp)).background(col.surface).padding(horizontal = 10.dp, vertical = 4.dp))
+            }
+        }
+        Text(WayIn.replies(thread.comments.size), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = col.muted)
+        if (thread.comments.isEmpty()) Text(WayIn.NO_REPLIES, fontSize = 14.sp, color = col.muted, modifier = Modifier.padding(top = 4.dp))
+        for (m in thread.comments) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("apply-comment")) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (m.mine) WayIn.YOU else m.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = col.text)
+                    if (m.at > 0) { Spacer(Modifier.width(6.dp)); Text(APPLY_TIME.format(java.time.Instant.ofEpochSecond(m.at).atZone(java.time.ZoneId.systemDefault())), fontSize = 12.sp, color = col.muted) }
+                }
+                Text(m.text, fontSize = 15.sp, lineHeight = 21.sp, color = col.text)
+            }
+        }
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            sh.belfry.app.ui.kit.BelfryTextField(text, { if (it.length <= 2000) text = it }, Modifier.weight(1f).testTag("apply-reply-field"), placeholder = WayIn.REPLY, singleLine = false, maxLines = 5)
+            Spacer(Modifier.width(8.dp))
+            sh.belfry.app.ui.kit.BusyButton(WayIn.SEND, onClick = {
+                val v = text.trim()
+                if (v.isNotEmpty()) {
+                    error = null
+                    val why = onReply(v, clientId)
+                    if (why == null) { text = ""; clientId = newClientId() } else error = why
+                }
+            }, enabled = text.isNotBlank(), small = true, modifier = Modifier.testTag("apply-reply-send"))
+        }
+        error?.let { Text(it, fontSize = 14.sp, color = col.danger, modifier = Modifier.padding(top = 4.dp).testTag("apply-reply-error")) }
+    }
+}
+
+private val APPLY_TIME = java.time.format.DateTimeFormatter.ofPattern("EEE HH:mm", java.util.Locale.ENGLISH)
+private fun newClientId(): String = java.util.UUID.randomUUID().toString()
 
 /** onboarding/apply-declined. */
 @Composable

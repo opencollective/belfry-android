@@ -34,6 +34,14 @@ class WayInShotsTest : Shots() {
     @Test fun pending() = shot("wayin-pending") {
         WayInPending(riverside, mapOf("name" to "Lina Moreau", "username" to "lina", "email" to "lina.moreau@example.org", "motivation" to "I run a repair café in Ghent."))
     }
+    /** Stage 2 (docs/join-requests.md §4): the thread under the request, the members' replies and a reply box. */
+    @Test fun pendingThread() = shot("wayin-pending-thread") {
+        WayInPending(riverside, mapOf("name" to "Lina Moreau", "username" to "lina", "email" to "lina.moreau@example.org", "motivation" to "I run a repair café in Ghent."),
+            sh.belfry.core.model.WayIn.ApplyThread("t", listOf(
+                sh.belfry.core.model.WayIn.ApplyComment("c1", "Ana Silva", "Could you fix the café's kiln too?", 1_796_800_000, false),
+                sh.belfry.core.model.WayIn.ApplyComment("c2", "Lina Moreau", "Gladly, on Saturdays.", 1_796_803_600, true),
+            ), listOf("👍" to 2, "☕" to 1)))
+    }
     @Test fun declined() = shot("wayin-declined") { WayInDeclined(riverside, {}) }
     @Test fun memberName() = shot("wayin-member-link-name") {
         sh.belfry.app.ui.signin.MemberNameScreen("Riverside Commons", "belfry.example", "lina.moreau@example.org", { null }, { _, _ -> sh.belfry.core.model.WayIn.Outcome(sh.belfry.core.model.WayIn.Screen.SIGNED_IN) }, {})

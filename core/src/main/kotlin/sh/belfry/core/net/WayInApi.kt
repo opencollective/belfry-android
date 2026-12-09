@@ -42,6 +42,19 @@ class WayInApi(private val community: Community, private val http: OkHttpClient,
     })
     suspend fun applyStatus() = call("apply/status", buildJsonObject { DeviceModel.into(this) })
 
+    /**
+     * The person asking replies in their request's thread (POST /apply/comment, docs/join-requests.md §4; the belfry posts it as
+     * them). [clientId]: one per reply, the same on a retry (docs/retries.md). The comment, or our words for the refusal.
+     */
+    suspend fun applyComment(text: String, clientId: String): Pair<WayIn.ApplyComment?, String?> {
+        val body = buildJsonObject { put("text", JsonPrimitive(text.trim().take(2000))); put("client_id", JsonPrimitive(clientId)) }
+        val (status, obj) = try { post("apply/comment", body, secretHex) } catch (e: IOException) { return null to WayIn.commentRefusal(0, null) }
+        if (status in 200..299 && obj?.get("error") == null) {
+            return WayIn.commentOf(obj?.get("comment") as? JsonObject)?.let { it to null } ?: (null to WayIn.NOT_SENT)
+        }
+        return null to WayIn.commentRefusal(status, obj)
+    }
+
     /** The member's own key signs /welcome (a member link, after its code). */
     suspend fun welcome(name: String, username: String, memberSecretHex: String) =
         call("welcome", buildJsonObject { put("name", JsonPrimitive(name.trim().take(100))); put("username", JsonPrimitive(username.trim().lowercase())) }, memberSecretHex)

@@ -15,7 +15,13 @@ import kotlinx.serialization.json.intOrNull
  * never the server's text.
  */
 object WayIn {
-    enum class Screen { CODE, SIGNED_IN, PENDING, UNKNOWN, DECLINED, START, LOG_IN, SIGN_IN_INSTEAD, WITHOUT_PROOF, STAY, OLDER }
+    enum class Screen { CODE, SIGNED_IN, PENDING, UNKNOWN, DECLINED, START, LOG_IN, SIGN_IN_INSTEAD, WITHOUT_PROOF, STAY, OLDER, AGAIN_WITH_PROOF }
+
+    /** One reply in the request's thread as the belfry tells the person asking (names only, never keys; docs/join-requests.md §4). */
+    data class ApplyComment(val id: String, val name: String, val text: String, val at: Long, val mine: Boolean, val editedAt: Long? = null)
+
+    /** /apply/status's `thread`: what members said on the request, and how many of each emoji. */
+    data class ApplyThread(val id: String, val comments: List<ApplyComment>, val reactions: List<Pair<String, Int>>)
 
     /** A session on the account, bound to the applicant key (store it like any sign-in). */
     data class Signed(val bunkerUrl: String, val pubkey: String)
@@ -31,7 +37,53 @@ object WayIn {
         /** /apply/status's own words back: name, username, email, motivation. */
         val pending: Map<String, String>? = null,
         val signed: Signed? = null,
+        /** Stage 2: the request's thread (absent: no message, the relay unreadable just now, a week after a decline). */
+        val thread: ApplyThread? = null,
     )
+
+    const val SOMEBODY = "Somebody"
+
+    /** One comment, checked field by field (the web's threadOf). */
+    fun commentOf(o: JsonObject?): ApplyComment? {
+        val id = o.str("id") ?: return null
+        val text = o.str("text") ?: return null
+        val at = (o?.get("at") as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toLong() ?: 0L
+        val edited = (o?.get("edited_at") as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toLong()
+        return ApplyComment(id.take(64), (o.str("name") ?: "").take(100).ifEmpty { SOMEBODY }, text.take(2000), at.coerceAtLeast(0), o.bool("mine") == true, edited)
+    }
+
+    fun threadOf(x: kotlinx.serialization.json.JsonElement?): ApplyThread? {
+        val t = x as? JsonObject ?: return null
+        val id = t.str("id") ?: return null
+        val comments = (t["comments"] as? JsonArray)?.mapNotNull { commentOf(it as? JsonObject) } ?: emptyList()
+        val reactions = (t["reactions"] as? JsonArray)?.mapNotNull { r ->
+            val o = r as? JsonObject ?: return@mapNotNull null
+            val e = o.str("emoji")?.take(16) ?: return@mapNotNull null
+            val n = o.int("count")?.takeIf { it > 0 } ?: return@mapNotNull null
+            e to n
+        } ?: emptyList()
+        return ApplyThread(id.take(64), comments, reactions)
+    }
+
+    // the person asking's side of the thread (the web's ApplyThreadView, chat 14e6efc)
+    const val REPLIES = "Replies"
+    fun replies(n: Int) = if (n == 0) REPLIES else "$n ${if (n == 1) "reply" else "replies"}"
+    const val NO_REPLIES = "Members can ask you questions here. You can reply."
+    const val YOU = "You"
+    const val REPLY = "Reply"
+    const val SEND = "Send"
+    const val NOT_SENT = "Not sent. Try again."
+
+    /** What a refused POST /apply/comment says (our words, never the server's text). */
+    fun commentRefusal(status: Int, body: JsonObject?): String = when (body.str("error")) {
+        "too_many" -> "Too many replies for now. Try again in a while."
+        "decided" -> "Your request has been answered: replies are closed."
+        "not_found" -> "This request is no longer here."
+        "no_thread" -> "This request has no conversation."
+        "invalid" -> "Write 1 to 2000 characters."
+        "relay", "signer" -> "The belfry can't post it just now. Try again in a moment."
+        else -> if (status == 0) "No connection. Try again." else NOT_SENT
+    }
 
     const val TRY_AGAIN = "That did not work. Try again."
     const val CHARS = "Use lowercase letters, digits and dashes, 3 to 30 characters."
@@ -74,7 +126,7 @@ object WayIn {
                 "approved" -> if (body.bool("signed_in") == true) signed(body, domain) else Outcome(Screen.LOG_IN, nip05 = address(body.str("nip05"), domain))
                 "pending" -> {
                     val back = listOf("name", "username", "email", "motivation").mapNotNull { k -> body.str(k)?.let { k to it } }.toMap()
-                    Outcome(Screen.PENDING, pending = back.ifEmpty { null })
+                    Outcome(Screen.PENDING, pending = back.ifEmpty { null }, thread = threadOf(body?.get("thread")))
                 }
                 "unknown" -> body.str("proof")?.takeIf { it.isNotEmpty() }?.let { Outcome(Screen.UNKNOWN, proof = it) } ?: Outcome(Screen.STAY, TRY_AGAIN)
                 "none" -> Outcome(Screen.START)
@@ -83,6 +135,9 @@ object WayIn {
                 else -> if (call == "apply/status") Outcome(Screen.START) else Outcome(Screen.STAY, TRY_AGAIN)
             }
         }
+        // the code was used but the belfry couldn't post the request yet (503 relay / signer with a proof, docs/join-requests.md §2):
+        // the form goes again to /apply/start with the proof, once; never the code again
+        if (call == "apply/verify" && status == 503) body.str("proof")?.takeIf { it.isNotEmpty() && it.length < 2000 }?.let { return Outcome(Screen.AGAIN_WITH_PROOF, proof = it) }
         // the lead's ruling: nothing to pick (set already, own key, not a member, not proven) = straight to the chat
         if (call == "welcome" && error in setOf("already_set", "own_key", "not_member", "unverified")) return Outcome(Screen.SIGNED_IN)
         return when (error) {
