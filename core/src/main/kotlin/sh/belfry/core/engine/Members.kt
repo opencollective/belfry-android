@@ -438,7 +438,7 @@ class MembersService internal constructor(private val s: Session) {
 
     /** The mark on an accepted row: none while Undo runs, the clock while its call waits in the outbox, else one tick. */
     fun acceptedMark(a: AcceptedHere): AcceptedMark = when {
-        a.key in holding -> AcceptedMark.NONE
+        holding.containsKey(a.key) -> AcceptedMark.NONE
         queuedFor(a.key) -> AcceptedMark.CLOCK
         else -> AcceptedMark.ONE
     }
