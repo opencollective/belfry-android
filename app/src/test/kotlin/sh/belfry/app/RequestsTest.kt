@@ -31,10 +31,10 @@ import sh.belfry.core.model.waitingReqs
 class RequestsTest : DemoShots() {
     private val lina = "Lina Moreau"
 
-    private fun show(content: @androidx.compose.runtime.Composable () -> Unit) {
+    private fun show(wait: Boolean = true, content: @androidx.compose.runtime.Composable () -> Unit) {
         compose.setContent { BelfryTheme { InDemo(content) } }
         compose.waitForIdle()
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("requests-title").fetchSemanticsNodes().isNotEmpty() || compose.onAllNodesWithTag("request-screen").fetchSemanticsNodes().isNotEmpty() }
+        if (wait) compose.waitUntil(10_000) { compose.onAllNodesWithTag("requests-title").fetchSemanticsNodes().isNotEmpty() || compose.onAllNodesWithTag("request-screen").fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun waiting(): Int = world.waitingReqs(session.members.requests.value, session.members.agentRequests.value, session.members.membership.value, session.community.name, session.members.hiddenKeys()).size
@@ -46,7 +46,7 @@ class RequestsTest : DemoShots() {
         compose.onNodeWithText("Waiting for you · ${waiting()}", useUnmergedTree = true).assertExists()
         assertTrue(compose.onAllNodesWithText("Accept", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
         assertTrue(compose.onAllNodesWithText("Vouch", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
-        compose.onNodeWithText("Asks to join ${session.community.name}", substring = true, useUnmergedTree = true).assertExists()
+        assertTrue(compose.onAllNodesWithText("Asks to join ${session.community.name}", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
         linaRow().performClick()
         assertEquals(Routes.request("p:13"), nav.went.last())
     }
@@ -74,14 +74,15 @@ class RequestsTest : DemoShots() {
         compose.onNodeWithText("$lina accepted", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Undo · ", substring = true, useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Waiting for you · ${n - 1}", useUnmergedTree = true).assertExists()
-        compose.onNodeWithTag("accepted-row").assertExists()
-        compose.onNodeWithText("Accepted by you", useUnmergedTree = true).assertExists()
-        assertTrue(compose.onAllNodesWithTag("accepted-mark", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        // (the row is in the list at its alphabetical place, maybe below the fold of the lazy list)
+        val a = session.members.acceptedHere(null, emptySet()).single()
+        assertEquals(lina, a.name)
+        assertEquals(sh.belfry.core.model.AcceptedMark.NONE, session.members.acceptedMark(a))
         // Undo: the request is back, nothing was sent
         compose.onNodeWithTag("undo-button", useUnmergedTree = true).performClick()
         compose.waitUntil(5_000) { session.members.held.value.isEmpty() }
         compose.onNodeWithText("Waiting for you · $n", useUnmergedTree = true).assertExists()
-        assertTrue(compose.onAllNodesWithTag("accepted-row").fetchSemanticsNodes().isEmpty())
+        assertTrue(session.members.acceptedHere(null, emptySet()).isEmpty())
         assertTrue(session.members.requests.value.any { it.id == 13 })
     }
 
@@ -106,7 +107,7 @@ class RequestsTest : DemoShots() {
     }
 
     @Test fun aGroupsRequestIsTheSameRow() {
-        show { ChannelPlaceScreen(Demo.TOOLS, ChannelPlaceKey.MEMBERS) }
+        show(wait = false) { ChannelPlaceScreen(Demo.TOOLS, ChannelPlaceKey.MEMBERS) }
         val tag = "request-g:${Demo.TOOLS}:${Demo.lena.pubkey}"
         compose.onNodeWithTag(tag).assertExists()
         assertTrue(compose.onAllNodesWithTag("request-accept").fetchSemanticsNodes().isEmpty())

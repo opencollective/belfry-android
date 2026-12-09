@@ -209,7 +209,9 @@ fun World.waitingReqs(people: List<BelfryRequest>, agents: List<AgentRequest>, m
     ).filter { it.key !in hidden }.sortedByDescending { it.at }
 
 /** A group's requests as rows (its Followers / Members screen), without the HIDDEN ones. */
-fun World.groupReqs(g: Group, hidden: Set<String>): List<Req> = groupRequestsFor(g).map { groupReq(g, it) }.filter { it.key !in hidden }
+fun World.groupReqs(g: Group, hidden: Set<String>): List<Req> =
+    // whoever may answer sees them all (a belfry steward too, as on the old screen); else those I may vouch for
+    (if (g.closed && canAdmin(g)) g.applications else groupRequestsFor(g)).map { groupReq(g, it) }.filter { it.key !in hidden }
 
 /** Someone I accepted here lately: in the people list at once, "Accepted by you" (boards home/members-accepted, groups/requests-accepted). */
 data class AcceptedHere(val key: String, val name: String, val pubkey: String?, val group: String?, val at: Long)
