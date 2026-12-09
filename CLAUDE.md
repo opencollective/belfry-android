@@ -83,7 +83,8 @@ minSdk 26, JDK 17.
     (`MeetingScreens.kt`: the meeting form and a meeting's people on its event page);
     `ui/cards/SpecialCards.kt` (`SpecialCard(groupId, message)`: what a card / e-mail post shows
     in the feed) and `ui/cards/ChannelBars.kt` (`ChannelBars(groupId)`: bars under a channel's
-    top bar: only the Join / Ask to join bar of a pod I am not in; the summary line and its pull-down are `ui/chat/ChannelLineView.kt`).
+    top bar: Undo, a card's welcome, an event's bar; the Join / Ask to join bar, `JoinBar`, is drawn by `ChannelScreen` at the
+    bottom where the composer would be, one wide button, the lead 2026-12-09; the summary line and its pull-down are `ui/chat/ChannelLineView.kt`).
 - Shared pieces outside the kit gallery: `ui/kit/MarkdownText.kt` (`MarkdownText`,
   `LocalNetworkImages`, `isSafeLink`), `ui/chat/ChatFormat.kt` (`ChatFormat.time/day/short`,
   `World.face(pubkey)`, `Group.glyph()`), `ui/chat/MessageRow.kt` + `ChatState` +
