@@ -144,7 +144,7 @@ fun RequestRow(r: Req, refused: RefusedDecision?) {
                             Text(r.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                             if (r.isAgent) { Spacer(Modifier.width(6.dp)); ReqAgentChip() }
                         }
-                        val time = if (r.at > 0) " · " + ChatFormat.short(world, r.at, session.now()) else ""
+                        val time = if (r.at > 0) " · " + reqWhen(world, r, session.now()) else ""
                         Text(r.asks + time, fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Icon(BelfryIcons.Chevron, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
@@ -159,6 +159,9 @@ fun RequestRow(r: Req, refused: RefusedDecision?) {
         Hairline(Modifier.padding(start = 16.dp))
     }
 }
+
+/** When it was asked: the day alone when the belfry gave no time, else the time today / the day and the time. */
+private fun reqWhen(world: World, r: Req, now: Long): String = if (r.dayOnly) ChatFormat.day(world, r.at, now) else ChatFormat.short(world, r.at, now)
 
 @Composable
 private fun ReqAgentChip() { // MessagesScreen has its own AgentChip (the Agent chip after a name)
@@ -499,7 +502,7 @@ fun RequestScreen(key: String) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(r.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         if (r.isAgent) { Spacer(Modifier.width(6.dp)); ReqAgentChip() }
-                        if (r.at > 0) { Spacer(Modifier.width(8.dp)); Text(ChatFormat.time(world, r.at), fontSize = 13.sp, color = c.muted) }
+                        if (r.at > 0) { Spacer(Modifier.width(8.dp)); Text(reqWhen(world, r, session.now()), fontSize = 13.sp, color = c.muted) }
                     }
                     for (x in r.extra) Text(x, fontSize = 13.sp, color = c.muted)
                     r.prompt?.let { Text(it, fontSize = 14.sp, color = c.muted, modifier = Modifier.padding(top = 6.dp)) }

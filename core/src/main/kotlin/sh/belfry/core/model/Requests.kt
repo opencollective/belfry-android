@@ -47,6 +47,8 @@ data class Req(
     val canDecide: Boolean,
     /** ONB-85: the request is a message in `joining` (its other reactions, replies, outcome); null without one here. */
     val thread: ReqThread? = null,
+    /** The belfry gave only a day ("2026-11-19"): show the day, never "00:00". */
+    val dayOnly: Boolean = false,
     /** An agent asking to be MY agent: "Let in" / "Let it in as my agent". */
     val forMe: Boolean = false,
     /** A group's request: the group and the applicant (for the decision). */
@@ -81,6 +83,9 @@ object Requests {
     }
 
     /** A belfry list's time ("2026-11-19", "2026-11-19 10:00:00", ISO) as unix seconds; 0 when unreadable. */
+    /** A bare day ("2026-11-19"), no time of day. */
+    fun dayOnly(s: String): Boolean = Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(s.trim())
+
     fun seconds(s: String): Long {
         val t = s.trim()
         if (t.isEmpty()) return 0
@@ -145,7 +150,9 @@ object RequestText {
     fun undoLabel(secondsLeft: Int) = "Undo, $secondsLeft seconds left"
 
     fun refusedTitle(approve: Boolean) = if (approve) "Could not be accepted" else "Could not be declined"
-    fun refusedWhat(r: Req) = r.name + " · " + r.asks.lowercase(Locale.ROOT)
+    fun refusedWhat(r: Req) = r.name + " · " + lowerFirst(r.asks)
+    /** "Asks to join Riverside Commons" → "asks to join Riverside Commons" (a name keeps its capitals). */
+    fun lowerFirst(s: String) = s.replaceFirstChar { it.lowercase(Locale.ROOT) }
 
     fun needs(n: Int) = "Needs $n to join"
     fun chip(n: Int) = if (n > 0) "👍 $n" else "👍"
@@ -156,7 +163,7 @@ object RequestText {
         return s + "Long press to see who"
     }
     fun sheetTitle(n: Int) = "👍 $n " + if (n == 1) "vouch" else "vouches"
-    fun sheetSub(r: Req) = r.name + " " + r.asks.lowercase(Locale.ROOT) + (r.vouch?.needs?.let { " · needs $it" } ?: "")
+    fun sheetSub(r: Req) = r.name + " " + lowerFirst(r.asks) + (r.vouch?.needs?.let { " · needs $it" } ?: "")
     fun sheetButton(v: VouchInfo) = when { v.mine -> TAKE_BACK; v.count > 0 -> VOUCH_TOO; else -> VOUCH }
 
     private val WHEN = DateTimeFormatter.ofPattern("EEE HH:mm", Locale.ENGLISH)
@@ -181,7 +188,7 @@ fun World.personReq(p: BelfryRequest, m: MembershipSettings, community: String):
         "Asks to join $community", "to join $community", Requests.seconds(p.created), p.motivation,
         extra = listOfNotNull(first.takeIf { it.isNotEmpty() }, guest),
         vouch = VouchInfo(maxOf(p.vouches, who.size), p.vouched, if (m.accept == "vouches") m.vouches else null, who, can = !isGuest(me) && !isAgent(me)),
-        canDecide = admin, id = p.id,
+        canDecide = admin, id = p.id, dayOnly = Requests.dayOnly(p.created),
     ).let { r -> if (p.event.isEmpty()) r else withThread(r, p) }
 }
 
@@ -261,7 +268,7 @@ fun World.requestThread(id: String): ReqThread? {
 fun agentReq(a: AgentRequest): Req = Req(
     Requests.agentKey(a.id), ReqKind.AGENT, a.name.ifEmpty { "An agent" }, a.pubkey,
     if (a.forMe) "Asks to be your agent" else "Asks to join as an agent", if (a.forMe) "to be your agent" else "to join as an agent",
-    Requests.seconds(a.created), a.about, canDecide = true, forMe = a.forMe, id = a.id,
+    Requests.seconds(a.created), a.about, canDecide = true, forMe = a.forMe, id = a.id, dayOnly = Requests.dayOnly(a.created),
 )
 
 /** A request to join group G (a pod, a closed channel, an event's chat) as a row. */
