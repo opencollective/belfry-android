@@ -151,7 +151,7 @@ fun RequestRow(r: Req, refused: RefusedDecision?) {
                 }
                 if (r.say.isNotEmpty()) LinkText(r.say, fontSize = 15.sp, color = c.text, modifier = Modifier.padding(top = 6.dp))
                 if (r.vouch != null) VouchLine(r, Modifier.padding(top = 8.dp))
-                r.thread?.replies?.size?.takeIf { it > 0 }?.let { n -> RepliesChip(n) { nav.go(Routes.request(r.key)) } }
+                r.thread?.let { t -> RepliesChip(t.replies.size) { nav.go(Routes.request(r.key)) } }
                 RefusedLine(r, refused)
                 error?.let { Text(it, fontSize = 14.sp, color = c.danger, modifier = Modifier.padding(top = 6.dp)) }
             }
@@ -228,16 +228,16 @@ private fun OtherChips(r: Req) {
     }
 }
 
-/** "N replies": opens the request (its thread). */
+/** "N replies", or "💬 Reply" while nobody replied (board groups/request-empty): opens the request (its thread). */
 @Composable
 private fun RepliesChip(n: Int, onOpen: () -> Unit) {
     val c = Belfry.colors
     Box(
         Modifier.padding(top = 8.dp).height(30.dp).clip(RoundedCornerShape(15.dp)).background(MINE_BLUE.copy(alpha = 0.10f))
-            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = RequestText.repliesLabel(n), onClick = onOpen)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = if (n == 0) RequestText.REPLY_LABEL else RequestText.repliesLabel(n), onClick = onOpen)
             .padding(horizontal = 12.dp).testTag("request-replies"),
         contentAlignment = Alignment.Center,
-    ) { Text(RequestText.replies(n), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (c.isDark) Color(0xFF6EA8FF) else MINE_BLUE) }
+    ) { Text(if (n == 0) RequestText.REPLY_CHIP else RequestText.replies(n), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (c.isDark) Color(0xFF6EA8FF) else MINE_BLUE) }
 }
 
 /** Stage 2 (board home/members-request-open): the replies under the request, then "Reply to ‹name›" (a 1111 in `joining`). */

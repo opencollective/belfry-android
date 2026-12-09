@@ -109,6 +109,9 @@ object RequestText {
     fun replyTo(name: String) = "Reply to " + (name.trim().split(Regex("\\s+")).firstOrNull()?.ifEmpty { null } ?: name)
     fun outcome(o: String) = if (o == "accepted") "Accepted" else "Declined"
     const val SEND = "Send"
+    /** Board groups/request-empty: the chip while nobody replied. */
+    const val REPLY_CHIP = "💬 Reply"
+    const val REPLY_LABEL = "Reply. Open the request"
     const val REPLY_FAILED = "Not sent. Try again."
     const val ADD_REACTION = "Add a reaction"
     const val ACCEPT = "Accept"
