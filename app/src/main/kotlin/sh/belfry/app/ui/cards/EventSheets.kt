@@ -63,6 +63,7 @@ import sh.belfry.app.ui.nav.LocalWorld
 import sh.belfry.app.ui.nav.Routes
 import sh.belfry.app.ui.signin.openInBrowser
 import sh.belfry.app.ui.theme.Belfry
+import sh.belfry.core.model.decidesFor
 import sh.belfry.core.model.Prices
 import sh.belfry.core.model.waitingForPayment
 import sh.belfry.core.model.CalEvent
@@ -242,6 +243,8 @@ internal fun GuestListSheet(e: CalEvent, onDismiss: () -> Unit) {
     fun titleOf(d: String?) = tks.firstOrNull { it.d == d && !it.implicit }?.title ?: ""
     val guests = world.groups.flatMap { world.guestJoins(it.id) }.filter { !it.member }.map { it.pubkey }.toSet()
     var error by remember { mutableStateOf<String?>(null) }
+    // only the event's hosts answer (EV-14): a belfry steward as such sees who asks, without Approve / Decline
+    val decides = world.decidesFor(e)
 
     @Composable
     fun Decide(a: EventApplication) {
@@ -267,8 +270,8 @@ internal fun GuestListSheet(e: CalEvent, onDismiss: () -> Unit) {
                             if (k !in e.hosts && k !in guests && !e.remote) BusyButton("Make co-host", onClick = { session.events.addCoHost(e, k) }, small = true, kind = ButtonKind.Ghost)
                         }
                     }
-                    1 -> if (asking.isEmpty()) Muted("No applications waiting.") else for (a in asking) PersonRow(a.pubkey, sub(a), false, a.pubkey in guests) { Decide(a) }
-                    2 -> if (waiting.isEmpty()) Muted("Nobody on the waitlist.") else for (a in waiting) PersonRow(a.pubkey, sub(a), false, a.pubkey in guests) { Decide(a) }
+                    1 -> if (asking.isEmpty()) Muted("No applications waiting.") else for (a in asking) PersonRow(a.pubkey, sub(a), false, a.pubkey in guests) { if (decides) Decide(a) }
+                    2 -> if (waiting.isEmpty()) Muted("Nobody on the waitlist.") else for (a in waiting) PersonRow(a.pubkey, sub(a), false, a.pubkey in guests) { if (decides) Decide(a) }
                     else -> {
                         for (k in other) PersonRow(k, e.rsvps[k]?.label, k in e.hosts, k in guests)
                         for (k in p.declined) PersonRow(k, "Declined", false, k in guests)

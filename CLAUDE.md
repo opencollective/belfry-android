@@ -233,7 +233,8 @@ minSdk 26, JDK 17.
   tab. **A closed group's requests are its own stewards'** (MOD-9…11, Xavier 2026-12-09; server checkin.GroupState.own, 2c39e2a
   answers 403 `not_allowed` otherwise): `Group.ownStewards` = its maker (the 9007's author, or the `by` / card key when the groups
   key made it) + admins by role (latest 9000 `["p", k, "admin"]` / 9001); **never the relay's 39001** (zooid lists every belfry admin
-  there). `World.runsClosed(g)` (events: their hosts as before) drives `groupRequestsFor`, a group `Req`'s `canDecide`, the pod
+  there). `World.runsClosed(g)` (an event's group too: its creator + co-hosts by role, never a belfry steward as such; EV-14, the lead
+  2026-12-09, board home/members-pending-event; the guest list's Approve / Decline read `decidesFor(e)`) drives `groupRequestsFor`, a group `Req`'s `canDecide`, the pod
   screen's and the pull-down's "Asking to join". A belfry steward alone sees none. The other closed-group
   controls are narrowed too, below ("Two-part stewards"). Tests make me
   a steward with `DemoShots.makeMeStewardOf(id)`. Tests `RequestsUndoTest` (core),

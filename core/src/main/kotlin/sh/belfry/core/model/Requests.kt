@@ -313,7 +313,8 @@ fun World.groupReq(g: Group, a: Application): Req {
             can = me in g.members && a.pubkey != me && !isGuest(me) && !isAgent(me),
         ) else null,
         // a closed group's requests are its own stewards' (MOD-9…11, Xavier 2026-12-09): never a belfry steward who is not one
-        canDecide = if (g.closed && !g.isEvent) runsClosed(g) else canAdmin(g), groupId = g.id,
+        // an event's: only its hosts (EV-14; the lead 2026-12-09)
+        canDecide = if (g.closed) runsClosed(g) else canAdmin(g), groupId = g.id,
         // ONB-89: the request is the person's own 9021; the group's members chat about it there
         thread = groupRequestThread(g, a),
     )

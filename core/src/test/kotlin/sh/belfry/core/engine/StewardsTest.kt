@@ -14,6 +14,8 @@ import sh.belfry.core.model.mayDeleteOthers
 import sh.belfry.core.model.mayRemoveFrom
 import sh.belfry.core.model.noStewardHere
 import sh.belfry.core.model.runs
+import sh.belfry.core.model.runsClosed
+import sh.belfry.core.model.decidesFor
 import sh.belfry.core.model.stewardOutside
 import sh.belfry.core.nostr.EventTemplate
 import sh.belfry.core.nostr.parseJsonOrNull
@@ -107,5 +109,19 @@ class StewardsTest {
         assertEquals("As a steward of Riverside Commons", StewardText.section("Riverside Commons"))
         assertEquals("Settings, requests to join and invites are up to the group's stewards: Chloé Martin.", StewardText.upTo(listOf("Chloé Martin")))
         assertEquals("Delete Emma Lind's message for everyone?", StewardText.deleteTitle("Emma Lind"))
+    }
+
+    /** An event's requests are its hosts' only (EV-14; the lead 2026-12-09): never a belfry steward as such. */
+    @Test
+    fun anEventsRequestsAreItsHostsOnly() {
+        val w = demo().world.value
+        assertTrue(w.isCommunityAdmin)
+        val swap = w.calendar.first { it.d == Demo.SWAP_D }
+        assertTrue(swap.creator != w.me, "maya's event")
+        assertFalse(w.decidesFor(swap), "a belfry steward who is not a host")
+        w.group(swap.groupId)?.let { assertFalse(w.runsClosed(it)) }
+        val repair = w.calendar.first { it.d == Demo.REPAIR_D }
+        assertTrue(w.decidesFor(repair), "my own event")
+        assertTrue(w.runsClosed(w.group(repair.groupId)!!))
     }
 }

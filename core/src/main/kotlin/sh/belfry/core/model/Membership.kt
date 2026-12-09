@@ -35,9 +35,14 @@ fun World.groupRequests(): List<GroupRequests> = groups.map { GroupRequests(it, 
 
 /**
  * I am one of closed group G's own stewards (MOD-9…11, Xavier 2026-12-09): its creator or an admin by role. A belfry steward
- * who is neither does not run it (the relay's 39001 lists every belfry admin: it never counts here). An event: its hosts as before.
+ * who is neither does not run it (the relay's 39001 lists every belfry admin: it never counts here). An event's group the same:
+ * its hosts = its creator + co-hosts by role (EV-14, Xavier 2026-11-26; the server answers 403 not_host to anyone else; the
+ * lead's ruling 2026-12-09, board home/members-pending-event).
  */
-fun World.runsClosed(g: Group): Boolean = if (g.isEvent) me in g.admins else me in g.ownStewards
+fun World.runsClosed(g: Group): Boolean = me in g.ownStewards || (g.isEvent && calendar.any { it.groupId == g.id && it.creator == me })
+
+/** I answer event E's applications (its guest list's Approve / Decline): its creator or a co-host by role, never a belfry steward as such. */
+fun World.decidesFor(e: CalEvent): Boolean = me == e.creator || group(e.groupId)?.let { runsClosed(it) } == true
 
 /** Group requests I see ("N pending requests", ONB-89: every one of my groups' requests counts, decided by me or not). */
 fun World.groupRequestCount(): Int = groupRequests().sumOf { it.list.size }
