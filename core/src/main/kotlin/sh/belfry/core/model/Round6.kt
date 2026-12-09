@@ -62,9 +62,14 @@ fun World.channelAccess(g: Group?): ChannelAccess = when {
 
 private const val GENERAL_ID = "general"
 
+/** In G: a member, or one of its admins; in a closed group (not an event's) only its own stewards count, never the relay's
+ *  39001 (it lists every belfry admin). */
+private fun World.inside(g: Group): Boolean =
+    me in g.members || (if (g.closed && !g.isEvent) me in g.ownStewards else me in g.admins)
+
 /** The bar that asks to join (web JoinBar): a group I'm not in; a closed channel I'm not in and don't run (never #general). */
 fun World.needsJoinBar(g: Group): Boolean {
-    if (me in g.members || me in g.admins) return false
+    if (inside(g)) return false
     // a Private group has no Join / Apply (SPEC 19.59; one I'm not in is not even listed)
     if (g.isPrivate) return false
     if (g.isPod) return true
@@ -74,7 +79,7 @@ fun World.needsJoinBar(g: Group): Boolean {
 
 /** Read only: a closed group or closed channel I'm not in (its own stewards still write; a belfry steward outside reads, and applies). */
 fun World.readOnlyClosed(g: Group): Boolean {
-    if (!g.closed || me in g.members || me in g.admins) return false
+    if (!g.closed || inside(g)) return false
     if (g.isPod) return true
     return g.type == ChannelType.CHANNEL && g.id != GENERAL_ID && !runs(g)
 }
