@@ -242,6 +242,8 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         val reading = LinkedHashSet<String>()
         var admins = LinkedHashSet<String>()
         var relayAdmins: Set<String> = emptySet()
+        /** Made admin by their latest role 9000 / 9001 (never the relay's 39001). */
+        val roleAdmins = LinkedHashSet<String>()
         var parent: String? = null
         var closed = false
         var isPrivate = false
@@ -362,7 +364,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
             g.creator?.let(a::add)
             g.admins = a
         }
-        for ((k, on) in byRole) if (on) map[k.first]?.admins?.add(k.second)
+        for ((k, on) in byRole) if (on) map[k.first]?.let { it.admins.add(k.second); it.roleAdmins.add(k.second) }
         // … and until then they are in no member list or count (the relay's 39002 has their key)
         for (g in map.values) for (p in g.reading) if (p != me) g.members.remove(p)
         // a pod or proposal lives where it was announced: the first post carrying its tag
@@ -405,6 +407,9 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
                     parent = it.parent, closed = it.closed, prompt = it.prompt, applications = it.applications, pending = it.pending,
                     reading = it.reading, archived = it.archived, vouches = it.vouches, rawName = it.rawName,
                     relayAdmins = it.relayAdmins, creator = it.creator, isPrivate = it.isPrivate,
+                    // MOD-9…11: a closed group's own stewards = who made it (the 9007's author, or the `by` key when the groups
+                    // key signed it) + admins by role; never the relay's 39001 (it lists every belfry admin)
+                    ownStewards = (listOfNotNull(it.maker?.takeIf { m -> m != ctx.groupsKey && m != ctx.groupsRelayKey }, it.creator) + it.roleAdmins).toSet(),
                 )
             }
         return GroupIndex(all, gone, newestMeta, hidden)

@@ -251,7 +251,10 @@ class GuestTopicTest : DemoShots() {
     /** A belfry steward who is not one of a closed channel's own stewards sees none of its requests (MOD-9…11, Xavier 2026-12-09). */
     @Test
     fun aBelfryStewardAloneSeesNoneOfAClosedChannelsRequests() {
-        assertTrue(world.isCommunityAdmin && session.me !in world.group(Demo.TOOLS)!!.admins)
+        // as on a real belfry: the relay's 39001 lists every belfry admin, me too; that never makes me its steward
+        listInRelayAdmins(Demo.TOOLS, session.me)
+        assertTrue(world.isCommunityAdmin && session.me in world.group(Demo.TOOLS)!!.relayAdmins)
+        assertTrue(session.me !in world.group(Demo.TOOLS)!!.ownStewards)
         compose.setContent { BelfryTheme { InDemo { ChannelPlaceScreen(Demo.TOOLS, ChannelPlaceKey.MEMBERS) } } }
         compose.waitForIdle()
         assertTrue(compose.onAllNodesWithText("Asking to follow", substring = true).fetchSemanticsNodes().isEmpty())

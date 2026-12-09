@@ -201,7 +201,7 @@ fun World.groupReq(g: Group, a: Application): Req {
             can = me in g.members && a.pubkey != me && !isGuest(me) && !isAgent(me),
         ) else null,
         // a closed group's requests are its own stewards' (MOD-9…11, Xavier 2026-12-09): never a belfry steward who is not one
-        canDecide = if (g.closed && !g.isEvent) me in g.admins else canAdmin(g), groupId = g.id,
+        canDecide = if (g.closed && !g.isEvent) runsClosed(g) else canAdmin(g), groupId = g.id,
     )
 }
 

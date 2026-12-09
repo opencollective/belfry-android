@@ -92,6 +92,8 @@ data class Group(
     val named: Boolean = true,
     /** NIP-29 `private` (SPEC 19.59): a Private group; only its members see it ([GroupJoin]). */
     val isPrivate: Boolean = false,
+    /** A closed group's own stewards (MOD-9…11, server checkin.GroupState.own): its creator + admins by role; nothing from 39001. */
+    val ownStewards: Set<String> = emptySet(),
 ) {
     val isEvent get() = type == ChannelType.EVENT
     val isPod get() = type == ChannelType.POD

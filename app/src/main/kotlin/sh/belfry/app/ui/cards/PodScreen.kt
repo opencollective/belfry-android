@@ -40,6 +40,7 @@ import sh.belfry.app.ui.nav.LocalSession
 import sh.belfry.app.ui.nav.LocalWorld
 import sh.belfry.app.ui.nav.Routes
 import sh.belfry.app.ui.theme.Belfry
+import sh.belfry.core.model.runsClosed
 import sh.belfry.core.model.Actions
 import sh.belfry.core.model.isDeletedGroup
 import sh.belfry.core.model.Application
@@ -100,7 +101,8 @@ fun PodScreen(id: String) {
                 }
             }
 
-            if (admin && g.applications.isNotEmpty()) {
+            // a closed group's requests are its own stewards' (MOD-9…11): never a belfry steward who is not one
+            if ((if (g.closed) world.runsClosed(g) else admin) && g.applications.isNotEmpty()) {
                 SectionTitle("Requests to join")
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     for (a in g.applications) {

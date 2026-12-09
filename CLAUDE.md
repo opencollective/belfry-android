@@ -230,9 +230,11 @@ minSdk 26, JDK 17.
   held, clock while queued, one tick once sent). A refused decision = its FAILED outbox item (`refused()`): the red ! line, Try
   again (`now = true`) / Discard (`discardRefusal`). The 👍 chip = `vouch(req, on)` (belfry: `POST /applications {vouch}`; a group:
   its 1985 label), long press `VouchWhoSheet` from `vouches_by`. `UndoBar` at the bottom of Members and inline in a group's Members
-  tab. **A closed group's requests are its own stewards'** (creator + 39001 + stewards by role = `Group.admins`; MOD-9…11, Xavier
-  2026-12-09, server 2c39e2a answers 403 `not_allowed` otherwise): `groupReqs` = `groupRequestsFor`, a group `Req`'s `canDecide` =
-  `me in g.admins` for a closed group (events: `canAdmin` as before). A belfry steward alone sees none. The other closed-group
+  tab. **A closed group's requests are its own stewards'** (MOD-9…11, Xavier 2026-12-09; server checkin.GroupState.own, 2c39e2a
+  answers 403 `not_allowed` otherwise): `Group.ownStewards` = its maker (the 9007's author, or the `by` / card key when the groups
+  key made it) + admins by role (latest 9000 `["p", k, "admin"]` / 9001); **never the relay's 39001** (zooid lists every belfry admin
+  there). `World.runsClosed(g)` (events: their hosts as before) drives `groupRequestsFor`, a group `Req`'s `canDecide`, the pod
+  screen's and the pull-down's "Asking to join". A belfry steward alone sees none. The other closed-group
   controls (settings, roles, invites) are NOT narrowed yet: the boards are a draft for Xavier (the lead, 2026-12-09). Tests make me
   a steward with `DemoShots.makeMeStewardOf(id)`. Stage 2 (requests as messages in `joining`) is on branch `joining`. Tests `RequestsUndoTest` (core),
   `RequestsTest` (app), pictures `RequestsShotsTest` (by hand).
