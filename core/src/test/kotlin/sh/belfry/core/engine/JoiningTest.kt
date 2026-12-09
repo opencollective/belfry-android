@@ -8,7 +8,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import sh.belfry.core.model.Joining
-import sh.belfry.core.model.MembershipSettings
+import sh.belfry.core.net.MembershipSettings
 import sh.belfry.core.model.RequestText
 import sh.belfry.core.model.personReq
 import sh.belfry.core.model.requestThread
