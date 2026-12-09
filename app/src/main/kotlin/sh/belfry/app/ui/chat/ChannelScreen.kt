@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import sh.belfry.app.ui.cards.ChannelBars
 import sh.belfry.core.model.readOnlyClosed
+import sh.belfry.core.model.needsJoinBar
 import sh.belfry.app.ui.cards.EventHandoff
 import sh.belfry.app.ui.kit.ActionGroup
 import sh.belfry.app.ui.kit.ActionRow
@@ -389,6 +390,8 @@ fun ChannelScreen(
         val removedHere = g != null && g.isPrivate && world.me !in g.members && world.me !in g.admins && !guestReading
         if (guestTopic) sh.belfry.app.ui.people.GuestTopicComposer(groupId) else if (guestReading) GuestBar(groupId)
         else if (privateGuest) sh.belfry.app.ui.people.PrivateGuestBar() else if (removedHere) sh.belfry.app.ui.people.RemovedFromGroupBar()
+        // a group I'm not in; a closed channel I'm not in and don't run (round 6, SPEC 19.41): Join / Ask to join where the composer would be
+        else if (g != null && !embedded && world.needsJoinBar(g)) sh.belfry.app.ui.cards.JoinBar(g)
         val readOnly = guestReading || privateGuest || removedHere || (g != null && world.readOnlyClosed(g)) || world.isLocked(groupId)
         val editing = chat.editing
         // Posts (SPEC 19.60): with Messages and Threads off, the composer's plain send is replaced
