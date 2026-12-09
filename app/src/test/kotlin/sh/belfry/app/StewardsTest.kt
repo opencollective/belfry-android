@@ -11,7 +11,7 @@ import sh.belfry.app.ui.chat.ChannelScreen
 import sh.belfry.app.ui.chat.ChatState
 import sh.belfry.app.ui.theme.BelfryTheme
 import sh.belfry.core.engine.Demo
-import kotlin.test.assertTrue
+import org.junit.Assert.assertTrue
 
 /**
  * Who runs a closed group (docs/checkin.md, MOD-9…11; Home canvas groups/steward-outside, -outside-hold, -outside-delete): in the
@@ -40,7 +40,7 @@ class StewardsTest : DemoShots() {
         val tomas = world.displayName(world.group(Demo.TOOLS)!!.creator!!)
         compose.waitUntil(10_000) { compose.onAllNodesWithText(tomas, substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("steward-foot").assertExists()
-        assertTrue(none("steward-none"), "Tomás is still there: nobody to appoint")
+        assertTrue("Tomás is still there: nobody to appoint", none("steward-none"))
     }
 
     @Test
