@@ -458,6 +458,7 @@ class ParityTest {
         val v = Actions.vouch(g, apply.id, OTHER)
         val d2 = w(evs + ev(ME, v.kind, 400, v.tags))
         assertEquals(listOf(ME), d2.vouchesFor(d2.group(g)!!, d2.group(g)!!.applications.first()))
-        assertEquals(0, d2.groupRequestCount())
+        // ONB-89 (the lead, 2026-12-09): every request a member sees counts in "N pending requests", vouched for or not
+        assertEquals(1, d2.groupRequestCount())
     }
 }

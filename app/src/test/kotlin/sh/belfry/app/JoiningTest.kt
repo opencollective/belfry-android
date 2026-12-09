@@ -13,7 +13,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.belfry.app.ui.nav.Routes
-import sh.belfry.app.ui.people.MembersScreen
 import sh.belfry.app.ui.people.RequestScreen
 import sh.belfry.app.ui.theme.BelfryTheme
 import sh.belfry.core.model.Joining
@@ -30,7 +29,8 @@ class JoiningTest : DemoShots() {
     private fun event() = session.members.requests.value.first { it.id == 13 }.event
 
     @Test fun theRowShowsTheOtherReactionsAndTheReplies() {
-        show { MembersScreen() }
+        // ONB-89: the rows live on Pending requests (Members has one line)
+        show { sh.belfry.app.ui.people.PendingRequestsScreen() }
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("request-replies", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("1 reply", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("☕ 1", useUnmergedTree = true).assertExists()
