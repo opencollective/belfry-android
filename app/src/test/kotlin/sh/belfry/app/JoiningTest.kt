@@ -34,7 +34,8 @@ class JoiningTest : DemoShots() {
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("request-replies", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("1 reply", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("☕ 1", useUnmergedTree = true).assertExists()
-        compose.onNodeWithTag("request-replies", useUnmergedTree = true).performClick()
+        // Lina's chip (a group's request I now see as a member has its own "💬 Reply" chip, ONB-89)
+        compose.onNode(androidx.compose.ui.test.hasTestTag("request-replies") and androidx.compose.ui.test.hasText("1 reply")).performClick()
         assertEquals(Routes.request("p:13"), nav.went.last())
     }
 
