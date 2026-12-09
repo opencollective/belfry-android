@@ -139,7 +139,7 @@ fun RequestRow(r: Req, refused: RefusedDecision?) {
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(r.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                            if (r.isAgent) { Spacer(Modifier.width(6.dp)); AgentChip() }
+                            if (r.isAgent) { Spacer(Modifier.width(6.dp)); ReqAgentChip() }
                         }
                         val time = if (r.at > 0) " · " + ChatFormat.short(world, r.at, session.now()) else ""
                         Text(r.asks + time, fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -157,7 +157,7 @@ fun RequestRow(r: Req, refused: RefusedDecision?) {
 }
 
 @Composable
-private fun AgentChip() {
+private fun ReqAgentChip() { // MessagesScreen has its own AgentChip (the Agent chip after a name)
     val c = Belfry.colors
     Text("agent", fontSize = 12.sp, color = c.muted, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(c.surface2).padding(horizontal = 6.dp, vertical = 1.dp))
 }
@@ -392,7 +392,7 @@ fun RequestScreen(key: String) {
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(r.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        if (r.isAgent) { Spacer(Modifier.width(6.dp)); AgentChip() }
+                        if (r.isAgent) { Spacer(Modifier.width(6.dp)); ReqAgentChip() }
                         if (r.at > 0) { Spacer(Modifier.width(8.dp)); Text(ChatFormat.time(world, r.at), fontSize = 13.sp, color = c.muted) }
                     }
                     for (x in r.extra) Text(x, fontSize = 13.sp, color = c.muted)
