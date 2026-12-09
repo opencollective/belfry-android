@@ -250,6 +250,13 @@ minSdk 26, JDK 17.
   in `RequestScreen`. Demo: Lina's request (13) with Maya's 👍 ☕ and Tomás's reply. Not built: the person asking's side (the
   waiting screen's thread, `POST /apply/comment`, the 503 `proof`), groups' and agents' requests as messages (§7). Tests
   `JoiningTest` (core and app).
+- The person asking's side (docs/join-requests.md §2, §4; the web's direct.ts / Join.tsx at chat 14e6efc): `/apply/status`'s
+  `thread` → `WayIn.ApplyThread` (`threadOf` / `commentOf`, field by field, names only) on `Outcome.thread`; `WayInPending` shows
+  it with `ApplyThreadView` (emoji counts, "N replies", "You" for mine, a reply box). A reply = `WayInApi.applyComment(text,
+  clientId)` (`POST /apply/comment`; one client_id per reply, the same on a retry, a new one once sent; refusals in our words,
+  `WayIn.commentRefusal`). The 5 s poll refreshes the thread. A 503 with a `proof` on `/apply/verify` = `Screen.AGAIN_WITH_PROOF`:
+  `WayInFlow` sends the form it kept (`SentForm`) to `/apply/start` with that proof, once; never the code again. Not a queued call
+  (applying is not safe twice). Tests `WayInThreadTest` (core), `ApplyThreadTest` (app), picture `WayInShotsTest.pendingThread`.
 - Kept lists (UI-72 "Local first"): what the belfry answers to a read a screen draws from is kept in the session's `Store`
   (per account already: no `Slots.key`) and the screen shows it at once, refreshing behind it; a refresh with no answer keeps
   it silently (an error shows only on an empty screen). `core/engine/Kept.kt` holds the keys and writes each list in the
