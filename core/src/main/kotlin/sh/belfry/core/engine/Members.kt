@@ -198,7 +198,7 @@ class MembersService internal constructor(private val s: Session) {
         if (demo) {
             if (_requests.value.isEmpty() && world.isCommunityAdmin) _requests.value = DEMO_REQUESTS.map { r ->
                 // stage 2: a request whose message the demo posted in `joining` (tag application = its id)
-                val ev = world.messages(sh.belfry.core.model.Joining.ID).firstOrNull { it.ev.t("application") == r.id.toString() }
+                val ev = world.messages(sh.belfry.core.model.Joining.ID).firstOrNull { m -> m.ev.tags.any { it.size >= 2 && it[0] == "application" && it[1] == r.id.toString() } }
                 if (ev == null) r else r.copy(event = ev.id)
             }
             if (_agentRequests.value.isEmpty() && world.isCommunityAdmin) _agentRequests.value = DEMO_AGENTS
