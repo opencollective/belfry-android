@@ -10,7 +10,7 @@ import sh.belfry.app.ui.theme.BelfryTheme
 import sh.belfry.core.engine.Demo
 import sh.belfry.core.model.CohostInvite
 import sh.belfry.core.model.eventByLink
-import kotlin.test.assertTrue
+import org.junit.Assert.assertTrue
 
 /** The invitee's side of an invitation to co-host (Events canvas events/cohost-banner, -accepted), in demo mode. */
 class CohostBannerTest : DemoShots() {
