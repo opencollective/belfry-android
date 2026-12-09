@@ -44,5 +44,5 @@ class RequestsShotsTest : DemoShots() {
     }) { MembersScreen() }
 
     /** groups/request-post: a closed channel's request as the same row. */
-    @Test fun group() = demoShot("requests-group") { ChannelPlaceScreen(Demo.TOOLS, ChannelPlaceKey.MEMBERS) }
+    @Test fun group() { makeMeStewardOf(Demo.TOOLS); demoShot("requests-group") { ChannelPlaceScreen(Demo.TOOLS, ChannelPlaceKey.MEMBERS) } }
 }

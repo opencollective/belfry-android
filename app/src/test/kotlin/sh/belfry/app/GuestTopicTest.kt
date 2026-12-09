@@ -248,9 +248,20 @@ class GuestTopicTest : DemoShots() {
         compose.onNodeWithText("Activity log").assertExists()
     }
 
-    /** channels/closed-requests: the Followers screen of a closed channel, "Asking to follow" over its requests. */
+    /** A belfry steward who is not one of a closed channel's own stewards sees none of its requests (MOD-9…11, Xavier 2026-12-09). */
+    @Test
+    fun aBelfryStewardAloneSeesNoneOfAClosedChannelsRequests() {
+        assertTrue(world.isCommunityAdmin && session.me !in world.group(Demo.TOOLS)!!.admins)
+        compose.setContent { BelfryTheme { InDemo { ChannelPlaceScreen(Demo.TOOLS, ChannelPlaceKey.MEMBERS) } } }
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodesWithText("Asking to follow", substring = true).fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodesWithTag("request-row", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+    }
+
+    /** channels/closed-requests: the Followers screen of a closed channel, "Asking to follow" over its requests (its own steward). */
     @Test
     fun theFollowersScreenOfAClosedChannel() {
+        makeMeStewardOf(Demo.TOOLS)
         val g = world.group(Demo.TOOLS)!!
         assertTrue(g.applications.isNotEmpty())
         demoShot("channel-followers-asking") { ChannelPlaceScreen(Demo.TOOLS, ChannelPlaceKey.MEMBERS) }

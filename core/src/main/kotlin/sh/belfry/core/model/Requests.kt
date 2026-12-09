@@ -200,7 +200,8 @@ fun World.groupReq(g: Group, a: Application): Req {
             vouchers.size, me in vouchers, g.vouches, vouchers.map { Voucher(it, displayName(it), vouchLabels()[a.ev.id]?.get(it)?.second ?: 0) },
             can = me in g.members && a.pubkey != me && !isGuest(me) && !isAgent(me),
         ) else null,
-        canDecide = canAdmin(g), groupId = g.id,
+        // a closed group's requests are its own stewards' (MOD-9…11, Xavier 2026-12-09): never a belfry steward who is not one
+        canDecide = if (g.closed && !g.isEvent) me in g.admins else canAdmin(g), groupId = g.id,
     )
 }
 
@@ -217,8 +218,8 @@ fun World.waitingReqs(people: List<BelfryRequest>, agents: List<AgentRequest>, m
 
 /** A group's requests as rows (its Followers / Members screen), without the HIDDEN ones. */
 fun World.groupReqs(g: Group, hidden: Set<String>): List<Req> =
-    // whoever may answer sees them all (a belfry steward too, as on the old screen); else those I may vouch for
-    (if (g.closed && canAdmin(g)) g.applications else groupRequestsFor(g)).map { groupReq(g, it) }.filter { it.key !in hidden }
+    // its own stewards see them all, its members while it accepts by vouches; a belfry steward who is neither sees none (MOD-9…11)
+    groupRequestsFor(g).map { groupReq(g, it) }.filter { it.key !in hidden }
 
 /** Someone I accepted here lately: in the people list at once, "Accepted by you" (boards home/members-accepted, groups/requests-accepted). */
 data class AcceptedHere(val key: String, val name: String, val pubkey: String?, val group: String?, val at: Long)

@@ -71,6 +71,17 @@ abstract class DemoShots : Shots() {
     fun started(): Session = session.also { it.start() }
 
     /** Publishes what is queued and waits for the world to show it. */
+    /**
+     * Makes me one of group ID's own stewards (the groups key's 39001 with its stewards and me). A belfry steward alone does
+     * not run a closed group (MOD-9…11, Xavier 2026-12-09): its requests are its own stewards'.
+     */
+    fun makeMeStewardOf(id: String) {
+        val admins = (world.group(id)?.relayAdmins ?: emptySet()) + session.me
+        session.demoAddEvents(listOf(sh.belfry.core.engine.Demo.relay.signNow(sh.belfry.core.nostr.EventTemplate(39001, "",
+            listOf(listOf("d", id)) + admins.map { listOf("p", it, "admin") }, session.now()))))
+        compose.waitForIdle()
+    }
+
     fun settle() = runBlocking {
         session.flush()
         session.settle()
