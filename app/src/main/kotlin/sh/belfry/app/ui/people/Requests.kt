@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
@@ -61,7 +62,9 @@ import sh.belfry.app.ui.kit.BelfrySheet
 import sh.belfry.app.ui.kit.BelfryTextField
 import sh.belfry.app.ui.kit.BusyButton
 import sh.belfry.app.ui.kit.ButtonKind
+import sh.belfry.app.ui.kit.CountBadge
 import sh.belfry.app.ui.kit.Hairline
+import sh.belfry.app.ui.kit.IconAction
 import sh.belfry.app.ui.kit.LinkText
 import sh.belfry.app.ui.kit.SwipeAct
 import sh.belfry.app.ui.kit.SwipeRow
@@ -91,10 +94,9 @@ private val MINE_BLUE = Color(0xFF2F7BE6)
 private val FAILED_RED = Color(0xFFB3261E)
 private val FAILED_RED_DARK = Color(0xFFFF6961)
 
-/** Members' "Waiting for you · N" (board home/members-request-post): one row per request, newest first; nothing when nothing waits. */
+/** Everything waiting for me, newest first, without the decisions held for Undo (Members' line and Pending requests). */
 @Composable
-fun RequestSections() {
-    val c = Belfry.colors
+private fun rememberWaiting(): List<Req> {
     val world = LocalWorld.current
     val session = LocalSession.current
     val people by session.members.requests.collectAsState()
@@ -102,15 +104,82 @@ fun RequestSections() {
     val membership by session.members.membership.collectAsState()
     val held by session.members.held.collectAsState()
     val hidden = held.map { it.key }.toSet()
-    val list = remember(world, people, agents, membership, hidden) { world.waitingReqs(people, agents, membership, session.community.name, hidden) }
-    val refused = remember(world, list) { session.members.refused() }
+    return remember(world, people, agents, membership, hidden) { world.waitingReqs(people, agents, membership, session.community.name, hidden) }
+}
+
+/**
+ * Members' one line "N pending requests" (ONB-89, Xavier 2026-12-09; board home/members-pending-line): opens Pending requests;
+ * nothing when nothing waits.
+ */
+@Composable
+fun PendingRequestsLine() {
+    val c = Belfry.colors
+    val nav = LocalNav.current
+    val list = rememberWaiting()
     if (list.isEmpty()) return
-    Column(Modifier.fillMaxWidth().testTag("requests")) {
-        Text(
-            RequestText.waiting(list.size), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.muted,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp).testTag("requests-title"),
-        )
-        for (r in list) RequestRow(r, refused[r.key])
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = RequestText.pendingLabel(list.size)) { nav.go(Routes.PENDING_REQUESTS) }
+                .padding(horizontal = 16.dp, vertical = 14.dp).testTag("requests-pending"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(BelfryIcons.PersonAdd, contentDescription = null, tint = c.text, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(14.dp))
+            Text(RequestText.pending(list.size), fontSize = 16.sp, color = c.text, modifier = Modifier.weight(1f))
+            CountBadge(list.size)
+            Spacer(Modifier.width(6.dp))
+            Icon(BelfryIcons.Chevron, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
+        }
+        Hairline()
+    }
+}
+
+/** The info bubble on Pending requests: once its × is tapped it never comes back on this device. */
+object PendingInfo {
+    private const val PREFS = "requests"
+    private const val K_DISMISSED = "info-dismissed"
+    fun dismissed(c: android.content.Context): Boolean = c.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getBoolean(K_DISMISSED, false)
+    fun dismiss(c: android.content.Context) { c.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putBoolean(K_DISMISSED, true).apply() }
+}
+
+/**
+ * Pending requests (ONB-89; board home/members-request-post): the info bubble until dismissed, then every request waiting for
+ * me as a row (reactions, replies; a tap opens it; whoever decides swipes, Undo for 8 s).
+ */
+@Composable
+fun PendingRequestsScreen() {
+    val c = Belfry.colors
+    val session = LocalSession.current
+    val nav = LocalNav.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val list = rememberWaiting()
+    val world = LocalWorld.current
+    val refused = remember(world, list) { session.members.refused() }
+    var infoGone by remember { mutableStateOf(PendingInfo.dismissed(context)) }
+    LaunchedEffect(Unit) {
+        try { session.members.refreshRequests() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { }
+    }
+    Column(Modifier.fillMaxSize().background(c.bg).testTag("requests-list")) {
+        TopBar(RequestText.PENDING_TITLE, subtitle = session.community.name, navigation = { BackButton { nav.back() } })
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+            if (!infoGone) item(key = "<info>") {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(14.dp)).background(c.surface2)
+                        .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp).testTag("requests-info"),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Icon(BelfryIcons.Shield, contentDescription = null, tint = MINE_BLUE, modifier = Modifier.size(18.dp).padding(top = 1.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(RequestText.PENDING_INFO, fontSize = 14.sp, lineHeight = 19.sp, color = c.text, modifier = Modifier.weight(1f))
+                    IconAction(BelfryIcons.Close, RequestText.PENDING_DISMISS, { PendingInfo.dismiss(context); infoGone = true }, modifier = Modifier.testTag("requests-info-dismiss"))
+                }
+            }
+            if (list.isEmpty()) item(key = "<none>") {
+                Text(RequestText.NOTHING_WAITS, fontSize = 15.sp, color = c.muted, modifier = Modifier.padding(16.dp).testTag("requests-none"))
+            }
+            for (r in list) item(key = r.key) { RequestRow(r, refused[r.key]) }
+        }
+        UndoBar(Modifier.navigationBarsPadding())
     }
 }
 
@@ -150,7 +219,7 @@ fun RequestRow(r: Req, refused: RefusedDecision?) {
                     Icon(BelfryIcons.Chevron, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
                 }
                 if (r.say.isNotEmpty()) LinkText(r.say, fontSize = 15.sp, color = c.text, modifier = Modifier.padding(top = 6.dp))
-                if (r.vouch != null) VouchLine(r, Modifier.padding(top = 8.dp))
+                if (r.vouch != null || r.thread != null) VouchLine(r, Modifier.padding(top = 8.dp))
                 r.thread?.let { t -> RepliesChip(t.replies.size) { nav.go(Routes.request(r.key)) } }
                 RefusedLine(r, refused)
                 error?.let { Text(it, fontSize = 14.sp, color = c.danger, modifier = Modifier.padding(top = 6.dp)) }
@@ -179,15 +248,16 @@ private fun ReqFace(world: World, r: Req, size: Int) {
     }
 }
 
-/** The 👍 chip and "Needs N to join" (ONB-84). */
+/** The 👍 chip and "Needs N to join" (ONB-84), then the message's other emoji and + (a group without vouches: only those). */
 @Composable
 private fun VouchLine(r: Req, modifier: Modifier = Modifier) {
-    val v = r.vouch ?: return
+    val v = r.vouch
+    if (v == null && r.thread == null) return
     val c = Belfry.colors
     androidx.compose.foundation.layout.FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        VouchChip(r)
+        if (v != null) VouchChip(r)
         if (r.thread != null) OtherChips(r)
-        v.needs?.let { Text(RequestText.needs(it), fontSize = 13.sp, color = c.muted, modifier = Modifier.align(Alignment.CenterVertically)) }
+        v?.needs?.let { Text(RequestText.needs(it), fontSize = 13.sp, color = c.muted, modifier = Modifier.align(Alignment.CenterVertically)) }
     }
 }
 
@@ -509,7 +579,7 @@ fun RequestScreen(key: String) {
                     r.prompt?.let { Text(it, fontSize = 14.sp, color = c.muted, modifier = Modifier.padding(top = 6.dp)) }
                     if (r.say.isNotEmpty()) LinkText(r.say, fontSize = 16.sp, color = c.text, modifier = Modifier.padding(top = 4.dp))
                     else if (r.prompt != null) Text(RequestText.NO_ANSWER, fontSize = 15.sp, color = c.muted, modifier = Modifier.padding(top = 4.dp))
-                    if (r.vouch != null) VouchLine(r, Modifier.padding(top = 10.dp))
+                    if (r.vouch != null || r.thread != null) VouchLine(r, Modifier.padding(top = 10.dp))
                     r.thread?.outcome?.let { o ->
                         Text(RequestText.outcome(o), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (o == "accepted") ACCEPT_GREEN else c.muted, modifier = Modifier.padding(top = 12.dp).testTag("request-outcome"))
                     }

@@ -120,7 +120,7 @@ fun MembersScreen() {
                     }
                     Hairline()
                 }
-                item(key = "<requests>") { RequestSections() }
+                item(key = "<requests>") { PendingRequestsLine() }
             }
             if (dir.isEmpty() && failed && list.isEmpty()) item(key = "<failed>") {
                 Text("The list could not be loaded.", fontSize = 15.sp, color = c.muted, modifier = Modifier.padding(16.dp))

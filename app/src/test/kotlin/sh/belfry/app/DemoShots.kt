@@ -80,6 +80,13 @@ abstract class DemoShots : Shots() {
         compose.waitForIdle()
     }
 
+    /** Me as a plain member of group ID (a 9000 by the relay, no role): ONB-89, a member sees its requests and chats about them. */
+    fun joinAsMember(id: String) {
+        session.demoAddEvents(listOf(sh.belfry.core.engine.Demo.relay.signNow(sh.belfry.core.nostr.EventTemplate(9000, "",
+            listOf(listOf("h", id), listOf("p", session.me)), session.now()))))
+        compose.waitForIdle()
+    }
+
     fun roleEvent(id: String, who: String) = sh.belfry.core.engine.Demo.relay.signNow(sh.belfry.core.nostr.EventTemplate(9000, "",
         listOf(listOf("h", id), listOf("p", who, "admin")), session.now()))
 

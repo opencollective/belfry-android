@@ -20,6 +20,8 @@ import sh.belfry.app.ui.info.ChannelPlaceScreen
 import sh.belfry.app.ui.nav.ChannelPlaceKey
 import sh.belfry.app.ui.nav.Routes
 import sh.belfry.app.ui.people.MembersScreen
+import sh.belfry.app.ui.people.PendingInfo
+import sh.belfry.app.ui.people.PendingRequestsScreen
 import sh.belfry.app.ui.people.RequestScreen
 import sh.belfry.app.ui.theme.BelfryTheme
 import sh.belfry.core.engine.Demo
@@ -35,16 +37,34 @@ class RequestsTest : DemoShots() {
     private fun show(wait: Boolean = true, content: @androidx.compose.runtime.Composable () -> Unit) {
         compose.setContent { BelfryTheme { InDemo(content) } }
         compose.waitForIdle()
-        if (wait) compose.waitUntil(10_000) { compose.onAllNodesWithTag("requests-title").fetchSemanticsNodes().isNotEmpty() || compose.onAllNodesWithTag("request-screen").fetchSemanticsNodes().isNotEmpty() }
+        if (wait) compose.waitUntil(10_000) { listOf("requests-pending", "request-screen").any { compose.onAllNodesWithTag(it).fetchSemanticsNodes().isNotEmpty() } || compose.onAllNodesWithTag("request-row", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun waiting(): Int = world.waitingReqs(session.members.requests.value, session.members.agentRequests.value, session.members.membership.value, session.community.name, session.members.hiddenKeys()).size
 
     private fun linaRow() = compose.onNode(hasTestTag("request-p:13") and hasAnyDescendant(hasText(lina)), useUnmergedTree = true)
 
-    @Test fun theListHasNoButtonsAndARowOpensTheRequest() {
+    /** ONB-89 (board home/members-pending-line): Members has one line, "N pending requests", opening Pending requests. */
+    @Test fun membersHasOneLineOpeningPendingRequests() {
         show { MembersScreen() }
-        compose.onNodeWithText("Waiting for you · ${waiting()}", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("${waiting()} pending requests", useUnmergedTree = true).assertExists()
+        assertTrue(compose.onAllNodesWithTag("request-row", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithTag("requests-pending").performClick()
+        assertEquals(Routes.PENDING_REQUESTS, nav.went.last())
+    }
+
+    /** The info bubble: once dismissed, gone for good on this device. */
+    @Test fun theInfoBubbleGoesForGood() {
+        show { PendingRequestsScreen() }
+        compose.onNodeWithTag("requests-info").assertExists()
+        compose.onNodeWithTag("requests-info-dismiss").performClick()
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodesWithTag("requests-info").fetchSemanticsNodes().isEmpty())
+        assertTrue(PendingInfo.dismissed(androidx.test.core.app.ApplicationProvider.getApplicationContext()))
+    }
+
+    @Test fun theListHasNoButtonsAndARowOpensTheRequest() {
+        show { PendingRequestsScreen() }
         assertTrue(compose.onAllNodesWithText("Accept", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
         assertTrue(compose.onAllNodesWithText("Vouch", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
         assertTrue(compose.onAllNodesWithText("Asks to join ${session.community.name}", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
@@ -66,7 +86,7 @@ class RequestsTest : DemoShots() {
     }
 
     @Test fun aSwipeRightAcceptsWithUndo() {
-        show { MembersScreen() }
+        show { PendingRequestsScreen() }
         val n = waiting()
         linaRow().performTouchInput { swipeRight(startX = left + 10f, endX = right - 10f) }
         compose.waitUntil(5_000) { session.members.held.value.any { it.key == "p:13" } }
@@ -74,7 +94,7 @@ class RequestsTest : DemoShots() {
         compose.onNodeWithTag("undo-bar").assertExists()
         compose.onNodeWithText("$lina accepted", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Undo · ", substring = true, useUnmergedTree = true).assertExists()
-        compose.onNodeWithText("Waiting for you · ${n - 1}", useUnmergedTree = true).assertExists()
+        assertEquals(n - 1, waiting())
         // (the row is in the list at its alphabetical place, maybe below the fold of the lazy list)
         val a = session.members.acceptedHere(null, emptySet()).single()
         assertEquals(lina, a.name)
@@ -82,13 +102,13 @@ class RequestsTest : DemoShots() {
         // Undo: the request is back, nothing was sent
         compose.onNodeWithTag("undo-button", useUnmergedTree = true).performClick()
         compose.waitUntil(5_000) { session.members.held.value.isEmpty() }
-        compose.onNodeWithText("Waiting for you · $n", useUnmergedTree = true).assertExists()
+        assertEquals(n, waiting())
         assertTrue(session.members.acceptedHere(null, emptySet()).isEmpty())
         assertTrue(session.members.requests.value.any { it.id == 13 })
     }
 
     @Test fun theLongPressMenuAnswersToo() {
-        show { MembersScreen() }
+        show { PendingRequestsScreen() }
         linaRow().performTouchInput { longClick() }
         compose.onNodeWithTag("request-p:13-decline").assertExists()
         compose.onNodeWithTag("request-p:13-accept").performClick()
@@ -98,7 +118,7 @@ class RequestsTest : DemoShots() {
     }
 
     @Test fun theVouchChipShowsWhoOnALongPress() {
-        show { MembersScreen() }
+        show { PendingRequestsScreen() }
         // Lena Fischer has one vouch: "👍 1"; a long press opens who (the belfry has not said who yet in the demo)
         val chip = compose.onAllNodes(hasTestTag("vouch-chip") and hasText("👍 1"), useUnmergedTree = true).onFirst()
         chip.performTouchInput { longClick() }
@@ -119,5 +139,22 @@ class RequestsTest : DemoShots() {
         session.members.flushHeld()
         compose.waitUntil(10_000) { settle(); world.group(Demo.TOOLS)!!.applications.isEmpty() }
         assertTrue(Demo.lena.pubkey in world.group(Demo.TOOLS)!!.members)
+    }
+
+    /** ONB-89: a member of a closed group (not its steward) sees its request, reacts and replies, but never decides. */
+    @Test fun aMemberSeesAGroupsRequestButOnlyOpensIt() {
+        joinAsMember(Demo.TOOLS)
+        show(wait = false) { ChannelPlaceScreen(Demo.TOOLS, ChannelPlaceKey.MEMBERS) }
+        val tag = "request-g:${Demo.TOOLS}:${Demo.lena.pubkey}"
+        compose.onNodeWithTag(tag).assertExists()
+        compose.onNodeWithTag(tag).performTouchInput { longClick() }
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodesWithTag("$tag-accept").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithTag(tag).performTouchInput { swipeRight(startX = left + 10f, endX = right - 10f) }
+        compose.waitForIdle()
+        assertTrue(session.members.held.value.isEmpty())
+        // the "+" to react and the "💬 Reply" chip are there for a member
+        compose.onAllNodesWithTag("request-react-add", useUnmergedTree = true).onFirst().assertExists()
+        compose.onAllNodesWithTag("request-replies", useUnmergedTree = true).onFirst().assertExists()
     }
 }

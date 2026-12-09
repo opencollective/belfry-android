@@ -229,7 +229,7 @@ minSdk 26, JDK 17.
   request = its own 9000 / 9001). Accepted people show at once (`acceptedHere`, `kept-accepted`, a day; `AcceptedRow`: no mark while
   held, clock while queued, one tick once sent). A refused decision = its FAILED outbox item (`refused()`): the red ! line, Try
   again (`now = true`) / Discard (`discardRefusal`). The 👍 chip = `vouch(req, on)` (belfry: `POST /applications {vouch}`; a group:
-  its 1985 label), long press `VouchWhoSheet` from `vouches_by`. `UndoBar` at the bottom of Members and inline in a group's Members
+  its 1985 label), long press `VouchWhoSheet` from `vouches_by`. `UndoBar` at the bottom of Members / Pending requests and inline in a group's Members
   tab. **A closed group's requests are its own stewards'** (MOD-9…11, Xavier 2026-12-09; server checkin.GroupState.own, 2c39e2a
   answers 403 `not_allowed` otherwise): `Group.ownStewards` = its maker (the 9007's author, or the `by` / card key when the groups
   key made it) + admins by role (latest 9000 `["p", k, "admin"]` / 9001); **never the relay's 39001** (zooid lists every belfry admin
@@ -250,6 +250,18 @@ minSdk 26, JDK 17.
   in `RequestScreen`. Demo: Lina's request (13) with Maya's 👍 ☕ and Tomás's reply. Not built: the person asking's side (the
   waiting screen's thread, `POST /apply/comment`, the 503 `proof`), groups' and agents' requests as messages (§7). Tests
   `JoiningTest` (core and app).
+- One line and a list, and a group's request is a message (ONB-89, Xavier 2026-12-09: "When opening a request anyone should be
+  able to chat about it… limit to one line with number of pending requests and introduce a separate view"; Home canvas v46
+  home/members-pending-line, -request-post, groups/request-post, -thread, -empty): Members shows `PendingRequestsLine` ("N pending
+  requests", none at zero) → `Routes.PENDING_REQUESTS` = `PendingRequestsScreen` (the info bubble, dismissed for good on the device:
+  `PendingInfo`; the same `RequestRow`s; `UndoBar`). A group's `Req.thread` = `World.groupRequestThread(g, a)` on the person's own
+  9021 (`ReqThread.group` / `kind`): reactions kind 7 with `k` 9021, replies 1111 with `K` / `k` 9021, by the group's members through
+  the outbox (`MembersService.react` / `reply` use `t.group` / `t.kind`). A vouch stays the 1985 label: in a group that asks for
+  vouches the 👍 chip is the label and 👍 reactions don't count again; elsewhere 👍 is a reaction like any other. **Every member of a
+  closed group sees its requests** (`groupRequestsFor`) and they count (`groupRequestCount`); only its own stewards decide
+  (`canDecide`, `runsClosed`): a member's row only opens. The pod screen's "Requests to join" and the pull-down's "Asking to join ·
+  Review" stay for those who decide. The person asking sees no replies on a group's request (nothing on the server). Agents'
+  requests as messages: no go. Tests `GroupRequestThreadTest` (core), `RequestsTest` (app), pictures `RequestsShotsTest`.
 - The person asking's side (docs/join-requests.md §2, §4; the web's direct.ts / Join.tsx at chat 14e6efc): `/apply/status`'s
   `thread` → `WayIn.ApplyThread` (`threadOf` / `commentOf`, field by field, names only) on `Outcome.thread`; `WayInPending` shows
   it with `ApplyThreadView` (emoji counts, "N replies", "You" for mine, a reply box). A reply = `WayInApi.applyComment(text,

@@ -250,17 +250,21 @@ class MembersService internal constructor(private val s: Session) {
     }
 
     /** The 👍 chip (ONB-84): vouch for R, or take it back (a belfry request through the belfry; a group's as its label). */
-    /** Stage 2: any emoji on a request's message (a 👍 is a vouch; the rest are reactions only). */
+    /** Any emoji on a request's message, `joining`'s kind 9 or a group's 9021 (`k` = its kind; a 👍 on a belfry request is a vouch). */
     suspend fun react(r: Req, emoji: String) {
         val t = r.thread ?: return
-        s.toggleReaction(sh.belfry.core.model.Joining.ID, t.id, t.author, emoji)
+        s.toggleReaction(t.group, t.id, t.author, emoji, t.kind)
     }
 
-    /** Stage 2: a reply in the request's thread (a 1111 in `joining`, the outbox); the person asking reads it on their waiting screen. */
+    /**
+     * A reply in the request's thread: a 1111 in its group (`E` / `e` = the request, `K` / `k` = its kind), through the outbox.
+     * In `joining` the person asking reads it on their waiting screen; a group's request has no such view (ONB-89).
+     */
     suspend fun reply(r: Req, text: String) {
         val t = r.thread ?: return
-        val root = world.message(sh.belfry.core.model.Joining.ID, t.id)?.ev ?: return
-        s.replyInThread(sh.belfry.core.model.Joining.ID, root, text.trim().take(2000))
+        val clean = text.trim().take(2000)
+        if (clean.isEmpty()) return
+        s.send(sh.belfry.core.model.Actions.postThreadReply(t.group, t.id, t.author, t.kind, clean))
     }
 
     suspend fun vouch(r: Req, on: Boolean) {

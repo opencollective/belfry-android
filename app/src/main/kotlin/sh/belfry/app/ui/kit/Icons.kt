@@ -72,6 +72,8 @@ object BelfryIcons {
         )
     }
     val User by lazy { icon("user", "M19 20v-1.5a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4V20", circle(12f, 8f, 3.5f)) }
+    /** Someone asking to join (Members' "N pending requests", board home/members-pending-line). */
+    val PersonAdd by lazy { icon("person-add", circle(10f, 8f, 3.5f), "M3.5 20c.6-3.6 3.2-5.6 6.5-5.6 1.4 0 2.6.3 3.7.9M18 14v6M15 17h6") }
     val Settings by lazy {
         icon(
             "settings", circle(12f, 12f, 3f),

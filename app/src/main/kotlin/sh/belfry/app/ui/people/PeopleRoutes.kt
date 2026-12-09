@@ -24,6 +24,7 @@ fun NavGraphBuilder.peopleRoutes() {
     composable(Routes.BRANDING) { BrandingScreen() }
     composable(Routes.MEMBERS) { MembersScreen() }
     composable(Routes.REQUEST) { entry -> RequestScreen(entry.arg("key")) }
+    composable(Routes.PENDING_REQUESTS) { PendingRequestsScreen() }
     composable(Routes.MESSAGES) { MessagesScreen() }
     composable(Routes.CONVERSATION) { entry -> ConversationScreen(entry.arg("conv")) }
     composable(Routes.NEW_CONVERSATION) { NewConversationScreen() }

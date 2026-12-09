@@ -102,6 +102,13 @@ object Requests {
 /** Every word of the requests (the boards' and the web's). */
 object RequestText {
     fun waiting(n: Int) = "Waiting for you · $n"
+    // ONB-89 (Xavier 2026-12-09): one line on Members opening the list (boards home/members-pending-line, -request-post)
+    fun pending(n: Int) = "$n pending ${if (n == 1) "request" else "requests"}"
+    fun pendingLabel(n: Int) = pending(n) + ". Open them"
+    const val PENDING_TITLE = "Pending requests"
+    const val PENDING_INFO = "Stewards see every request to join the belfry. Everyone sees requests for groups they are in, and vouches when the group asks for vouches."
+    const val PENDING_DISMISS = "Dismiss, for good"
+    const val NOTHING_WAITS = "Nothing waits for you."
     const val THUMB = "👍"
     // stage 2 (the web's Requests.tsx at chat 14e6efc)
     fun replies(n: Int) = "$n ${if (n == 1) "reply" else "replies"}"
@@ -228,7 +235,11 @@ object Joining {
 /** One emoji on a request's message (other than 👍 in the chips): who and whether I reacted. */
 data class ReqReaction(val emoji: String, val who: Set<String>, val mine: Boolean)
 
-/** A request's message in `joining` and what was said and done on it (the web's requestThread). */
+/**
+ * A request's message and what was said and done on it (the web's requestThread): in `joining` a person's kind 9 asking to
+ * join the belfry; in a group its own 9021 (ONB-89, Xavier 2026-12-09: "When opening a request anyone should be able to chat
+ * about it"). [group] and [kind] are where reactions (`k`) and replies (`K` / `k`) point.
+ */
 data class ReqThread(
     val id: String,
     val author: String,
@@ -240,31 +251,46 @@ data class ReqThread(
     val replies: List<Message>,
     /** "accepted" | "declined" (the groups key's 1985), or null. */
     val outcome: String?,
+    val group: String = Joining.ID,
+    val kind: Int = 9,
 )
 
 /** The request message ID in `joining`, from this device's log; null when it isn't here (yet). */
 fun World.requestThread(id: String): ReqThread? {
     val msg = message(Joining.ID, id)?.takeIf { it.ev.kind == 9 } ?: return null
+    return requestThreadOf(Joining.ID, msg.ev, thumbVouches = true)
+}
+
+/**
+ * A group's request as a message (ONB-89): the person's own 9021 in G. The group's members react (kind 7) and reply (1111) on
+ * it. A vouch stays the 1985 `belfry/vouch` label, so a 👍 is a vouch only by that label: in a group that asks for vouches the
+ * 👍 chip is the label and 👍 reactions are not counted again; elsewhere a 👍 is a reaction like any other emoji.
+ */
+fun World.groupRequestThread(g: Group, a: Application): ReqThread = requestThreadOf(g.id, a.ev, thumbVouches = false, thumbShown = g.vouches <= 0)
+
+private fun World.requestThreadOf(group: String, root: sh.belfry.core.nostr.Event, thumbVouches: Boolean, thumbShown: Boolean = false): ReqThread {
+    val id = root.id
+    val msg = root
     val per = LinkedHashMap<String, LinkedHashMap<String, Long>>()
     val mine = HashSet<String>()
-    for (x in reactionsOf(Joining.ID, id)) {
+    for (x in reactionsOf(group, id)) {
         val em = Joining.emojiOf(x.emoji)
         val m = per.getOrPut(em) { LinkedHashMap() }
         for (pk in x.who) m[pk] = maxOf(m[pk] ?: 0L, x.at[pk] ?: 0L)
         if (x.mine != null) mine.add(em)
     }
-    val thumbs = per[RequestText.THUMB] ?: emptyMap<String, Long>()
+    val thumbs = if (thumbVouches) per[RequestText.THUMB] ?: emptyMap<String, Long>() else emptyMap()
     val vouchers = thumbs.filterKeys { it != msg.pubkey && !isGuest(it) && !isAgent(it) && it !in readingOnly }
-    val others = per.filterKeys { it != RequestText.THUMB }.map { (em, m) -> ReqReaction(em, m.keys, em in mine) }.sortedByDescending { it.who.size }
+    val others = per.filterKeys { it != RequestText.THUMB || (!thumbVouches && thumbShown) }.map { (em, m) -> ReqReaction(em, m.keys, em in mine) }.sortedByDescending { it.who.size }
     val key = ctx.groupsRelayKey ?: ctx.groupsKey
     var outcome: String? = null; var at = 0L
     for (e in ofKind(1985)) {
-        if (e.t("h") != Joining.ID || e.t("L") != Joining.OUTCOME_NS || e.t("e") != id) continue
+        if (e.t("h") != group || e.t("L") != Joining.OUTCOME_NS || e.t("e") != id) continue
         if (!key.isNullOrEmpty() && e.pubkey != key) continue
         val l = e.tags.firstOrNull { it.size >= 2 && it[0] == "l" }?.get(1)
         if ((l == "accepted" || l == "declined") && e.createdAt >= at) { outcome = l; at = e.createdAt }
     }
-    return ReqThread(id, msg.pubkey, vouchers, RequestText.THUMB in mine, others, threadReplies(Joining.ID, id), outcome)
+    return ReqThread(id, msg.pubkey, vouchers, thumbVouches && RequestText.THUMB in mine, others, threadReplies(group, id), outcome, group, root.kind)
 }
 
 /** An agent asking to join as a row (belfry admins). */
@@ -288,6 +314,8 @@ fun World.groupReq(g: Group, a: Application): Req {
         ) else null,
         // a closed group's requests are its own stewards' (MOD-9…11, Xavier 2026-12-09): never a belfry steward who is not one
         canDecide = if (g.closed && !g.isEvent) runsClosed(g) else canAdmin(g), groupId = g.id,
+        // ONB-89: the request is the person's own 9021; the group's members chat about it there
+        thread = groupRequestThread(g, a),
     )
 }
 
@@ -304,7 +332,7 @@ fun World.waitingReqs(people: List<BelfryRequest>, agents: List<AgentRequest>, m
 
 /** A group's requests as rows (its Followers / Members screen), without the HIDDEN ones. */
 fun World.groupReqs(g: Group, hidden: Set<String>): List<Req> =
-    // its own stewards see them all, its members while it accepts by vouches; a belfry steward who is neither sees none (MOD-9…11)
+    // its own stewards and its members see them all (ONB-89); a belfry steward who is neither sees none (MOD-9…11)
     groupRequestsFor(g).map { groupReq(g, it) }.filter { it.key !in hidden }
 
 /** Someone I accepted here lately: in the people list at once, "Accepted by you" (boards home/members-accepted, groups/requests-accepted). */

@@ -26,7 +26,8 @@ fun World.vouchesFor(g: Group, a: Application): List<String> {
 fun World.groupRequestsFor(g: Group): List<Application> {
     if (!g.closed || g.applications.isEmpty()) return emptyList()
     if (runsClosed(g)) return g.applications
-    if (g.vouches > 0 && me in g.members && !isGuest(me) && !isAgent(me)) return g.applications.filter { it.pubkey != me }
+    // ONB-89 (Xavier 2026-12-09): every member of the group sees its requests and chats about them; only its own stewards decide
+    if (me in g.members && !isGuest(me) && !isAgent(me)) return g.applications.filter { it.pubkey != me }
     return emptyList()
 }
 
@@ -38,10 +39,8 @@ fun World.groupRequests(): List<GroupRequests> = groups.map { GroupRequests(it, 
  */
 fun World.runsClosed(g: Group): Boolean = if (g.isEvent) me in g.admins else me in g.ownStewards
 
-/** Group requests waiting for me (admins: all; vouchers: the ones I haven't vouched for). */
-fun World.groupRequestCount(): Int = groupRequests().sumOf { x ->
-    if (runsClosed(x.group)) x.list.size else x.list.count { me !in vouchesFor(x.group, it) }
-}
+/** Group requests I see ("N pending requests", ONB-89: every one of my groups' requests counts, decided by me or not). */
+fun World.groupRequestCount(): Int = groupRequests().sumOf { it.list.size }
 
 /** A vouch (or its withdrawal) for a request to join a closed group. */
 fun Actions.vouch(groupId: String, requestId: String, applicant: String, on: Boolean = true): Draft =
