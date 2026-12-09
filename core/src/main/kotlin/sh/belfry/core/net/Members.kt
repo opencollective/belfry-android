@@ -174,9 +174,14 @@ data class BelfryRequest(
     val verified: Boolean = false,
     /** SRV-67: an admin's decision on it could not be carried out (five tries): it waits again, with a mark (UI-71). */
     val failed: Boolean = false,
+    /** ONB-84: who vouched and when (`vouches_by`, docs/membership.md 2026-12-05; `at` 0 = before the belfry kept it). */
+    val vouchesBy: List<Voucher> = emptyList(),
 ) {
     val isGuest: Boolean get() = kind == "guest"
 }
+
+/** One vouch on a request to join the belfry (`vouches_by`): a member's key, the register's name, unix seconds (0 = unknown). */
+data class Voucher(val pubkey: String, val name: String, val at: Long)
 
 /** An agent asking to join (`/agent-requests` list). */
 data class AgentRequest(val id: Int, val pubkey: String, val name: String, val about: String, val created: String, val forMe: Boolean)
@@ -464,6 +469,10 @@ class MembersApi(private val api: BelfryApi, private val signer: Signer) {
                 username = r.s("username")?.takeIf { Regex("^[a-z0-9](?:[a-z0-9._-]{0,28}[a-z0-9])?$").matches(it) } ?: "",
                 verified = r["verified"].bool() ?: false,
                 failed = r["failed"].bool() ?: false,
+                vouchesBy = r["vouches_by"].arr()?.mapNotNull { it.obj() }?.mapNotNull { v ->
+                    val pk = v.s("pubkey")?.takeIf { Hex.isKey(it) } ?: return@mapNotNull null
+                    Voucher(pk, (v.s("name") ?: "").take(100), (v["at"].int() ?: 0).toLong().coerceAtLeast(0))
+                } ?: emptyList(),
             )
         } ?: emptyList()
 

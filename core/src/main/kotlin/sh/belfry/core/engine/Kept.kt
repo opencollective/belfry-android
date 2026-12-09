@@ -87,6 +87,7 @@ internal object Kept {
                 put("email", str(r.email)); put("kind", JsonPrimitive(r.kind)); put("channels", JsonArray(r.channels.map { JsonPrimitive(it) }))
                 put("inviter", JsonPrimitive(r.inviter)); put("pubkey", str(r.pubkey)); put("since", JsonPrimitive(r.since))
                 put("username", JsonPrimitive(r.username)); put("verified", JsonPrimitive(r.verified)); put("failed", JsonPrimitive(r.failed))
+                put("vouches_by", JsonArray(r.vouchesBy.map { v -> buildJsonObject { put("pubkey", JsonPrimitive(v.pubkey)); put("name", JsonPrimitive(v.name)); put("at", JsonPrimitive(v.at)) } }))
             }
         }))
     }

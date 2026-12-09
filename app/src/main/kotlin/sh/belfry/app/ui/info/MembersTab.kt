@@ -24,6 +24,7 @@ import sh.belfry.app.ui.nav.Routes
 import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.model.Actions
 import sh.belfry.core.model.adminWord
+import sh.belfry.core.model.groupReqs
 import sh.belfry.core.model.stewards
 import sh.belfry.core.model.Application
 import sh.belfry.core.model.Group
@@ -43,43 +44,31 @@ fun MembersTab(g: Group) {
     val session = LocalSession.current
     val nav = LocalNav.current
     val now = session.now()
-    val rows = remember(world, g.id) { world.memberRows(g.id) }
+    val rows0 = remember(world, g.id) { world.memberRows(g.id) }
     // who is a guest, an agent or a member: asked of the belfry again when the list opens
     LaunchedEffect(g.id) { session.recheckPeople(world.guestJoins(g.id).map { it.pubkey }) }
-    // a closed group's or channel's requests, the question and the answer (round 6, channels/closed-requests)
-    val reviewing = if (g.closed && (g.isPod || g.type == sh.belfry.core.model.ChannelType.CHANNEL) && world.canAdmin(g)) g.applications else emptyList()
-    var requestError by remember { mutableStateOf<String?>(null) }
-    val onRequestError: (Throwable) -> Unit = { e -> requestError = (e as? sh.belfry.core.engine.ActionException)?.message ?: "That did not work. Try again." }
-    var declining by remember { mutableStateOf<Application?>(null) }
+    // a closed group's or channel's requests as rows (UI-78, boards groups/request-post, -requests-accepted, -requests-failed):
+    // no buttons; a tap opens the request, a swipe answers it (Undo 8 s); people accepted here first, "Accepted by you"
+    val held by session.members.held.collectAsState()
+    val acceptedNow by session.members.accepted.collectAsState()
+    val hidden = held.map { it.key }.toSet()
+    val reviewing = remember(world, g.id, hidden) {
+        if (g.closed && (g.isPod || g.isEvent || g.type == sh.belfry.core.model.ChannelType.CHANNEL)) world.groupReqs(g, hidden) else emptyList()
+    }
+    val refused = remember(world, reviewing) { session.members.refused() }
+    val accepted = remember(world, g.id, held, acceptedNow) { session.members.acceptedHere(g.id, g.members) }
     var labelling by remember { mutableStateOf<MemberRow?>(null) }
 
+    sh.belfry.app.ui.people.UndoBar()
     if (reviewing.isNotEmpty()) {
         Text("${sh.belfry.core.model.Followers.asking(g)} · ${reviewing.size}", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = c.muted, modifier = Modifier.padding(bottom = 6.dp))
-        reviewing.forEach { a ->
-            InfoCard(Modifier.padding(bottom = 10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(world.face(a.pubkey), size = 28.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Text(world.displayName(a.pubkey), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    Text(ChatFormat.short(world, a.at, now), fontSize = 12.sp, color = c.muted)
-                }
-                if (!g.prompt.isNullOrBlank()) Hint(g.prompt ?: "", Modifier.padding(top = 8.dp))
-                Row(Modifier.padding(top = 6.dp).height(IntrinsicSize.Min)) {
-                    Box(Modifier.width(3.dp).fillMaxHeight().background(c.line))
-                    Spacer(Modifier.width(10.dp))
-                    Text(a.answer.ifBlank { "(no answer)" }, fontSize = 15.sp, lineHeight = 21.sp)
-                }
-                Spacer(Modifier.height(10.dp))
-                ActionGroup {
-                    BusyRow("Accept", { requestError = null; session.members.decideGroupRequest(g, a.pubkey, true) }, icon = BelfryIcons.Check, onError = onRequestError, modifier = Modifier.testTag("request-accept"))
-                    ActionRow("Decline", { declining = a }, icon = BelfryIcons.Close, danger = true)
-                }
-            }
-        }
-        requestError?.let { ErrorLine(it, Modifier.padding(bottom = 8.dp)) }
-        SectionTitle("${sh.belfry.core.model.Followers.title(g)} · ${g.members.size}")
+        reviewing.forEach { r -> sh.belfry.app.ui.people.RequestRow(r, refused[r.key]) }
+        Spacer(Modifier.height(10.dp))
     }
+    if (reviewing.isNotEmpty() || accepted.isNotEmpty()) SectionTitle("${sh.belfry.core.model.Followers.title(g)} · ${g.members.size + accepted.count { it.pubkey !in g.members }}")
+    accepted.forEach { sh.belfry.app.ui.people.AcceptedRow(it) }
 
+    val rows = rows0.filter { r -> accepted.none { it.pubkey == r.pubkey } }
     // (no line when nobody shares their city: web 802be45, Xavier 2026-11-23)
     if (rows.isEmpty()) {
         EmptyState(if (sh.belfry.core.model.Followers.followsIt(g)) "No followers yet" else "No members yet", icon = BelfryIcons.Users)
@@ -122,18 +111,6 @@ fun MembersTab(g: Group) {
     }
     Spacer(Modifier.height(24.dp))
 
-    declining?.let { a ->
-        ConfirmSheet(
-            "Decline ${world.displayName(a.pubkey)}?", "Decline",
-            onConfirm = {
-                requestError = null
-                try { session.members.decideGroupRequest(g, a.pubkey, false) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { onRequestError(e) }
-                declining = null
-            },
-            onDismiss = { declining = null },
-            message = "They are told nothing; they can ask again.",
-        )
-    }
     labelling?.let { r ->
         BelfrySheet({ labelling = null }, title = "Labels for ${r.name}") {
             LabelEditor(g.id, r, vocab = rows.flatMap { it.labels }.distinct().sorted()) { labelling = null }

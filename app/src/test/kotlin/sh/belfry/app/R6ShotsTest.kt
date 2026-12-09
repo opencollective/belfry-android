@@ -13,6 +13,8 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
 import org.junit.Test
 import sh.belfry.app.push.PushState
 import sh.belfry.app.ui.cards.ApplyBody
@@ -129,7 +131,10 @@ class R6ShotsTest : DemoShots() {
         val g = world.group(Demo.TOOLS)!!
         assertEquals(1, g.applications.size)
         demoShot("channel-closed-requests") { ChannelPlaceScreen(Demo.TOOLS, ChannelPlaceKey.MEMBERS) }
-        compose.onNodeWithTag("request-accept").performClick()
+        // UI-78: no buttons in the list; the row's long-press menu (= the swipe right) accepts, Undo 8 s, then it goes
+        compose.onNode(androidx.compose.ui.test.hasTestTag("request-g:${Demo.TOOLS}:${Demo.lena.pubkey}")).performTouchInput { longClick() }
+        compose.onNodeWithTag("request-g:${Demo.TOOLS}:${Demo.lena.pubkey}-accept").performClick()
+        session.members.flushHeld()
         compose.waitUntil(10_000) { settle(); world.group(Demo.TOOLS)!!.applications.isEmpty() }
         assertTrue(Demo.lena.pubkey in world.group(Demo.TOOLS)!!.members)
     }

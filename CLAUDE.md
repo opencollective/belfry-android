@@ -219,6 +219,19 @@ minSdk 26, JDK 17.
   (`withoutQueued`), except a row the belfry marks `failed` (only `/applications` answers before its work; its failure wins). A group's is its 9000 / 9001 with `h` + `p` (shown at once); a refused one shows nothing, the request is
   back. `decided` / `not_found` / `in_already` / `no_request` count as sent (`Outbox.httpOutcome(…, path)`). `BelfryRequest.failed`
   (the belfry could not carry it out) is read; its mark waits for the board.
+- Requests as rows (UI-78, ONB-84; Home canvas row "Accept / Decline are instant", note n-home-instant; the web's
+  src/core/requests.ts + src/ui/Requests.tsx at chat effd96a / bca4d9e): every rule and word in `core/model/Requests.kt` (`Req`,
+  `ReqKind`, `RequestText`, `World.personReq / agentReq / groupReq / waitingReqs / groupReqs`, keys `p:<id>` / `a:<id>` /
+  `g:<group>:<pubkey>`). No buttons in a list: `ui/people/Requests.kt` `RequestRow` (a `SwipeRow`: right = Accept / "Let in" green,
+  left = Decline red, long press = both) opens `RequestScreen` (`Routes.request(key)`: Accept / Decline, the error line's space
+  kept). **A decision is held 8 s for Undo** (`MembersService.decide(req, approve, now)` → `held`, `undo`, `flushHeld` on
+  `Session.background()`; `undoMs` is the seam): only when Undo lapses does it go to the outbox (the UI-71 calls; an event's
+  request = its own 9000 / 9001). Accepted people show at once (`acceptedHere`, `kept-accepted`, a day; `AcceptedRow`: no mark while
+  held, clock while queued, one tick once sent). A refused decision = its FAILED outbox item (`refused()`): the red ! line, Try
+  again (`now = true`) / Discard (`discardRefusal`). The 👍 chip = `vouch(req, on)` (belfry: `POST /applications {vouch}`; a group:
+  its 1985 label), long press `VouchWhoSheet` from `vouches_by`. `UndoBar` at the bottom of Members and inline in a group's Members
+  tab. Stage 2 (requests as messages in `joining`, replies, other emoji) is not built. Tests `RequestsUndoTest` (core),
+  `RequestsTest` (app), pictures `RequestsShotsTest` (by hand).
 - Kept lists (UI-72 "Local first"): what the belfry answers to a read a screen draws from is kept in the session's `Store`
   (per account already: no `Slots.key`) and the screen shows it at once, refreshing behind it; a refresh with no answer keeps
   it silently (an error shows only on an empty screen). `core/engine/Kept.kt` holds the keys and writes each list in the

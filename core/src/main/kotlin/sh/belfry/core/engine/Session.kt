@@ -1598,7 +1598,10 @@ class Session(
     @Volatile private var caughtUp = false
 
     /** The app went to the background: quiet sockets are no longer asked (the system decides now). */
-    fun background() { connections.foreground = false }
+    fun background() { connections.foreground = false; members.flushHeld() }
+
+    /** Work that outlives a screen (a decision held for Undo, UI-78), on the session's scope. */
+    internal fun launch(block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit): kotlinx.coroutines.Job = scope.launch(block = block)
 
     /**
      * The device's connectivity changed (online or not; also a new network while online, Wi-Fi to

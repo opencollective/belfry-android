@@ -112,6 +112,9 @@ object Routes {
     const val BRANDING = "branding"
     /** Everyone in the community. */
     const val MEMBERS = "members"
+    /** A request to join on its own (UI-78, board home/members-request-open): [key] is its `Req.key` (`p:<id>`, `a:<id>`, `g:<group>:<pubkey>`). */
+    const val REQUEST = "request/{key}"
+    fun request(key: String) = "request/${enc(key)}"
     /** Direct messages and e-mail: the list. */
     const val MESSAGES = "messages"
     const val CONVERSATION = "conversation/{conv}"

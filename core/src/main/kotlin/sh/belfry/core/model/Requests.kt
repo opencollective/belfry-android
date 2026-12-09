@@ -1,0 +1,221 @@
+package sh.belfry.core.model
+
+import sh.belfry.core.net.AgentRequest
+import sh.belfry.core.net.BelfryRequest
+import sh.belfry.core.net.MembershipSettings
+import sh.belfry.core.net.Voucher
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+// Requests to join as rows (UI-78, ONB-84; Home canvas "Accept / Decline are instant", boards home/members-request-post,
+// -request-open, -request-swipe, -request-undo, home/members-accepted, -accepted-offline, -failed, home/members-vouch-who,
+// groups/request-post, groups/requests-accepted, -failed): a port of the web's src/ui/Requests.tsx `Req` (open-belfry/chat
+// effd96a, bca4d9e). One row for every kind of request (the belfry, an agent, a group, an event): who, what they ask,
+// what they wrote, the 👍 chip; no buttons in a list. The row opens the request (Accept / Decline live there); a swipe is
+// the shortcut; a decision is held 8 s for Undo before it goes to the outbox.
+
+/** What a request asks for: the belfry, an agent, a group (pod or channel), an event's chat. */
+enum class ReqKind { PERSON, AGENT, GROUP, EVENT }
+
+/** The 👍 chip of a request (ONB-84): a vouch is a 👍. */
+data class VouchInfo(val count: Int, val mine: Boolean, val needs: Int?, val who: List<Voucher>, val can: Boolean)
+
+/** One request, whatever it asks for (the same row and the same opened screen for all). */
+data class Req(
+    /** The decision's key: `p:<id>`, `a:<id>`, `g:<group>:<pubkey>`; also its route. */
+    val key: String,
+    val kind: ReqKind,
+    val name: String,
+    val pubkey: String?,
+    /** "Asks to join Riverside Commons", "Asks to be your agent", "Asks to follow #Tool library". */
+    val asks: String,
+    /** The opened screen's subtitle: "to join Riverside Commons". */
+    val to: String,
+    /** Unix seconds; 0 = unknown. */
+    val at: Long,
+    val say: String,
+    /** A group's question, above the answer. */
+    val prompt: String? = null,
+    /** Under the name on the opened request: "@lina · lina@example.org" (stewards), the guest line. */
+    val extra: List<String> = emptyList(),
+    val vouch: VouchInfo? = null,
+    val canDecide: Boolean,
+    /** An agent asking to be MY agent: "Let in" / "Let it in as my agent". */
+    val forMe: Boolean = false,
+    /** A group's request: the group and the applicant (for the decision). */
+    val groupId: String? = null,
+    /** A belfry request's id, an agent request's id. */
+    val id: Int = 0,
+) {
+    val isAgent: Boolean get() = kind == ReqKind.AGENT
+}
+
+object Requests {
+    const val UNDO_MS = 8000L
+    const val ACCEPTED_KEEP_S = 86400L
+
+    fun personKey(id: Int) = "p:$id"
+    fun agentKey(id: Int) = "a:$id"
+    fun groupKey(groupId: String, pubkey: String) = "g:$groupId:$pubkey"
+    /** A group key's group and applicant, else null. */
+    fun groupOf(key: String): Pair<String, String>? {
+        if (!key.startsWith("g:")) return null
+        val rest = key.removePrefix("g:")
+        val at = rest.lastIndexOf(':')
+        if (at <= 0) return null
+        return rest.substring(0, at) to rest.substring(at + 1)
+    }
+
+    /** The outbox `d` of a belfry / agent decision (Outbox.DECIDE_KIND items), from its key. */
+    fun decidesOf(key: String): String? = when {
+        key.startsWith("p:") -> "application:" + key.removePrefix("p:")
+        key.startsWith("a:") -> "agent-request:" + key.removePrefix("a:")
+        else -> null
+    }
+
+    /** A belfry list's time ("2026-11-19", "2026-11-19 10:00:00", ISO) as unix seconds; 0 when unreadable. */
+    fun seconds(s: String): Long {
+        val t = s.trim()
+        if (t.isEmpty()) return 0
+        return try { OffsetDateTime.parse(t).toEpochSecond() } catch (e: Exception) {
+            try { Instant.parse(t).epochSecond } catch (e2: Exception) {
+                try { LocalDateTime.parse(t.replace(' ', 'T')).toEpochSecond(ZoneOffset.UTC) } catch (e3: Exception) {
+                    try { LocalDate.parse(t.take(10)).atStartOfDay().toEpochSecond(ZoneOffset.UTC) } catch (e4: Exception) { 0 }
+                }
+            }
+        }
+    }
+}
+
+/** Every word of the requests (the boards' and the web's). */
+object RequestText {
+    fun waiting(n: Int) = "Waiting for you · $n"
+    const val ACCEPT = "Accept"
+    const val DECLINE = "Decline"
+    /** An agent's swipe right (n-home-instant: "For an agent, swipe right reads "Let in""). */
+    const val LET_IN = "Let in"
+    const val LET_IN_MY_AGENT = "Let it in as my agent"
+    const val TITLE = "Request"
+    const val GONE = "This request is answered or gone."
+    const val NO_ANSWER = "(no answer)"
+    const val ACCEPTED_BY_YOU = "Accepted by you"
+    const val NOT_SENT = "Not sent yet."
+    const val AT_BELFRY = "At the belfry, being checked."
+    const val SAVED = "Saved on this device"
+    const val REFUSED_STEP = "Refused by the belfry"
+    const val DID_NOT_GO = "Your answer did not go through. Try again."
+    const val TRY_AGAIN = "Try again"
+    const val DISCARD = "Discard"
+    const val NOBODY = "Nobody has vouched yet."
+    const val WHO_LATER = "Who vouched shows once the belfry tells."
+    const val TAKE_BACK = "Take back my vouch"
+    const val VOUCH = "👍 Vouch"
+    const val VOUCH_TOO = "👍 Vouch too"
+    const val YOU = "You"
+
+    fun openLabel(r: Req) = "${r.name}, ${r.asks}. Open the request"
+    fun acceptWord(r: Req) = if (r.isAgent) LET_IN else ACCEPT
+    fun acceptButton(r: Req) = if (r.isAgent && r.forMe) LET_IN_MY_AGENT else ACCEPT
+    fun acceptLabel(r: Req) = if (r.isAgent) "Let ${r.name} in" else "Accept ${r.name}"
+    fun declineLabel(r: Req) = "Decline ${r.name}"
+
+    /** The Undo bar's line: "Lina Moreau accepted", "Scout let in as your agent", "Scout declined". */
+    fun undoLine(r: Req, approve: Boolean) = r.name + " " + when {
+        !approve -> "declined"
+        r.isAgent -> "let in as your agent"
+        else -> "accepted"
+    }
+    fun undoButton(secondsLeft: Int) = "Undo · $secondsLeft"
+    fun undoLabel(secondsLeft: Int) = "Undo, $secondsLeft seconds left"
+
+    fun refusedTitle(approve: Boolean) = if (approve) "Could not be accepted" else "Could not be declined"
+    fun refusedWhat(r: Req) = r.name + " · " + r.asks.lowercase(Locale.ROOT)
+
+    fun needs(n: Int) = "Needs $n to join"
+    fun chip(n: Int) = if (n > 0) "👍 $n" else "👍"
+    fun chipLabel(v: VouchInfo): String {
+        val n = v.count
+        var s = "👍 $n: " + (if (n == 1) "a vouch" else "$n vouches") + (if (v.mine) ", yours among them" else "") + ". "
+        if (v.can) s += "Tap to " + (if (v.mine) "take back your vouch" else "vouch") + ". "
+        return s + "Long press to see who"
+    }
+    fun sheetTitle(n: Int) = "👍 $n " + if (n == 1) "vouch" else "vouches"
+    fun sheetSub(r: Req) = r.name + " " + r.asks.lowercase(Locale.ROOT) + (r.vouch?.needs?.let { " · needs $it" } ?: "")
+    fun sheetButton(v: VouchInfo) = when { v.mine -> TAKE_BACK; v.count > 0 -> VOUCH_TOO; else -> VOUCH }
+
+    private val WHEN = DateTimeFormatter.ofPattern("EEE HH:mm", Locale.ENGLISH)
+    /** "Tue 10:12" (board home/members-vouch-who); "" for a vouch from before the belfry kept the time. */
+    fun vouchedAt(at: Long, zone: java.time.ZoneId): String = if (at <= 0) "" else WHEN.format(Instant.ofEpochSecond(at).atZone(zone))
+}
+
+/** A request to join the belfry as a row. */
+fun World.personReq(p: BelfryRequest, m: MembershipSettings, community: String): Req {
+    val admin = isCommunityAdmin
+    val guest = if (p.isGuest) {
+        var s = "Guest"
+        if (p.channels.isNotEmpty()) s += " in " + p.channels.joinToString(", ") { id -> group(id)?.takeIf { it.named }?.let { "#" + it.name } ?: "a channel" }
+        if (p.since.length >= 10) s += " since " + p.since.take(10)
+        if (p.inviter.isNotEmpty()) s += ", invited by " + p.inviter
+        s
+    } else null
+    val first = listOfNotNull(p.username.takeIf { it.isNotEmpty() }?.let { "@$it" }, p.email?.takeIf { admin && it.isNotEmpty() }).joinToString(" · ")
+    val who = p.vouchesBy.ifEmpty { if (p.vouched) listOf(Voucher(me, "", 0)) else emptyList() }
+    return Req(
+        Requests.personKey(p.id), ReqKind.PERSON, p.name.ifEmpty { "Someone" }, p.pubkey,
+        "Asks to join $community", "to join $community", Requests.seconds(p.created), p.motivation,
+        extra = listOfNotNull(first.takeIf { it.isNotEmpty() }, guest),
+        vouch = VouchInfo(maxOf(p.vouches, who.size), p.vouched, if (m.accept == "vouches") m.vouches else null, who, can = !isGuest(me) && !isAgent(me)),
+        canDecide = admin, id = p.id,
+    )
+}
+
+/** An agent asking to join as a row (belfry admins). */
+fun agentReq(a: AgentRequest): Req = Req(
+    Requests.agentKey(a.id), ReqKind.AGENT, a.name.ifEmpty { "An agent" }, a.pubkey,
+    if (a.forMe) "Asks to be your agent" else "Asks to join as an agent", if (a.forMe) "to be your agent" else "to join as an agent",
+    Requests.seconds(a.created), a.about, canDecide = true, forMe = a.forMe, id = a.id,
+)
+
+/** A request to join group G (a pod, a closed channel, an event's chat) as a row. */
+fun World.groupReq(g: Group, a: Application): Req {
+    val label = if (g.isPod || g.isEvent) g.name else "#" + g.name
+    val verb = if (g.isPod || g.isEvent) "join" else "follow"
+    val vouchers = if (g.vouches > 0) vouchesFor(g, a) else emptyList()
+    return Req(
+        Requests.groupKey(g.id, a.pubkey), if (g.isEvent) ReqKind.EVENT else ReqKind.GROUP, displayName(a.pubkey), a.pubkey,
+        "Asks to $verb $label", "to $verb $label", a.at, a.answer, prompt = g.prompt?.takeIf { it.isNotBlank() },
+        vouch = if (g.vouches > 0) VouchInfo(
+            vouchers.size, me in vouchers, g.vouches, vouchers.map { Voucher(it, displayName(it), vouchLabels()[a.ev.id]?.get(it)?.second ?: 0) },
+            can = me in g.members && a.pubkey != me && !isGuest(me) && !isAgent(me),
+        ) else null,
+        canDecide = canAdmin(g), groupId = g.id,
+    )
+}
+
+/**
+ * Everything waiting for me (Members' "Waiting for you"), newest first, without what is HIDDEN (decisions held for Undo or
+ * waiting in the outbox). Belfry requests: [people] as the belfry listed them; agents: belfry admins only; groups: those I
+ * may act on ([groupRequests]).
+ */
+fun World.waitingReqs(people: List<BelfryRequest>, agents: List<AgentRequest>, m: MembershipSettings, community: String, hidden: Set<String>): List<Req> = (
+    people.map { personReq(it, m, community) } +
+        (if (isCommunityAdmin) agents.map { agentReq(it) } else emptyList()) +
+        groupRequests().flatMap { x -> x.list.map { groupReq(x.group, it) } }
+    ).filter { it.key !in hidden }.sortedByDescending { it.at }
+
+/** A group's requests as rows (its Followers / Members screen), without the HIDDEN ones. */
+fun World.groupReqs(g: Group, hidden: Set<String>): List<Req> = groupRequestsFor(g).map { groupReq(g, it) }.filter { it.key !in hidden }
+
+/** Someone I accepted here lately: in the people list at once, "Accepted by you" (boards home/members-accepted, groups/requests-accepted). */
+data class AcceptedHere(val key: String, val name: String, val pubkey: String?, val group: String?, val at: Long)
+
+/** The mark on an accepted row: none while Undo runs, the clock while queued, one tick once sent (until they are in). */
+enum class AcceptedMark { NONE, CLOCK, ONE }
+
+/** A decision the belfry refused (its outbox item, FAILED): the row is back with the red mark and its line. */
+data class RefusedDecision(val key: String, val approve: Boolean, val why: String, val localId: String)

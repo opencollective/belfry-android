@@ -1,0 +1,415 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
+package sh.belfry.app.ui.people
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import sh.belfry.app.ui.chat.ChatFormat
+import sh.belfry.app.ui.chat.SendMarkButton
+import sh.belfry.app.ui.chat.SendMarkGlyph
+import sh.belfry.app.ui.chat.face
+import sh.belfry.app.ui.kit.Avatar
+import sh.belfry.app.ui.kit.BackButton
+import sh.belfry.app.ui.kit.BelfryIcons
+import sh.belfry.app.ui.kit.BelfrySheet
+import sh.belfry.app.ui.kit.BusyButton
+import sh.belfry.app.ui.kit.ButtonKind
+import sh.belfry.app.ui.kit.Hairline
+import sh.belfry.app.ui.kit.LinkText
+import sh.belfry.app.ui.kit.SwipeAct
+import sh.belfry.app.ui.kit.SwipeRow
+import sh.belfry.app.ui.kit.TopBar
+import sh.belfry.app.ui.nav.LocalNav
+import sh.belfry.app.ui.nav.LocalSession
+import sh.belfry.app.ui.nav.LocalWorld
+import sh.belfry.app.ui.nav.Routes
+import sh.belfry.app.ui.theme.Belfry
+import sh.belfry.core.model.AcceptedHere
+import sh.belfry.core.model.AcceptedMark
+import sh.belfry.core.model.RefusedDecision
+import sh.belfry.core.model.Req
+import sh.belfry.core.model.RequestText
+import sh.belfry.core.model.Requests
+import sh.belfry.core.model.World
+import sh.belfry.core.model.groupReq
+import sh.belfry.core.model.waitingReqs
+import sh.belfry.core.outbox.SendMark
+
+// Requests to join as rows (UI-78, ONB-84; Home canvas row "Accept / Decline are instant", note n-home-instant; the web's
+// src/ui/Requests.tsx at open-belfry/chat effd96a / bca4d9e). Every rule and word is core `model/Requests.kt`.
+
+private val ACCEPT_GREEN = Color(0xFF2E9E4F)
+private val DECLINE_RED = Color(0xFFE5352B)
+private val MINE_BLUE = Color(0xFF2F7BE6)
+private val FAILED_RED = Color(0xFFB3261E)
+private val FAILED_RED_DARK = Color(0xFFFF6961)
+
+/** Members' "Waiting for you · N" (board home/members-request-post): one row per request, newest first; nothing when nothing waits. */
+@Composable
+fun RequestSections() {
+    val c = Belfry.colors
+    val world = LocalWorld.current
+    val session = LocalSession.current
+    val people by session.members.requests.collectAsState()
+    val agents by session.members.agentRequests.collectAsState()
+    val membership by session.members.membership.collectAsState()
+    val held by session.members.held.collectAsState()
+    val hidden = held.map { it.key }.toSet()
+    val list = remember(world, people, agents, membership, hidden) { world.waitingReqs(people, agents, membership, session.community.name, hidden) }
+    val refused = remember(world, list) { session.members.refused() }
+    if (list.isEmpty()) return
+    Column(Modifier.fillMaxWidth().testTag("requests")) {
+        Text(
+            RequestText.waiting(list.size), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.muted,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp).testTag("requests-title"),
+        )
+        for (r in list) RequestRow(r, refused[r.key])
+    }
+}
+
+/**
+ * One request (boards home/members-request-post, groups/request-post): who, what they ask and when, a ›, what they wrote,
+ * the 👍 chip ("Needs N to join" beside it), the red line of a refused answer. No buttons: a tap opens the request; for
+ * whoever decides, swipe right = Accept (green), left = Decline (red), let go and it is done, Undo for 8 s; a long press
+ * gives both as a menu (and to TalkBack).
+ */
+@Composable
+fun RequestRow(r: Req, refused: RefusedDecision?) {
+    val c = Belfry.colors
+    val world = LocalWorld.current
+    val session = LocalSession.current
+    val nav = LocalNav.current
+    var error by remember { mutableStateOf<String?>(null) }
+    val onError: (Throwable) -> Unit = { error = it.message ?: "That did not work. Try again." }
+    val leading = if (r.canDecide) listOf(SwipeAct("accept", RequestText.acceptWord(r), BelfryIcons.Check, ACCEPT_GREEN, leaves = true, label = RequestText.acceptLabel(r)) { session.members.decide(r, true) }) else emptyList()
+    val trailing = if (r.canDecide) listOf(SwipeAct("decline", RequestText.DECLINE, BelfryIcons.Close, DECLINE_RED, leaves = true, label = RequestText.declineLabel(r)) { session.members.decide(r, false) }) else emptyList()
+    Column(Modifier.fillMaxWidth()) {
+        SwipeRow(
+            leading, trailing, onOpen = { nav.go(Routes.request(r.key)) }, openLabel = RequestText.openLabel(r),
+            tag = "request-${r.key}", onError = onError,
+        ) { _ ->
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).testTag("request-row")) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ReqFace(world, r, 36)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(r.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                            if (r.isAgent) { Spacer(Modifier.width(6.dp)); AgentChip() }
+                        }
+                        val time = if (r.at > 0) " · " + ChatFormat.short(world, r.at, session.now()) else ""
+                        Text(r.asks + time, fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Icon(BelfryIcons.Chevron, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
+                }
+                if (r.say.isNotEmpty()) LinkText(r.say, fontSize = 15.sp, color = c.text, modifier = Modifier.padding(top = 6.dp))
+                if (r.vouch != null) VouchLine(r, Modifier.padding(top = 8.dp))
+                RefusedLine(r, refused)
+                error?.let { Text(it, fontSize = 14.sp, color = c.danger, modifier = Modifier.padding(top = 6.dp)) }
+            }
+        }
+        Hairline(Modifier.padding(start = 16.dp))
+    }
+}
+
+@Composable
+private fun AgentChip() {
+    val c = Belfry.colors
+    Text("agent", fontSize = 12.sp, color = c.muted, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(c.surface2).padding(horizontal = 6.dp, vertical = 1.dp))
+}
+
+@Composable
+private fun ReqFace(world: World, r: Req, size: Int) {
+    val pk = r.pubkey
+    if (pk != null) { Avatar(world.face(pk), size = size.dp); return }
+    val c = Belfry.colors
+    Box(Modifier.size(size.dp).clip(CircleShape).background(c.surface2), contentAlignment = Alignment.Center) {
+        Text((r.name.trim().firstOrNull() ?: '?').uppercaseChar().toString(), fontSize = (size * 0.42f).sp, fontWeight = FontWeight.SemiBold, color = c.text)
+    }
+}
+
+/** The 👍 chip and "Needs N to join" (ONB-84). */
+@Composable
+private fun VouchLine(r: Req, modifier: Modifier = Modifier) {
+    val v = r.vouch ?: return
+    val c = Belfry.colors
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        VouchChip(r)
+        v.needs?.let { Spacer(Modifier.width(8.dp)); Text(RequestText.needs(it), fontSize = 13.sp, color = c.muted) }
+    }
+}
+
+/** "👍 N": a tap vouches (or takes it back); a long press shows who vouched and when (board home/members-vouch-who). */
+@Composable
+private fun VouchChip(r: Req) {
+    val v = r.vouch ?: return
+    val c = Belfry.colors
+    val session = LocalSession.current
+    val scope = rememberCoroutineScope()
+    var who by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val toggle: () -> Unit = {
+        if (!busy) {
+            busy = true; error = null
+            scope.launch {
+                try { session.members.vouch(r, !v.mine) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = e.message ?: "That did not work. Try again." }
+                busy = false
+            }
+        }
+    }
+    val ink = if (v.mine) MINE_BLUE else c.text
+    Text(
+        RequestText.chip(v.count), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = ink,
+        modifier = Modifier.clip(RoundedCornerShape(50))
+            .background(if (v.mine) MINE_BLUE.copy(alpha = 0.12f) else c.bg)
+            .border(1.dp, if (v.mine) MINE_BLUE else c.line, RoundedCornerShape(50))
+            .combinedClickable(
+                enabled = !busy, role = Role.Button,
+                onClickLabel = if (v.can) (if (v.mine) "Take back your vouch" else "Vouch") else "See who vouched",
+                onClick = { if (v.can) toggle() else who = true },
+                onLongClickLabel = "See who vouched", onLongClick = { who = true },
+            )
+            .semantics { contentDescription = RequestText.chipLabel(v) }
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .testTag("vouch-chip"),
+    )
+    error?.let { Spacer(Modifier.width(8.dp)); Text(it, fontSize = 13.sp, color = c.danger) }
+    if (who) VouchWhoSheet(r, onDismiss = { who = false }, onToggle = { who = false; toggle() })
+}
+
+@Composable
+private fun VouchWhoSheet(r: Req, onDismiss: () -> Unit, onToggle: () -> Unit) {
+    val v = r.vouch ?: return
+    val c = Belfry.colors
+    val world = LocalWorld.current
+    BelfrySheet(onDismiss, title = RequestText.sheetTitle(v.count), modifier = Modifier.testTag("vouch-who")) {
+        Text(RequestText.sheetSub(r), fontSize = 14.sp, color = c.muted, modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp))
+        if (v.who.isEmpty()) {
+            Text(if (v.count > 0) RequestText.WHO_LATER else RequestText.NOBODY, fontSize = 15.sp, color = c.muted, modifier = Modifier.padding(16.dp))
+        } else for (w in v.who) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("vouch-who-row"), verticalAlignment = Alignment.CenterVertically) {
+                Avatar(world.face(w.pubkey), size = 32.dp)
+                Spacer(Modifier.width(12.dp))
+                val name = if (w.pubkey == world.me) RequestText.YOU else world.realName(w.pubkey).ifEmpty { w.name }.ifEmpty { world.displayName(w.pubkey) }
+                Text(name, fontSize = 16.sp, color = c.text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(RequestText.vouchedAt(w.at, world.ctx.zone), fontSize = 14.sp, color = c.muted)
+            }
+        }
+        if (v.can) {
+            BusyButton(RequestText.sheetButton(v), onClick = { onToggle() }, modifier = Modifier.fillMaxWidth().padding(16.dp).testTag("vouch-who-toggle"))
+        }
+    }
+}
+
+/**
+ * A refused answer (boards home/members-failed, groups/requests-failed): the red ! and "Could not be accepted" / "…declined".
+ * The mark opens why ("Saved on this device" ✓, "Refused by the belfry" with the reason), with Try again and Discard.
+ */
+@Composable
+private fun RefusedLine(r: Req, refused: RefusedDecision?, keep: Boolean = false) {
+    val c = Belfry.colors
+    if (refused == null) {
+        // the opened request keeps the line's space, so nothing moves when it appears (UI-77)
+        if (keep) Spacer(Modifier.heightIn(min = 22.dp).padding(top = 6.dp).semantics { liveRegion = LiveRegionMode.Polite })
+        return
+    }
+    var open by remember { mutableStateOf(false) }
+    val red = if (c.isDark) FAILED_RED_DARK else FAILED_RED
+    val title = RequestText.refusedTitle(refused.approve)
+    Row(Modifier.padding(top = 6.dp).heightIn(min = 22.dp).testTag("request-refused"), verticalAlignment = Alignment.CenterVertically) {
+        SendMarkButton(SendMark.FAILED, "Refused. Show details", c.muted, onClick = { open = true }, tag = "request-refused-mark")
+        Spacer(Modifier.width(6.dp))
+        Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = red)
+    }
+    if (open) RefusedSheet(r, refused, onDismiss = { open = false })
+}
+
+@Composable
+private fun RefusedSheet(r: Req, refused: RefusedDecision, onDismiss: () -> Unit) {
+    val c = Belfry.colors
+    val session = LocalSession.current
+    BelfrySheet(onDismiss, title = RequestText.refusedTitle(refused.approve), modifier = Modifier.testTag("request-refused-sheet")) {
+        Text(RequestText.refusedWhat(r), fontSize = 14.sp, color = c.muted, modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp))
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(BelfryIcons.Check, contentDescription = null, tint = c.text, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(RequestText.SAVED, fontSize = 15.sp, color = c.text)
+        }
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.Top) {
+            SendMarkGlyph(SendMark.FAILED, c.muted, big = true, modifier = Modifier.padding(top = 2.dp))
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(RequestText.REFUSED_STEP, fontSize = 15.sp, color = c.text)
+                Text(refused.why, fontSize = 14.sp, color = c.muted)
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (r.canDecide) BusyButton(RequestText.TRY_AGAIN, onClick = { session.members.decide(r, refused.approve, now = true); onDismiss() }, small = true, modifier = Modifier.testTag("request-retry"))
+            BusyButton(RequestText.DISCARD, onClick = { session.members.discardRefusal(refused.key); onDismiss() }, kind = ButtonKind.Ghost, small = true, modifier = Modifier.testTag("request-discard"))
+        }
+    }
+}
+
+/** "Lina Moreau accepted · Undo · 8": the newest decision held for Undo, counting down (board home/members-request-undo). */
+@Composable
+fun UndoBar(modifier: Modifier = Modifier) {
+    val session = LocalSession.current
+    val held by session.members.held.collectAsState()
+    val h = held.lastOrNull() ?: return
+    var nowMs by remember(h.key) { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(h.key) { while (true) { delay(250); nowMs = System.currentTimeMillis() } }
+    val left = ((h.until - nowMs + 999) / 1000).toInt().coerceIn(1, (Requests.UNDO_MS / 1000).toInt())
+    Row(
+        modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+            .background(Color(0xFF1C1C1E)).padding(start = 16.dp, end = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }.testTag("undo-bar"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(h.line, fontSize = 15.sp, color = Color.White, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(
+            RequestText.undoButton(left), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF7FB2FF),
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { session.members.undo(h.key) }
+                .semantics { contentDescription = RequestText.undoLabel(left) }.padding(horizontal = 12.dp, vertical = 12.dp).testTag("undo-button"),
+        )
+    }
+}
+
+/**
+ * Someone accepted here (boards home/members-accepted, -accepted-offline, home/members-request-undo, groups/requests-accepted):
+ * their name, "Accepted by you", and the mark: none while Undo runs, the clock while the answer waits to be sent, one tick at
+ * the belfry until they are in for real.
+ */
+@Composable
+fun AcceptedRow(a: AcceptedHere) {
+    val c = Belfry.colors
+    val world = LocalWorld.current
+    val session = LocalSession.current
+    var details by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("accepted-row"), verticalAlignment = Alignment.CenterVertically) {
+        val pk = a.pubkey
+        if (pk != null) Avatar(world.face(pk), size = 40.dp) else Box(Modifier.size(40.dp).clip(CircleShape).background(c.surface2), contentAlignment = Alignment.Center) {
+            Text((a.name.trim().firstOrNull() ?: '?').uppercaseChar().toString(), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.text)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(a.name.ifEmpty { pk?.let { world.displayName(it) } ?: "Someone" }, fontSize = 16.sp, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(RequestText.ACCEPTED_BY_YOU, fontSize = 13.sp, color = c.muted)
+        }
+        when (session.members.acceptedMark(a)) {
+            AcceptedMark.NONE -> {}
+            AcceptedMark.CLOCK -> SendMarkButton(SendMark.CLOCK, "Not sent yet. Show details", c.muted, onClick = { details = true }, tag = "accepted-mark")
+            AcceptedMark.ONE -> SendMarkButton(SendMark.ONE, "At the belfry, being checked. Show details", c.muted, onClick = { details = true }, tag = "accepted-mark")
+        }
+    }
+    if (details) {
+        BelfrySheet({ details = false }, title = a.name) {
+            Text(
+                if (session.members.acceptedMark(a) == AcceptedMark.CLOCK) RequestText.NOT_SENT else RequestText.AT_BELFRY,
+                fontSize = 15.sp, color = c.text, modifier = Modifier.padding(16.dp),
+            )
+        }
+    }
+}
+
+/**
+ * A request on its own (boards home/members-request-open, groups/request-thread; route [Routes.request]): "Request" with "to
+ * join …", who and when, the extra lines, the question and answer, the 👍 chip, Accept / Decline for whoever decides with the
+ * error line's space kept below them. Once decided (or gone) it goes back.
+ */
+@Composable
+fun RequestScreen(key: String) {
+    val c = Belfry.colors
+    val world = LocalWorld.current
+    val session = LocalSession.current
+    val nav = LocalNav.current
+    val people by session.members.requests.collectAsState()
+    val agents by session.members.agentRequests.collectAsState()
+    val membership by session.members.membership.collectAsState()
+    val held by session.members.held.collectAsState()
+    val hidden = held.map { it.key }.toSet()
+    val r = remember(world, people, agents, membership, hidden, key) {
+        Requests.groupOf(key)?.let { (gid, pk) ->
+            val g = world.group(gid)
+            g?.applications?.firstOrNull { it.pubkey == pk }?.let { world.groupReq(g, it) }?.takeIf { it.key !in hidden }
+        } ?: world.waitingReqs(people, agents, membership, session.community.name, hidden).firstOrNull { it.key == key }
+    }
+    val refused = remember(world, r) { session.members.refused() }
+    var error by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxSize().background(c.bg).testTag("request-screen")) {
+        TopBar(RequestText.TITLE, subtitle = r?.to, navigation = { BackButton { nav.back() } })
+        if (r == null) {
+            Text(RequestText.GONE, fontSize = 15.sp, color = c.muted, modifier = Modifier.padding(16.dp).testTag("request-gone"))
+            return@Column
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                ReqFace(world, r, 40)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(r.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        if (r.isAgent) { Spacer(Modifier.width(6.dp)); AgentChip() }
+                        if (r.at > 0) { Spacer(Modifier.width(8.dp)); Text(ChatFormat.time(world, r.at), fontSize = 13.sp, color = c.muted) }
+                    }
+                    for (x in r.extra) Text(x, fontSize = 13.sp, color = c.muted)
+                    r.prompt?.let { Text(it, fontSize = 14.sp, color = c.muted, modifier = Modifier.padding(top = 6.dp)) }
+                    if (r.say.isNotEmpty()) LinkText(r.say, fontSize = 16.sp, color = c.text, modifier = Modifier.padding(top = 4.dp))
+                    else if (r.prompt != null) Text(RequestText.NO_ANSWER, fontSize = 15.sp, color = c.muted, modifier = Modifier.padding(top = 4.dp))
+                    if (r.vouch != null) VouchLine(r, Modifier.padding(top = 10.dp))
+                    if (r.canDecide) {
+                        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            BusyButton(RequestText.acceptButton(r), onClick = { session.members.decide(r, true); nav.back() }, small = true, onError = { error = it.message }, modifier = Modifier.testTag("request-accept"))
+                            BusyButton(RequestText.DECLINE, onClick = { session.members.decide(r, false); nav.back() }, kind = ButtonKind.Ghost, small = true, onError = { error = it.message }, modifier = Modifier.testTag("request-decline"))
+                        }
+                        error?.let { Text(it, fontSize = 14.sp, color = c.danger, modifier = Modifier.padding(top = 6.dp)) }
+                        RefusedLine(r, refused[r.key], keep = error == null)
+                    } else RefusedLine(r, refused[r.key])
+                }
+            }
+        }
+    }
+}

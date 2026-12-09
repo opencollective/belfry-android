@@ -8,7 +8,14 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import sh.belfry.core.crypto.Random
+import sh.belfry.core.model.AcceptedHere
+import sh.belfry.core.model.AcceptedMark
 import sh.belfry.core.model.Actions
+import sh.belfry.core.model.RefusedDecision
+import sh.belfry.core.model.Req
+import sh.belfry.core.model.ReqKind
+import sh.belfry.core.model.RequestText
+import sh.belfry.core.model.Requests
 import sh.belfry.core.model.Agreement
 import sh.belfry.core.model.Application
 import sh.belfry.core.model.AttendeeList
@@ -61,6 +68,10 @@ import sh.belfry.core.nostr.parseJsonOrNull
 class MembersService internal constructor(private val s: Session) {
     private val world get() = s.world.value
     private val demo: Boolean get() = s.localOnly
+
+    // decisions held for Undo (UI-78; see [decide]): first, as the kept lists below leave them out
+    private class Holding(val held: Held, val go: suspend () -> Unit, val back: () -> Unit) { var job: kotlinx.coroutines.Job? = null }
+    private val holding = java.util.concurrent.ConcurrentHashMap<String, Holding>()
 
     private suspend fun <T> api(write: Boolean = true, block: suspend (MembersApi) -> T): T = s.apiCall(write) { block(MembersApi(it, s.signer)) }
     private suspend fun <T> events(write: Boolean = true, block: suspend (EventsApi) -> T): T = s.apiCall(write) { block(EventsApi(it, s.signer)) }
@@ -213,7 +224,8 @@ class MembersService internal constructor(private val s: Session) {
 
     /** The decisions still waiting in the outbox (UI-71): a refreshed list never puts their rows back. A refused one shows again. */
     private fun queuedDecisions(): Set<String> =
-        s.store.outbox().filter { it.status == sh.belfry.core.outbox.OutboxStatus.QUEUED }.mapNotNullTo(HashSet()) { it.decides }
+        s.store.outbox().filter { it.status == sh.belfry.core.outbox.OutboxStatus.QUEUED }.mapNotNullTo(HashSet()) { it.decides } +
+            holding.keys.mapNotNull { Requests.decidesOf(it) }
 
     /**
      * Accept / Decline (UI-71): instant and offline. The row leaves at once; the call waits in the outbox (signed when it
@@ -233,6 +245,25 @@ class MembersService internal constructor(private val s: Session) {
         return accepted
     }
 
+    /** The 👍 chip (ONB-84): vouch for R, or take it back (a belfry request through the belfry; a group's as its label). */
+    suspend fun vouch(r: Req, on: Boolean) {
+        when (r.kind) {
+            ReqKind.PERSON -> {
+                val p = _requests.value.firstOrNull { it.id == r.id } ?: throw ActionException("not_found", MembersApi.REQUEST_ERRORS.getValue("not_found"))
+                vouch(p, on)
+                // who vouched: mine at once (the belfry's own list says so at the next read)
+                setRequests(_requests.value.map { x ->
+                    if (x.id != p.id) x else x.copy(vouchesBy = x.vouchesBy.filter { it.pubkey != world.me } + if (on) listOf(sh.belfry.core.net.Voucher(world.me, "", s.now())) else emptyList())
+                })
+            }
+            else -> {
+                val g = r.groupId?.let { world.group(it) } ?: return
+                val a = g.applications.firstOrNull { it.pubkey == r.pubkey } ?: return
+                vouchInGroup(g, a, on)
+            }
+        }
+    }
+
     /** Let an agent in (or not), the same way as [decide]. */
     suspend fun decideAgent(r: AgentRequest, approve: Boolean) {
         if (!demo) s.queueApi(Outbox.DECIDE_AGENT, MembersApi.decideBody(r.id, approve), Outbox.DECIDE_KIND, listOf(listOf("d", "agent-request:${r.id}")))
@@ -246,9 +277,203 @@ class MembersService internal constructor(private val s: Session) {
      * is gone); a refusal shows the request again. The demo writes the 9000 / 9001 itself.
      */
     suspend fun decideGroupRequest(g: Group, pubkey: String, approve: Boolean) {
-        if (demo) { s.send(if (approve) Actions.admit(g.id, pubkey) else Actions.decline(g.id, pubkey)); return }
+        // an event's requests are answered on the event (the belfry refuses them with `event`): its own 9000 / 9001
+        if (demo || g.isEvent) { s.send(if (approve) Actions.admit(g.id, pubkey) else Actions.decline(g.id, pubkey)); return }
         s.queueApi(Outbox.DECIDE_GROUP, MembersApi.groupDecideBody(g.id, pubkey, approve), if (approve) 9000 else 9001, listOf(listOf("h", g.id), listOf("p", pubkey)))
     }
+
+    // ---- Undo, accepted here, refused (UI-78; boards home/members-request-swipe, -request-undo, home/members-accepted,
+    // -failed; the web's src/core/requests.ts hold / undoDecision / acceptedHere, chat effd96a) ----
+
+    /** A decision shown at once and held for Undo ([Requests.UNDO_MS]); only when Undo lapses does it go to the outbox. */
+    data class Held(val key: String, val line: String, val approve: Boolean, val until: Long)
+    private val _held = MutableStateFlow<List<Held>>(emptyList())
+    /** The decisions held for Undo, oldest first (the Undo bar shows the newest). */
+    val held: StateFlow<List<Held>> = _held
+    /** How long Undo lasts (8 s; a test seam, also for the app's tests). */
+    var undoMs: Long = Requests.UNDO_MS
+
+    private fun publishHeld() { _held.value = holding.values.map { it.held }.sortedBy { it.until } }
+
+    /**
+     * Accept or decline R (any kind): at once on screen. NOW (Try again on a refused one): straight to the outbox; otherwise
+     * held 8 s for Undo first, then queued. Leaving the app sends what is held ([flushHeld]); Undo sends nothing.
+     */
+    suspend fun decide(r: Req, approve: Boolean, now: Boolean = false) {
+        val g = r.groupId?.let { world.group(it) }
+        val go: suspend () -> Unit = {
+            when (r.kind) {
+                ReqKind.PERSON -> (_requests.value.firstOrNull { it.id == r.id } ?: heldRows[r.key])?.let { queueDecision(it, approve) }
+                ReqKind.AGENT -> (_agentRequests.value.firstOrNull { it.id == r.id } ?: heldAgents[r.key])?.let { queueAgentDecision(it, approve) }
+                ReqKind.GROUP, ReqKind.EVENT -> if (g != null && r.pubkey != null) decideGroupRequest(g, r.pubkey, approve)
+            }
+            Unit
+        }
+        dropRefused(r.key)
+        if (now) { go(); return }
+        s.guardWrite()
+        // the row leaves at once (a belfry or agent row from its list, kept here for Undo; a group's is hidden by its key)
+        var back: () -> Unit = {}
+        if (r.kind == ReqKind.PERSON) {
+            val i = _requests.value.indexOfFirst { it.id == r.id }
+            val p = _requests.value.getOrNull(i)
+            if (p != null) {
+                heldRows[r.key] = p
+                setRequests(_requests.value.filter { it.id != r.id })
+                back = {
+                    if (heldRows.remove(r.key) != null && _requests.value.none { it.id == p.id }) {
+                        val l = _requests.value.toMutableList(); l.add(i.coerceIn(0, l.size), p); setRequests(l)
+                    }
+                }
+            }
+        } else if (r.kind == ReqKind.AGENT) {
+            val i = _agentRequests.value.indexOfFirst { it.id == r.id }
+            val a = _agentRequests.value.getOrNull(i)
+            if (a != null) {
+                heldAgents[r.key] = a
+                setAgentRequests(_agentRequests.value.filter { it.id != r.id })
+                back = {
+                    if (heldAgents.remove(r.key) != null && _agentRequests.value.none { it.id == a.id }) {
+                        val l = _agentRequests.value.toMutableList(); l.add(i.coerceIn(0, l.size), a); setAgentRequests(l)
+                    }
+                }
+            }
+        }
+        val accepted = if (approve && !r.isAgent) AcceptedHere(r.key, r.name, r.pubkey, r.groupId, s.now()) else null
+        hold(r.key, RequestText.undoLine(r, approve), approve, accepted, back, go)
+    }
+
+    private val heldRows = java.util.concurrent.ConcurrentHashMap<String, BelfryRequest>()
+    private val heldAgents = java.util.concurrent.ConcurrentHashMap<String, AgentRequest>()
+
+    private fun hold(key: String, line: String, approve: Boolean, accepted: AcceptedHere?, back: () -> Unit, go: suspend () -> Unit) {
+        holding.remove(key)?.job?.cancel()
+        val h = Holding(Held(key, line, approve, System.currentTimeMillis() + undoMs), go, back)
+        holding[key] = h
+        if (accepted != null) addAccepted(accepted)
+        publishHeld()
+        h.job = s.launch {
+            delay(undoMs)
+            if (holding.remove(key, h)) { publishHeld(); send(key, h) }
+        }
+    }
+
+    private suspend fun send(key: String, h: Holding) {
+        try { h.go() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { h.back(); dropAccepted(key) }
+        heldRows.remove(key); heldAgents.remove(key)
+    }
+
+    /** Undo: nothing was sent; the request is back as it was. */
+    fun undo(key: String) {
+        val h = holding.remove(key) ?: return
+        h.job?.cancel()
+        h.back()
+        dropAccepted(key)
+        publishHeld()
+    }
+
+    /** The app goes to the background: what is held goes now (never lost, never sent twice). */
+    fun flushHeld() {
+        for (key in holding.keys.toList()) {
+            val h = holding.remove(key) ?: continue
+            h.job?.cancel()
+            s.launch { send(key, h) }
+        }
+        publishHeld()
+    }
+
+    /** The keys of requests answered here and not shown as waiting: held for Undo. */
+    fun hiddenKeys(): Set<String> = holding.keys.toSet()
+
+    private suspend fun queueDecision(r: BelfryRequest, approve: Boolean) {
+        if (!demo) s.queueApi(Outbox.DECIDE_APPLICATION, MembersApi.decideBody(r.id, approve), Outbox.DECIDE_KIND, listOf(listOf("d", "application:${r.id}")))
+        setRequests(_requests.value.filter { it.id != r.id })
+    }
+
+    private suspend fun queueAgentDecision(r: AgentRequest, approve: Boolean) {
+        if (!demo) s.queueApi(Outbox.DECIDE_AGENT, MembersApi.decideBody(r.id, approve), Outbox.DECIDE_KIND, listOf(listOf("d", "agent-request:${r.id}")))
+        setAgentRequests(_agentRequests.value.filter { it.id != r.id })
+    }
+
+    // people accepted here lately: in the list at once, "Accepted by you", kept a day on this device
+    private val _accepted = MutableStateFlow(readAccepted())
+    val accepted: StateFlow<List<AcceptedHere>> = _accepted
+
+    private fun readAccepted(): List<AcceptedHere> = (parseJsonOrNull(s.store.get(K_ACCEPTED) ?: "") as? JsonArray)?.mapNotNull { el ->
+        val o = el.obj() ?: return@mapNotNull null
+        val key = (o["key"] as? JsonPrimitive)?.content ?: return@mapNotNull null
+        AcceptedHere(key, (o["name"] as? JsonPrimitive)?.content ?: "", (o["pubkey"] as? JsonPrimitive)?.takeIf { it.isString }?.content,
+            (o["group"] as? JsonPrimitive)?.takeIf { it.isString }?.content, (o["at"] as? JsonPrimitive)?.content?.toLongOrNull() ?: 0)
+    } ?: emptyList()
+
+    private fun writeAccepted(list: List<AcceptedHere>) {
+        _accepted.value = list
+        if (demo) return
+        try {
+            s.store.set(K_ACCEPTED, JsonArray(list.map { a ->
+                buildJsonObject {
+                    put("key", JsonPrimitive(a.key)); put("name", JsonPrimitive(a.name)); a.pubkey?.let { put("pubkey", JsonPrimitive(it)) }
+                    a.group?.let { put("group", JsonPrimitive(it)) }; put("at", JsonPrimitive(a.at))
+                }
+            }).toString())
+        } catch (e: Exception) { }
+    }
+
+    private fun addAccepted(a: AcceptedHere) = writeAccepted(_accepted.value.filter { it.key != a.key } + a)
+    private fun dropAccepted(key: String) { if (_accepted.value.any { it.key == key }) writeAccepted(_accepted.value.filter { it.key != key }) }
+
+    /**
+     * People I accepted here lately (in GROUP, or the belfry's when null) who are not shown as members for real yet: a day
+     * at most; a belfry's until the directory has them, a group's until its own list has them and nothing waits to be sent.
+     */
+    fun acceptedHere(group: String?, members: Set<String>, names: Set<String> = emptySet()): List<AcceptedHere> {
+        val now = s.now()
+        return _accepted.value.filter { a ->
+            if (a.group != group || now - a.at >= Requests.ACCEPTED_KEEP_S) return@filter false
+            if (acceptedMark(a) != AcceptedMark.ONE) return@filter true // held or queued: shown as accepted
+            // sent: a group's 9000 shows them as members; the belfry's directory once it has them
+            group == null && !(a.pubkey != null && a.pubkey in members) && !(a.name.isNotEmpty() && a.name.lowercase() in names)
+        }
+    }
+
+    /** The mark on an accepted row: none while Undo runs, the clock while its call waits in the outbox, else one tick. */
+    fun acceptedMark(a: AcceptedHere): AcceptedMark = when {
+        a.key in holding -> AcceptedMark.NONE
+        queuedFor(a.key) -> AcceptedMark.CLOCK
+        else -> AcceptedMark.ONE
+    }
+
+    private fun queuedFor(key: String): Boolean {
+        val q = s.store.outbox().filter { it.status == sh.belfry.core.outbox.OutboxStatus.QUEUED }
+        Requests.decidesOf(key)?.let { d -> return q.any { it.decides == d } }
+        val (g, pk) = Requests.groupOf(key) ?: return false
+        return q.any { (it.kind == 9000 || it.kind == 9001) && it.tags.any { t -> t.size >= 2 && t[0] == "h" && t[1] == g } && it.tags.any { t -> t.size >= 2 && t[0] == "p" && t[1] == pk } }
+    }
+
+    /** Decisions the belfry refused for good (their outbox items, kept FAILED): the rows are back with the red mark. */
+    fun refused(): Map<String, RefusedDecision> = s.store.outbox().filter { it.isDecision && it.status == sh.belfry.core.outbox.OutboxStatus.FAILED }.mapNotNull { o ->
+        val body = parseJsonOrNull(o.body ?: "").obj()
+        val key = o.decides?.let { d ->
+            when {
+                d.startsWith("application:") -> Requests.personKey(d.removePrefix("application:").toIntOrNull() ?: return@mapNotNull null)
+                d.startsWith("agent-request:") -> Requests.agentKey(d.removePrefix("agent-request:").toIntOrNull() ?: return@mapNotNull null)
+                else -> null
+            }
+        } ?: run {
+            val g = (body?.get("channel") as? JsonPrimitive)?.content ?: return@mapNotNull null
+            val pk = (body["pubkey"] as? JsonPrimitive)?.content ?: return@mapNotNull null
+            Requests.groupKey(g, pk)
+        }
+        val approve = (body?.get("approve") as? JsonPrimitive)?.content == "true" || (body?.get("action") as? JsonPrimitive)?.content == "approve"
+        val code = Outbox.refusalCode(o.error)
+        val why = code?.let { MembersApi.REQUEST_ERRORS[it] ?: MembersApi.GROUP_REQUEST_ERRORS[it] }?.takeIf { code != "invalid" } ?: RequestText.DID_NOT_GO
+        RefusedDecision(key, approve, why, o.localId)
+    }.associateBy { it.key }
+
+    /** Discard a refusal: the row stays, without its line (the refused item leaves the outbox). */
+    suspend fun discardRefusal(key: String) { refused()[key]?.let { s.discard(it.localId) } }
+
+    private suspend fun dropRefused(key: String) { refused()[key]?.let { s.discard(it.localId) } }
 
     /** Vouch for a request to join a closed group (a label in the group), then ask the belfry to count. */
     suspend fun vouchInGroup(g: Group, a: Application, on: Boolean) {
@@ -592,6 +817,7 @@ class MembersService internal constructor(private val s: Session) {
         const val K_APPLY = "apply-state"
         const val K_PUBLIC_CHARTER = "public-charter"
         const val K_DIRECTORY = "directory"
+        const val K_ACCEPTED = "kept-accepted"
 
         val DEMO_REQUESTS = listOf(
             // the web's way in (membership.md 2026-11-19): a proven address and the username asked for

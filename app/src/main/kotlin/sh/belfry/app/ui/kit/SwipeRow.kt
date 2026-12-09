@@ -101,7 +101,7 @@ fun SwipeRow(
     val act: (SwipeAct) -> Unit = { a ->
         if (a.leaves) {
             // it goes at once (no question, Xavier 2026-12-08) and slides out meanwhile; back if it could not be queued
-            scope.launch { animate(dx, -width) { v, _ -> dx = v } }
+            scope.launch { animate(dx, if (dx > 0f) width else -width) { v, _ -> dx = v } }
             busy.run({ back(); onError(it) }) { a.run() }
         } else {
             back()

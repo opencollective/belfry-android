@@ -74,6 +74,9 @@ fun MembersScreen() {
     val dir by session.members.directory.collectAsState()
     val roles by session.members.roles.collectAsState()
     val membership by session.members.membership.collectAsState()
+    // read so the list redraws when an answer is held, undone or accepted (the rows ask the service)
+    val acceptedNow by session.members.accepted.collectAsState()
+    val heldNow by session.members.held.collectAsState()
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         session.recheckPeople(world.guestJoinKeys)
@@ -122,8 +125,22 @@ fun MembersScreen() {
             if (dir.isEmpty() && failed && list.isEmpty()) item(key = "<failed>") {
                 Text("The list could not be loaded.", fontSize = 15.sp, color = c.muted, modifier = Modifier.padding(16.dp))
             }
+            // people accepted here: in the list at once, in their alphabetical place, "Accepted by you" (UI-78)
+            val accepted = if (q.isEmpty() && (acceptedNow.isNotEmpty() || heldNow.isNotEmpty())) session.members.acceptedHere(null, list.mapTo(HashSet()) { it.pubkey }, list.mapTo(HashSet()) { name(world, it).lowercase() }) else emptyList()
+            val rows: List<Pair<String, Any>> = (shown.map { name(world, it.member) to it } + accepted.map { it.name.ifEmpty { "Someone" } to it })
+                .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.first })
             var letter = ""
-            for (line in shown) {
+            for ((label, row) in rows) {
+                if (row is sh.belfry.core.model.AcceptedHere) {
+                    val l = label.firstOrNull()?.uppercaseChar()?.takeIf { it.isLetter() }?.toString() ?: "#"
+                    if (l != letter) {
+                        letter = l
+                        item(key = "<l:$l>") { Text(l, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.muted, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 2.dp)) }
+                    }
+                    item(key = "<accepted:${row.key}>") { AcceptedRow(row) }
+                    continue
+                }
+                val line = row as sh.belfry.core.model.MembersFold.Line
                 val m = line.member
                 val l = name(world, m).firstOrNull()?.uppercaseChar()?.takeIf { it.isLetter() }?.toString() ?: "#"
                 if (l != letter) {
@@ -133,9 +150,11 @@ fun MembersScreen() {
                 item(key = m.pubkey) { MemberRow(world, line, roles, q) { nav.go(Routes.profile(it)) } }
             }
             item(key = "<count>") {
-                Text("$people ${if (people == 1) "person" else "people"}", fontSize = 13.sp, color = c.muted, modifier = Modifier.fillMaxWidth().padding(16.dp))
+                val n = people + accepted.size
+                Text("$n ${if (n == 1) "person" else "people"}", fontSize = 13.sp, color = c.muted, modifier = Modifier.fillMaxWidth().padding(16.dp))
             }
         }
+        UndoBar(Modifier.navigationBarsPadding())
     }
 }
 
@@ -183,112 +202,3 @@ private fun boldMatch(text: String, query: String, strong: androidx.compose.ui.g
     }
     return b.toAnnotatedString()
 }
-
-/** What waits for me (web Requests.tsx RequestSections, docs/membership.md): only the sections with something in them. */
-@Composable
-fun RequestSections() {
-    val c = Belfry.colors
-    val world = LocalWorld.current
-    val session = LocalSession.current
-    val nav = LocalNav.current
-    val people by session.members.requests.collectAsState()
-    val agents by session.members.agentRequests.collectAsState()
-    val membership by session.members.membership.collectAsState()
-    var error by remember { mutableStateOf<String?>(null) }
-    val admin = world.isCommunityAdmin
-    val vouching = membership.accept == "vouches"
-    val onError: (Throwable) -> Unit = { error = it.message ?: "That did not work. Try again." }
-    Column(Modifier.fillMaxWidth().testTag("requests")) {
-        error?.let { Text(it, fontSize = 14.sp, color = c.danger, modifier = Modifier.padding(16.dp)) }
-        if (admin && agents.isNotEmpty()) {
-            Header("Agents asking to join · ${agents.size}")
-            for (a in agents) {
-                RequestCard(a.pubkey, a.name.ifEmpty { "An agent" }, if (a.forMe) "Asks to be your agent" else "Asks to join", a.about) {
-                    BusyButton("Let it in as my agent", onClick = { session.members.decideAgent(a, true) }, small = true, onError = onError)
-                    BusyButton("Decline", onClick = { session.members.decideAgent(a, false) }, kind = ButtonKind.Ghost, small = true, onError = onError)
-                }
-            }
-        }
-        if (people.isNotEmpty()) {
-            Header("Asking to join ${session.community.name} · ${people.size}")
-            for (p in people) {
-                // canvas home/members-request-name: "@lina · lina.moreau@example.org" over "asks to join"
-                val title = listOfNotNull(
-                    if (p.username.isNotEmpty()) "@" + p.username else p.name.ifEmpty { "Someone" },
-                    if (admin && p.username.isNotEmpty()) p.email?.takeIf { it.isNotEmpty() } else null,
-                ).joinToString(" · ")
-                val line = listOfNotNull(
-                    if (p.username.isNotEmpty()) "asks to join" else null,
-                    if (p.isGuest) guestLine(world, p) else null,
-                    if (admin && p.username.isEmpty()) p.email else null,
-                    if (vouching) "${p.vouches} of ${membership.vouches} ${if (membership.vouches == 1) "vouch" else "vouches"}" else null,
-                ).joinToString(" · ")
-                RequestCard(p.pubkey, title, line, p.motivation) {
-                    if (admin) {
-                        BusyButton("Accept", onClick = { session.members.decide(p, true) }, small = true, onError = onError, modifier = Modifier.testTag("request-accept"))
-                        BusyButton("Decline", onClick = { session.members.decide(p, false) }, kind = ButtonKind.Ghost, small = true, onError = onError)
-                    }
-                    if (vouching || !admin) {
-                        BusyButton(if (p.vouched) "Take back my vouch" else "Vouch", onClick = { session.members.vouch(p, !p.vouched) }, kind = ButtonKind.Ghost, small = true, onError = onError)
-                    }
-                }
-            }
-        }
-        for (x in world.groupRequests()) {
-            Text(
-                x.group.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.muted,
-                modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { nav.go(Routes.pod(x.group.id)) }.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
-            )
-            for (a in x.list) {
-                val moderate = world.canAdmin(x.group)
-                val who = world.vouchesFor(x.group, a)
-                val line = if (moderate && x.group.vouches == 0) "Asks to join" else "${who.size} of ${x.group.vouches} ${if (x.group.vouches == 1) "vouch" else "vouches"}" +
-                    if (who.isNotEmpty()) " · " + who.joinToString(", ") { world.displayName(it) } else ""
-                RequestCard(a.pubkey, world.displayName(a.pubkey), line, a.answer) {
-                    if (moderate) {
-                        BusyButton("Accept", onClick = { session.members.decideGroupRequest(x.group, a.pubkey, true) }, small = true, onError = onError)
-                        BusyButton("Decline", onClick = { session.members.decideGroupRequest(x.group, a.pubkey, false) }, kind = ButtonKind.Ghost, small = true, onError = onError)
-                    } else {
-                        val mine = world.me in who
-                        BusyButton(if (mine) "Take back my vouch" else "Vouch", onClick = { session.members.vouchInGroup(x.group, a, !mine) }, kind = ButtonKind.Ghost, small = true, onError = onError)
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** "Guest in #garden since 2026-11-12, invited by Ana" (guestapply.py's card for stewards). */
-private fun guestLine(world: World, p: sh.belfry.core.net.BelfryRequest): String {
-    var s = "Guest"
-    // channel names, never their ids (SPEC 19.39)
-    if (p.channels.isNotEmpty()) s += " in " + p.channels.joinToString(", ") { id -> world.group(id)?.takeIf { it.named }?.let { "#" + it.name } ?: "a channel" }
-    if (p.since.length >= 10) s += " since " + p.since.take(10)
-    if (p.inviter.isNotEmpty()) s += ", invited by " + p.inviter
-    return s
-}
-
-@Composable
-private fun Header(text: String) {
-    Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Belfry.colors.muted, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp))
-}
-
-@Composable
-private fun RequestCard(pubkey: String?, name: String, line: String, text: String, buttons: @Composable () -> Unit) {
-    val c = Belfry.colors
-    val world = LocalWorld.current
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("request-card")) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (pubkey != null) { Avatar(world.face(pubkey), size = 32.dp); Spacer(Modifier.width(10.dp)) }
-            Column {
-                Text(name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text)
-                if (line.isNotEmpty()) Text(line, fontSize = 13.sp, color = c.muted)
-            }
-        }
-        if (text.isNotEmpty()) LinkText(text, fontSize = 15.sp, color = c.text, modifier = Modifier.padding(top = 4.dp))
-        Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
-    }
-    Hairline(Modifier.padding(start = 16.dp))
-}
-
