@@ -1,5 +1,9 @@
 package sh.belfry.core.model
 
+import sh.belfry.core.nostr.long
+import sh.belfry.core.nostr.obj
+import sh.belfry.core.nostr.s
+import kotlinx.serialization.json.JsonObject
 import sh.belfry.core.crypto.Random
 import sh.belfry.core.crypto.sha256Hex
 import sh.belfry.core.nostr.Event
@@ -147,7 +151,39 @@ data class ApiMe(
     /** Subset of host, cohost, steward. */
     val roles: List<String> = emptyList(),
     val mayCheckIn: Boolean = false,
+    /** A host invited me to co-host it and I haven't answered (`me.cohost_invite`, docs/checkin.md "Inviting a member to co-host"). */
+    val cohostInvite: CohostInvite? = null,
 )
+
+/** A pending invitation to co-host an event: its id, who sent it (their name only), when. */
+data class CohostInvite(val id: String, val byName: String, val at: Long) {
+    companion object {
+        fun parse(o: JsonObject?): CohostInvite? {
+            val id = o?.s("id")?.takeIf { it.isNotEmpty() && it.length <= 100 } ?: return null
+            val by = o["by"].obj()?.s("name")?.trim()?.take(100).orEmpty()
+            return CohostInvite(id, by, o["at"].long() ?: 0L)
+        }
+    }
+}
+
+/** Every word of the invitee's side (Events canvas events/cohost-banner, -accepted). */
+object CohostText {
+    fun banner(byName: String) = "${byName.ifBlank { "A host" }} invited you to co-host this event"
+    const val WHAT = "Co-hosts can edit the event, check people in and invite."
+    const val ACCEPT = "Accept"
+    const val DECLINE = "Decline"
+    const val IGNORE = "Ignore"
+    const val ACCEPTED = "You're a co-host"
+    val ERRORS = mapOf(
+        "no_invite" to "This invitation is no longer open.",
+        "event_over" to "This event is over.",
+        "cancelled" to "This event was cancelled.",
+        "archived" to "This event was archived.",
+        "not_member" to "Only members of the belfry can co-host.",
+        "relay" to "The belfry could not finish it. Try again.",
+    )
+    const val FAILED = "That did not work. Try again."
+}
 
 /** A ticket holder as the check-in list shows them (`POST /events/<d>/attendees`). */
 data class Attendee(

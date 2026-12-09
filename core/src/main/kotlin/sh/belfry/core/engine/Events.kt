@@ -111,6 +111,39 @@ class EventsService internal constructor(private val s: Session) {
 
     private fun forget(e: CalEvent) = _remote.update { it - e.d - e.link }
 
+    // ---- an invitation to co-host, the invitee's side (docs/checkin.md "Inviting a member to co-host") ----------------------
+
+    private val _answeredCohost = MutableStateFlow<Map<String, String>>(emptyMap())
+    /** event d → what I answered here ("accepted" / "declined"): the banner goes at once, whatever the next read says. */
+    val answeredCohost: StateFlow<Map<String, String>> = _answeredCohost
+
+    /** The demo's belfry: event d → a pending invitation (tests and the demo set it). */
+    val demoCohostInvites = java.util.concurrent.ConcurrentHashMap<String, sh.belfry.core.model.CohostInvite>()
+
+    /** My pending invitation to co-host E, from the belfry's `me.cohost_invite`; none once I answered it here. */
+    fun cohostInvite(e: CalEvent): sh.belfry.core.model.CohostInvite? {
+        if (_answeredCohost.value.containsKey(e.d)) return null
+        if (s.localOnly) return demoCohostInvites[e.d]
+        return (_remote.value[e.link]?.api?.me ?: _remote.value[e.d]?.api?.me)?.cohostInvite
+    }
+
+    /**
+     * Accept or Decline (never queued: the belfry makes me a host on Accept). Throws [ActionException] with our words on a refusal.
+     * The demo writes the groups key's 9000 itself.
+     */
+    suspend fun answerCohost(e: CalEvent, accept: Boolean) {
+        if (s.localOnly) {
+            s.checkWrite()
+            demoCohostInvites.remove(e.d)
+            if (accept) s.demoAddEvents(listOf(Demo.relay.signNow(sh.belfry.core.nostr.EventTemplate(9000, "",
+                listOf(listOf("h", e.groupId), listOf("p", s.me, "admin")), s.now()))))
+        } else {
+            api { it.answerCohost(e.d, accept) }
+        }
+        _answeredCohost.update { it + (e.d to if (accept) "accepted" else "declined") }
+        if (!s.localOnly) try { fetch(e.link, force = true) } catch (x: Exception) { }
+    }
+
     // ---- making and changing ------------------------------------------------------------------------
 
     /** A new event (its group, the NIP-52 event, a ticket when it takes applications). Returns its link. */

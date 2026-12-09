@@ -275,6 +275,14 @@ minSdk 26, JDK 17.
   call keyed `message-delete:<id>`, `deletingMessage`; the demo's belfry publishes the 9005), asked first (`chat.deletingOthers`,
   `StewardText.deleteTitle`). Not built: a card's retire for a belfry steward outside a closed group (its section is in Settings).
   Tests `StewardsTest` (core and app).
+- An invitation to co-host, the invitee's side (docs/checkin.md "Inviting a member to co-host"; the lead's go 2026-12-09; Events
+  canvas events/cohost-banner, -accepted): `me.cohost_invite` of `GET /events/<link>` → `ApiMe.cohostInvite` (`CohostInvite`: id,
+  the inviter's name, at); words and refusals `CohostText` (core/model/Events.kt). `EventsService.cohostInvite(e)` (none once answered
+  here: `answeredCohost`), `answerCohost(e, accept)` (`POST /events/<d>/cohost-invites/answer`, never queued; the demo writes the
+  groups key's 9000; `demoCohostInvites` is the demo's belfry). App `ui/cards/CohostBanner.kt` under the event's when and where (mid
+  and full): Accept · Decline lock each other while working, Ignore only hides it on this device (`CohostIgnored`, per invitation
+  id); after Accept "You're a co-host". The banner asks the belfry for the event once (`fetch(e.link)`). Not built: events/cohost-dm,
+  invite-page, invite-cohost*. Tests `CohostInviteTest` (core), `CohostBannerTest` (app).
 - The person asking's side (docs/join-requests.md §2, §4; the web's direct.ts / Join.tsx at chat 14e6efc): `/apply/status`'s
   `thread` → `WayIn.ApplyThread` (`threadOf` / `commentOf`, field by field, names only) on `Outcome.thread`; `WayInPending` shows
   it with `ApplyThreadView` (emoji counts, "N replies", "You" for mine, a reply box). A reply = `WayInApi.applyComment(text,

@@ -92,6 +92,16 @@ class EventsApi(private val api: BelfryApi, private val signer: Signer) {
         if (status !in 200..299) fail(status, body, "Your application did not go through. Try again.")
     }
 
+    /**
+     * The invitee answers an invitation to co-host (`POST /events/<d>/cohost-invites/answer {"accept"}`, docs/checkin.md): accept →
+     * `{"state": "accepted", "host": true}` after the groups key's 9000; decline → `{"state": "declined"}`. Returns the state.
+     */
+    suspend fun answerCohost(d: String, accept: Boolean): String {
+        val (status, body) = api.signedFetch(signer, "$base/$d/cohost-invites/answer", "POST", buildJsonObject { put("accept", JsonPrimitive(accept)) })
+        if (status !in 200..299) fail(status, body, sh.belfry.core.model.CohostText.FAILED, sh.belfry.core.model.CohostText.ERRORS)
+        return body?.s("state") ?: if (accept) "accepted" else "declined"
+    }
+
     /** A host who can't moderate on the relay (a guest co-host): the belfry approves or declines for them. */
     suspend fun decide(d: String, pubkey: String, approve: Boolean, ticket: String?) {
         val (status, body) = api.signedFetch(signer, "$base/$d/decide", "POST", buildJsonObject {
@@ -282,6 +292,7 @@ class EventsApi(private val api: BelfryApi, private val signer: Signer) {
                     ticketCode = code, ticketUrl = url, checkedIn = m["checked_in"].long(),
                     roles = m["roles"].arr()?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }?.filter { it in setOf("host", "cohost", "steward") } ?: emptyList(),
                     mayCheckIn = m["may_check_in"].bool() ?: false,
+                    cohostInvite = sh.belfry.core.model.CohostInvite.parse(mo?.get("cohost_invite").obj()),
                 )
             }
             return ApiEvent(
