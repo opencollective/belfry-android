@@ -31,6 +31,7 @@ import java.time.ZoneOffset
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -70,7 +71,7 @@ class RequestsUndoTest {
         assertEquals("Lina Moreau declined", RequestText.undoLine(lina, false))
         assertEquals("Could not be accepted", RequestText.refusedTitle(true))
         assertEquals("Could not be declined", RequestText.refusedTitle(false))
-        assertEquals("Lina Moreau · asks to join riverside commons", RequestText.refusedWhat(lina))
+        assertEquals("Lina Moreau · asks to join Riverside Commons", RequestText.refusedWhat(lina))
         assertEquals("Undo · 8", RequestText.undoButton(8))
         assertEquals("Undo, 8 seconds left", RequestText.undoLabel(8))
         assertEquals("Waiting for you · 3", RequestText.waiting(3))
@@ -83,7 +84,7 @@ class RequestsUndoTest {
         assertEquals("👍 Vouch too", RequestText.sheetButton(v))
         assertEquals("Take back my vouch", RequestText.sheetButton(v.copy(mine = true)))
         assertEquals("👍 Vouch", RequestText.sheetButton(v.copy(count = 0)))
-        assertEquals("Lina Moreau asks to join riverside commons · needs 2", RequestText.sheetSub(lina))
+        assertEquals("Lina Moreau asks to join Riverside Commons · needs 2", RequestText.sheetSub(lina))
         assertEquals("👍 1: a vouch. Tap to vouch. Long press to see who", RequestText.chipLabel(v))
         assertEquals("Tue 10:12", RequestText.vouchedAt(java.time.LocalDateTime.of(2026, 12, 8, 10, 12).toEpochSecond(ZoneOffset.UTC), ZoneOffset.UTC))
         assertEquals("", RequestText.vouchedAt(0, ZoneOffset.UTC))
@@ -110,6 +111,8 @@ class RequestsUndoTest {
         assertEquals(java.time.LocalDate.of(2026, 11, 19).atStartOfDay().toEpochSecond(ZoneOffset.UTC), Requests.seconds("2026-11-19"))
         assertEquals(java.time.LocalDateTime.of(2026, 12, 5, 9, 40).toEpochSecond(ZoneOffset.UTC), Requests.seconds("2026-12-05 09:40:00"))
         assertEquals(0, Requests.seconds("soon"))
+        assertTrue(Requests.dayOnly("2026-11-19"))
+        assertFalse(Requests.dayOnly("2026-12-05 09:40:00"))
         assertEquals("tools" to pk, Requests.groupOf("g:tools:$pk"))
         assertNull(Requests.groupOf("p:1"))
     }
