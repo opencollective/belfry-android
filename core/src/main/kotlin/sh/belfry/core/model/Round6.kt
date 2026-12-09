@@ -68,14 +68,15 @@ fun World.needsJoinBar(g: Group): Boolean {
     // a Private group has no Join / Apply (SPEC 19.59; one I'm not in is not even listed)
     if (g.isPrivate) return false
     if (g.isPod) return true
-    return g.type == ChannelType.CHANNEL && g.closed && g.id != GENERAL_ID && !canAdmin(g)
+    // a belfry steward outside applies like anyone (Xavier 2026-12-09): its own stewards only, `runs`
+    return g.type == ChannelType.CHANNEL && g.closed && g.id != GENERAL_ID && !runs(g)
 }
 
-/** Read only: a closed group or closed channel I'm not in (its stewards and the belfry's admins still write). */
+/** Read only: a closed group or closed channel I'm not in (its own stewards still write; a belfry steward outside reads, and applies). */
 fun World.readOnlyClosed(g: Group): Boolean {
     if (!g.closed || me in g.members || me in g.admins) return false
     if (g.isPod) return true
-    return g.type == ChannelType.CHANNEL && g.id != GENERAL_ID && !canAdmin(g)
+    return g.type == ChannelType.CHANNEL && g.id != GENERAL_ID && !runs(g)
 }
 
 /** May it be closed? Channels and groups, never #general. */

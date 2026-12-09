@@ -92,11 +92,11 @@ class R6ShotsTest : DemoShots() {
         }
     }
 
-    /** A belfry admin is no outsider: no bar, and the composer stays. */
+    /** A belfry steward outside a closed group applies like anyone (Xavier 2026-12-09): the bar, no composer. */
     @Test fun closedForAnAdmin() {
         val g = world.group(Demo.TOOLS)!!
-        assertFalse(world.needsJoinBar(g))
-        assertFalse(world.readOnlyClosed(g))
+        assertTrue(world.needsJoinBar(g))
+        assertTrue(world.readOnlyClosed(g))
     }
 
     /** One shape (docs/one-shape.md 4): no Reply / Comment switch any more; the composer is the team's. */

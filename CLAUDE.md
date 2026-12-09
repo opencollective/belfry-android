@@ -271,7 +271,8 @@ minSdk 26, JDK 17.
   `StewardOutsideSection` (`ui/chat/StewardOutside.kt`): "No steward left" + Appoint a steward (only on `POST /group-powers`'s
   `appoint`, `MembersService.groupPowers`; the pick = `setGroupRole(… ADMIN)`), "As a steward of <community>" with Remove someone (→
   Members), Archive, Delete (greyed once anyone wrote), and who runs it. Their hold menu: Message <name>, Copy text, Copy link,
-  Delete. Deleting someone else's message (any steward) = `Session.deleteOthersMessage` (`/message-delete {channel, id}`, a queued
+  Delete. Like anyone outside, they read only and get the Ask to join bar (`needsJoinBar` / `readOnlyClosed` go by `runs`; Xavier
+  2026-12-09: a belfry steward applies like anyone). Deleting someone else's message (any steward) = `Session.deleteOthersMessage` (`/message-delete {channel, id}`, a queued
   call keyed `message-delete:<id>`, `deletingMessage`; the demo's belfry publishes the 9005), asked first (`chat.deletingOthers`,
   `StewardText.deleteTitle`). Not built: a card's retire for a belfry steward outside a closed group (its section is in Settings).
   Tests `StewardsTest` (core and app).

@@ -41,6 +41,9 @@ class StewardsTest : DemoShots() {
         compose.waitUntil(10_000) { compose.onAllNodesWithText(tomas, substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("steward-foot").assertExists()
         assertTrue("Tomás is still there: nobody to appoint", none("steward-none"))
+        // a belfry steward outside applies like anyone (Xavier 2026-12-09): the Ask to join bar, no composer, no preview bar
+        assertTrue("the join bar", !none("join-bar"))
+        assertTrue("no composer", none("composer-field"))
     }
 
     @Test

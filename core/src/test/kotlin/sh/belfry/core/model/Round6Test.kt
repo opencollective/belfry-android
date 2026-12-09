@@ -106,8 +106,9 @@ class Round6Test {
         val listed = world(evs.filterNot { it.kind == 39001 } + ev(relay, 39001, 150, listOf(listOf("d", id), listOf("p", emma, "admin"), listOf("p", me, "admin"))), me, setOf(me))
         assertTrue(me in listed.group(id)!!.relayAdmins)
         assertTrue(listed.groupRequests().isEmpty())
+        // a belfry steward outside applies like anyone (Xavier 2026-12-09; groups/steward-outside): the bar, read only
         val admin = world(evs, me, setOf(me))
-        assertFalse(admin.needsJoinBar(admin.group(id)!!))
+        assertTrue(admin.needsJoinBar(admin.group(id)!!)); assertTrue(admin.readOnlyClosed(admin.group(id)!!))
         val inside = world(evs + listOf(ev(emma, 9000, 300, listOf(listOf("h", id), listOf("p", ben, "member")))), ben)
         assertFalse(inside.readOnlyClosed(inside.group(id)!!))
         assertTrue(inside.group(id)!!.applications.isEmpty())
