@@ -2773,6 +2773,18 @@ class Session(
     }
 
     /**
+     * A steward deletes someone else's message for everyone (`POST /message-delete {channel, id}`, moderation.md; a belfry
+     * steward in a closed group they don't run too: checkin.md "Who runs a closed group"), from the outbox; the belfry's 9005
+     * removes it (the demo publishes it at once).
+     */
+    suspend fun deleteOthersMessage(groupId: String, id: String) {
+        queueCall("/message-delete", buildJsonObject { put("channel", JsonPrimitive(groupId)); put("id", JsonPrimitive(id)) }, "message-delete:$id")
+    }
+
+    /** The deletion of someone else's message [id] waits in the outbox (not refused). */
+    fun deletingMessage(id: String): Boolean = queuedCall("message-delete:$id")?.let { it.status != OutboxStatus.FAILED } == true
+
+    /**
      * CH-96: deletes an unverified sender's e-mail thread for everyone (a steward of the channel or a belfry admin):
      * `POST /message-delete` with its first e-mail, `thread`, and its other e-mails in `also` (moderation.md), from the
      * outbox. Its relay 9005 removes it; meanwhile [deletingMail] says it is on its way.

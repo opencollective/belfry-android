@@ -1,5 +1,7 @@
 package sh.belfry.app.ui.people
 
+import sh.belfry.core.model.mayRemoveFrom
+import sh.belfry.core.model.runs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -125,7 +127,8 @@ fun InGroupSection(pubkey: String, groupId: String) {
     val g = world.group(groupId) ?: return
     if (pubkey !in g.members && pubkey !in g.admins) return
     val event = if (g.type == ChannelType.EVENT) world.calEventFor(groupId) else null
-    val may = (world.canAdmin(g)) && !world.isLocked(groupId)
+    val may = world.runs(g) && !world.isLocked(groupId)
+    val mayRemove = world.mayRemoveFrom(g, pubkey) && !world.isLocked(groupId)
     val role = world.groupRole(groupId, pubkey)
     val host = event != null && event.creator == pubkey
     // UI-73: a change waiting for the belfry shows at once; a refusal says why under the row
@@ -163,7 +166,7 @@ fun InGroupSection(pubkey: String, groupId: String) {
                 }
             }
         }
-        if (may && !host && pubkey != world.me) {
+        if (mayRemove && !host) {
             ActionRow("Remove from ${g.name}", onClick = { removing = true }, icon = BelfryIcons.Close, danger = true, modifier = Modifier.testTag("in-group-remove"))
         }
     }

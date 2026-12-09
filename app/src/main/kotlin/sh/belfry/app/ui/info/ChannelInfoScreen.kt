@@ -1,5 +1,6 @@
 package sh.belfry.app.ui.info
 
+import sh.belfry.core.model.runs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -100,7 +101,7 @@ fun ChannelInfoScreen(id: String, initialTab: Int = InfoTab.ABOUT, settingsOpen:
             subtitle = world.activeLine(id, session.now()),
             navigation = { BackButton { nav.back() } },
             actions = {
-                if (g != null && world.canAdmin(g)) {
+                if (g != null && world.runs(g)) {
                     IconAction(BelfryIcons.Settings, if (g.isPod) "Group settings" else "Channel settings", { settings = true }, modifier = Modifier.testTag("info-settings"))
                 }
             },
@@ -175,7 +176,7 @@ fun AboutBody(g: Group, compact: Boolean = false, onMembers: () -> Unit = {}, on
     val context = LocalContext.current
     val now = session.now()
     val active = remember(world, g.id) { world.recentlyActive(g.id, now) }
-    val admin = world.canAdmin(g)
+    val admin = world.runs(g)
     val member = world.me in g.members
     var leaving by remember { mutableStateOf(false) }
     var applying by remember { mutableStateOf(false) }

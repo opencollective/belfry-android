@@ -1,5 +1,6 @@
 package sh.belfry.app.ui.info
 
+import sh.belfry.core.model.runs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -187,7 +188,7 @@ private fun SettingsPlace(g: sh.belfry.core.model.Group) {
     var confirm by remember { mutableStateOf(false) }
     // Xavier's order (SPEC 19.60, channels/settings): Name and Description · Who can read it · Posts ·
     // E-mail · Pin, then Save. No Notifications here: the pull-down has their own row.
-    if (!g.archived && world.canAdmin(g)) {
+    if (!g.archived && world.runs(g)) {
         ChannelSettingsForm(g, onClose = { nav.back() }, pin = { sh.belfry.app.ui.shell.ChannelPinSettings(g) })
     } else {
         sh.belfry.app.ui.shell.ChannelPinSettings(g)

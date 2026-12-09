@@ -2,6 +2,7 @@
 
 package sh.belfry.app.ui.cards
 
+import sh.belfry.core.model.runs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -138,7 +139,7 @@ fun MailThreadScreen(groupId: String, t: InboxThread, onClose: (() -> Unit)? = n
     val chat: ChatState = rememberChatState("mail:$groupId:${t.id}")
     val composer = rememberComposerState("mail:" + t.id)
     val g = world.group(groupId)
-    val admin = world.canAdmin(g)
+    val admin = world.runs(g)
     val locked = world.isLocked(groupId)
     val canMail = admin && world.isInbox(g) && t.lastIn != null && !locked
     // the lead's ruling 5: mid while it needs someone (open), tiny once answered or closed

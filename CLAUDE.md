@@ -235,7 +235,7 @@ minSdk 26, JDK 17.
   key made it) + admins by role (latest 9000 `["p", k, "admin"]` / 9001); **never the relay's 39001** (zooid lists every belfry admin
   there). `World.runsClosed(g)` (events: their hosts as before) drives `groupRequestsFor`, a group `Req`'s `canDecide`, the pod
   screen's and the pull-down's "Asking to join". A belfry steward alone sees none. The other closed-group
-  controls (settings, roles, invites) are NOT narrowed yet: the boards are a draft for Xavier (the lead, 2026-12-09). Tests make me
+  controls are narrowed too, below ("Two-part stewards"). Tests make me
   a steward with `DemoShots.makeMeStewardOf(id)`. Tests `RequestsUndoTest` (core),
   `RequestsTest` (app), pictures `RequestsShotsTest` (by hand).
 - Stage 2, a request is a message (ONB-85 / ONB-86; open-belfry/server docs/join-requests.md; the web's src/core/joining.ts at chat
@@ -262,6 +262,19 @@ minSdk 26, JDK 17.
   (`canDecide`, `runsClosed`): a member's row only opens. The pod screen's "Requests to join" and the pull-down's "Asking to join ·
   Review" stay for those who decide. The person asking sees no replies on a group's request (nothing on the server). Agents'
   requests as messages: no go. Tests `GroupRequestThreadTest` (core), `RequestsTest` (app), pictures `RequestsShotsTest`.
+- Two-part stewards (docs/checkin.md "Who runs a closed group", MOD-9…11; the lead's go 2026-12-09; Home canvas v49
+  groups/steward-outside, -outside-hold, -outside-delete, -none): every rule and word in `core/model/Stewards.kt`. **Run controls
+  read `World.runs(g)`** (a closed group, not an event's: its own stewards only; elsewhere `canAdmin` as before): Settings (the
+  pull-down's row, `SettingsPlace`'s form, channel info's ⚙), announcing, the pod screen, a profile's role, the card section, the
+  shared inbox's answers. **Safety controls read `keepsSafe` / `mayDeleteOthers` / `mayRemoveFrom`** (its stewards and the belfry's;
+  never its creator removed). `stewardOutside(g)` = a belfry steward in a closed group they don't run: no Settings row; under the rows
+  `StewardOutsideSection` (`ui/chat/StewardOutside.kt`): "No steward left" + Appoint a steward (only on `POST /group-powers`'s
+  `appoint`, `MembersService.groupPowers`; the pick = `setGroupRole(… ADMIN)`), "As a steward of <community>" with Remove someone (→
+  Members), Archive, Delete (greyed once anyone wrote), and who runs it. Their hold menu: Message <name>, Copy text, Copy link,
+  Delete. Deleting someone else's message (any steward) = `Session.deleteOthersMessage` (`/message-delete {channel, id}`, a queued
+  call keyed `message-delete:<id>`, `deletingMessage`; the demo's belfry publishes the 9005), asked first (`chat.deletingOthers`,
+  `StewardText.deleteTitle`). Not built: a card's retire for a belfry steward outside a closed group (its section is in Settings).
+  Tests `StewardsTest` (core and app).
 - The person asking's side (docs/join-requests.md §2, §4; the web's direct.ts / Join.tsx at chat 14e6efc): `/apply/status`'s
   `thread` → `WayIn.ApplyThread` (`threadOf` / `commentOf`, field by field, names only) on `Outcome.thread`; `WayInPending` shows
   it with `ApplyThreadView` (emoji counts, "N replies", "You" for mine, a reply box). A reply = `WayInApi.applyComment(text,

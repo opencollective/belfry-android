@@ -1,5 +1,6 @@
 package sh.belfry.app.ui.cards
 
+import sh.belfry.core.model.runs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -214,7 +215,7 @@ fun StewardCardSection(g: Group) {
     val world = LocalWorld.current
     val session = LocalSession.current
     val c = Belfry.colors
-    if (!world.canAdmin(g)) return
+    if (!world.runs(g)) return
     // UI-72: the card as last answered here at once; the belfry's answer replaces it
     var card by remember(g.id) { mutableStateOf(session.groupCards.kept(g.id)?.value) }
     var retired by remember(g.id) { mutableStateOf(false) }

@@ -1,5 +1,7 @@
 package sh.belfry.app.ui.chat
 
+import sh.belfry.core.model.stewardOutside
+import sh.belfry.core.model.runs
 import sh.belfry.core.model.todoParts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.background
@@ -121,7 +123,9 @@ fun ChannelMenu(groupId: String, chat: ChatState, now: Long, onShowMessage: (Str
         MenuRow(BelfryIcons.Search, "Search", 0, "pd-search") { go(Routes.search(groupId)) }
         MenuRow(Icons.Outlined.History, "Activity log", 0, "pd-log") { place(ChannelPlaceKey.LOG) }
         // every member (Navigation v2, nav2/channel-pin): Pin for me and Notify me of everything; admins also the rest
-        if (world.canAdmin(g) || !world.amGuest) MenuRow(Icons.Outlined.Settings, "Settings", 0, "pd-settings") { place(ChannelPlaceKey.SETTINGS) }
+        // a belfry steward in a closed group they don't run: no Settings, only the safety rows (docs/checkin.md "Who runs a closed group")
+        if (!world.stewardOutside(g) && (world.runs(g) || !world.amGuest)) MenuRow(Icons.Outlined.Settings, "Settings", 0, "pd-settings") { place(ChannelPlaceKey.SETTINGS) }
+        StewardOutsideSection(g, place)
     }
 }
 

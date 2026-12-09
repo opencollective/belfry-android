@@ -354,6 +354,13 @@ class MembersApi(private val api: BelfryApi, private val signer: Signer) {
         post("/group-delete", buildJsonObject { put("channel", JsonPrimitive(channel)) }, DELETE_ERRORS, "The channel could not be deleted.")
     }
 
+    /**
+     * My powers in a group (`POST /group-powers {"channel"}`, docs/checkin.md "Who runs a closed group"): runs, safety, appoint,
+     * stewards. Codes 403 `not_allowed`, 404 `not_found`, 422 `invalid`.
+     */
+    suspend fun groupPowers(channel: String): sh.belfry.core.model.GroupPowers? =
+        sh.belfry.core.model.GroupPowers.parse(post("/group-powers", buildJsonObject { put("channel", JsonPrimitive(channel)) }, DELETE_ERRORS, "That did not work. Try again."))
+
     /** Every member of the belfry, their own agents under them (members only). */
     suspend fun directory(): List<DirMember> =
         parseDirectory(post("/whois", buildJsonObject { put("directory", JsonPrimitive(true)) }, WHOIS_ERRORS, "The list could not be loaded."))

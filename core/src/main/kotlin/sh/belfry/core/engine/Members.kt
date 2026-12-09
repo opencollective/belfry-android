@@ -1,5 +1,8 @@
 package sh.belfry.core.engine
 
+import sh.belfry.core.model.runs
+import sh.belfry.core.model.keepsSafe
+import sh.belfry.core.model.noStewardHere
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -735,6 +738,20 @@ class MembersService internal constructor(private val s: Session) {
             if (world.group(g.id)?.archived == on) return
         }
         throw ActionException("update_needed", "This belfry can’t archive yet: it needs an update.")
+    }
+
+    /**
+     * What the belfry says of my powers in closed group G ("Who runs a closed group"): read, never queued; null when it can't
+     * be asked (offline, an older belfry): the screens then go by what the device knows. The demo answers from the world.
+     */
+    suspend fun groupPowers(groupId: String): sh.belfry.core.model.GroupPowers? {
+        if (demo) {
+            val g = world.group(groupId) ?: return null
+            val runs = world.runs(g)
+            return sh.belfry.core.model.GroupPowers(groupId, g.closed, runs, world.keepsSafe(g),
+                appoint = !runs && world.isCommunityAdmin && world.noStewardHere(g), stewards = g.ownStewards.filter { it in g.members }.sorted())
+        }
+        return try { api(write = false) { it.groupPowers(groupId) } } catch (e: Exception) { null }
     }
 
     /** Deletes an empty channel (the belfry publishes the 9008; the demo writes it itself). */

@@ -1,5 +1,6 @@
 package sh.belfry.app.ui.cards
 
+import sh.belfry.core.model.runs
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -61,7 +62,7 @@ fun PodScreen(id: String) {
     }
     val inIt = world.me in g.members
     val applied = g.applications.any { it.pubkey == world.me }
-    val admin = world.canAdmin(g)
+    val admin = world.runs(g)
     var asking by remember(id) { mutableStateOf(false) }
     var leaving by remember(id) { mutableStateOf(false) }
     var declining by remember(id) { mutableStateOf<Application?>(null) }

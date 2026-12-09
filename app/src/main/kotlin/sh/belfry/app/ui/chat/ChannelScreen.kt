@@ -1,5 +1,6 @@
 package sh.belfry.app.ui.chat
 
+import sh.belfry.core.model.runs
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.first
 import sh.belfry.core.model.secondAttentionLine
@@ -156,7 +157,7 @@ fun ChannelScreen(
     val status = LocalStatus.current
     val dms = LocalDms.current
     val g = world.group(groupId)
-    val admin = world.canAdmin(g)
+    val admin = world.runs(g)
     val now = session.now()
     if (world.isDeletedGroup(groupId)) {
         GroupGone(onBack, onMenu)

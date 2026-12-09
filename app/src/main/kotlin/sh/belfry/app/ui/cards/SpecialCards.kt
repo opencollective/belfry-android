@@ -1,5 +1,6 @@
 package sh.belfry.app.ui.cards
 
+import sh.belfry.core.model.runs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -303,7 +304,7 @@ internal fun InboxActionsSheet(
 ) {
     val world = LocalWorld.current
     val session = LocalSession.current
-    val canSend = world.canAdmin(groupId)
+    val canSend = world.runs(groupId)
     val mineNow = state.assignee == world.me
     val closed = state.status == CardStatus.CLOSED
     var picking by remember { mutableStateOf(false) }

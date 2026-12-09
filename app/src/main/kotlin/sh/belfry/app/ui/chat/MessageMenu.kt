@@ -1,5 +1,8 @@
 package sh.belfry.app.ui.chat
 
+import sh.belfry.core.model.mayDeleteOthers
+import sh.belfry.core.model.stewardOutside
+import sh.belfry.core.model.StewardText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -103,6 +106,25 @@ fun MessageSheets(groupId: String, chat: ChatState, onReply: ((Message) -> Unit)
             preview = { DeletePreview(world.displayName(deleting.pubkey), world.deletePreview(deleting)) },
         )
     }
+    // a steward deletes someone else's message (Home canvas groups/steward-outside-delete): asked first, the author not told
+    val others = chat.deletingOthers
+    if (others != null) {
+        val session = LocalSession.current
+        val world = LocalWorld.current
+        val g = world.group(groupId)
+        val name = world.displayName(others.pubkey)
+        val first = name.trim().substringBefore(' ').ifEmpty { name }
+        ConfirmSheet(
+            title = StewardText.deleteTitle(name),
+            confirmLabel = "Delete",
+            onConfirm = { session.deleteOthersMessage(groupId, others.id); chat.deletingOthers = null },
+            onDismiss = { chat.deletingOthers = null },
+            message = if (g != null && world.stewardOutside(g)) StewardText.deleteText(session.community.name, first, g)
+                else StewardText.deleteTextSteward(first, g?.name ?: "This channel"),
+            preview = { DeletePreview(name, world.deletePreview(others)) },
+            confirmTag = "delete-others-confirm",
+        )
+    }
 }
 
 @Composable
@@ -131,8 +153,10 @@ fun MessageMenuContent(groupId: String, m: Message, chat: ChatState, onReply: ((
     var copied by remember { mutableStateOf("") }
     val reacting = rememberBusy()
     val top = remember(world) { myTopEmojis(world, 5) }
+    // a belfry steward reading a closed group they are not in (groups/steward-outside-hold): no reactions, Reply or Pin
+    val outside = world.stewardOutside(world.group(groupId)) && world.me !in (world.group(groupId)?.members ?: emptySet())
 
-    if (pending == null) {
+    if (pending == null && !outside) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             for (e in top) EmojiButton(e, e in mine, reacting) {
                 session.toggleReaction(groupId, m.id, m.pubkey, e, m.ev.kind)
@@ -170,6 +194,20 @@ fun MessageMenuContent(groupId: String, m: Message, chat: ChatState, onReply: ((
             ActionGroup {
                 ActionRow(if (copied == "text") "Copied" else "Copy text", onClick = { copyText(context, m.text); copied = "text" }, icon = BelfryIcons.Copy)
             }
+        }
+        return
+    }
+
+    if (outside) {
+        ActionGroup {
+            if (m.pubkey != world.me) ActionRow("Message ${world.displayName(m.pubkey)}", onClick = { close(); nav.go(Routes.conversation("n:" + m.pubkey)) }, icon = BelfryIcons.At)
+            if (m.text.isNotEmpty()) ActionRow(if (copied == "text") "Copied" else "Copy text", onClick = { copyText(context, m.text); copied = "text" }, icon = BelfryIcons.Copy)
+            ActionRow(
+                if (copied == "link") "Copied" else "Copy link",
+                onClick = { copyText(context, session.community.messageLink(groupId, m.id, world.calendar.firstOrNull { it.groupId == groupId }?.link)); copied = "link" },
+                icon = BelfryIcons.Link,
+            )
+            if (world.mayDeleteOthers(groupId, m)) ActionRow("Delete", onClick = { close(); chat.deletingOthers = m }, icon = BelfryIcons.Trash, danger = true, modifier = Modifier.testTag("menu-delete-others"))
         }
         return
     }
@@ -241,6 +279,11 @@ fun MessageMenuContent(groupId: String, m: Message, chat: ChatState, onReply: ((
         Spacer(Modifier.height(12.dp))
         ActionGroup {
             ActionRow("Delete message", onClick = { close(); chat.deleting = m }, icon = BelfryIcons.Trash, danger = true, modifier = Modifier.testTag("menu-delete"))
+        }
+    } else if (world.mayDeleteOthers(groupId, m)) {
+        Spacer(Modifier.height(12.dp))
+        ActionGroup {
+            ActionRow("Delete message", onClick = { close(); chat.deletingOthers = m }, icon = BelfryIcons.Trash, danger = true, modifier = Modifier.testTag("menu-delete-others"))
         }
     }
 }
