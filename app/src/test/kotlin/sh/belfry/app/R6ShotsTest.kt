@@ -128,6 +128,7 @@ class R6ShotsTest : DemoShots() {
 
     /** channels/closed-requests: the request at the top of the channel's Members, its question and answer; Accept lets them in. */
     @Test fun closedRequests() {
+        makeMeStewardOf(Demo.TOOLS) // its requests are its own stewards' (MOD-9…11)
         val g = world.group(Demo.TOOLS)!!
         assertEquals(1, g.applications.size)
         demoShot("channel-closed-requests") { ChannelPlaceScreen(Demo.TOOLS, ChannelPlaceKey.MEMBERS) }

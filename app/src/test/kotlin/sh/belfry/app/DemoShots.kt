@@ -71,6 +71,26 @@ abstract class DemoShots : Shots() {
     fun started(): Session = session.also { it.start() }
 
     /** Publishes what is queued and waits for the world to show it. */
+    /**
+     * Makes me one of group ID's own stewards: a role 9000 by the groups key (`["p", me, "admin"]`, POST /group-roles). A belfry
+     * steward alone does not run a closed group, and the relay's 39001 never counts (MOD-9…11, Xavier 2026-12-09).
+     */
+    fun makeMeStewardOf(id: String) {
+        session.demoAddEvents(listOf(roleEvent(id, session.me)))
+        compose.waitForIdle()
+    }
+
+    fun roleEvent(id: String, who: String) = sh.belfry.core.engine.Demo.relay.signNow(sh.belfry.core.nostr.EventTemplate(9000, "",
+        listOf(listOf("h", id), listOf("p", who, "admin")), session.now()))
+
+    /** The relay's 39001 for group ID with WHO added, as zooid lists every belfry admin on a real belfry. */
+    fun listInRelayAdmins(id: String, who: String) {
+        val admins = (world.group(id)?.relayAdmins ?: emptySet()) + who
+        session.demoAddEvents(listOf(sh.belfry.core.engine.Demo.relay.signNow(sh.belfry.core.nostr.EventTemplate(39001, "",
+            listOf(listOf("d", id)) + admins.map { listOf("p", it, "admin") }, session.now()))))
+        compose.waitForIdle()
+    }
+
     fun settle() = runBlocking {
         session.flush()
         session.settle()

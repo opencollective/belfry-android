@@ -25,16 +25,22 @@ fun World.vouchesFor(g: Group, a: Application): List<String> {
 /** Requests to group G I can act on: all when I'm one of its admins; while it accepts by vouches, its members see them to vouch. */
 fun World.groupRequestsFor(g: Group): List<Application> {
     if (!g.closed || g.applications.isEmpty()) return emptyList()
-    if (me in g.admins) return g.applications
+    if (runsClosed(g)) return g.applications
     if (g.vouches > 0 && me in g.members && !isGuest(me) && !isAgent(me)) return g.applications.filter { it.pubkey != me }
     return emptyList()
 }
 
 fun World.groupRequests(): List<GroupRequests> = groups.map { GroupRequests(it, groupRequestsFor(it)) }.filter { it.list.isNotEmpty() }
 
+/**
+ * I am one of closed group G's own stewards (MOD-9…11, Xavier 2026-12-09): its creator or an admin by role. A belfry steward
+ * who is neither does not run it (the relay's 39001 lists every belfry admin: it never counts here). An event: its hosts as before.
+ */
+fun World.runsClosed(g: Group): Boolean = if (g.isEvent) me in g.admins else me in g.ownStewards
+
 /** Group requests waiting for me (admins: all; vouchers: the ones I haven't vouched for). */
 fun World.groupRequestCount(): Int = groupRequests().sumOf { x ->
-    if (me in x.group.admins) x.list.size else x.list.count { me !in vouchesFor(x.group, it) }
+    if (runsClosed(x.group)) x.list.size else x.list.count { me !in vouchesFor(x.group, it) }
 }
 
 /** A vouch (or its withdrawal) for a request to join a closed group. */

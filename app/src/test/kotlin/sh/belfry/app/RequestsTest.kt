@@ -108,6 +108,7 @@ class RequestsTest : DemoShots() {
     }
 
     @Test fun aGroupsRequestIsTheSameRow() {
+        makeMeStewardOf(Demo.TOOLS)
         show(wait = false) { ChannelPlaceScreen(Demo.TOOLS, ChannelPlaceKey.MEMBERS) }
         val tag = "request-g:${Demo.TOOLS}:${Demo.lena.pubkey}"
         compose.onNodeWithTag(tag).assertExists()

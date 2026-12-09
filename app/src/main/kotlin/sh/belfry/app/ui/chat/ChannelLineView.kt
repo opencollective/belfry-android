@@ -1,5 +1,6 @@
 package sh.belfry.app.ui.chat
 
+import sh.belfry.core.model.runsClosed
 import sh.belfry.core.model.todoParts
 import sh.belfry.app.ui.kit.TodoTextField
 import sh.belfry.core.model.TodoLimit
@@ -238,7 +239,7 @@ fun PullDown(groupId: String, chat: ChatState, now: Long, onShowMessage: (String
                 if (world.needsMyVote(own)) LinePill("Vote", true) else if (own.votingNow && own.poll?.votes?.get(world.me) != null) LinePill("Voted", false)
             }
         }
-        if (g.isPod && world.canAdmin(g) && g.applications.isNotEmpty()) {
+        if (g.isPod && (if (g.closed) world.runsClosed(g) else world.canAdmin(g)) && g.applications.isNotEmpty()) {
             PullTitle("Asking to join", g.applications.size)
             PullRow(
                 onClick = { go(Routes.channelInfo(groupId, InfoTab.KEY_MEMBERS)) },

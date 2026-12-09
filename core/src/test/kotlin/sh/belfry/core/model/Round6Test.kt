@@ -92,7 +92,7 @@ class Round6Test {
     @Test fun closedChannel() {
         val id = "board-5d1e"
         val evs = channel(id, "Board", listOf(emma), listOf(emma), closed = true) + channel("general", "general", listOf(emma), listOf(me, emma, ben)) +
-            listOf(ev(ben, 9021, 200, listOf(listOf("h", id)), "I can help with the budget"))
+            listOf(ev(ben, 9021, 200, listOf(listOf("h", id)), "I can help with the budget"), ev(emma, 9007, 90, listOf(listOf("h", id))))
         val mine = world(evs)
         val g = mine.group(id)!!
         assertTrue(mine.needsJoinBar(g)); assertTrue(mine.readOnlyClosed(g))
@@ -102,6 +102,10 @@ class Round6Test {
         assertFalse(e.needsJoinBar(ge)); assertFalse(e.readOnlyClosed(ge))
         assertEquals(listOf(ben), ge.applications.map { it.pubkey })
         assertEquals(listOf(id), e.groupRequests().map { it.group.id })
+        // MOD-9…11: the relay's 39001 alone never makes a closed group's steward (zooid lists every belfry admin there)
+        val listed = world(evs.filterNot { it.kind == 39001 } + ev(relay, 39001, 150, listOf(listOf("d", id), listOf("p", emma, "admin"), listOf("p", me, "admin"))), me, setOf(me))
+        assertTrue(me in listed.group(id)!!.relayAdmins)
+        assertTrue(listed.groupRequests().isEmpty())
         val admin = world(evs, me, setOf(me))
         assertFalse(admin.needsJoinBar(admin.group(id)!!))
         val inside = world(evs + listOf(ev(emma, 9000, 300, listOf(listOf("h", id), listOf("p", ben, "member")))), ben)
