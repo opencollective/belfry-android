@@ -248,11 +248,12 @@ private fun RequestReplies(r: Req) {
     val world = LocalWorld.current
     val session = LocalSession.current
     val n = t.replies.size
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("request-thread")) {
+    // inside the opened request's column (already padded): replies line up with the request's face
+    Column(Modifier.fillMaxWidth().testTag("request-thread")) {
         if (n > 0) Text(RequestText.replies(n), fontSize = 13.sp, color = c.muted, modifier = Modifier.padding(start = 52.dp, top = 4.dp, bottom = 8.dp))
         for (m in t.replies) {
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("request-reply")) {
-                Avatar(world.face(m.pubkey), size = 28.dp)
+                Box(Modifier.width(40.dp), contentAlignment = Alignment.TopCenter) { Avatar(world.face(m.pubkey), size = 28.dp) }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
