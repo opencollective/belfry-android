@@ -3,6 +3,7 @@ package sh.belfry.app
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performTouchInput
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
@@ -39,10 +40,16 @@ class RequestsShotsTest : DemoShots() {
     /** home/members-vouch-who. */
     @Test fun vouchWho() = demoScreenShot("requests-vouch-who", act = {
         waitForRows()
-        compose.onNode(hasTestTag("vouch-chip") and hasText("👍 1"), useUnmergedTree = true).performTouchInput { longClick() }
+        compose.onAllNodes(hasTestTag("vouch-chip") and hasText("👍 1"), useUnmergedTree = true).onFirst().performTouchInput { longClick() }
         compose.waitForIdle()
     }) { MembersScreen() }
 
     /** groups/request-post: a closed channel's request as the same row. */
     @Test fun group() = demoShot("requests-group") { ChannelPlaceScreen(Demo.TOOLS, ChannelPlaceKey.MEMBERS) }
+
+    /** home/members-request-open, stage 2: the request's thread and "Reply to Lina". */
+    @Test fun thread() {
+        runBlocking { session.members.refreshRequests() }
+        demoShot("requests-thread") { RequestScreen("p:13") }
+    }
 }

@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 
 package sh.belfry.app.ui.people
 
@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -56,6 +58,7 @@ import sh.belfry.app.ui.kit.Avatar
 import sh.belfry.app.ui.kit.BackButton
 import sh.belfry.app.ui.kit.BelfryIcons
 import sh.belfry.app.ui.kit.BelfrySheet
+import sh.belfry.app.ui.kit.BelfryTextField
 import sh.belfry.app.ui.kit.BusyButton
 import sh.belfry.app.ui.kit.ButtonKind
 import sh.belfry.app.ui.kit.Hairline
@@ -148,6 +151,7 @@ fun RequestRow(r: Req, refused: RefusedDecision?) {
                 }
                 if (r.say.isNotEmpty()) LinkText(r.say, fontSize = 15.sp, color = c.text, modifier = Modifier.padding(top = 6.dp))
                 if (r.vouch != null) VouchLine(r, Modifier.padding(top = 8.dp))
+                r.thread?.replies?.size?.takeIf { it > 0 }?.let { n -> RepliesChip(n) { nav.go(Routes.request(r.key)) } }
                 RefusedLine(r, refused)
                 error?.let { Text(it, fontSize = 14.sp, color = c.danger, modifier = Modifier.padding(top = 6.dp)) }
             }
@@ -177,9 +181,111 @@ private fun ReqFace(world: World, r: Req, size: Int) {
 private fun VouchLine(r: Req, modifier: Modifier = Modifier) {
     val v = r.vouch ?: return
     val c = Belfry.colors
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    androidx.compose.foundation.layout.FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         VouchChip(r)
-        v.needs?.let { Spacer(Modifier.width(8.dp)); Text(RequestText.needs(it), fontSize = 13.sp, color = c.muted) }
+        if (r.thread != null) OtherChips(r)
+        v.needs?.let { Text(RequestText.needs(it), fontSize = 13.sp, color = c.muted, modifier = Modifier.align(Alignment.CenterVertically)) }
+    }
+}
+
+/** Stage 2 (docs/join-requests.md §3): any emoji besides 👍 (a reaction only, never a vouch), and + to add one. */
+@Composable
+private fun OtherChips(r: Req) {
+    val t = r.thread ?: return
+    val c = Belfry.colors
+    val session = LocalSession.current
+    val busy = sh.belfry.app.ui.kit.rememberBusy()
+    var adding by remember { mutableStateOf(false) }
+    for (x in t.others) {
+        Box(
+            Modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).background(if (x.mine) MINE_BLUE.copy(alpha = 0.14f) else c.surface2)
+                .then(if (x.mine) Modifier.border(1.5.dp, MINE_BLUE, RoundedCornerShape(16.dp)) else Modifier)
+                .clickable(enabled = !busy.busy, role = androidx.compose.ui.semantics.Role.Button, onClickLabel = if (x.mine) "Take back your ${x.emoji}" else "React with ${x.emoji}") { busy.run { session.members.react(r, x.emoji) } }
+                .padding(horizontal = 12.dp).testTag("request-reaction"),
+            contentAlignment = Alignment.Center,
+        ) { Text("${x.emoji} ${x.who.size}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (x.mine) MINE_BLUE else c.text) }
+    }
+    Box(
+        Modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).background(c.surface2)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = RequestText.ADD_REACTION) { adding = true }
+            .padding(horizontal = 12.dp).testTag("request-react-add"),
+        contentAlignment = Alignment.Center,
+    ) { Text("+", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.muted) }
+    if (adding) {
+        val world = LocalWorld.current
+        BelfrySheet(onDismiss = { adding = false }) {
+            Text(RequestText.ADD_REACTION, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, modifier = Modifier.padding(16.dp))
+            val on = t.others.filter { it.mine }.map { it.emoji }.toSet() + if (t.mineThumb) setOf(RequestText.THUMB) else emptySet()
+            val pick = sh.belfry.app.ui.kit.rememberBusy()
+            androidx.compose.foundation.layout.FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("request-react-sheet"), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (e in sh.belfry.app.ui.chat.myTopEmojis(world, 8)) sh.belfry.app.ui.chat.EmojiButton(e, e in on, pick) { session.members.react(r, e); adding = false }
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+/** "N replies": opens the request (its thread). */
+@Composable
+private fun RepliesChip(n: Int, onOpen: () -> Unit) {
+    val c = Belfry.colors
+    Box(
+        Modifier.padding(top = 8.dp).height(30.dp).clip(RoundedCornerShape(15.dp)).background(MINE_BLUE.copy(alpha = 0.10f))
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = RequestText.repliesLabel(n), onClick = onOpen)
+            .padding(horizontal = 12.dp).testTag("request-replies"),
+        contentAlignment = Alignment.Center,
+    ) { Text(RequestText.replies(n), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (c.isDark) Color(0xFF6EA8FF) else MINE_BLUE) }
+}
+
+/** Stage 2 (board home/members-request-open): the replies under the request, then "Reply to ‹name›" (a 1111 in `joining`). */
+@Composable
+private fun RequestReplies(r: Req) {
+    val t = r.thread ?: return
+    val c = Belfry.colors
+    val world = LocalWorld.current
+    val session = LocalSession.current
+    val n = t.replies.size
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("request-thread")) {
+        if (n > 0) Text(RequestText.replies(n), fontSize = 13.sp, color = c.muted, modifier = Modifier.padding(start = 52.dp, top = 4.dp, bottom = 8.dp))
+        for (m in t.replies) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("request-reply")) {
+                Avatar(world.face(m.pubkey), size = 28.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (m.pubkey == t.author) r.name else world.displayName(m.pubkey), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.text)
+                        Spacer(Modifier.width(6.dp))
+                        Text(ChatFormat.time(world, m.at), fontSize = 12.sp, color = c.muted)
+                    }
+                    LinkText(m.text, fontSize = 15.sp, color = c.text)
+                }
+            }
+        }
+    }
+}
+
+/** The reply box at the bottom of an opened request (not once it is accepted: they read the thread as a member then). */
+@Composable
+private fun RequestReplyBox(r: Req) {
+    val t = r.thread ?: return
+    if (t.outcome == "accepted") return
+    val c = Belfry.colors
+    val session = LocalSession.current
+    var text by remember(r.key) { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxWidth().background(c.bg).padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BelfryTextField(text, { if (it.length <= 2000) text = it }, Modifier.weight(1f).testTag("request-reply-field"), placeholder = RequestText.replyTo(r.name), singleLine = false, maxLines = 5)
+            Spacer(Modifier.width(8.dp))
+            BusyButton(RequestText.SEND, onClick = {
+                val v = text.trim()
+                if (v.isNotEmpty()) {
+                    error = null; text = ""
+                    try { session.members.reply(r, v) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { text = v; error = RequestText.REPLY_FAILED }
+                }
+            }, enabled = text.isNotBlank(), small = true, modifier = Modifier.testTag("request-reply-send"))
+        }
+        error?.let { Text(it, fontSize = 14.sp, color = c.danger, modifier = Modifier.padding(top = 4.dp)) }
     }
 }
 
@@ -379,7 +485,7 @@ fun RequestScreen(key: String) {
     }
     val refused = remember(world, r) { session.members.refused() }
     var error by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxSize().background(c.bg).testTag("request-screen")) {
+    Column(Modifier.fillMaxSize().background(c.bg).imePadding().testTag("request-screen")) {
         TopBar(RequestText.TITLE, subtitle = r?.to, navigation = { BackButton { nav.back() } })
         if (r == null) {
             Text(RequestText.GONE, fontSize = 15.sp, color = c.muted, modifier = Modifier.padding(16.dp).testTag("request-gone"))
@@ -400,7 +506,10 @@ fun RequestScreen(key: String) {
                     if (r.say.isNotEmpty()) LinkText(r.say, fontSize = 16.sp, color = c.text, modifier = Modifier.padding(top = 4.dp))
                     else if (r.prompt != null) Text(RequestText.NO_ANSWER, fontSize = 15.sp, color = c.muted, modifier = Modifier.padding(top = 4.dp))
                     if (r.vouch != null) VouchLine(r, Modifier.padding(top = 10.dp))
-                    if (r.canDecide) {
+                    r.thread?.outcome?.let { o ->
+                        Text(RequestText.outcome(o), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (o == "accepted") ACCEPT_GREEN else c.muted, modifier = Modifier.padding(top = 12.dp).testTag("request-outcome"))
+                    }
+                    if (r.canDecide && r.thread?.outcome == null) {
                         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             BusyButton(RequestText.acceptButton(r), onClick = { session.members.decide(r, true); nav.back() }, small = true, onError = { error = it.message }, modifier = Modifier.testTag("request-accept"))
                             BusyButton(RequestText.DECLINE, onClick = { session.members.decide(r, false); nav.back() }, kind = ButtonKind.Ghost, small = true, onError = { error = it.message }, modifier = Modifier.testTag("request-decline"))
@@ -410,6 +519,9 @@ fun RequestScreen(key: String) {
                     } else RefusedLine(r, refused[r.key])
                 }
             }
+            Spacer(Modifier.height(8.dp))
+            RequestReplies(r)
         }
+        RequestReplyBox(r)
     }
 }

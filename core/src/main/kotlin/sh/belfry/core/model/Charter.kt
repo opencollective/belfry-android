@@ -80,6 +80,8 @@ data class Agreement(
 
 object Charter {
     const val ID = "charter"
+    /** Groups never listed as places: the charter and `joining` (docs/join-requests.md §1: Members shows its content). */
+    fun hidden(id: String): Boolean = id == ID || id == Joining.ID
     const val EACH = "each"
     val LIST_ID: String get() = World.listIdFor(ID)
 

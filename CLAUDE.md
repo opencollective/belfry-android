@@ -230,8 +230,19 @@ minSdk 26, JDK 17.
   held, clock while queued, one tick once sent). A refused decision = its FAILED outbox item (`refused()`): the red ! line, Try
   again (`now = true`) / Discard (`discardRefusal`). The 👍 chip = `vouch(req, on)` (belfry: `POST /applications {vouch}`; a group:
   its 1985 label), long press `VouchWhoSheet` from `vouches_by`. `UndoBar` at the bottom of Members and inline in a group's Members
-  tab. Stage 2 (requests as messages in `joining`, replies, other emoji) is not built. Tests `RequestsUndoTest` (core),
-  `RequestsTest` (app), pictures `RequestsShotsTest` (by hand).
+  tab. Tests `RequestsUndoTest` (core), `RequestsTest` (app), pictures `RequestsShotsTest` (by hand).
+- Stage 2, a request is a message (ONB-85 / ONB-86; open-belfry/server docs/join-requests.md; the web's src/core/joining.ts at chat
+  14e6efc): the belfry posts each request as a kind 9 in group **`joining`** (`Joining.ID`), signed as the person; a list row's
+  `event` (`BelfryRequest.event`) names it. `World.requestThread(id)` → `ReqThread` (members' 👍 still there = vouchers, never the
+  asker's, a guest's or an agent's; `Joining.emojiOf`: "+" / empty = 👍, skin tones left out; other emoji = `others`; replies; the
+  outcome = the groups key's 1985 `belfry/request`, anyone else's ignored). `personReq` takes it (`withThread`: the chip never below
+  the list's count adjusted for my change). With a message, `MembersService.vouch` is my own 👍 (`Session.toggleReaction`, the
+  outbox), `react` any emoji, `reply` a 1111 in `joining`. `joining` is never a place: **`Charter.hidden(id)`** (charter + joining)
+  wherever the charter was left out; `GroupFilters` asks `#h joining` whole. App: `OtherChips` + `RepliesChip` in `RequestRow`,
+  `RequestReplies` / `RequestReplyBox` ("Reply to ‹first name›"; none once accepted) and the outcome line (no Accept / Decline then)
+  in `RequestScreen`. Demo: Lina's request (13) with Maya's 👍 ☕ and Tomás's reply. Not built: the person asking's side (the
+  waiting screen's thread, `POST /apply/comment`, the 503 `proof`), groups' and agents' requests as messages (§7). Tests
+  `JoiningTest` (core and app).
 - Kept lists (UI-72 "Local first"): what the belfry answers to a read a screen draws from is kept in the session's `Store`
   (per account already: no `Slots.key`) and the screen shows it at once, refreshing behind it; a refresh with no answer keeps
   it silently (an error shows only on an empty screen). `core/engine/Kept.kt` holds the keys and writes each list in the

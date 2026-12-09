@@ -45,6 +45,8 @@ data class Req(
     val extra: List<String> = emptyList(),
     val vouch: VouchInfo? = null,
     val canDecide: Boolean,
+    /** ONB-85: the request is a message in `joining` (its other reactions, replies, outcome); null without one here. */
+    val thread: ReqThread? = null,
     /** An agent asking to be MY agent: "Let in" / "Let it in as my agent". */
     val forMe: Boolean = false,
     /** A group's request: the group and the applicant (for the decision). */
@@ -95,6 +97,15 @@ object Requests {
 /** Every word of the requests (the boards' and the web's). */
 object RequestText {
     fun waiting(n: Int) = "Waiting for you · $n"
+    const val THUMB = "👍"
+    // stage 2 (the web's Requests.tsx at chat 14e6efc)
+    fun replies(n: Int) = "$n ${if (n == 1) "reply" else "replies"}"
+    fun repliesLabel(n: Int) = "${replies(n)}. Open the request"
+    fun replyTo(name: String) = "Reply to " + (name.trim().split(Regex("\\s+")).firstOrNull()?.ifEmpty { null } ?: name)
+    fun outcome(o: String) = if (o == "accepted") "Accepted" else "Declined"
+    const val SEND = "Send"
+    const val REPLY_FAILED = "Not sent. Try again."
+    const val ADD_REACTION = "Add a reaction"
     const val ACCEPT = "Accept"
     const val DECLINE = "Decline"
     /** An agent's swipe right (n-home-instant: "For an agent, swipe right reads "Let in""). */
@@ -171,7 +182,79 @@ fun World.personReq(p: BelfryRequest, m: MembershipSettings, community: String):
         extra = listOfNotNull(first.takeIf { it.isNotEmpty() }, guest),
         vouch = VouchInfo(maxOf(p.vouches, who.size), p.vouched, if (m.accept == "vouches") m.vouches else null, who, can = !isGuest(me) && !isAgent(me)),
         canDecide = admin, id = p.id,
-    )
+    ).let { r -> if (p.event.isEmpty()) r else withThread(r, p) }
+}
+
+/**
+ * Stage 2 (docs/join-requests.md; the web's threadOf, chat 14e6efc): a request with its message here. The 👍 chip counts
+ * members' 👍 still there, never below the list's count adjusted for my own change (the list also keeps vouches made
+ * before); who = those, plus the list's others. Without the message here: the list alone.
+ */
+private fun World.withThread(r: Req, p: BelfryRequest): Req {
+    val t = requestThread(p.event) ?: return r
+    val v = r.vouch ?: return r
+    val adjusted = p.vouches + (if (t.mineThumb == p.vouched) 0 else if (t.mineThumb) 1 else -1)
+    val names = p.vouchesBy.associateBy { it.pubkey }
+    val who = t.vouchers.map { (pk, at) -> Voucher(pk, names[pk]?.name?.ifEmpty { null } ?: displayName(pk), at) }.toMutableList()
+    for (x in p.vouchesBy) if (x.pubkey !in t.vouchers && x.pubkey != me) who.add(x)
+    return r.copy(vouch = v.copy(count = maxOf(t.vouchers.size, adjusted), mine = t.mineThumb, who = who), thread = t)
+}
+
+/** The `joining` group (docs/join-requests.md §1): where requests to join the belfry are messages; never listed as a channel. */
+object Joining {
+    const val ID = "joining"
+    const val OUTCOME_NS = "belfry/request"
+
+    /** "+" and an empty reaction are 👍; a skin tone is left out (§3). */
+    fun emojiOf(content: String): String {
+        val c = content.trim()
+        if (c.isEmpty() || c == "+") return RequestText.THUMB
+        val sb = StringBuilder(); var i = 0
+        while (i < c.length) { val cp = c.codePointAt(i); if (cp !in 0x1F3FB..0x1F3FF) sb.appendCodePoint(cp); i += Character.charCount(cp) }
+        return sb.toString()
+    }
+}
+
+/** One emoji on a request's message (other than 👍 in the chips): who and whether I reacted. */
+data class ReqReaction(val emoji: String, val who: Set<String>, val mine: Boolean)
+
+/** A request's message in `joining` and what was said and done on it (the web's requestThread). */
+data class ReqThread(
+    val id: String,
+    val author: String,
+    /** Members whose 👍 is there now (never the asker's own, a guest's or an agent's), with when. */
+    val vouchers: Map<String, Long>,
+    val mineThumb: Boolean,
+    /** Every emoji but 👍, most first. */
+    val others: List<ReqReaction>,
+    val replies: List<Message>,
+    /** "accepted" | "declined" (the groups key's 1985), or null. */
+    val outcome: String?,
+)
+
+/** The request message ID in `joining`, from this device's log; null when it isn't here (yet). */
+fun World.requestThread(id: String): ReqThread? {
+    val msg = message(Joining.ID, id)?.takeIf { it.ev.kind == 9 } ?: return null
+    val per = LinkedHashMap<String, LinkedHashMap<String, Long>>()
+    val mine = HashSet<String>()
+    for (x in reactionsOf(Joining.ID, id)) {
+        val em = Joining.emojiOf(x.emoji)
+        val m = per.getOrPut(em) { LinkedHashMap() }
+        for (pk in x.who) m[pk] = maxOf(m[pk] ?: 0L, x.at[pk] ?: 0L)
+        if (x.mine != null) mine.add(em)
+    }
+    val thumbs = per[RequestText.THUMB] ?: emptyMap<String, Long>()
+    val vouchers = thumbs.filterKeys { it != msg.pubkey && !isGuest(it) && !isAgent(it) && it !in readingOnly }
+    val others = per.filterKeys { it != RequestText.THUMB }.map { (em, m) -> ReqReaction(em, m.keys, em in mine) }.sortedByDescending { it.who.size }
+    val key = ctx.groupsRelayKey ?: ctx.groupsKey
+    var outcome: String? = null; var at = 0L
+    for (e in ofKind(1985)) {
+        if (e.t("h") != Joining.ID || e.t("L") != Joining.OUTCOME_NS || e.t("e") != id) continue
+        if (!key.isNullOrEmpty() && e.pubkey != key) continue
+        val l = e.tags.firstOrNull { it.size >= 2 && it[0] == "l" }?.get(1)
+        if ((l == "accepted" || l == "declined") && e.createdAt >= at) { outcome = l; at = e.createdAt }
+    }
+    return ReqThread(id, msg.pubkey, vouchers, RequestText.THUMB in mine, others, threadReplies(Joining.ID, id), outcome)
 }
 
 /** An agent asking to join as a row (belfry admins). */

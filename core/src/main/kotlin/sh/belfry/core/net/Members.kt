@@ -176,6 +176,8 @@ data class BelfryRequest(
     val failed: Boolean = false,
     /** ONB-84: who vouched and when (`vouches_by`, docs/membership.md 2026-12-05; `at` 0 = before the belfry kept it). */
     val vouchesBy: List<Voucher> = emptyList(),
+    /** ONB-85: the request's message in `joining` (docs/join-requests.md §5, `event`); "" for a request made before, or an old form's. */
+    val event: String = "",
 ) {
     val isGuest: Boolean get() = kind == "guest"
 }
@@ -473,6 +475,7 @@ class MembersApi(private val api: BelfryApi, private val signer: Signer) {
                     val pk = v.s("pubkey")?.takeIf { Hex.isKey(it) } ?: return@mapNotNull null
                     Voucher(pk, (v.s("name") ?: "").take(100), (v["at"].int() ?: 0).toLong().coerceAtLeast(0))
                 } ?: emptyList(),
+                event = r.s("event")?.takeIf { Hex.isKey(it) } ?: "",
             )
         } ?: emptyList()
 

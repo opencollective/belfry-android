@@ -196,7 +196,11 @@ class MembersService internal constructor(private val s: Session) {
      */
     suspend fun refreshRequests() {
         if (demo) {
-            if (_requests.value.isEmpty() && world.isCommunityAdmin) _requests.value = DEMO_REQUESTS
+            if (_requests.value.isEmpty() && world.isCommunityAdmin) _requests.value = DEMO_REQUESTS.map { r ->
+                // stage 2: a request whose message the demo posted in `joining` (tag application = its id)
+                val ev = world.messages(sh.belfry.core.model.Joining.ID).firstOrNull { it.ev.t("application") == r.id.toString() }
+                if (ev == null) r else r.copy(event = ev.id)
+            }
             if (_agentRequests.value.isEmpty() && world.isCommunityAdmin) _agentRequests.value = DEMO_AGENTS
             return
         }
@@ -246,7 +250,26 @@ class MembersService internal constructor(private val s: Session) {
     }
 
     /** The 👍 chip (ONB-84): vouch for R, or take it back (a belfry request through the belfry; a group's as its label). */
+    /** Stage 2: any emoji on a request's message (a 👍 is a vouch; the rest are reactions only). */
+    suspend fun react(r: Req, emoji: String) {
+        val t = r.thread ?: return
+        s.toggleReaction(sh.belfry.core.model.Joining.ID, t.id, t.author, emoji)
+    }
+
+    /** Stage 2: a reply in the request's thread (a 1111 in `joining`, the outbox); the person asking reads it on their waiting screen. */
+    suspend fun reply(r: Req, text: String) {
+        val t = r.thread ?: return
+        val root = world.message(sh.belfry.core.model.Joining.ID, t.id)?.ev ?: return
+        s.replyInThread(sh.belfry.core.model.Joining.ID, root, text.trim().take(2000))
+    }
+
     suspend fun vouch(r: Req, on: Boolean) {
+        // stage 2 (docs/join-requests.md §3): with its message here, my vouch is my own 👍 on it (kind 7 / 5, the outbox)
+        val t = r.thread
+        if (r.kind == ReqKind.PERSON && t != null) {
+            if (on != t.mineThumb) s.toggleReaction(sh.belfry.core.model.Joining.ID, t.id, t.author, RequestText.THUMB)
+            return
+        }
         when (r.kind) {
             ReqKind.PERSON -> {
                 val p = _requests.value.firstOrNull { it.id == r.id } ?: throw ActionException("not_found", MembersApi.REQUEST_ERRORS.getValue("not_found"))

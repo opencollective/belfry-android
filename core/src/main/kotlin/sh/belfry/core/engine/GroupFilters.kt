@@ -31,8 +31,12 @@ object GroupFilters {
     fun of(kinds: List<Int>, newest: Long, full: Boolean): List<JsonObject> = META_KINDS.map { Filters.of(kinds = listOf(it), limit = META_LIMITS.getValue(it)) } + listOf(
         Filters.of(kinds = kinds, since = if (full) 0 else maxOf(0, newest - 3600), limit = LIMIT),
         Filters.of(kinds = CHARTER_KINDS, limit = CHARTER_LIMIT, tags = mapOf("h" to listOf(sh.belfry.core.model.Charter.ID))),
+        // requests to join and what was said on them (docs/join-requests.md): asked whole, an old request must keep its thread
+        Filters.of(kinds = JOINING_KINDS, limit = JOINING_LIMIT, tags = mapOf("h" to listOf(sh.belfry.core.model.Joining.ID))),
     )
 
     val CHARTER_KINDS = listOf(2100, 2101)
     const val CHARTER_LIMIT = 5000
+    val JOINING_KINDS = listOf(9, 7, 1111, 5, 9005, 1985)
+    const val JOINING_LIMIT = 2000
 }

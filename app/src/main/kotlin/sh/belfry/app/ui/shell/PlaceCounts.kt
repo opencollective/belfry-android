@@ -51,7 +51,7 @@ fun rememberPlaceCounts(): PlaceCounts {
     val now = session.now()
     val pins by session.pins.collectAsState()
     val list = androidx.compose.runtime.remember(world, pins, now / 3600) { world.townList(pins.c, now) }
-    val town = world.groups.count { it.type == sh.belfry.core.model.ChannelType.CHANNEL && it.id != Charter.ID && Unread.channel(world, read, it.id, now) > 0 }
+    val town = world.groups.count { it.type == sh.belfry.core.model.ChannelType.CHANNEL && !Charter.hidden(it.id) && Unread.channel(world, read, it.id, now) > 0 }
     return PlaceCounts(
         requests = if (world.amGuest) 0 else people.size + agents.size + world.groupRequestCount(),
         toAgree = if (world.amGuest) 0 else world.charterToAgree().size,

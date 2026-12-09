@@ -212,7 +212,7 @@ fun World.readableForActivity(h: String): Boolean {
 fun World.personActivity(pk: String, limit: Int? = null, skip: Set<String> = emptySet()): List<PersonActivity> {
     val out = ArrayList<PersonActivity>()
     val gone = deleted
-    val readable = groups.filter { it.id != Charter.ID && readableForActivity(it.id) }
+    val readable = groups.filter { !Charter.hidden(it.id) && readableForActivity(it.id) }
     for (g in readable) {
         // messages (their text as edited) and replies
         for (m in messages(g.id)) {
@@ -268,7 +268,7 @@ fun World.personTodos(pk: String, now: Long): PersonTodos {
     val done = ArrayList<PersonTodo>()
     val since = now - Profiles.DONE_LATELY_DAYS * 86400L
     for (g in groups) {
-        if (g.id == Charter.ID || !readableForActivity(g.id)) continue
+        if (Charter.hidden(g.id) || !readableForActivity(g.id)) continue
         val ticked = HashSet<String>()
         for (e in taskEventsOf(g.id)) if (e.kind == 2101 && e.t("action") == "done" && realAuthor(e) == pk) e.t("e")?.let(ticked::add)
         for (t in tasks(g.id)) {

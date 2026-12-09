@@ -210,7 +210,7 @@ fun World.inOrder(list: List<Group>, order: List<String> = channelOrder()): List
 }
 
 /** The town's channels (listed, not groups, not the charter) in their natural order. */
-fun World.townChannels(): List<Group> = groups.filter { it.type == ChannelType.CHANNEL && it.id != Charter.ID }
+fun World.townChannels(): List<Group> = groups.filter { it.type == ChannelType.CHANNEL && !Charter.hidden(it.id) }
 
 /** The drawer's categories with their channels (general is never in one). */
 fun World.channelCategories(): List<ChannelCategory> = Categories.arrange(channelLayout, townChannels().map { it.id })

@@ -106,6 +106,8 @@ object Demo {
     val marcel = key("guest Marcel")
     val scout = key("guest Scout")
     val nora = key("guest Nora")
+    /** Asking to join the belfry (her request is a message in `joining`). */
+    val lina = key("applicant Lina")
     /** Kofi's own agent (belfry.json `agents`): a member while he is one. */
     val wren = key("agent Wren")
     /** Joined the belfry today: a line in #general (SPEC 19.59), and Maya's agent. */
@@ -541,6 +543,20 @@ object Demo {
             post(maya, t0 + 130, Charter.agree(a2.id, true))
             // a steward reworded the third: my tick is stale, it asks me again
             post(me, now - 2 * day, Charter.edit(a3.id, "Quiet hours after 22:00, every day", "In the hall, the garden and the street.", 3))
+        }
+        // Requests to join as messages (docs/join-requests.md, ONB-85): the belfry's `joining`, Lina's request signed as her,
+        // Maya's 👍 and ☕, a reply from Tomás (never listed as a channel: Members shows it)
+        run {
+            val j = sh.belfry.core.model.Joining.ID
+            lists(j, t0 + 50, listOf(listOf("name", "Requests to join"), listOf("about", "Requests to join the belfry."), listOf("open")), listOf(maya), members)
+            val asked = now - 5 * h
+            val msg = raw(lina, asked, 9, listOf(listOf("h", j), listOf("request", "join"), listOf("application", "13"), listOf("name", "Lina Moreau"), listOf("username", "lina"), listOf("client", "belfry-join")),
+                "I teach pottery and would like to run a Saturday class in the hall.")
+            raw(lina, asked - 1, 0, emptyList(), "{\"name\":\"Lina Moreau\"}")
+            for ((emoji, at) in listOf("👍" to asked + h, "☕" to asked + h + 5))
+                raw(maya, at, 7, listOf(listOf("h", j), listOf("e", msg.id), listOf("p", msg.pubkey), listOf("k", "9")), emoji)
+            raw(tomas, asked + 2 * h, 1111, listOf(listOf("h", j), listOf("E", msg.id, "", msg.pubkey), listOf("K", "9"), listOf("P", msg.pubkey),
+                listOf("e", msg.id, "", msg.pubkey), listOf("k", "9"), listOf("p", msg.pubkey)), "Could you fix the café's kiln too?")
         }
         // Navigation v2 (docs/one-shape.md §1): the stewards pin the Townsquare and the front desk for everyone
         raw(maya, t0 + 900, 30078, listOf(listOf("d", World.ORDER_D)), sh.belfry.core.model.OneShape.withEveryonePins(null, listOf(GENERAL, HELLO)))

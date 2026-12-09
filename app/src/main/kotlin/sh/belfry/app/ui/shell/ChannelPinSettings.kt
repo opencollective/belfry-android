@@ -63,7 +63,7 @@ fun ChannelPinSettings(g: Group) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val session = LocalSession.current
-    val town = g.type == ChannelType.CHANNEL && g.id != Charter.ID
+    val town = g.type == ChannelType.CHANNEL && !Charter.hidden(g.id)
     val main = g.id == OneShape.MAIN
     val pins by session.pins.collectAsState()
     val guestMode = session.guest.collectAsState().value?.reading == true

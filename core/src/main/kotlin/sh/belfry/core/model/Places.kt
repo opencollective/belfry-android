@@ -17,7 +17,7 @@ fun World.myTodos(): Pair<List<TodoRef>, List<TodoRef>> {
     val onMe = ArrayList<TodoRef>()
     val open = ArrayList<TodoRef>()
     for (g in groups) {
-        if (g.id == Charter.ID || !inChannel(g, me)) continue
+        if (Charter.hidden(g.id) || !inChannel(g, me)) continue
         for (t in tasks(g.id)) {
             if (t.done) continue
             if (t.assignee == me) onMe.add(TodoRef(g.id, t)) else if (t.assignee == null) open.add(TodoRef(g.id, t))
@@ -90,7 +90,7 @@ fun World.eventWhere(e: CalEvent): String? {
 
 /** The listed channels and groups with something unread (by the caller's count), newest activity first. */
 fun World.unreadPlaces(unread: (String) -> Int): List<Group> =
-    groups.filter { it.id != Charter.ID && !it.isEvent && unread(it.id) > 0 }.sortedByDescending { it.lastActivity }
+    groups.filter { !Charter.hidden(it.id) && !it.isEvent && unread(it.id) > 0 }.sortedByDescending { it.lastActivity }
 
 /** A guest's last day (the `guest` tag of the newest 9000 that let me in), null if unknown. */
 fun World.guestUntil(): LocalDate? {
@@ -106,7 +106,7 @@ fun World.guestDaysLeft(now: Long): String? {
 }
 
 /** The channels a guest was let into. */
-fun World.guestChannels(): List<Group> = groups.filter { (me in it.members || me in it.reading) && !it.isEvent && it.id != Charter.ID }
+fun World.guestChannels(): List<Group> = groups.filter { (me in it.members || me in it.reading) && !it.isEvent && !Charter.hidden(it.id) }
 
 /** Members of the belfry (the Townsquare's people, guests and agents left out). */
 fun World.memberKeys(): Set<String> = (group("general")?.members ?: emptySet()).filter { !isGuest(it) && !isAgent(it) && it !in removedSilent }.toSet()

@@ -145,7 +145,10 @@ class MemberLinkTest {
     @Test fun groupsMetadataIsAlwaysAskedForWhole() {
         val kinds = listOf(39000, 9, 9000)
         val normal = GroupFilters.of(kinds, newest = t0, full = false)
-        assertEquals(6, normal.size)
+        assertEquals(7, normal.size)
+        // requests to join (docs/join-requests.md): `joining` whole, apart
+        assertNull(normal[6]["since"])
+        assertEquals(listOf("joining"), normal[6]["#h"]!!.jsonArray.map { it.jsonPrimitive.content })
         // the charter, whole and apart: no agreement falls outside the newest events
         assertNull(normal[5]["since"])
         assertEquals(listOf(2100L, 2101L), normal[5]["kinds"]!!.jsonArray.map { it.jsonPrimitive.long })

@@ -4,6 +4,7 @@ import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -99,7 +100,7 @@ class RequestsTest : DemoShots() {
     @Test fun theVouchChipShowsWhoOnALongPress() {
         show { MembersScreen() }
         // Lena Fischer has one vouch: "👍 1"; a long press opens who (the belfry has not said who yet in the demo)
-        val chip = compose.onNode(hasTestTag("vouch-chip") and hasText("👍 1"), useUnmergedTree = true)
+        val chip = compose.onAllNodes(hasTestTag("vouch-chip") and hasText("👍 1"), useUnmergedTree = true).onFirst()
         chip.performTouchInput { longClick() }
         compose.onNodeWithTag("vouch-who").assertExists()
         compose.onNodeWithText("👍 1 vouch", useUnmergedTree = true).assertExists()
