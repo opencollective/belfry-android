@@ -45,6 +45,8 @@ import sh.belfry.core.model.GroupPowers
 import sh.belfry.core.model.GroupRole
 import sh.belfry.core.model.StewardText
 import sh.belfry.core.model.hasContent
+import sh.belfry.core.model.isAgent
+import sh.belfry.core.model.isGuest
 import sh.belfry.core.model.mayArchive
 import sh.belfry.core.model.stewardOutside
 
