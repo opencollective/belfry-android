@@ -1,5 +1,6 @@
 package sh.belfry.core.dm
 
+import sh.belfry.core.mail.MailThreads
 import sh.belfry.core.nostr.Event
 import sh.belfry.core.read.ReadState
 import kotlin.test.Test
