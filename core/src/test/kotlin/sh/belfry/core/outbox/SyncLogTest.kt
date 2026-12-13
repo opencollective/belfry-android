@@ -108,7 +108,8 @@ class SyncLogTest {
     fun reasonsNeverCarryTheRelaysWords() {
         assertEquals("No connection", SyncWords.reason("timeout: the relay did not answer"))
         assertEquals("The signer did not answer", SyncWords.reason("timeout: the signer did not answer"))
-        assertEquals("Refused by the relay (restricted)", SyncWords.reason("restricted: you said something private here"))
+        assertEquals("The belfry did not allow this", SyncWords.reason("restricted: you said something private here"))
+        assertEquals("A group with this name already exists", SyncWords.reason("duplicate: group already exists", 9007))
         assertEquals("Refused by the belfry (403)", SyncWords.reason("invalid: http 403"))
         assertEquals("The belfry could not answer (503)", SyncWords.reason("http 503"))
         assertEquals("Waiting before it can be sent", SyncWords.reason("held: enc3:NO_KEY"))

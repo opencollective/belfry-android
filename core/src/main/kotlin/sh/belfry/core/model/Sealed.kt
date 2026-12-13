@@ -80,7 +80,7 @@ data class SharedBlock(val by: String, val from: Long, val to: Long) {
 data class AccessAsk(val id: String, val device: String, val kind: DeviceKind, val at: Long)
 
 /** A device added to my head without this device asking me (§5.2 step 2a): "‹name› was added just now". */
-data class AddedDevice(val id: String, val name: String, val at: Long)
+data class AddedDevice(val id: String, val name: String, val at: Long, val kind: DeviceKind = DeviceKind.PHONE)
 
 /** Where and when my sealed conversations were started fresh (DEVICE: its signed-in name, null if unknown). */
 data class FreshElsewhere(val device: String?, val at: Long)
@@ -345,16 +345,18 @@ object SealedText {
     const val BANNER_TITLE = "Messages are locked on this device"
     /** The Encryption screen's first line on a device not allowed yet (the lead, 2026-11-22; draft until the board). */
     const val CANT_READ_YET = "This device can't read it yet"
-    /** canvas v183 messages/encryption-device-added: "Belfry for iPhone was added just now". */
-    fun addedTitle(name: String, at: Long, now: Long, zone: ZoneId): String = "$name was added " + when {
-        now - at < 120 -> "just now"
-        now - at < 3600 -> "${(now - at) / 60} min ago"
-        date(at, zone) == date(now, zone) -> "at " + java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(java.time.Instant.ofEpochSecond(at).atZone(zone))
-        else -> "on " + day(at, now, zone)
-    }
-    const val ADDED_TEXT = "It can read your conversations"
-    const val ADDED_REMOVE = "Not you? Remove it"
-    const val ADDED_MINE = "It was me"
+    /**
+     * Board messages/encryption-sessions-opened (v64; web 7e11652 AddedBanner, the lead 2026-12-10): one bubble for every
+     * device added without a prompt here. Its title, one line per device, the link to Devices, and the words of the ×.
+     */
+    fun sessionsOpenedTitle(n: Int): String = if (n == 1) "A session has been recently opened" else "$n sessions have been recently opened"
+    /** "Pixel 8 · Today, 14:05" · "2 Dec, 14:05" · "2 Dec 2025, 14:05". */
+    fun openedLine(name: String, at: Long, now: Long, zone: ZoneId, h24: Boolean): String =
+        "$name · " + (if (date(at, zone) == date(now, zone)) "Today" else day(at, now, zone)) + ", " + clock(at, zone, h24)
+    const val MANAGE_SESSIONS = "Manage your sessions ›"
+    /** What × does, said in words under the lines (× is not "close": it answers for every device listed, everywhere). */
+    const val IT_WAS_ME_ALL = "It was me: clears this on all your devices"
+    const val IT_WAS_ME_ALL_LINE = "× $IT_WAS_ME_ALL"
     /**
      * Sealed messages that came to this device and can't be opened here yet (Xavier's mail to himself,
      * 2026-11-22): no conversation shows them. Words until belfry-canvas draws the board.

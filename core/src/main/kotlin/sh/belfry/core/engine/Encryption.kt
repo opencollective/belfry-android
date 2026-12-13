@@ -150,8 +150,8 @@ class EncryptionService internal constructor(private val s: Session) {
             val rows = if (notices.isEmpty()) emptyList() else (try { s.sessions() } catch (x: Exception) { emptyList() })
             notices.map { n ->
                 val row = rows.firstOrNull { it.clientPubkey == n.device }
-                AddedDevice(n.device, names[n.device]?.name ?: row?.device?.ifEmpty { null } ?: row?.applicationName ?: "A new device", n.at)
-            }
+                AddedDevice(n.device, names[n.device]?.name ?: row?.device?.ifEmpty { null } ?: row?.applicationName ?: "A new device", n.at, kindOf(names[n.device]?.kind))
+            }.sortedByDescending { it.at } // newest first, as the web's bubble
         } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { _state.value.added }
         // "Waiting for ‹session name›": the devices that added themselves and hold the key this one lacks
         val waitingFor = if (!isBehind) emptyList() else if (behindFor.isEmpty()) listOf(sh.belfry.core.model.SealedText.UNKNOWN_DEVICE) else {
@@ -232,6 +232,14 @@ class EncryptionService internal constructor(private val s: Session) {
     suspend fun addedWasMe(id: String) {
         if (!demo) engine().addedWasMe(id)
         _state.value = _state.value.let { st -> st.copy(added = st.added.filter { it.id != id }) }
+    }
+
+    /**
+     * The × of the sessions-opened bubble: "It was me" for every device in IDS (those listed when it was tapped), one
+     * after the other, each as [addedWasMe] (its own 8563). A device added meanwhile isn't in IDS: it stays listed.
+     */
+    suspend fun addedAllWereMe(ids: List<String>) {
+        for (id in ids) addedWasMe(id)
     }
 
     /** "Not you? Remove it": sign that device out, then the lock changes (§5.6), as Remove in Devices. */
@@ -373,13 +381,13 @@ class EncryptionService internal constructor(private val s: Session) {
     }
 
     /** Demo and tests: a device of mine was just added without a prompt (canvas v183). */
-    fun demoAdded(name: String = "Belfry for iPhone") {
+    fun demoAdded(name: String = "Belfry for iPhone", kind: DeviceKind = DeviceKind.PHONE, ago: Long = 30) {
         if (!demo) return
         val now = s.now()
         _state.value = _state.value.let { st ->
             st.copy(
-                added = st.added + AddedDevice("added-${st.added.size + 1}", name, now - 30),
-                myDevices = st.myDevices + MyDevice("added-${st.added.size + 1}", name, DeviceKind.PHONE, now - 30, from = st.thisDevice?.name),
+                added = (st.added + AddedDevice("added-${st.added.size + 1}", name, now - ago, kind)).sortedByDescending { it.at },
+                myDevices = st.myDevices + MyDevice("added-${st.added.size + 1}", name, kind, now - ago, from = st.thisDevice?.name),
             )
         }
     }

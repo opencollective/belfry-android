@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -404,19 +405,22 @@ internal fun WaitingKeysLines(st: sh.belfry.core.model.SealState, modifier: Modi
 }
 
 /**
- * canvas v183 messages/encryption-device-added (sealed.md §5.2 step 2a): a device of mine added without
- * a prompt here. One card per device: "‹name› was added just now · It can read your conversations",
- * then "Not you? Remove it" (asks first; sign out + the lock changes) and "It was me". Stays until answered.
+ * The notices of devices of mine added without a prompt here (sealed.md §5.2 step 2a). Board
+ * messages/encryption-sessions-opened (v64; web 7e11652 AddedBanner; Xavier and the lead, 2026-12-10): ONE bubble for
+ * all of them, newest first, "A session has been recently opened" / "N sessions have been recently opened", one line per
+ * device ("Pixel 8 · Today, 14:05"), "Manage your sessions ›" (Devices: Remove is there, per device), and a × that is
+ * "It was me" for every device listed when it was tapped (one 8563 each), said in words under the lines. It replaced
+ * one card per device with "Not you? Remove it" / "It was me". BUBBLE false (Devices itself): only the removed-joiner
+ * notice. Stays until answered.
  */
 @Composable
-internal fun AddedDeviceCards(modifier: Modifier = Modifier) {
+internal fun AddedDeviceCards(modifier: Modifier = Modifier, bubble: Boolean = true) {
     val session = LocalSession.current
     val world = LocalWorld.current
     val st by session.encryption.state.collectAsState()
-    if (st.added.isEmpty() && st.removedJoinerAt == 0L) return
+    val list = if (bubble) st.added else emptyList()
+    if (list.isEmpty() && st.removedJoinerAt == 0L) return
     val c = Belfry.colors
-    var removing by remember { mutableStateOf<sh.belfry.core.model.AddedDevice?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
     Column(modifier) {
         if (st.removedJoinerAt > 0L) {
             // sealed.md §5.7: a device that added itself with no session, removed by this device at once
@@ -437,36 +441,48 @@ internal fun AddedDeviceCards(modifier: Modifier = Modifier) {
                 }
             }
         }
-        for (a in st.added) {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clip(RoundedCornerShape(12.dp))
-                    .background(c.surface).padding(horizontal = 14.dp, vertical = 12.dp).testTag("seal-added"),
-            ) {
-                Row(verticalAlignment = Alignment.Top) {
-                    Icon(BelfryIcons.Shield, contentDescription = null, tint = c.text, modifier = Modifier.size(20.dp).padding(top = 1.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(SealedText.addedTitle(a.name, a.at, session.now(), world.ctx.zone), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text)
-                        Text(SealedText.ADDED_TEXT, fontSize = 14.sp, lineHeight = 19.sp, color = c.text, modifier = Modifier.padding(top = 2.dp))
-                    }
-                }
-                Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BusyButton(SealedText.ADDED_REMOVE, onClick = { error = null; removing = a }, kind = ButtonKind.Ghost, small = true, modifier = Modifier.weight(1f).testTag("seal-added-remove"))
-                    BusyButton(SealedText.ADDED_MINE, onClick = { session.encryption.addedWasMe(a.id) }, kind = ButtonKind.Ghost, small = true, modifier = Modifier.weight(1f).testTag("seal-added-mine"))
+        if (list.isNotEmpty()) SessionsOpenedBubble(list)
+    }
+}
+
+@Composable
+private fun SessionsOpenedBubble(list: List<sh.belfry.core.model.AddedDevice>) {
+    val session = LocalSession.current
+    val world = LocalWorld.current
+    val nav = LocalNav.current
+    val c = Belfry.colors
+    val h24 = rememberH24()
+    val now = session.now()
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clip(RoundedCornerShape(12.dp))
+            .background(c.surface).padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 2.dp)
+            .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }.testTag("seal-added"),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Icon(list[0].kind.icon(), contentDescription = null, tint = c.text, modifier = Modifier.size(20.dp).padding(top = 1.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(SealedText.sessionsOpenedTitle(list.size), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text, modifier = Modifier.padding(top = 1.dp))
+            Column(Modifier.padding(top = 6.dp, bottom = 2.dp)) {
+                for (a in list) Row(Modifier.padding(vertical = 2.dp).testTag("seal-added-line"), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(a.kind.icon(), contentDescription = null, tint = c.muted, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(SealedText.openedLine(a.name, a.at, now, world.ctx.zone, h24), fontSize = 14.sp, lineHeight = 19.sp, color = c.text)
                 }
             }
+            Text(
+                SealedText.MANAGE_SESSIONS, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.text,
+                modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button) { nav.go(Routes.DEVICES) }
+                    .padding(vertical = 6.dp).testTag("seal-added-manage"),
+            )
+            // said in words: × isn't "close", it answers for every device listed, on all my devices (the lead, 10 Dec)
+            Text(SealedText.IT_WAS_ME_ALL_LINE, fontSize = 13.sp, lineHeight = 17.sp, color = c.muted, modifier = Modifier.padding(top = 2.dp).testTag("seal-added-all"))
         }
-        error?.let { Hint(it, Modifier.padding(horizontal = 16.dp)) }
-    }
-    removing?.let { a ->
-        sh.belfry.app.ui.kit.ConfirmSheet(
-            title = "Remove ${a.name}?", confirmLabel = "Remove",
-            onConfirm = {
-                try { session.encryption.removeAdded(a.id) } catch (e: sh.belfry.core.engine.ActionException) { error = e.message }
-                removing = null
-            },
-            onDismiss = { removing = null },
-            message = SealedText.REMOVE_TEXT,
+        // × = "It was me" for every device listed at tap time (one 8563 each), locked while it runs
+        val ids = list.map { it.id }
+        sh.belfry.app.ui.kit.BusyIconButton(
+            BelfryIcons.Close, SealedText.IT_WAS_ME_ALL, onClick = { session.encryption.addedAllWereMe(ids) },
+            tint = c.muted, modifier = Modifier.size(48.dp).testTag("seal-added-mine"),
         )
     }
 }

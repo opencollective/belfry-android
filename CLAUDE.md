@@ -329,8 +329,15 @@ minSdk 26, JDK 17.
   `Outbox.run(current =)`: gone from the store = skipped; changed = sent as stored; taken out while being sent and that try failed =
   kept nowhere; sent anyway = sent (the log says so). Every drop from the outbox (`discard`, `queueCall`'s replace, a DM's
   Discard) and the flush's write-back run under `enqueueLock`; the write-back touches only items still in the store.
+- A relay's refusal of an event is said in fixed words chosen by its OK prefix (`core/outbox/RelayRefusal.kt`, the web's
+  words, the lead 2026-12-10): duplicate / restricted + auth-required / invalid / rate-limited / blocked, else "Refused by
+  the belfry"; a 9007 that exists "A group with this name already exists". Used by the send details' step, "Last attempt" and
+  the sync log; the relay's own text only in Copy details (`SendWhy` "Its words").
+- Devices added without a prompt here (sealed.md §5.2 2a) are ONE bubble (`AddedDeviceCards` → `SessionsOpenedBubble`, board
+  messages/encryption-sessions-opened, web AddedBanner): newest first, a line per device, "Manage your sessions ›" → Devices,
+  × = `Encryption.addedAllWereMe(ids listed at tap time)` (one 8563 each), said in words under the lines. Not on Devices itself.
 - The sync log (UI-75): `core/outbox/SyncLog.kt` (`SyncLog`, `SyncRecord`, `SyncState`, every word in `SyncWords`: never content,
-  a relay's reason only by its first word) → `Session.sync` (newest first, 500 kept, store `sync-log`, saved at most every 5 s).
+  a relay's reason only as fixed words) → `Session.sync` (newest first, 500 kept, store `sync-log`, saved at most every 5 s).
   Fed by `Session.rebuild` (every new outbox item: waiting), the flush (sent / confirmed, refused, retrying), `discard`
   (cancelled), `addToLog` (received, batches within 10 s merged) and the day rule: a change to a state queued over a day ago
   (`Outbox.tooOld`: `/group-meta`, `username`, `mail-alias:`, `group-role:`) is dropped, not sent. Receipts are never recorded.

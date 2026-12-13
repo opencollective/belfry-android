@@ -154,6 +154,7 @@ data class SendWhy(
             said == "connection closed" || said.startsWith("timeout: no connection") || said.contains("not connected") -> "no connection"
             Outbox.signerDown(said) -> "the signer did not answer"
             said.startsWith("timeout") -> "no answer in time"
+            RelayRefusal.fromRelay(said) -> RelayRefusal.words(said).replaceFirstChar { it.lowercase() }
             else -> scrub(said, text).take(60)
         }
 

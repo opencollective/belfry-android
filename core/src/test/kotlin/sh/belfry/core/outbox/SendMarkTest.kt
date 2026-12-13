@@ -56,7 +56,7 @@ class SendMarkTest {
         assertEquals("Not sent", d.title)
         assertEquals("Message to Lina Moreau · Today", d.what)
         assertEquals(listOf("Sent", "Refused by the belfry", "Delivered to Lina"), d.steps.map { it.label })
-        assertEquals("Too many messages in one minute. Wait a minute, then Try again.", d.steps[1].sub)
+        assertEquals("Too many at once, try again later", d.steps[1].sub)
         assertEquals(StepState.FAILED, d.steps[1].state)
         assertEquals(StepState.NOT_YET, d.steps[2].state)
         assertNull(d.steps[2].right)

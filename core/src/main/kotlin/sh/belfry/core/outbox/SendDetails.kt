@@ -120,22 +120,10 @@ object SendDetailsText {
     }
 
     /**
-     * A relay's refusal in one plain sentence: the words people can act on for the known ones, else the relay's
-     * own words, scrubbed ([SendWhy.scrub]).
+     * A relay's refusal in fixed words by its prefix ([RelayRefusal]; the lead, 2026-12-10): never the relay's own
+     * text, which Copy details alone carries. TEXT is no longer needed (kept for the callers).
      */
-    fun refusal(words: String, text: String = ""): String {
-        val w = words.trim()
-        val rest = SendWhy.scrub(w.substringAfter(':', w).trim(), text)
-        return when {
-            w.startsWith("rate-limited") -> "Too many messages in one minute. Wait a minute, then Try again."
-            w.startsWith("auth-required") -> "The belfry wanted this phone to sign in first. Try again."
-            w.startsWith("pow") -> "The belfry asked for more proof of work than this phone gave."
-            w.startsWith("restricted") -> "The belfry doesn't let this account post here" + (if (rest.isNotEmpty()) ": $rest" else ".")
-            w.startsWith("blocked") -> "The belfry blocked it" + (if (rest.isNotEmpty()) ": $rest" else ".")
-            w.startsWith("invalid") -> "The belfry found it invalid" + (if (rest.isNotEmpty()) ": $rest" else ".")
-            else -> SendWhy.scrub(w, text).replaceFirstChar { it.uppercase() }.ifEmpty { "No reason given." }
-        }
-    }
+    fun refusal(words: String, text: String = ""): String = RelayRefusal.words(words)
 
     /** What a send still on this phone waits for, in one short line. */
     fun waiting(step: String?, online: Boolean, offlineSince: String?): String? = when {

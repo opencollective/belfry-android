@@ -213,16 +213,39 @@ class EncryptionShotsTest : DemoShots() {
         assertTrue(compose.onAllNodesWithText("Not added yet · asked", substring = true).fetchSemanticsNodes().isNotEmpty())
     }
 
-    /** canvas v183 messages/encryption-device-added: on top of Messages, "Belfry for iPhone was added just now", Remove / It was me. */
+    /**
+     * Board messages/encryption-sessions-opened (v64; web 7e11652): one device added without a prompt here is one bubble
+     * on top of Messages: the title, its line, Manage your sessions, what × does in words. × clears it.
+     */
     @Test fun deviceAdded() {
         session.encryption.demoAdded("Belfry for iPhone")
-        demoShot("encryption-device-added") { MessagesScreen() }
-        compose.onNodeWithText("Belfry for iPhone was added just now").assertExists()
-        compose.onNodeWithText(sh.belfry.core.model.SealedText.ADDED_TEXT).assertExists()
-        compose.onNodeWithTag("seal-added-remove").assertExists()
+        demoShot("encryption-sessions-opened") { MessagesScreen() }
+        compose.onNodeWithText("A session has been recently opened").assertExists()
+        assertTrue("its line", compose.onAllNodesWithText("Belfry for iPhone · Today, ", substring = true).fetchSemanticsNodes().size == 1)
+        compose.onNodeWithTag("seal-added-manage").assertExists()
+        compose.onNodeWithText(sh.belfry.core.model.SealedText.IT_WAS_ME_ALL_LINE).assertExists()
+        compose.onNodeWithTag("seal-added-remove").assertDoesNotExist()
         compose.onNodeWithTag("seal-added-mine").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("seal-added").assertDoesNotExist()
+    }
+
+    /** Three devices: ONE bubble, "3 sessions have been recently opened", a line each, newest first; × answers for all three. */
+    @Test fun devicesAddedOneBubble() {
+        session.encryption.demoAdded("Firefox on Linux", sh.belfry.core.model.DeviceKind.COMPUTER, ago = 600)
+        session.encryption.demoAdded("Belfry for iPhone", ago = 30)
+        session.encryption.demoAdded("Pixel Tablet", sh.belfry.core.model.DeviceKind.TABLET, ago = 120)
+        demoShot("encryption-sessions-opened-three") { MessagesScreen() }
+        assertEquals("one bubble", 1, compose.onAllNodesWithTag("seal-added").fetchSemanticsNodes().size)
+        compose.onNodeWithText("3 sessions have been recently opened").assertExists()
+        val lines = compose.onAllNodesWithTag("seal-added-line", useUnmergedTree = true).fetchSemanticsNodes()
+        assertEquals("a line per device", 3, lines.size)
+        val names = session.encryption.state.value.added.map { it.name }
+        assertEquals("newest first", listOf("Belfry for iPhone", "Pixel Tablet", "Firefox on Linux"), names)
+        compose.onNodeWithTag("seal-added-mine").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("seal-added").assertDoesNotExist()
+        assertTrue("all three answered", session.encryption.state.value.added.isEmpty())
     }
 
     /**
@@ -232,7 +255,7 @@ class EncryptionShotsTest : DemoShots() {
     @Test fun waitingDeviceList() {
         session.encryption.demoWaitingDevice("Belfry on iPhone")
         demoShot("encryption-waiting-device-list") { MessagesScreen() }
-        compose.onNodeWithText("Belfry on iPhone was added just now").assertExists()
+        compose.onNodeWithText("A session has been recently opened").assertExists()
         compose.onNodeWithText("1 message is waiting for Belfry on iPhone").assertExists()
         compose.onNodeWithTag("seal-banner").assertDoesNotExist()
         compose.onNodeWithTag("seal-added-here").assertDoesNotExist()

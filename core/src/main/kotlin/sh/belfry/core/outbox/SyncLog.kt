@@ -90,9 +90,9 @@ class SyncLog(stored: String?, private val save: (String) -> Unit, private val m
     /** Out: the relay took it, or the belfry said yes. */
     fun sent(item: OutboxItem, now: Long) = moved(item, now, if (item.target == Target.API) SyncState.CONFIRMED else SyncState.SENT, null)
 
-    fun retrying(item: OutboxItem, error: String?, now: Long) = moved(item, now, SyncState.RETRYING, SyncWords.reason(error))
+    fun retrying(item: OutboxItem, error: String?, now: Long) = moved(item, now, SyncState.RETRYING, SyncWords.reason(error, item.kind))
 
-    fun refused(item: OutboxItem, error: String?, now: Long) = moved(item, now, SyncState.REFUSED, SyncWords.reason(error))
+    fun refused(item: OutboxItem, error: String?, now: Long) = moved(item, now, SyncState.REFUSED, SyncWords.reason(error, item.kind))
 
     fun dropped(item: OutboxItem, why: String, now: Long) = moved(item, now, SyncState.DROPPED, why)
 
@@ -204,8 +204,8 @@ object SyncWords {
         }.toMap()
     }
 
-    /** Why it is not out, from the outbox's error (machine words) to plain words; never the relay's own text beyond its first word. */
-    fun reason(error: String?): String? {
+    /** Why it is not out, from the outbox's error (machine words) to plain words; never the relay's own text ([RelayRefusal]). */
+    fun reason(error: String?, kind: Int? = null): String? {
         val e = error?.trim().orEmpty()
         if (e.isEmpty()) return null
         return when {
@@ -218,10 +218,9 @@ object SyncWords {
                 "Refused by the belfry" + (code?.let { " ($it)" } ?: status?.let { " ($it)" } ?: "")
             }
             e.startsWith("http ") -> "The belfry could not answer (" + e.removePrefix("http ").take(3) + ")"
-            else -> {
-                val word = Regex("^([a-z-]+):").find(e)?.groupValues?.get(1)
-                if (word != null) "Refused by the relay ($word)" else "Not sent"
-            }
+            // an event the relay refused: fixed words by its prefix, never its text (the lead, 2026-12-10)
+            Regex("^[a-z-]+:").containsMatchIn(e) -> RelayRefusal.words(e, kind)
+            else -> "Not sent"
         }
     }
 
