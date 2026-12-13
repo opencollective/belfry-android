@@ -109,18 +109,21 @@ class Enc3ScreensTest : DemoShots() {
         compose.onNodeWithText("4 devices").assertExists()
     }
 
-    /** E-mail on format 3: the header lock explains e-mail; no device count for the correspondent. */
+    /**
+     * E-mail on format 3: the header carries the one through-the-belfry lock (MSG-103, Messages v75), whose sheet explains
+     * e-mail; no device count for the correspondent, and not the end-to-end lock.
+     */
     @Test fun mailLockExplainsMail() {
         Enc3Fixture.install(session, emptyMap())
         val mail = MailThreads.mailThreadOf("permits@cityhall.example", "Street party permit")
         demoScreenShot("enc3-t-mail", act = {
-            compose.onNodeWithTag("enc3-lock").performClick()
+            compose.onNodeWithTag("belfry-lock").performClick()
             compose.waitForIdle()
         }) { ConversationScreen(mail) }
-        assertEquals(1, count("enc3-who-mail"))
-        assertEquals(1, count("enc3-who-mail-text"))
+        assertEquals(0, count("enc3-lock"))
+        assertEquals(1, count("belfry-lock-sheet"))
         assertEquals(0, count("enc3-who-other"))
-        compose.onNodeWithText(WhoText.MAIL_LEAD).assertExists()
+        compose.onNodeWithText(sh.belfry.core.dm.Outside.LOCK_MAIL[0]).assertExists()
     }
 
     /** A held message's Try again asks part 3 to decide it again (Session.retryHeldDms). */
