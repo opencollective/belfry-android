@@ -3264,7 +3264,9 @@ class Session(
 
     // ---- outside messages (docs/outside-messages.md; MSG-95…103) ----
     /** Outside messages: on for me here, profiles, the lookup, the switch, the decisions. */
-    val outside: OutsideService by lazy { OutsideService(this) }
+    // not `by lazy`: the init block reaches it (receipts' settings, outsideChanged) before a delegate declared here exists
+    val outside: OutsideService get() = outsideService ?: synchronized(this) { outsideService ?: OutsideService(this).also { outsideService = it } }
+    @Volatile private var outsideService: OutsideService? = null
     /** What I decided about outside people (Message requests), from my settings on every device. */
     val outsidePeople: StateFlow<Map<String, sh.belfry.core.dm.Outside.Entry>> get() = receipts.settings.outsidePeople
     internal fun guestSession(): Boolean = _guest.value != null
