@@ -268,7 +268,7 @@ private fun MailHeader(groupId: String, t: InboxThread, n: ThreadCounts, level: 
     }
     // MSG-103 (Inbound e-mail canvas v30): the one through-the-belfry lock next to the name; a tap explains it
     var lockOpen by remember(t.id) { mutableStateOf(false) }
-    if (lockOpen) sh.belfry.app.ui.people.MailLockSheet(team = true, channel = g?.name) { lockOpen = false }
+    if (lockOpen) sh.belfry.app.ui.people.MailLockSheet(team = true, channel = world.group(groupId)?.name) { lockOpen = false }
     // the shared one-shape header (kit OneHeader): a tap or a drag down opens a level, a drag up folds one
     sh.belfry.app.ui.kit.OneHeader(
         t.subject.ifEmpty { "(no subject)" }, items,
