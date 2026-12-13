@@ -285,4 +285,19 @@ class ReceiptsEngineTest {
         r.dmReceipt("n:$bob", bob, listOf(listOf("p", me), listOf("delivered", "10"), listOf("read", "off")), now)
         assertEquals(Receipt(10, ReadValue.Off), r.book.of(ReceiptBook.conv("n:$bob"))[bob]!!.receipt)
     }
+
+    @Test
+    fun firstDmTriggersDeliveredReceiptAndExcludesOwnMessages() = runBlocking<Unit> {
+        val conv = "n:$bob"
+        val fromBob = Dm("r1", conv, bob, false, now - 40, 14, "Hello")
+        val myReply = Dm("r2", conv, me, true, now - 10, 14, "Hi back")
+        val host = FakeHost(base, DmSnapshot(listOf(fromBob, myReply), emptyMap(), ReadState.EMPTY, me))
+        val r = receipts(MemoryStore(), host)
+        r.dmsChanged(host.dms)
+        until("first dm receipt") { host.dmSent.size == 1 }
+        assertEquals(conv, host.dmSent.single().first)
+        // delivered must reflect Bob's newest message, never my own newer reply
+        assertEquals((now - 40).toString(), tag(host.dmSent.single().second, "delivered"))
+        assertEquals("0", tag(host.dmSent.single().second, "read"))
+    }
 }

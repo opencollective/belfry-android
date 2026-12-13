@@ -1864,7 +1864,8 @@ class Session(
             sealedPeers().takeIf { it.isNotEmpty() && sealed != null }?.let { Filters.of(kinds = listOf(30078), authors = it, limit = 300, tags = mapOf("d" to listOf(sh.belfry.core.sealed.Anchor.D))) },
         ) + enc3?.filters().orEmpty() + listOfNotNull(
             // format 3, people (SPEC 19.83; §6, §18.1): envelopes and messages for me, ordinary catch-up (§17.11)
-            enc3?.let { Filters.of(kinds = listOf(sh.belfry.core.enc.Enc.KEY, sh.belfry.core.enc.Enc.MSG), since = maxOf(0, latest { it.kind == sh.belfry.core.enc.Enc.KEY || it.kind == sh.belfry.core.enc.Enc.MSG } - 3600), limit = 300, tags = mapOf("p" to listOf(me))) },
+            // scoped to #p: me (excluding private-group #h events) so group activity never advances DM since
+            enc3?.let { Filters.of(kinds = listOf(sh.belfry.core.enc.Enc.KEY, sh.belfry.core.enc.Enc.MSG), since = maxOf(0, latest { (it.kind == sh.belfry.core.enc.Enc.KEY || it.kind == sh.belfry.core.enc.Enc.MSG) && it.tag("h") == null && it.hasTag("p", me) } - 3600), limit = 300, tags = mapOf("p" to listOf(me))) },
             // SPEC 19.85: packs to me, asks and answers of my account (live; the catch-up reads them whole)
             enc3?.let { Filters.of(kinds = listOf(sh.belfry.core.enc.Enc.PACK, sh.belfry.core.enc.Enc.ASK, sh.belfry.core.enc.Enc.ANSWER), limit = 300, tags = mapOf("p" to listOf(me))) },
         ) + listOf(

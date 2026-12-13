@@ -312,7 +312,8 @@ data class DmReaction(val rid: String, val target: String, val from: String, val
         fun apply(reacts: MutableMap<String, DmReaction>, gone: MutableMap<String, String>, r: Event, plain: Boolean = false) {
             if (r.kind == 7) {
                 val x = (of(r) ?: return).copy(plain = plain)
-                if (gone[x.rid] == x.from) return
+                val g = gone[x.rid]
+                if (g == x.from || (plain && g == "p:${x.from}")) return
                 reacts[x.rid] = x
                 return
             }
@@ -320,8 +321,12 @@ data class DmReaction(val rid: String, val target: String, val from: String, val
             for (t in r.tags) {
                 if (t.size < 2 || t[0] != "e") continue
                 val had = reacts[t[1]]
-                if (had == null) gone[t[1]] = r.pubkey
-                else if (had.from == r.pubkey) { reacts.remove(t[1]); gone[t[1]] = r.pubkey }
+                if (had == null) {
+                    if (gone[t[1]] != r.pubkey) gone[t[1]] = if (plain) "p:${r.pubkey}" else r.pubkey
+                } else if (had.from == r.pubkey && (!plain || had.plain)) {
+                    reacts.remove(t[1])
+                    gone[t[1]] = if (plain) "p:${r.pubkey}" else r.pubkey
+                }
             }
         }
 
@@ -686,6 +691,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     private val reacts = LinkedHashMap<String, DmReaction>() // by the reaction rumor's id
     /** Reactions taken back (rid → its author): wraps come in any order, a kind 5 may come first. */
     private val gone = HashMap<String, String>()
+    /** Early 8576 receipts whose conversation's messages haven't arrived yet (id → rumor, kept up to 30 days / 500). */
+    private val waitingReceipts = LinkedHashMap<String, Event>()
     /** The per-conversation marks kept here before SPEC 19.27: only read to seed the shared read state. */
     private val legacyRead = HashMap<String, Long>()
     /** The shared read state (Session's [sh.belfry.core.engine.ReadSync]); set with [setReadState]. */
@@ -797,6 +804,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         parseJsonOrNull(store.get(K_READ) ?: "").obj()?.forEach { (k, v) -> v.long()?.let { legacyRead[k] = it } }
         parseJsonOrNull(store.get(K_REACTS) ?: "").arr()?.forEach { el -> el.obj()?.let(DmReaction::fromJson)?.let { reacts[it.rid] = it } }
         parseJsonOrNull(store.get(K_GONE) ?: "").obj()?.forEach { (k, v) -> v.str()?.let { gone[k] = it } }
+        parseJsonOrNull(store.get(K_WAITING_RECEIPTS) ?: "").arr()?.forEach { el -> el.obj()?.let { Event.fromJson(it) }?.let { waitingReceipts[it.id.ifEmpty { it.computedId() }] = it } }
         parseJsonOrNull(store.get(K_KEPT) ?: "").arr()?.forEach { el -> el.obj()?.let { Event.fromJson(it) }?.let { kept[it.id] = it } }
         parseJsonOrNull(store.get(K_HELD) ?: "").obj()?.forEach { (rid, v) ->
             val o = v.obj() ?: return@forEach
@@ -848,6 +856,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 }.toString())
                 putIfChanged(K_REACTS, JsonArray(reacts.values.map { it.toJson() }).toString())
                 putIfChanged(K_GONE, buildJsonObject { for ((k, v) in gone) put(k, JsonPrimitive(v)) }.toString())
+                putIfChanged(K_WAITING_RECEIPTS, JsonArray(waitingReceipts.values.map { it.toJson() }).toString())
                 val keptIds = kept.keys.toList()
                 if (keptIds != keptWritten) { putIfChanged(K_KEPT, JsonArray(kept.values.map { it.toJson() }).toString()); keptWritten = keptIds }
                 val lockedIds = locked.keys.toList()
@@ -977,6 +986,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         }
         if (synchronized(lock) { held.isNotEmpty() }) { retryHeld(); changed = true }
         if (rejudgeClear()) changed = true
+        if (recheckWaitingReceipts()) changed = true
         if (changed) {
             rethread()
             publish()
@@ -1052,18 +1062,49 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
 
     /**
      * A receipt rumor (8576, receipts.md §3): it belongs to the conversation whose people are exactly its p tags plus its
-     * author, and never creates one; never a message, never unread. Handed to [onReceipt].
+     * author, and never creates one; never a message, never unread. If its conversation isn't on this device yet
+     * (newest-first paging / cold start), it waits up to 30 days and is replayed when messages arrive.
      */
-    private fun receiptRumor(rumor: Event) {
+    private fun receiptRumor(rumor: Event, fromWaiting: Boolean = false): Boolean {
         val me = host.me
         val p = rumor.tags.filter { it.size >= 2 && it[0] == "p" }.map { it[1] }
-        if (rumor.pubkey != me && me !in p) return
+        if (rumor.pubkey != me && me !in p) return false
         val convs = synchronized(lock) { items.values.map { it.conv }.filter { !MailThreads.isMail(it) }.toSet() }
         val byKey = convs.associateBy { sh.belfry.core.receipts.Receipts.peopleKey(MailThreads.peers(it) + me) }
-        val key = sh.belfry.core.receipts.Receipts.conversation(p, rumor.pubkey, byKey.keys.map { it.split(",") }) ?: return
-        val conv = byKey[key] ?: return
-        if (conv == sh.belfry.core.model.Notes.conv(me)) return // Notes: no receipts
+        val key = sh.belfry.core.receipts.Receipts.conversation(p, rumor.pubkey, byKey.keys.map { it.split(",") })
+        if (key == null) {
+            if (!fromWaiting && (p + rumor.pubkey).toSet().size > 1) {
+                val id = rumor.id.ifEmpty { rumor.computedId() }
+                synchronized(lock) {
+                    if (id !in waitingReceipts) {
+                        waitingReceipts[id] = rumor
+                        if (waitingReceipts.size > MAX_WAITING_RECEIPTS) {
+                            waitingReceipts.keys.take(waitingReceipts.size - MAX_WAITING_RECEIPTS).forEach { waitingReceipts.remove(it) }
+                        }
+                    }
+                }
+            }
+            return false
+        }
+        val conv = byKey[key] ?: return false
+        if (conv == sh.belfry.core.model.Notes.conv(me)) return true // Notes: drop without firing
         onReceipt?.invoke(conv, rumor.pubkey, rumor.tags, rumor.createdAt)
+        return true
+    }
+
+    /** Replays waiting 8576 receipts whose conversation has arrived, pruning ones older than 30 days. */
+    private fun recheckWaitingReceipts(): Boolean {
+        val snap = synchronized(lock) { if (waitingReceipts.isEmpty()) return false; waitingReceipts.entries.map { it.key to it.value } }
+        val floor = host.now() - 30 * 86400L
+        var changed = false
+        for ((id, r) in snap) {
+            if (r.createdAt < floor) {
+                synchronized(lock) { if (waitingReceipts.remove(id) != null) changed = true }
+            } else if (receiptRumor(r, fromWaiting = true)) {
+                synchronized(lock) { if (waitingReceipts.remove(id) != null) changed = true }
+            }
+        }
+        return changed
     }
 
     private fun receiptsOffTag(): List<List<String>> = if (receiptsOff()) listOf(listOf("receipts", "off")) else emptyList()
@@ -2184,6 +2225,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         const val K_READ = "dm-read"
         const val K_REACTS = "dm-reactions"
         const val K_GONE = "dm-reactions-gone"
+        const val K_WAITING_RECEIPTS = "dm-waiting-receipts"
+        const val MAX_WAITING_RECEIPTS = 500
         const val K_KEPT = "dm-sealed-kept"
         const val K_LOCKED = "dm-sealed-locked"
         const val MAX_LOCKED = 500

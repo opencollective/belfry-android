@@ -83,10 +83,11 @@ internal class SessionReceipts(
         synchronized(dmNewest) {
             for (t in s.threads) {
                 if (t.isMail || t.conv == s.notesConv) continue
-                val newest = s.thread(t.conv).lastOrNull { !it.mine && !it.opening }?.at ?: continue
+                val newest = s.thread(t.conv).filter { !it.mine && !it.opening && !it.pending && it.failed == null && (it.kind == 14 || it.kind == sh.belfry.core.dm.DmFiles.KIND) }.maxOfOrNull { it.at } ?: continue
                 val had = dmNewest[t.conv]
                 dmNewest[t.conv] = newest
-                if (had != null && newest > had && newest >= weekAgo) moved.add(t.conv)
+                // trigger on new conversations too (dmWriter deduplicates against persisted K_SENT_DMS)
+                if ((had == null || newest > had) && newest >= weekAgo) moved.add(t.conv)
             }
         }
         moved.forEach { dmWriter.changed(it) }
@@ -130,9 +131,14 @@ internal class SessionReceipts(
         if (!host.writes() || !ReceiptGates.privateWriter) return null
         val s = host.dms()
         if (MailThreads.isMail(conv) || conv == s.notesConv) return null
-        val list = s.thread(conv)
-        if (list.none { !it.mine && it.at >= clock() - WEEK }) return null
-        val now = Receipt(list.maxOf { it.at }, readValue('d', conv))
+        val theirs = s.thread(conv).filter { !it.mine && !it.opening && !it.pending && it.failed == null && (it.kind == 14 || it.kind == sh.belfry.core.dm.DmFiles.KIND) }
+        val delivered = theirs.maxOfOrNull { it.at } ?: return null
+        if (delivered < clock() - WEEK) return null
+        val readVal = if (!settings.readReceipts.value) ReadValue.Off else {
+            val mark = host.read().readUpTo('d', conv, clock())
+            ReadValue.At(theirs.filter { it.at <= mark }.maxOfOrNull { it.at } ?: 0L)
+        }
+        val now = Receipt(delivered, readVal)
         return Receipts.merge(book.of(ReceiptBook.conv(conv))[me]?.receipt, now, nextIsNewer = true)
     }
 
