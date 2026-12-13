@@ -45,6 +45,7 @@ class Enc3GroupsTest : DemoShots() {
         Enc3GroupsFixture.talk(session)
         show { ChannelScreen(g, onMenu = {}) }
         compose.onNodeWithContentDescription(GroupEncText.LOCK).performClick()
+        compose.waitForIdle(); compose.onNodeWithTag("lock-sheet-who").performClick()
         waitForText("Only the devices of these 4 people can read Surprise party.")
         waitForText("Safari on Mac")
         compose.onNodeWithText("This device").assertExists()
@@ -58,6 +59,7 @@ class Enc3GroupsTest : DemoShots() {
         Enc3GroupsFixture.install(session, cant = true)
         show { ChannelScreen(g, onMenu = {}) }
         compose.onNodeWithContentDescription(GroupEncText.LOCK).performClick()
+        compose.waitForIdle(); compose.onNodeWithTag("lock-sheet-who").performClick()
         waitForText(GroupEncText.CANT_CHECK)
         waitForText("This device couldn’t confirm which devices can read Surprise party. It keeps trying.")
         assertEquals(0, count("enc3-group-other"))
@@ -167,6 +169,7 @@ class Enc3GroupsTest : DemoShots() {
         Enc3GroupsFixture.mail(session)
         show { ChannelScreen(g, onMenu = {}) }
         compose.onNodeWithContentDescription(GroupEncText.LOCK).performClick()
+        compose.waitForIdle(); compose.onNodeWithTag("lock-sheet-who").performClick()
         waitForText("Only the devices of these 4 people can read Surprise party.")
         assertEquals(2, count("enc3-group-other"))
     }
