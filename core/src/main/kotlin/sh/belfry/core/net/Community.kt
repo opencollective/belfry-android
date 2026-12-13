@@ -12,6 +12,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import sh.belfry.core.crypto.Hex
 import sh.belfry.core.nostr.arr
+import sh.belfry.core.nostr.bool
 import sh.belfry.core.nostr.obj
 import sh.belfry.core.nostr.parseJsonOrNull
 import sh.belfry.core.nostr.s
@@ -82,6 +83,11 @@ data class Community(
     val primaryDomain: String? = null,
     /** belfry.json `domains.also` + `domains.redirects`: the belfry's other names (the same belfry, never a second one). */
     val otherDomains: List<String> = emptyList(),
+    /**
+     * belfry.json `"outside": {"messages": true}` (docs/outside-messages.md §2): members can be written to from any Nostr
+     * app. False: nothing of it shows (no requests, no outside conversation, no switch).
+     */
+    val outsideMessages: Boolean = false,
 ) {
     /** The name shown and written: `domains.primary`, else the stored domain. */
     val shownDomain: String get() = primaryDomain ?: domain
@@ -156,6 +162,7 @@ data class Community(
         if (encrypted != null) put("encrypted", JsonPrimitive(encrypted))
         if (primaryDomain != null) put("primaryDomain", JsonPrimitive(primaryDomain))
         if (otherDomains.isNotEmpty()) put("otherDomains", buildJsonArray { otherDomains.forEach { add(JsonPrimitive(it)) } })
+        if (outsideMessages) put("outsideMessages", JsonPrimitive(true))
         // kept so the colours and the logo are there before the belfry answers (and offline)
         val b = branding
         if (b != Branding()) put("branding", b.toJson(withColors = true))
@@ -228,6 +235,9 @@ data class Community(
             c = c.copy(encrypted = sh.belfry.core.enc.EncFormatState.docOf(enc != null, fmt))
             val (primary, others) = domainsOf(c.domain, doc["domains"].obj())
             c = c.copy(primaryDomain = primary, otherDomains = others)
+            // outside messages: only an explicit true (a relays list is the server's own business: never asked from here)
+            val om = (doc["outside"] as? JsonObject)?.get("messages") as? JsonPrimitive
+            c = c.copy(outsideMessages = om != null && !om.isString && om.content == "true")
             return c
         }
 
@@ -263,6 +273,7 @@ data class Community(
                 encrypted = o.s("encrypted")?.takeIf { it in setOf("none", "1", "3", "other") },
                 primaryDomain = o.s("primaryDomain")?.let(::cleanDomain)?.takeIf(::isDomain),
                 otherDomains = list("otherDomains")?.map(::cleanDomain)?.filter(::isDomain)?.distinct()?.take(MAX_DOMAINS) ?: emptyList(),
+                outsideMessages = o["outsideMessages"].bool() == true,
             ).withBranding(Branding.clean(o["branding"].obj()))
         }
 

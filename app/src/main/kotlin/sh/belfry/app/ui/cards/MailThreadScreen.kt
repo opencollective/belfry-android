@@ -266,6 +266,9 @@ private fun MailHeader(groupId: String, t: InboxThread, n: ThreadCounts, level: 
         if (n.todos > 0) add(RowItem("todos", BelfryIcons.Check, n.todos.toString(), "${n.todos} open ${if (n.todos == 1) "to-do" else "to-dos"}"))
         if (n.files > 0) add(RowItem("files", Icons.Outlined.Folder, n.files.toString(), "${n.files} ${if (n.files == 1) "file" else "files"}"))
     }
+    // MSG-103 (Inbound e-mail canvas v30): the one through-the-belfry lock next to the name; a tap explains it
+    var lockOpen by remember(t.id) { mutableStateOf(false) }
+    if (lockOpen) sh.belfry.app.ui.people.MailLockSheet(t.name.ifEmpty { t.address }, t.address, team = true) { lockOpen = false }
     // the shared one-shape header (kit OneHeader): a tap or a drag down opens a level, a drag up folds one
     sh.belfry.app.ui.kit.OneHeader(
         t.subject.ifEmpty { "(no subject)" }, items,
@@ -291,6 +294,7 @@ private fun MailHeader(groupId: String, t: InboxThread, n: ThreadCounts, level: 
         pullLabel = if (level == MailLevel.TINY) "Show the e-mails" else "Fold",
         // CH-99: the thread header shows its sender
         leading = { sh.belfry.app.ui.people.SenderFace(t.address, t.name, t.senderVerified, size = 32.dp) },
+        titleMark = { sh.belfry.app.ui.people.BelfryLockButton { lockOpen = true } },
     )
 }
 

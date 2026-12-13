@@ -9,6 +9,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import sh.belfry.core.dm.Outside
 import sh.belfry.core.nostr.Event
 import sh.belfry.core.nostr.long
 import sh.belfry.core.nostr.obj
@@ -39,6 +40,15 @@ class ReceiptSettings(private val store: Store, private val me: String, private 
     private var remoteAt = 0L
     private val handled = HashSet<String>()
 
+    private val _outsidePeople = MutableStateFlow<Map<String, sh.belfry.core.dm.Outside.Entry>>(emptyMap())
+    /**
+     * What I decided about outside people (`outside_people`, MSG-99; vectors/outside-requests.json): accepted, deleted up to
+     * a date, blocked. Kept in this same event so every device of mine shows the same.
+     */
+    val outsidePeople: StateFlow<Map<String, sh.belfry.core.dm.Outside.Entry>> get() = _outsidePeople
+    /** Outside messages are on here (belfry.json): only then does an older copy of my settings still bring its decisions. */
+    @Volatile var outsideOn: () -> Boolean = { false }
+
     init {
         parseJsonOrNull(store.get(K_DOC) ?: "").obj()?.let { o ->
             docAt = o["at"].long() ?: 0
@@ -46,24 +56,50 @@ class ReceiptSettings(private val store: Store, private val me: String, private 
             doc = o["doc"].obj() ?: JsonObject(emptyMap())
         }
         _readReceipts.value = read(doc)
+        _outsidePeople.value = sh.belfry.core.dm.Outside.readPeople(doc[sh.belfry.core.dm.Outside.SETTINGS_KEY])
     }
 
     private fun read(d: JsonObject): Boolean = try { d["read_receipts"]?.jsonPrimitive?.booleanOrNull ?: true } catch (e: Exception) { true }
 
     /** Events that arrived: my newest `belfry:settings` is decrypted and taken when newer than what is here. */
     fun offer(events: Collection<Event>) {
-        val mine = synchronized(lock) { events.filter { it.kind == KIND && it.pubkey == me && it.tag("d") == D && it.id !in handled && it.createdAt > docAt } }
+        // an older copy changes nothing, except outside_people: merged per person (a device that wrote before it saw
+        // another's choice must not undo it; the web's settings.ts). Only where outside messages are on.
+        val older = outsideOn()
+        val mine = synchronized(lock) { events.filter { it.kind == KIND && it.pubkey == me && it.tag("d") == D && it.id !in handled && (older || it.createdAt > docAt) } }
         if (mine.isEmpty()) return
         scope.launch(Dispatchers.Default) {
             for (e in mine.sortedBy { it.createdAt }) {
                 val got = try { parseJsonOrNull(host.decryptFromSelf(e.content)).obj() } catch (x: Exception) { null }
                 synchronized(lock) {
                     handled.add(e.id)
-                    if (got != null && e.createdAt > docAt) { doc = got; docAt = e.createdAt; remoteAt = maxOf(remoteAt, e.createdAt); save() }
+                    if (got != null) {
+                        val people = Outside.merge(Outside.readPeople(doc[Outside.SETTINGS_KEY]), Outside.readPeople(got[Outside.SETTINGS_KEY]))
+                        fun withPeople(o: JsonObject): JsonObject = if (people.isEmpty()) o else JsonObject(o + (Outside.SETTINGS_KEY to Outside.peopleJson(people)))
+                        if (e.createdAt > docAt) { doc = withPeople(got); docAt = e.createdAt; remoteAt = maxOf(remoteAt, e.createdAt); save() }
+                        else if (people.isNotEmpty()) { doc = withPeople(doc); save() }
+                    }
                 }
-                if (got != null) _readReceipts.value = read(synchronized(lock) { doc })
+                if (got != null) synchronized(lock) { doc }.let { _readReceipts.value = read(it); _outsidePeople.value = Outside.readPeople(it[Outside.SETTINGS_KEY]) }
             }
         }
+    }
+
+    /**
+     * Accept, Delete (UPTO: the newest of their messages shown) or Block an outside person: kept here at once, then my
+     * settings event goes out with every other key kept. Block is this one call (a NIP-51 mute list can be added later).
+     */
+    suspend fun decideOutside(key: String, s: Outside.State, upto: Long? = null) {
+        val now = System.currentTimeMillis() / 1000
+        val people = synchronized(lock) {
+            val p = Outside.decide(Outside.readPeople(doc[Outside.SETTINGS_KEY]), key, s, now, upto)
+            doc = JsonObject(doc + mapOf("v" to JsonPrimitive(1), Outside.SETTINGS_KEY to Outside.peopleJson(p)))
+            docAt = maxOf(docAt + 1, now)
+            save()
+            p
+        }
+        _outsidePeople.value = people
+        publishPending()
     }
 
     /** Me › Privacy › Read receipts. Kept here at once; published (when shared) with every other key kept.

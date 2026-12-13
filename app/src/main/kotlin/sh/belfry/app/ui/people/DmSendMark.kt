@@ -71,13 +71,16 @@ internal fun dmMarkFacts(
     d: Dm, dms: DmSnapshot, world: World, notSentLine: Boolean,
     book: Map<String, Map<String, sh.belfry.core.receipts.Seen>> = emptyMap(), receiptsOn: Boolean = true,
 ): MarkFacts {
-    val report = if (d.isMail) dms.report(d.emailId) else null
+    val outside = dms.isOutside(d.conv)
+    // an outside answer: the belfry's 7679 by the rumor's id (docs/outside-messages.md §4)
+    val report = if (d.isMail) dms.report(d.emailId) else if (outside) dms.report(d.rid) else null
     // an e-mail the belfry has not confirmed yet stays at one tick: the relay took it (the lead, receipts.md 439d45b)
-    val failed = d.failed != null || (d.isMail && report?.status == Report.FAILED) || notSentLine
+    val failed = d.failed != null || ((d.isMail || outside) && report?.status == Report.FAILED) || notSentLine
     val waiting = d.pending || d.heldSince != null
     val peers = dms.peers(d.conv).filter { it != dms.me }
     val place = when {
         d.isMail -> SendPlace.EMAIL
+        outside -> SendPlace.OUTSIDE
         d.conv == dms.notesConv -> SendPlace.NOTE
         peers.size > 1 -> SendPlace.GROUP
         else -> SendPlace.DM
@@ -87,6 +90,9 @@ internal fun dmMarkFacts(
         val sentAt = d.emailId?.let { id -> dms.mailOut[id] }?.sentAt ?: d.at
         val opened = d.emailId?.let { dms.opened[it] }.orEmpty()
         sh.belfry.core.receipts.ReceiptPeople.email(listOf(dms.mailAddress(d.conv) to dms.convName(d.conv, world)), report?.status, report?.details, report?.at, opened, sentAt)
+    } else if (outside) {
+        // two ticks when a relay outside took it; never read (no receipts go outside)
+        listOf(Recipient(dms.convName(d.conv, world), deliveredAt = if (report?.status == Report.DELIVERED) report.at ?: d.at else null, receiptsOff = true))
     } else if (place == SendPlace.NOTE) emptyList()
     else sh.belfry.core.receipts.ReceiptPeople.conversation(world, d.conv, peers, d.at, book, myOff = !receiptsOn)
     return MarkFacts(place, waiting = waiting, failed = failed, people = people, receiptsOn = receiptsOn)
@@ -106,7 +112,7 @@ internal fun dmDetails(session: Session, rid: String, world: World, facts: MarkF
     val d = dms.items.firstOrNull { it.rid == rid } ?: return null
     val p = session.sendProgress(rid)
     val q = session.dmOutbox(rid)
-    val report = if (d.isMail) dms.report(d.emailId) else null
+    val report = if (d.isMail) dms.report(d.emailId) else if (dms.isOutside(d.conv)) dms.report(d.rid) else null
     val out = d.emailId?.let { dms.mailOut[it] }
     val mark = SendMarks.of(facts)
     val relayError = d.failed ?: q.firstOrNull { it.error != null }?.error

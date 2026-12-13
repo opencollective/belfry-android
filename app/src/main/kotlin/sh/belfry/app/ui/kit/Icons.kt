@@ -1,6 +1,7 @@
 package sh.belfry.app.ui.kit
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -13,7 +14,7 @@ import androidx.compose.ui.unit.dp
  * few it draws with emoji. Tint them with `Icon(BelfryIcons.Bell, …, tint = …)`.
  */
 object BelfryIcons {
-    private class P(val d: String, val filled: Boolean = false)
+    private class P(val d: String, val filled: Boolean = false, val evenOdd: Boolean = false)
 
     private fun circle(cx: Float, cy: Float, r: Float) =
         "M${cx - r} ${cy}a$r $r 0 1 0 ${2 * r} 0a$r $r 0 1 0 ${-2 * r} 0Z"
@@ -27,6 +28,7 @@ object BelfryIcons {
         for (p in paths) {
             b.addPath(
                 pathData = addPathNodes(p.d),
+                pathFillType = if (p.evenOdd) PathFillType.EvenOdd else PathFillType.NonZero,
                 fill = if (p.filled) SolidColor(Color.Black) else null,
                 stroke = SolidColor(Color.Black),
                 strokeLineWidth = 1.75f,
@@ -120,6 +122,11 @@ object BelfryIcons {
     val Computer by lazy { icon("computer", rect(3f, 4.5f, 18f, 12f, 2f), "M2 20h20M9 16.5l-.5 3.5M15 16.5l.5 3.5") }
     /** A sheet of paper with lines: Notes to myself. */
     val Note by lazy { icon("note", "M6 3h9l4 4v14H6z", "M15 3v4h4", "M9 12h6M9 16h4") }
+    /**
+     * Through the belfry (MSG-98, MSG-103): a FILLED lock with the belfry's shape cut out of it, never the end-to-end
+     * [Lock]: an outside Nostr conversation and an e-mail thread (the web's BelfryLock, chat 4b62c61).
+     */
+    val BelfryLock by lazy { icon("belfry-lock", P(rect(5f, 11f, 14f, 9f, 2f) + "M12 13.2l3.2 1.9v3.2H8.8v-3.2Z", filled = true, evenOdd = true), P("M8 11V8a4 4 0 0 1 8 0v3")) }
     val Retry by lazy { icon("retry", "M20 12a8 8 0 1 1-2.6-5.9", "M20 4v5h-5") }
 
     /** Every icon with its name, for the kit gallery. */
@@ -133,6 +140,7 @@ object BelfryIcons {
             "down" to ChevronDown, "back" to Back, "more" to More, "inbox" to Inbox, "upload" to Upload, "shield" to Shield,
             "at" to At, "globe" to Globe, "react" to SmilePlus, "logout" to Logout, "lock" to Lock, "clock" to Clock,
             "retry" to Retry, "unlock" to Unlock, "phone" to Phone, "tablet" to Tablet, "computer" to Computer, "note" to Note,
+            "belfry lock" to BelfryLock,
         )
     }
 }

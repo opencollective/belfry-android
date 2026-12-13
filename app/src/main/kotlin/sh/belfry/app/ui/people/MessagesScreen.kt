@@ -78,6 +78,8 @@ import sh.belfry.core.model.namedRefs
 internal fun ConvFace(conv: String, dms: DmSnapshot, world: World, size: Dp = 44.dp) {
     if (dms.isMail(conv)) {
         MailFaceView(dms.mailAddress(conv), dms.convName(conv, world), size = size)
+    } else if (dms.isOutside(conv)) {
+        OutsideFace(sh.belfry.core.dm.Outside.key(conv), size)
     } else {
         val peer = dms.peers(conv).firstOrNull() ?: world.me
         Avatar(world.face(peer), size = size)
@@ -182,6 +184,8 @@ fun MessagesScreen(
                 // added, the key on its way (messages/encryption-locked-added): goes by itself
                 item(key = "seal-added-here") { AddedHereBanner(seal) }
             }
+            // messages/outside-requests-row: first messages from outside wait here, not among the conversations (MSG-99)
+            if (!agentsOnly && dms.requests.isNotEmpty()) item(key = "outside-requests") { MessageRequestsRow(dms.requests) }
             items(shown, key = { it.conv }, contentType = { if (it.notes) "notes" else "thread" }) { r ->
                 val t = r.thread
                 // encrypted/list: no lock in the list on a format-3 belfry (SPEC 19.84 / 19.86), the version-1 locked look neither
@@ -324,7 +328,7 @@ private fun ThreadRow(t: DmThread, dms: DmSnapshot, world: World, now: Long, typ
     val mail = dms.isMail(t.conv)
     // every row: a face, the name in bold, one line: the subject for an e-mail thread, else the last message
     val title = remember(t.conv, mail, dms, world) {
-        if (mail) dms.convName(t.conv, world) else if (dms.peers(t.conv).let { it.isEmpty() || it == listOf(world.me) }) sh.belfry.core.model.Notes.TITLE else dms.convName(t.conv, world)
+        if (mail || dms.isOutside(t.conv)) dms.convName(t.conv, world) else if (dms.peers(t.conv).let { it.isEmpty() || it == listOf(world.me) }) sh.belfry.core.model.Notes.TITLE else dms.convName(t.conv, world)
     }
     val preview = remember(t.conv, t.last.rid, t.last.text, mail, dms, world) {
         if (mail) dms.threadName(t.conv) else {

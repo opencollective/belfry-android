@@ -103,10 +103,18 @@ fun ConversationScreen(conv: String) {
     val inline = dms.inline(conv)
     val mail = dms.isMail(conv)
     val newMail = dms.isNewMail(conv)
+    // an outside conversation (docs/outside-messages.md; board messages/outside-thread, APPROVED): their picture, their
+    // name with the through-the-belfry lock right next to it, their confirmed address under it; text only, no receipts,
+    // typing, files, reactions or replies (MSG-102); a request (MSG-99) has Accept · Delete · Block in place of the composer
+    val outside = dms.isOutside(conv)
+    val outsideKey = if (outside) sh.belfry.core.dm.Outside.key(conv) else ""
+    if (outside) session.outside.version.collectAsState().value
+    val outsideAddress = if (outside) session.outside.profile(outsideKey)?.nip05 else null
+    var lockOpen by remember(conv) { mutableStateOf(false) }
     val address = if (mail) dms.mailAddress(conv) else ""
     val who = if (mail) dms.convName(conv, world) else ""
     val peers = if (mail) emptyList() else dms.peers(conv)
-    val toSelf = !mail && (peers.isEmpty() || peers == listOf(world.me))
+    val toSelf = !mail && !outside && (peers.isEmpty() || peers == listOf(world.me))
     val title = when {
         newMail -> "New e-mail to $who"
         mail -> dms.threadName(conv)
@@ -116,6 +124,7 @@ fun ConversationScreen(conv: String) {
     val sub = when {
         mail -> if (who != address) "$who · $address" else "E-mail · $address"
         toSelf -> ""
+        outside -> outsideAddress?.takeIf { it != title } ?: ""
         else -> peers.mapNotNull { world.profiles[it]?.nip05?.takeIf { a -> a.isNotEmpty() } }.joinToString(", ")
     }
     val state = rememberLazyListState()
@@ -189,7 +198,7 @@ fun ConversationScreen(conv: String) {
     // read state (SPEC 19.27): on screen with the app in the foreground → read up to its newest message
     val started = sh.belfry.app.ui.kit.rememberStarted()
     LaunchedEffect(conv, list.size, started) { if (started) session.markRead(conv) }
-    if (mail) LaunchedEffect(conv) { session.checkReports() }
+    if (mail || outside) LaunchedEffect(conv) { session.checkReports() }
 
     Row(Modifier.fillMaxSize()) {
     Column(Modifier.weight(1f).fillMaxHeight().background(c.bg).imePadding()) {
@@ -200,7 +209,7 @@ fun ConversationScreen(conv: String) {
         // boards messages/writing-dm (never for e-mail, never in Notes to myself): while the other person writes,
         // "writing…" in blue under the name in place of the row; in a group, who ("Lina is writing…")
         val lastDm = remember(list) { HashMap<String, Long>().also { m -> for (d in list) if (d.at > (m[d.from] ?: 0L)) m[d.from] = d.at } }
-        val writers = sh.belfry.app.ui.chat.writersIn(if (mail || toSelf) null else sh.belfry.core.typing.TypingPlace.dm(conv)) { lastDm[it] ?: 0L }
+        val writers = sh.belfry.app.ui.chat.writersIn(if (mail || toSelf || outside) null else sh.belfry.core.typing.TypingPlace.dm(conv)) { lastDm[it] ?: 0L }
         val writingLine = when {
             writers.isEmpty() -> null
             peer != null -> sh.belfry.core.typing.Typing.LIST_WORD
@@ -210,6 +219,7 @@ fun ConversationScreen(conv: String) {
             title,
             items = if (writingLine != null) sh.belfry.app.ui.chat.writingItems(writingLine)
             else if (mail) listOf(sh.belfry.app.ui.kit.RowItem("lead", BelfryIcons.Mail, sub, "E-mail with $sub", lead = true))
+            else if (outside) (if (sub.isNotEmpty()) listOf(sh.belfry.app.ui.kit.RowItem("outside-address", null, sub, sub)) else emptyList())
             else if (notesDevices != null) listOf(sh.belfry.app.ui.kit.RowItem("notes-devices", null, sh.belfry.core.enc.EncText.notesDevices(notesDevices), sh.belfry.core.enc.EncText.notesDevices(notesDevices)))
             else sh.belfry.app.ui.chat.dmRowItems(0, dmFiles.size - dmPhotos + list.sumOf { it.attachments.size }, dmPhotos),
             navigation = { BackButton { nav.back() } },
@@ -218,7 +228,10 @@ fun ConversationScreen(conv: String) {
             pullLabel = if (notesDevices != null) "Who can read this" else peer?.let { "Open ${world.displayName(it)}'s profile" },
             // while this device waits to be allowed, every conversation shows the lock (the lead, 2026-11-22):
             // it can't know which are sealed until it can read them
-            titleMark = if (enc3Lock) ({ Enc3Lock { whoOpen = !whoOpen } })
+            // MSG-103: everything through the belfry (an outside person, an e-mail thread) carries the one belfry lock
+            leading = if (outside) ({ OutsideFace(outsideKey, 34.dp) }) else null,
+            titleMark = if (outside || mail) ({ BelfryLockButton { lockOpen = true } })
+            else if (enc3Lock) ({ Enc3Lock { whoOpen = !whoOpen } })
             else if (!format3 && (seal != null || (!newMail && (sealState.earlierLocked || sealState.waitingKeys)))) ({ SealLock { nav.go(Routes.encryption(conv)) } }) else null,
             actions = {
                 if (mail && !newMail) IconAction(BelfryIcons.Plus, "New e-mail to $who", { nav.go(Routes.conversation("m:$address")) })
@@ -232,7 +245,9 @@ fun ConversationScreen(conv: String) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 EmptyState(
                     if (mail) "A new e-mail to $address" else if (toSelf) sh.belfry.core.model.Notes.TITLE else "No messages yet",
-                    text = if (mail) {
+                    text = if (outside) {
+                        sh.belfry.core.dm.Outside.LOCK_NOSTR[1]
+                    } else if (mail) {
                         "Its subject names the thread. It goes out from ${world.myAddress ?: "your address here"}; answers land in the thread."
                     } else if (toSelf) {
                         sh.belfry.core.model.Notes.EMPTY_TEXT
@@ -287,7 +302,7 @@ fun ConversationScreen(conv: String) {
         }
         // boards messages/writing-dm (never for e-mail, never in Notes to myself): the dots in a bubble above the
         // composer; a person's conversation shows no picture (the header says who), a group's their pictures
-        if (!mail && !toSelf) {
+        if (!mail && !toSelf && !outside) {
             sh.belfry.app.ui.chat.TypingLine(sh.belfry.core.typing.TypingPlace.dm(conv), faces = peer == null) { lastDm[it] ?: 0L }
         }
         if (notEncryptedOpen) NotSealedSheet(sh.belfry.core.enc.EncText.NOT_ENCRYPTED_WHY) { notEncryptedOpen = false }
@@ -303,7 +318,7 @@ fun ConversationScreen(conv: String) {
             val d = list.firstOrNull { it.rid == rid }
             if (d == null) acting = null else DmMessageSheet(
                 d, dms.reactionsOf(d.rid), emojiOnly, onClose = { acting = null },
-                onReply = if (DmThreadRules.canReply(d, lockedHere)) ({ m -> nav.go(Routes.dmThread(conv, m.rid)) }) else null,
+                onReply = if (!outside && DmThreadRules.canReply(d, lockedHere)) ({ m -> nav.go(Routes.dmThread(conv, m.rid)) }) else null,
             )
         }
         // an older device, a letterbox behind (messages/encryption-waiting-device): the newer messages wait for the
@@ -319,6 +334,8 @@ fun ConversationScreen(conv: String) {
                 sh.belfry.core.model.SealedText.WRITE_LATER, fontSize = 14.sp, color = c.muted,
                 modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 16.dp).testTag("seal-write-later"),
             )
+        } else if (outside && dms.isRequest(conv)) {
+            OutsideRequestBar(conv, list.lastOrNull()?.at ?: session.now())
         } else Composer( // link previews (SPEC 19.87): built here, the picture encrypted like the conversation's files, inside the rumor
             composer,
             placeholder = if (mail && !newMail && seal != null) "Reply by e-mail" else if (mail) "Write an e-mail" else if (toSelf) sh.belfry.core.model.Notes.PLACEHOLDER else "Message",
@@ -329,7 +346,7 @@ fun ConversationScreen(conv: String) {
                     return@Composer
                 }
                 if (newMail && subject.isBlank()) throw ActionException("subject", "Give it a subject: it names the thread.")
-                val target = session.sendDm(conv, text, if (newMail) subject.trim() else null, preview = if (mail) emptyList() else composer.previewTags(world.ctx.domain, session.community.blossom))
+                val target = session.sendDm(conv, text, if (newMail) subject.trim() else null, preview = if (mail || outside) emptyList() else composer.previewTags(world.ctx.domain, session.community.blossom))
                 subject = ""
                 if (target != conv) {
                     // A new e-mail became its thread: show it in this screen's place.
@@ -338,11 +355,14 @@ fun ConversationScreen(conv: String) {
                 }
             },
             modifier = Modifier.navigationBarsPadding(),
-            photos = !mail,
-            linkPreview = if (mail) null else sh.belfry.core.engine.LinkPreviewService.modeForDm(),
-            onPlus = if (!mail) ({ plusOpen = true }) else null,
-            typingPlace = if (mail || toSelf) null else sh.belfry.core.typing.TypingPlace.dm(conv),
+            photos = !mail && !outside,
+            linkPreview = if (mail || outside) null else sh.belfry.core.engine.LinkPreviewService.modeForDm(),
+            onPlus = if (!mail && !outside) ({ plusOpen = true }) else null,
+            typingPlace = if (mail || toSelf || outside) null else sh.belfry.core.typing.TypingPlace.dm(conv),
         )
+        if (lockOpen) {
+            if (outside) OutsideLockSheet(title) { lockOpen = false } else MailLockSheet(who, address) { lockOpen = false }
+        }
         if (plusOpen) DmPlusSheet(conv, composer, onClose = { plusOpen = false }, onRecord = { recording = true })
         if (recording) DmRecorderSheet(conv) { recording = false }
         if (whoOpen && enc3Lock && !beside) WhoCanReadSheet(conv) { whoOpen = false }

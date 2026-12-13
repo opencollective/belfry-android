@@ -143,11 +143,12 @@ object SendDetailsBuilder {
         val mark = SendMarks.of(f.mark)
         val m = f.mark
         val mail = m.place == SendPlace.EMAIL
+        val outside = m.place == SendPlace.OUTSIDE
         val steps = ArrayList<SendStep>()
         steps.add(SendStep(SendDetailsText.SENT, StepState.DONE, time(f.writtenAt)))
         val offline = f.offlineSince?.let(time)
         // a mail the belfry accepted is "at the belfry" even when its delivery failed later
-        val arrived = mark != SendMark.CLOCK && !(mark == SendMark.FAILED && !(mail && f.arrivedAt != null && f.error == null))
+        val arrived = mark != SendMark.CLOCK && !(mark == SendMark.FAILED && !((mail || outside) && f.arrivedAt != null && f.error == null))
         val arrivedLabel = if (mail) SendDetailsText.MAIL_ARRIVED else SendDetailsText.ARRIVED
         when {
             mark == SendMark.CLOCK -> steps.add(SendStep(arrivedLabel, StepState.WAITING, SendDetailsText.WAITING, SendDetailsText.waiting(f.step, f.online, offline)))
@@ -156,7 +157,9 @@ object SendDetailsBuilder {
         }
         val failedHere = mark == SendMark.FAILED
         if (m.place != SendPlace.NOTE) {
-            if (mail) mailSteps(f, arrived, failedHere, steps, time) else receiptSteps(f, arrived, failedHere, steps, time)
+            if (mail) mailSteps(f, arrived, failedHere, steps, time)
+            else if (outside) outsideSteps(f, arrived, failedHere, steps, time)
+            else receiptSteps(f, arrived, failedHere, steps, time)
         }
 
         val total = maxOf(f.tries, 0)
@@ -164,7 +167,9 @@ object SendDetailsBuilder {
         val unconfirmed = m.place == SendPlace.EMAIL && f.unconfirmed && mark == SendMark.ONE
         val actions = mark == SendMark.FAILED || (mark == SendMark.CLOCK && total > 0) || unconfirmed
         val facts = ArrayList<Pair<String, String>>()
-        if (actions) {
+        // an outside answer the belfry reported failed: the step says why; nothing was tried here (Discard only)
+        val reported = outside && f.mailStatus == REPORT_FAILED && arrived
+        if (actions && !reported) {
             facts.add(SendDetailsText.TRIES to SendDetailsText.tries(total, f.byYou))
             if (f.lastTryWall > 0) {
                 val e = f.error
@@ -304,6 +309,23 @@ object SendDetailsBuilder {
                 if (delivered > 0) SendDetailsText.OPENED_CAVEAT else null,
             ),
         )
+    }
+
+    /**
+     * An answer to someone outside (boards messages/outside-mark-sheet, -failed): Sent to their relays (the belfry's 7679;
+     * failed = its code in fixed words), then Read, never known: no read receipts go outside.
+     */
+    private fun outsideSteps(f: DetailsFacts, arrived: Boolean, failed: Boolean, steps: MutableList<SendStep>, time: (Long) -> String) {
+        val at = f.mailAt?.let(time)
+        val step = when {
+            f.mailStatus == REPORT_FAILED && arrived -> SendStep(sh.belfry.core.dm.Outside.failWords(f.mailWords), StepState.FAILED, at)
+            f.mailStatus == REPORT_DELIVERED -> SendStep(sh.belfry.core.dm.Outside.SENT_TO_RELAYS, StepState.DONE, at ?: time(f.arrivedAt ?: f.writtenAt))
+            arrived -> SendStep(sh.belfry.core.dm.Outside.SENT_TO_RELAYS, StepState.WAITING, SendDetailsText.WAITING)
+            else -> SendStep(sh.belfry.core.dm.Outside.SENT_TO_RELAYS, StepState.NOT_YET)
+        }
+        steps.add(step)
+        if (failed) return
+        steps.add(SendStep("Read", StepState.NOT_YET, null, sh.belfry.core.dm.Outside.NO_RECEIPTS))
     }
 
     /** People / Recipients: read (opened) first, then delivered, then the others. */

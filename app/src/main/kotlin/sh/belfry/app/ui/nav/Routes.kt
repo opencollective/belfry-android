@@ -119,6 +119,8 @@ object Routes {
     /** [conv] is a DmSnapshot conversation key: `n:<pubkeys>`, `m:<address>|<subject key>` or `m:<address>`. */
     fun conversation(conv: String) = "conversation/${enc(conv)}"
     const val NEW_CONVERSATION = "new-conversation"
+    /** Message requests: first messages from people outside the belfry (MSG-99, messages/outside-requests). */
+    const val MESSAGE_REQUESTS = "message-requests"
     /** A direct message's thread (docs/one-shape.md 3): [root] is the message's rumor id. */
     const val DM_THREAD = "dm-thread/{conv}/{root}"
     fun dmThread(conv: String, root: String) = "dm-thread/${enc(conv)}/${enc(root)}"

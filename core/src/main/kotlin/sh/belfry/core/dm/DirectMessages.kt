@@ -159,6 +159,10 @@ data class Dm(
     val notTo: List<String> = emptyList(),
     /** Its link preview's tags as the sender attached them (SPEC 19.87; `preview` and the preview `imeta`), for [sh.belfry.core.preview.LinkPreviews.read]. */
     val preview: List<List<String>> = emptyList(),
+    /** An outside conversation (docs/outside-messages.md §3): the id the other client knows their message by (an answer's `e`). */
+    val outsideId: String? = null,
+    /** An outside message: how it came, or goes (`nip17` / `nip04`); null for every other message. */
+    val outside: String? = null,
 ) {
     val isMail: Boolean get() = kind == 1301
     val isFile: Boolean get() = kind == DmFiles.KIND
@@ -202,6 +206,8 @@ data class Dm(
         if (opening) put("opening", JsonPrimitive(true))
         if (notTo.isNotEmpty()) put("notTo", JsonArray(notTo.map { JsonPrimitive(it) }))
         if (preview.isNotEmpty()) put("preview", JsonArray(preview.map { t -> JsonArray(t.map { JsonPrimitive(it) }) }))
+        if (outsideId != null) put("outsideId", JsonPrimitive(outsideId))
+        if (outside != null) put("outside", JsonPrimitive(outside))
     }
 
     companion object {
@@ -241,6 +247,8 @@ data class Dm(
                 opening = o["opening"].bool() ?: false,
                 notTo = o["notTo"].arr()?.mapNotNull { it.str() } ?: emptyList(),
                 preview = o["preview"].arr()?.mapNotNull { t -> t.arr()?.mapNotNull { it.str() } } ?: emptyList(),
+                outsideId = o.s("outsideId"),
+                outside = o.s("outside"),
             )
         }
     }
@@ -378,6 +386,8 @@ class DmSnapshot(
     val mailOut: Map<String, MailOut> = emptyMap(),
     /** Who opened my e-mails (receipts.md §4, the belfry's 8577 opened reports): email-id → address (lower case) → opened_at. */
     val opened: Map<String, Map<String, Long>> = emptyMap(),
+    /** Outside messages (docs/outside-messages.md): on for me here, and what I decided about each person (MSG-99). */
+    val outside: Outside.View = Outside.View.OFF,
 ) {
     /** Where my e-mail EMAIL_ID stands between "out" and the belfry's answer, at NOW_S (null: nothing to say). */
     fun mailState(emailId: String?, nowS: Long): sh.belfry.core.outbox.MailConfirm.State? {
@@ -399,15 +409,31 @@ class DmSnapshot(
         return by.map { (e, c) -> DmChip(e, c.first, c.second[0]) }.sortedByDescending { it.who.size }
     }
 
-    private val byConv: Map<String, List<Dm>> by lazy { items.groupBy { it.conv }.mapValues { (_, l) -> l.sortedBy { it.at } } }
+    /** Every conversation's messages I see (an outside one: none while it is off, nothing deleted or blocked). */
+    private val byConv: Map<String, List<Dm>> by lazy {
+        items.groupBy { it.conv }.mapValues { (c, l) -> Outside.visible(outside, c, l.sortedBy { it.at }) }.filterValues { it.isNotEmpty() }
+    }
 
-    /** Conversations, the most recent first. Notes to myself never counts as unread. */
-    val threads: List<DmThread> by lazy {
+    private val requestConvs: Set<String> by lazy { byConv.filter { (c, l) -> Outside.isRequest(outside, c, l) }.keys }
+
+    /** Every conversation, requests too, the most recent first. */
+    private val allThreads: List<DmThread> by lazy {
         byConv.map { (conv, list) ->
             val upTo = read.readUpTo('d', conv, now)
             DmThread(conv, list.last(), if (conv == notesConv) 0 else list.count { !it.mine && it.at > upTo }, list.size)
         }.sortedByDescending { it.last.at }
     }
+
+    /** Conversations, the most recent first; never a message request. Notes to myself never counts as unread. */
+    val threads: List<DmThread> by lazy { allThreads.filter { it.conv !in requestConvs } }
+
+    /** Message requests (MSG-99): outside conversations nobody here answered or accepted, the most recent first. */
+    val requests: List<DmThread> by lazy { allThreads.filter { it.conv in requestConvs } }
+
+    /** CONV waits in Message requests. */
+    fun isRequest(conv: String): Boolean = conv in requestConvs
+
+    fun isOutside(conv: String): Boolean = Outside.isOutside(conv)
 
     /** Notes to myself (docs/one-shape.md, SPEC 19.66): the conversation whose only participant is me. */
     val notesConv: String get() = sh.belfry.core.model.Notes.conv(me)
@@ -453,6 +479,7 @@ class DmSnapshot(
 
     /** Who a conversation is with: the sender's name or address for e-mail, the people's names otherwise. */
     fun convName(conv: String, world: World): String {
+        if (Outside.isOutside(conv)) return outside.names[Outside.key(conv)] ?: Outside.SOMEONE
         if (isMail(conv)) {
             val a = mailAddress(conv)
             val named = items.firstOrNull { !it.mine && !it.fromName.isNullOrEmpty() && isMail(it.conv) && mailAddress(it.conv) == a }?.fromName
@@ -598,6 +625,8 @@ interface DmHost {
     suspend fun dropOutbox(localId: String) {}
     /** Since when (seconds) this device knows the belfry as format 3; null: it doesn't. */
     fun format3Since(): Long? = null
+    /** Outside messages apply to me here (belfry.json on, a member): a key from outside opens an outside conversation. */
+    fun outsideHere(): Boolean = false
 }
 
 /** A file picked to send in a direct message. */
@@ -606,7 +635,9 @@ class DmNewFile(val name: String, val mime: String, val bytes: ByteArray, val wi
 /** Pure parts of reading a rumor, testable without an engine. */
 object DmReader {
     /** The conversation key of a rumor before e-mail threads are looked at. */
-    fun convOf(rumor: Event, me: String, bridge: String?): String {
+    fun convOf(rumor: Event, me: String, bridge: String?, belfry: String? = null): String {
+        // outside messages (§3, §4): "" = a forged or misplaced outside copy, dropped
+        Outside.convOf(rumor, me, belfry)?.let { return it }
         if (rumor.kind == 1301) {
             val from = rumor.tag("mail-from")
             val to = rumor.tag("rcpt-to")
@@ -620,10 +651,19 @@ object DmReader {
      * A rumor as a [Dm]: kind 14, or 1301 (e-mail; RAW is its MIME, already fetched when it was a
      * large one, null when that failed). KNOWN are the mails seen so far, for thread placement.
      */
-    fun fromRumor(rumor: Event, me: String, bridge: String?, blossom: String, known: List<KnownMail>, raw: String? = rumor.content): Dm? {
+    fun fromRumor(rumor: Event, me: String, bridge: String?, blossom: String, known: List<KnownMail>, raw: String? = rumor.content, belfry: String? = null): Dm? {
         val rid = rumor.id.ifEmpty { rumor.computedId() }
-        val conv = convOf(rumor, me, bridge)
+        val conv = convOf(rumor, me, bridge, belfry)
+        if (conv.isEmpty()) return null
         val mine = rumor.pubkey == me
+        // an outside message: text only (no files, v1), from the outside person; mine as I sent it (§3, §4)
+        if (Outside.isOutside(conv)) {
+            if (rumor.kind != 14) return null
+            return Dm(
+                rid, conv, if (mine) me else Outside.key(conv), mine, rumor.createdAt, 14, rumor.content,
+                outsideId = if (mine) null else rumor.tag("outside-id")?.takeIf { it.isNotEmpty() && it.length <= 128 }, outside = Outside.mode(rumor),
+            )
+        }
         if (rumor.kind == 14) return Dm(
             rid, conv, rumor.pubkey, mine, rumor.createdAt, 14, rumor.content, group = rumor.tag("group"), root = OneShape.dmRoot(rumor.tags)?.takeIf { it != rid },
             preview = sh.belfry.core.preview.LinkPreviews.wireTags(rumor.tags),
@@ -685,6 +725,15 @@ object DmReader {
  */
 class DirectMessages(private val store: Store, private val host: DmHost) {
     private val lock = Any()
+    /** Outside messages for me here and my decisions (the session sets it: belfry.json + belfry:settings). */
+    @Volatile private var outsideView: Outside.View = Outside.View.OFF
+
+    /** The session: outside messages on or off for me, or my decisions about outside people, changed. */
+    fun setOutside(v: Outside.View) {
+        if (v == outsideView) return
+        outsideView = v
+        publish(save = false)
+    }
     private val items = LinkedHashMap<String, Dm>() // by rid
     private val seen = HashSet<String>() // event ids already read (gift wraps, kind 4)
     private val reports = HashMap<String, Report>() // by email-id
@@ -884,7 +933,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             }
             DmSnapshot(items.values.toList(), HashMap(reports), readState, host.me, host.now(), reacts.values.toList(), locked.size,
                 openingCount = kept3State.values.count { it == K3_OPENING }, unreadableCount = kept3State.values.count { it == K3_UNREADABLE },
-                mailOut = HashMap(mailOut), opened = opened.mapValues { HashMap(it.value) })
+                mailOut = HashMap(mailOut), opened = opened.mapValues { HashMap(it.value) }, outside = outsideView)
         }
         _snapshot.value = snap
     }
@@ -926,7 +975,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             if (e.kind == 1059 && sh.belfry.core.sealed.Sealing.isSealed(e)) {
                 // sealed (§4): never the signer; kept until the engine can open and accept it
                 if (eng == null) continue
-                val got = try { eng.receive(e, host.belfryKey()) { DmReader.convOf(it, host.me, host.bridgeKey()) } } catch (x: Exception) { continue }
+                val got = try { eng.receive(e, host.belfryKey()) { DmReader.convOf(it, host.me, host.bridgeKey()).takeIf { c -> c.isNotEmpty() } } } catch (x: Exception) { continue }
                 when (got.verdict) {
                     sh.belfry.core.sealed.Sealing.Verdict.ACCEPT -> {
                         try { takeSealed(got.rumor!!, got.sealPubkey) } catch (x: Exception) { }
@@ -979,7 +1028,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             val later = eng.later.toList().also { eng.later.removeAll(it.toSet()) }
             for ((r, seal) in later) {
                 try { takeSealed(r, seal) } catch (x: Exception) { }
-                DmReader.convOf(r, host.me, host.bridgeKey()).let { eng.markSealed(it) } // its conversation is sealed too
+                DmReader.convOf(r, host.me, host.bridgeKey()).takeIf { it.isNotEmpty() }?.let { eng.markSealed(it) } // its conversation is sealed too
                 changed = true
             }
             eng.flushState() // once per pass, not per wrap
@@ -1028,7 +1077,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         // e-mail in (§10): the belfry key is the sender (service); its mail is placed like the bridge's
         val b = host.belfryKey()
         val bridge = if (b != null && rumor.kind == 1301 && rumor.pubkey == b) b else host.bridgeKey()
-        val d = readRumor(rumor, bridge)?.copy(enc = true) ?: return
+        // outside messages (§3): read only here, from format 3, where the belfry's seal was checked (a service copy)
+        val d = readRumor(rumor, bridge, belfry = b)?.copy(enc = true) ?: return
         synchronized(lock) {
             val old = items[d.rid]
             items[d.rid] = d.copy(mine = d.mine || old?.mine == true, pending = old?.pending ?: false, failed = old?.failed, notTo = old?.notTo ?: emptyList(),
@@ -1069,7 +1119,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val me = host.me
         val p = rumor.tags.filter { it.size >= 2 && it[0] == "p" }.map { it[1] }
         if (rumor.pubkey != me && me !in p) return false
-        val convs = synchronized(lock) { items.values.map { it.conv }.filter { !MailThreads.isMail(it) }.toSet() }
+        val convs = synchronized(lock) { items.values.map { it.conv }.filter { !MailThreads.isMail(it) && !Outside.isOutside(it) }.toSet() }
         val byKey = convs.associateBy { sh.belfry.core.receipts.Receipts.peopleKey(MailThreads.peers(it) + me) }
         val key = sh.belfry.core.receipts.Receipts.conversation(p, rumor.pubkey, byKey.keys.map { it.split(",") })
         if (key == null) {
@@ -1116,6 +1166,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
      */
     suspend fun sendReceipt(conv: String, tags: List<List<String>>): Boolean {
         if (MailThreads.isMail(conv) || conv == sh.belfry.core.model.Notes.conv(host.me)) return false
+        if (Outside.isOutside(conv)) return false // MSG-102: no read receipts go outside
         if (!host.localOnly && host.encWrite(conv) is EncWrite.Hold) return false
         val to = MailThreads.peers(conv).filter { it != host.me }
         if (to.isEmpty()) return false
@@ -1204,14 +1255,14 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         return d.copy(plain = true, clear = clear, notSealed = late && d.kind == 14)
     }
 
-    private suspend fun readRumor(rumor: Event, bridge: String? = host.bridgeKey()): Dm? {
+    private suspend fun readRumor(rumor: Event, bridge: String? = host.bridgeKey(), belfry: String? = null): Dm? {
         var raw: String? = rumor.content
         val x = rumor.tag("x")
         if (rumor.kind == 1301 && rumor.content.isEmpty() && !x.isNullOrEmpty()) {
             val l = LargeMail(rumor.tag("url") ?: "${host.blossom}/$x", rumor.tag("decryption-key") ?: "", rumor.tag("decryption-nonce") ?: "")
             raw = try { DmReader.decryptLarge(host.fetchBytes(l.url), l) } catch (e: Exception) { null }
         }
-        return DmReader.fromRumor(rumor, host.me, bridge, host.blossom, known(), raw)
+        return DmReader.fromRumor(rumor, host.me, bridge, host.blossom, known(), raw, belfry)
     }
 
     /** Holds the lock. */
@@ -1263,8 +1314,14 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         // format 3 first (SPEC 19.82 / 19.83): the session's decision; V1 = the ways below, exactly as before
         if (!host.localOnly && conv != null) {
             when (val w = host.encWrite(decisionConv(rumor, conv))) {
-                EncWrite.V1 -> if (namesBelfry(rumor)) throw DmException("This e-mail was prepared for encrypted sending. Write it again.")
-                EncWrite.Clear -> { oldWay(rumor, to, self); return true } // no lock: never encrypted, a guest or over 100 devices
+                EncWrite.V1 -> {
+                    if (Outside.isOutside(conv)) throw DmException(Outside.NEEDS_ENC) // §4: only format 3, never NIP-17 from here
+                    if (namesBelfry(rumor)) throw DmException("This e-mail was prepared for encrypted sending. Write it again.")
+                }
+                EncWrite.Clear -> {
+                    if (Outside.isOutside(conv)) throw DmException(Outside.NEEDS_ENC)
+                    oldWay(rumor, to, self); return true // no lock: never encrypted, a guest or over 100 devices
+                }
                 is EncWrite.Hold -> {
                     // a reaction or a take-back has no bubble to wait in: not sent, said at once
                     if (rumor.kind == 7 || rumor.kind == 5) throw DmException(EncText.held(w, ::nameOf))
@@ -1349,7 +1406,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     private fun nameOf(pk: String): String = host.realName(pk).ifEmpty { "They" }
 
     /** The conversation the format-3 decision is asked for: an e-mail (to an address, or as a shared inbox) is `m:`. */
-    private fun decisionConv(rumor: Event, conv: String): String = if (rumor.kind == 1301 || conv.startsWith("channel:")) "m:" else conv
+    private fun decisionConv(rumor: Event, conv: String): String = if (rumor.kind == 1301 || conv.startsWith("channel:") || Outside.isOutside(conv)) "m:" else conv
 
     /**
      * Format 3 (SPEC 19.83): RUMOR encrypted for PLAN and queued: the key's envelopes first (when it is new, or its
@@ -1582,6 +1639,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         preview: List<List<String>> = emptyList(),
     ): String {
         val me = host.me
+        if (Outside.isOutside(conv)) return sendOutside(conv, text)
         if (!MailThreads.isMail(conv)) {
             val to = MailThreads.peers(conv)
             if (to.any { !Hex.isKey(it) }) throw DmException("This is not a valid Nostr key.")
@@ -1662,6 +1720,49 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         return rumor.kind == 1301 && rumor.tags.any { it.size >= 2 && it[0] == "p" && it[1] == b }
     }
 
+    /**
+     * An answer to someone outside (docs/outside-messages.md §4; the web's sendOutside): a kind 14 to the belfry key with
+     * `outside-to`, in format 3 as an e-mail goes (the belfry key is the other person of that message), through the outbox.
+     * NIP-04 only when their newest message came so (MSG-100). The belfry's 7679 for the rumor gives the second tick or
+     * the red ! ([checkReports]). In the demo it stays here.
+     */
+    private suspend fun sendOutside(conv: String, text: String): String {
+        val me = host.me
+        val key = Outside.key(conv)
+        if (!Hex.isKey(key) || key == me) throw DmException("This is not a valid Nostr key.")
+        val b = host.belfryKey() ?: if (host.localOnly) DEMO_BELFRY else throw DmException(Outside.CANT_SEND)
+        if (!host.localOnly) {
+            val w = try { host.encWrite("m:") } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { throw DmException(Outside.NEEDS_ENC) }
+            if (w !is EncWrite.V3 && w !is EncWrite.Hold) throw DmException(Outside.NEEDS_ENC)
+        }
+        val theirs = synchronized(lock) { items.values.filter { it.conv == conv && !it.mine && it.outsideId != null }.maxByOrNull { it.at } }
+        val tags = Outside.answerTags(b, key, theirs)
+        val rumor = GiftWrap.rumor(14, me, tags, text, nextAt())
+        val mode = if (theirs?.outside == Outside.NIP04) Outside.NIP04 else Outside.NIP17
+        set(Dm(rumor.id, conv, me, true, rumor.createdAt, 14, text, pending = true, outside = mode))
+        publish()
+        try {
+            if (!deliver(rumor, listOf(b), conv = conv)) {
+                val why = synchronized(lock) { heldWhyNow.remove(rumor.id) }
+                update(rumor.id) { it.copy(heldSince = host.now(), heldWhy = why) }
+            }
+        } catch (e: Exception) {
+            synchronized(lock) { items.remove(rumor.id) } // the composer gets the text back
+            publish()
+            throw if (e is DmException) e else DmException(if (e is SignerTimeout) "Your signer did not answer. Check your connection and try again." else "The message could not be prepared. Try again.")
+        }
+        if (host.localOnly) update(rumor.id) { it.copy(pending = false) }
+        publish()
+        return conv
+    }
+
+    /** Demo only: the belfry's report on my outside answer RID (§4: delivered, or failed with its code). */
+    fun demoOutsideReport(rid: String, status: String, code: String = "") {
+        if (!host.localOnly) return
+        synchronized(lock) { reports[rid] = Report(status, code, host.now()) }
+        publish()
+    }
+
     @Volatile private var lastAt = 0L
     /** A rumor's created_at: now, and strictly after the last one sent here (files of a group keep their order). */
     private fun nextAt(): Long = synchronized(lock) { maxOf(lastAt + 1, host.now()).also { lastAt = it } }
@@ -1675,6 +1776,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     suspend fun sendFiles(conv: String, files: List<DmNewFile>, caption: String? = null, root: String? = null) {
         if (files.isEmpty()) { if (!caption.isNullOrBlank()) send(conv, caption, root = root); return }
         if (MailThreads.isMail(conv)) throw DmException("Files go in a conversation on this belfry, not by e-mail.")
+        if (Outside.isOutside(conv)) throw DmException(Outside.NO_FILES) // MSG-102
         val to = MailThreads.peers(conv)
         if (to.any { !Hex.isKey(it) }) throw DmException("This is not a valid Nostr key.")
         val max = if (host.isGuest) DmFiles.MAX_GUEST else DmFiles.MAX
@@ -1856,6 +1958,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
      */
     suspend fun react(d: Dm, emoji: String, mine: DmReaction? = null) {
         if (d.isMail || MailThreads.isMail(d.conv)) return
+        if (Outside.isOutside(d.conv)) return // MSG-102: no reactions go outside
         val me = host.me
         val to = MailThreads.peers(d.conv)
         if (mine != null) {
@@ -1908,7 +2011,9 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
 
     /** A text message of mine (not a file, not an e-mail, not Notes' chain) that can be sent again as new. */
     private fun resendable(d: Dm): Boolean =
-        d.mine && d.kind == 14 && !d.isMail && !d.isFile && d.text.isNotBlank() && !MailThreads.isMail(d.conv)
+        d.mine && d.kind == 14 && !d.isMail && !d.isFile && d.text.isNotBlank() && !MailThreads.isMail(d.conv) &&
+            // an outside answer the belfry reported on is done: never sent twice (§4; board outside-mark-failed: Discard only)
+            !(Outside.isOutside(d.conv) && synchronized(lock) { reports[d.rid] } != null)
 
     /** Puts a refused message back in the outbox. */
     suspend fun retry(rid: String) {
@@ -1959,6 +2064,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val left = host.outbox().filter { o -> o.dm == rid && o.localId != item.localId && o.tags.any { it.size >= 2 && it[0] == "p" && it[1] != me } }
         if (left.isNotEmpty()) return
         update(rid) { it.copy(pending = false, failed = null) }
+        // an outside answer at the belfry (one tick): its 7679 says whether a relay outside took it (§4)
+        if (Outside.isOutside(d.conv) && !host.localOnly) for (wait in longArrayOf(5_000, 15_000, 45_000, 120_000)) host.later(wait) { checkReports() }
         if (d.emailId != null && d.kind == 1301) {
             if (host.localOnly) {
                 synchronized(lock) { reports[d.emailId] = Report(Report.FAILED, "Demo mode sends no e-mail.") }
@@ -2067,12 +2174,17 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
 
     /** The bridge's delivery reports (kind 7679) for my e-mails that have none yet. */
     suspend fun checkReports() {
-        val bridge = host.bridgeKey() ?: return
         if (host.localOnly) return
-        try { checkOpened(bridge) } catch (e: Exception) { /* next check */ }
+        val bridge = host.bridgeKey()
+        if (bridge == null && host.belfryKey() == null) return
+        if (bridge != null) try { checkOpened(bridge) } catch (e: Exception) { /* next check */ }
+        val since = host.now() - OUTSIDE_REPORT_DAYS * 86400
         val open = synchronized(lock) {
             (items.values.filter { it.mine && it.emailId != null && (reports[it.emailId]?.status ?: Report.QUEUED) == Report.QUEUED }.map { it.emailId!! } + channelSends +
-                mailOut.values.filter { !it.confirmed && it.sentAt != null }.map { it.emailId }).distinct()
+                mailOut.values.filter { !it.confirmed && it.sentAt != null }.map { it.emailId } +
+                // my outside answers at the belfry with no final report yet (§4: by the rumor's id)
+                items.values.filter { it.mine && Outside.isOutside(it.conv) && !it.pending && it.failed == null && it.at >= since &&
+                    (reports[it.rid]?.status ?: Report.QUEUED) == Report.QUEUED }.map { it.rid }).distinct()
         }
         if (open.isEmpty()) return
         val filter = buildJsonObject {
@@ -2096,8 +2208,11 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 } else parseJsonOrNull(host.signer.nip44Decrypt(peer, e.content)).obj() ?: continue
                 val status = body.s("status") ?: continue
                 if (status !in setOf(Report.DELIVERED, Report.FAILED, Report.DELAYED, Report.QUEUED)) continue
-                // the bridge's own words about a delivery (an SMTP answer); kept short
-                val details = (body.s("details")?.takeIf { it.isNotEmpty() } ?: body.s("smtp_response") ?: "").take(1000)
+                // the bridge's own words about a delivery (an SMTP answer); kept short. An outside answer's: its code only
+                // (§4), shown in fixed words ([Outside.failWords]), never the server's text
+                val outsideAnswer = synchronized(lock) { items[r] }?.let { it.mine && Outside.isOutside(it.conv) } == true
+                val details = if (outsideAnswer) (body.s("code") ?: "").take(20)
+                    else (body.s("details")?.takeIf { it.isNotEmpty() } ?: body.s("smtp_response") ?: "").take(1000)
                 synchronized(lock) {
                     reports[r] = Report(status, details, e.createdAt)
                     if (status != Report.QUEUED) channelSends.remove(r)
@@ -2169,12 +2284,14 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         if (hit != null) return "n:" + hit.pubkey
         // a key typed as such: a direct message only to an account of this belfry (MSG-94, the lead 2026-12-08)
         val typed = if (Hex.isKey(v)) v else if (v.startsWith("npub1")) sh.belfry.core.crypto.Bech32.npubToHex(v) else null
-        if (typed != null) return if (host.localOnly || isAccount(typed)) "n:$typed" else throw DmException(NOT_HERE)
+        // MSG-95: with outside messages on, a key from outside opens an outside conversation (never one of this belfry's)
+        if (typed != null) return if (host.localOnly || isAccount(typed)) "n:$typed" else if (host.outsideHere() && typed != host.me) Outside.conv(typed) else throw DmException(NOT_HERE)
         // a bare domain is its NIP-05 "_" name (xavierdamman.com = _@xavierdamman.com): a direct message or nothing
         if (BARE_DOMAIN.matches(v)) {
             if (host.localOnly) return null
             return when (val a = host.nip05At("_", v)) {
-                is sh.belfry.core.net.Discovery.Nip05Answer.Key -> if (host.isOwnDomain(v) || isAccount(a.pubkey)) "n:" + a.pubkey else throw DmException(NOT_HERE)
+                is sh.belfry.core.net.Discovery.Nip05Answer.Key -> if (host.isOwnDomain(v) || isAccount(a.pubkey)) "n:" + a.pubkey
+                    else if (host.outsideHere() && a.pubkey != host.me) Outside.conv(a.pubkey) else throw DmException(NOT_HERE)
                 sh.belfry.core.net.Discovery.Nip05Answer.None -> null
                 sh.belfry.core.net.Discovery.Nip05Answer.Failed -> throw DmException(CANT_LOOK_UP)
             }
@@ -2212,7 +2329,23 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         return wrap
     }
 
+    /**
+     * Demo only: FROM (an outside key) writes TEXT, as the belfry hands it to me (§3): a kind 14 by the belfry key with
+     * `outside-from`, read through [DmReader.fromRumor] as a format-3 copy is. BY: another author (a forgery: dropped).
+     */
+    fun demoOutside(from: String, text: String, at: Long, nip04: Boolean, id: String, by: String? = null) {
+        if (!host.localOnly) return
+        val me = host.me
+        val tags = listOf(listOf("p", me), listOf("outside", if (nip04) Outside.NIP04 else Outside.NIP17), listOf("outside-from", from), listOf("outside-id", id))
+        val rumor = GiftWrap.rumor(14, by ?: DEMO_BELFRY, tags, text, at)
+        val d = DmReader.fromRumor(rumor, me, host.bridgeKey(), host.blossom, emptyList(), belfry = DEMO_BELFRY)?.copy(enc = true) ?: return
+        set(d)
+        publish()
+    }
+
     companion object {
+        /** The demo's belfry key (its mail bridge, as the web's demo): outside copies are "by" it. */
+        val DEMO_BELFRY: String get() = sh.belfry.core.engine.Demo.bridge.pubkey
         /** heldWhy: this device isn't in my head (the locked thread's words). */
         const val LOCKED = "locked"
         /** [Dm.heldWhy] of a note to myself that waits for my chain to be made and anchored (SPEC 19.66). */
@@ -2222,6 +2355,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         const val K_REPORTS = "dm-reports"
         const val K_OPENED = "dm-opened"
         const val OPENED_DAYS = 30L
+        /** An outside answer's report is asked for during this many days (the belfry keeps its record 30). */
+        const val OUTSIDE_REPORT_DAYS = 30L
         const val K_READ = "dm-read"
         const val K_REACTS = "dm-reactions"
         const val K_GONE = "dm-reactions-gone"

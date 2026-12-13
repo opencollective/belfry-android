@@ -120,7 +120,8 @@ internal fun DmMessageSheet(d: Dm, chips: List<DmChip>, emojiOnly: Boolean, onCl
     var more by remember { mutableStateOf(emojiOnly) }
     var copied by remember { mutableStateOf(false) }
     BelfrySheet(onDismiss = onClose) {
-        if (!d.isMail) {
+        // MSG-102: no reactions go outside (an outside conversation's hold menu is Copy text only)
+        if (!d.isMail && !sh.belfry.core.dm.Outside.isOutside(d.conv)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 for (e in top) EmojiButton(e, e in mine, reacting) { session.toggleDmReaction(d, e); onClose() }
                 Box(

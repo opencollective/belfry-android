@@ -35,6 +35,11 @@ enum class SendPlace {
     NOTE,
     /** An e-mail (a direct e-mail, or a reply sent as a shared inbox). */
     EMAIL,
+    /**
+     * An answer to someone outside (docs/outside-messages.md §4; boards messages/outside-mark-sheet, -failed): one tick =
+     * the belfry has it, two = a relay outside took it (its 7679), never read (no receipts go outside), ! = failed.
+     */
+    OUTSIDE,
 }
 
 /**
@@ -100,7 +105,7 @@ object SendMarks {
         val one = f.people.singleOrNull()?.let { firstName(it.name) }
         val mail = f.place == SendPlace.EMAIL
         when (mark) {
-            SendMark.TWO -> if (one != null && f.place != SendPlace.CHANNEL) "Delivered to $one" else t
+            SendMark.TWO -> if (f.place == SendPlace.OUTSIDE) t else if (one != null && f.place != SendPlace.CHANNEL) "Delivered to $one" else t
             SendMark.TWO_BLUE -> if (one != null && f.place != SendPlace.CHANNEL) (if (mail) "Opened by $one" else "Read by $one") else if (mail) "Opened by everyone" else "Read by everyone"
             else -> t
         } + ". Show details"
@@ -117,7 +122,7 @@ object SendMarks {
             SendMark.FAILED -> "Not sent"
             SendMark.CLOCK -> "Not sent yet"
             SendMark.ONE -> if (mail) MAIL_ONE else "At the belfry"
-            SendMark.TWO -> "Delivered"
+            SendMark.TWO -> if (f.place == SendPlace.OUTSIDE) sh.belfry.core.dm.Outside.SENT_TO_RELAYS else "Delivered"
             SendMark.TWO_FIRST_BLUE -> (if (mail) "Opened by " else "Read by ") + "${counted.count { it.readAt != null }} of ${counted.size}"
             SendMark.TWO_BLUE -> if (mail) "Opened" else "Read"
         }

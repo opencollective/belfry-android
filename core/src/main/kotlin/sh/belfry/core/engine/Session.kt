@@ -1098,7 +1098,10 @@ class Session(
         readSync.onChange = { dm.setReadState(it) }
         dm.onRead = { conv, at -> readSync.mark('d', conv, at); receipts.readConv(conv) }
         receipts = SessionReceipts(store, scope, me, clock, ReceiptHost(), SettingsHost())
+        receipts.settings.outsideOn = { outside.here() }
         receipts.offer(all, trigger = false)
+        outsideChanged()
+        jobs += scope.launch(Dispatchers.Default) { receipts.settings.outsidePeople.collect { outsideChanged() } }
         dm.onReceipt = { conv, author, tags, at -> receipts.dmReceipt(conv, author, tags, at) }
         dm.receiptsOff = { !receipts.readReceipts.value }
         jobs += receipts.launchDms(dm.snapshot)
@@ -1907,6 +1910,7 @@ class Session(
                         if (got.community != community) {
                             community = got.community
                             onRecordChanged?.invoke(got.community, _guest.value)
+                            outsideChanged()
                         }
                         if (got.etag != null) store.set(K_DISCOVERY_ETAG, got.etag) else store.remove(K_DISCOVERY_ETAG)
                         extraAdmins = emptySet()
@@ -3178,6 +3182,7 @@ class Session(
         override fun preparing(id: String) { if (!localOnly) trace.step(id, "DM", SendState.STEP_PREPARE) }
         override fun notPrepared(id: String) { trace.end(id, "not prepared", left = false) }
         override val isGuest: Boolean get() = _guest.value != null
+        override fun outsideHere(): Boolean = outside.here()
         override fun putBlob(key: String, bytes: ByteArray) { store.putBlob(key, bytes) }
         override fun blob(key: String): ByteArray? = store.blob(key)
         override suspend fun enqueue(item: OutboxItem) {
@@ -3256,6 +3261,34 @@ class Session(
 
     /** Sign in to another app with this account through the belfry (engine/RemoteApps.kt, SPEC 19.47). */
     val remoteApps: RemoteAppsService by lazy { RemoteAppsService(this) }
+
+    // ---- outside messages (docs/outside-messages.md; MSG-95…103) ----
+    /** Outside messages: on for me here, profiles, the lookup, the switch, the decisions. */
+    val outside: OutsideService by lazy { OutsideService(this) }
+    /** What I decided about outside people (Message requests), from my settings on every device. */
+    val outsidePeople: StateFlow<Map<String, sh.belfry.core.dm.Outside.Entry>> get() = receipts.settings.outsidePeople
+    internal fun guestSession(): Boolean = _guest.value != null
+    internal fun launchBg(block: suspend () -> Unit) { scope.launch(Dispatchers.Default) { block() } }
+    internal suspend fun decideOutside(key: String, state: sh.belfry.core.dm.Outside.State, upto: Long?) = receipts.settings.decideOutside(key, state, upto)
+    /** belfry.json, my decisions or a profile changed: the Messages screens get the outside view again. */
+    internal fun outsideChanged() { dm.setOutside(outside.view(receipts.settings.outsidePeople.value)) }
+    /** An answer to someone outside, or a message to them (New message): the usual send ([sendDm]) on `x:<key>`. */
+    fun outsideConv(key: String): String = sh.belfry.core.dm.Outside.conv(key)
+
+    /** Demo only (tests): outside messages on; the demo's people known. */
+    fun demoOutsideOn() { if (!localOnly) return; outside.demoOn(); outsideChanged() }
+
+    /**
+     * Demo only (tests): FROM (an outside key) writes TEXT as the belfry hands it to me (§3): a kind 14 by the belfry key
+     * with `outside-from`, read through the same reader as a real copy. SEALER: a forged copy, "by" another key.
+     */
+    fun demoOutside(from: String, text: String, at: Long = clock(), nip04: Boolean = false, id: String = sh.belfry.core.crypto.sha256Hex(java.util.UUID.randomUUID().toString()), by: String? = null) {
+        if (!localOnly) return
+        dm.demoOutside(from, text, at, nip04, id, by)
+    }
+
+    /** Demo only (tests): the belfry's report on my outside answer RID: "delivered", or "failed" with its code. */
+    fun demoOutsideReport(rid: String, status: String, code: String = "") = dm.demoOutsideReport(rid, status, code)
     /** End-to-end encrypted conversations: screens only, the demo fills them (canvas "Messages · encryption"). */
     val encryption: EncryptionService by lazy { EncryptionService(this) }
 

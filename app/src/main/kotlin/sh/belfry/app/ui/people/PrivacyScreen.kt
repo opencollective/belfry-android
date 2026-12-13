@@ -58,5 +58,7 @@ fun PrivacyScreen() {
             )
         }
         Hint(TypingSetting.FOOT, Modifier.padding(top = 8.dp, start = 4.dp, end = 4.dp))
+        // messages/outside-privacy: only where the belfry has outside messages on
+        OutsidePrivacy()
     }
 }
