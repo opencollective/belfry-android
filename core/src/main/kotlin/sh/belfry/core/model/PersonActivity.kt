@@ -129,15 +129,22 @@ object Profiles {
      * A message's first line as the channel list's: no Markdown marks, mentions and references by
      * name (never an id as text), a link as its site only (an address can carry a key).
      */
+    private val MD_DOUBLE = Regex("\\*\\*|__|~~|`")
+    private val MD_STAR = Regex("(?<![\\w*])\\*(?=\\S)([^*\\n]+?)(?<=\\S)\\*(?![\\w*])")
+    private val MD_UNDER = Regex("(?<![\\w_])_(?=\\S)([^_\\n]+?)(?<=\\S)_(?![\\w_])")
+    private val NOSTR_URI = Regex("nostr:[a-z0-9]+")
+    private val HTTP_URL = Regex("https?://([^/\\s]+)\\S*")
+    private val WS_ACT = Regex("\\s+")
+
     fun oneLine(w: World, text: String): String {
         var t = w.plainRefs(text, "")
-        t = t.replace(Regex("\\*\\*|__|~~|`"), "")
+        t = t.replace(MD_DOUBLE, "")
         // single-mark emphasis (*very*, _very_): the word stays, the marks go
-        t = t.replace(Regex("(?<![\\w*])\\*(?=\\S)([^*\\n]+?)(?<=\\S)\\*(?![\\w*])"), "$1")
-        t = t.replace(Regex("(?<![\\w_])_(?=\\S)([^_\\n]+?)(?<=\\S)_(?![\\w_])"), "$1")
-        t = t.replace(Regex("nostr:[a-z0-9]+"), "")
-        t = t.replace(Regex("https?://([^/\\s]+)\\S*"), "$1")
-        t = t.replace(Regex("\\s+"), " ").trim()
+        t = t.replace(MD_STAR, "$1")
+        t = t.replace(MD_UNDER, "$1")
+        t = t.replace(NOSTR_URI, "")
+        t = t.replace(HTTP_URL, "$1")
+        t = t.replace(WS_ACT, " ").trim()
         return t.ifEmpty { "Shared a link" }
     }
 

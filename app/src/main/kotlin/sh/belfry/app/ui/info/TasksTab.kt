@@ -40,7 +40,7 @@ fun TasksTab(groupId: String) {
     val tasks = remember(world, groupId) { world.tasks(groupId) }
     var title by remember { mutableStateOf("") }
 
-    Row(verticalAlignment = Alignment.Bottom) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
         TodoTextField(title, { title = it }, Modifier.weight(1f).testTag("todo-field"), placeholder = "Add a to-do…", maxLines = 4)
         Spacer(Modifier.width(8.dp))
         BusyButton(

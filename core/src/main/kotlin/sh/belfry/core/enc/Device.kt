@@ -275,13 +275,7 @@ object EncDeviceText {
     const val STRANGE_TITLE = "A device that was never on your list got your messages"
     const val STRANGE_TEXT = "Someone may be reading what is sent to you. Tell the belfry’s admins, and check your devices."
 
-    // ---- the first screen (encrypted/first-screen) ----
-    const val FIRST_TITLE = "These devices can read your messages"
-    const val FIRST_TEXT = "They were already signed in to your account. If you don’t know one, remove it."
-    const val CONTINUE = "Continue"
     const val AGENT = "Your agent"
-    fun added(at: Long, zone: ZoneId): String = "Added ${day(at, zone)}"
-    fun agentSince(at: Long, zone: ZoneId): String = "$AGENT · access given ${day(at, zone)}"
 
     // ---- the removed device (encrypted/removed-device) ----
     const val REMOVED_TITLE = "This device was removed"
@@ -308,26 +302,11 @@ object EncDeviceText {
 
     const val DEVICES = "Devices"
     const val DEVICES_TEXT = "These devices can read your encrypted messages."
-    const val NEW = "New"
     const val DEVICES_FOOT = "A device you remove is signed out and can’t read anything new."
     const val AGENT_FOOT = "Removing your agent here turns its access off."
     const val NOT_SET_UP = "This device isn’t set up for encrypted messages yet."
-    const val ADDED = "Added"
-    const val LAST_ACTIVE = "Last active"
-    const val EARLIER = "Earlier messages"
-    const val SHARED = "Shared"
-    const val NOT_SHARED = "Not shared"
-    const val HERE_NOTE = "This device. Sign out is in Me."
-    const val ONE_REMOVE_TEXT = "It’s signed out at once. Messages already on it stay there until it’s next online."
-
-    /** "Added 12 Aug · last active Today" (either part left out when unknown). */
-    fun deviceLine(added: Long?, lastActive: Long?, now: Long, zone: ZoneId): String =
-        listOfNotNull(added?.let { "Added ${dayWord(it, now, zone)}" }, lastActive?.let { "last active ${dayWord(it, now, zone)}" }).joinToString(" · ")
 
     fun agentLine(added: Long?, now: Long, zone: ZoneId): String = AGENT + (added?.let { " · access given ${dayWord(it, now, zone)}" } ?: "")
-
-    /** New: a device (not this one) added in the last day. */
-    fun isNew(added: Long?, now: Long): Boolean = added != null && now - added in 0 until 86_400
 
     /** "Today", "Yesterday", "12 Aug". */
     fun dayWord(at: Long, now: Long, zone: ZoneId): String {

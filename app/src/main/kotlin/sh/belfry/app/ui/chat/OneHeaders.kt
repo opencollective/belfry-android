@@ -90,10 +90,12 @@ fun threadRowItems(people: Int, replies: Int): List<RowItem> = listOfNotNull(
     if (replies > 0) RowItem("comments", BelfryIcons.Thread, "$replies", count(replies, "reply", "replies")) else null,
 )
 
+private val THREAD_TITLE_WS = Regex("\\s+")
+
 /** A thread's title: the beginning of its first message, on one line (thread names: not in this version). */
 fun threadTitle(world: World, root: Message?): String {
     root ?: return "Thread"
-    val text = Markdown.text(Markdown.inline(world.activitySnippet(root))).replace(Regex("\\s+"), " ").trim()
+    val text = Markdown.text(Markdown.inline(world.activitySnippet(root))).replace(THREAD_TITLE_WS, " ").trim()
     return text.ifEmpty { if (root.media.isNotEmpty()) "A photo" else "Thread" }
 }
 

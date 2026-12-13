@@ -76,7 +76,7 @@ enum class RecView { READY, RECORDING, PAUSED, WHERE }
  * [resumeOf]: an unfinished recording to post.
  */
 @Composable
-fun RecorderSheet(groupId: String, resumeOf: RecMeta? = null, onClose: () -> Unit) {
+fun RecorderSheet(groupId: String, resumeOf: RecMeta? = null, root: sh.belfry.core.nostr.Event? = null, onClose: () -> Unit) {
     val context = LocalContext.current
     val session = LocalSession.current
     val world = LocalWorld.current
@@ -96,7 +96,7 @@ fun RecorderSheet(groupId: String, resumeOf: RecMeta? = null, onClose: () -> Uni
     val post: suspend (RecMeta, String) -> Unit = { m, target ->
         error = null
         try {
-            Recorder.post(context, session, m, target)
+            Recorder.post(context, session, m, target, root = root)
             onClose()
         } catch (e: RecException) {
             error = e.notice.text
@@ -135,8 +135,8 @@ fun RecorderSheet(groupId: String, resumeOf: RecMeta? = null, onClose: () -> Uni
                 Recorder.stop()
                 val m = Recorder.state.value.meta
                 if (m != null && m.phase == RecPhase.STOPPED) {
-                    // in an event's own chat it is that event's: posted at once
-                    if (m.groupId.startsWith("ev-")) { done = m; post(m, m.groupId) } else done = m
+                    // in an event's own chat or a thread reply it is posted at once
+                    if (root != null || m.groupId.startsWith("ev-")) { done = m; post(m, if (root != null) groupId else m.groupId) } else done = m
                 }
             },
             onPost = { target -> stopped?.let { post(it, target ?: it.groupId) } },
@@ -263,7 +263,7 @@ fun RecorderBody(
  * was not posted (stopped, or cut short when the app was closed) with "Post it" and "Discard".
  */
 @Composable
-fun RecordingBar(groupId: String) {
+fun RecordingBar(groupId: String, root: sh.belfry.core.nostr.Event? = null) {
     val context = LocalContext.current
     val session = LocalSession.current
     val world = LocalWorld.current
@@ -287,8 +287,8 @@ fun RecordingBar(groupId: String) {
         onPost = { open = first },
         onDiscard = { discarding = first },
     )
-    if (openLive) RecorderSheet(live?.groupId ?: groupId, onClose = { openLive = false })
-    open?.let { m -> RecorderSheet(m.groupId, resumeOf = m, onClose = { open = null }) }
+    if (openLive) RecorderSheet(live?.groupId ?: groupId, root = root, onClose = { openLive = false })
+    open?.let { m -> RecorderSheet(m.groupId, resumeOf = m, root = root, onClose = { open = null }) }
     discarding?.let { m ->
         ConfirmSheet(
             title = "Discard this recording?", confirmLabel = "Discard",

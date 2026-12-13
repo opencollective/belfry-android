@@ -191,7 +191,7 @@ private fun AgreementSheet(a: Agreement?, onDone: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     val changed = a != null && (title.trim() != a.title || about.trim() != a.about)
     BelfrySheet(onDismiss = onDone, title = if (a == null) "New agreement" else "Edit agreement") {
-        BelfryTextField(title, { title = it.take(300) }, Modifier.fillMaxWidth().testTag("agreement-title"), label = "The agreement", singleLine = false, minLines = 2)
+        BelfryTextField(title, { title = it.take(300) }, Modifier.fillMaxWidth().testTag("agreement-title"), label = "The agreement", singleLine = false, minLines = 2, autoFocus = true)
         Spacer(Modifier.height(10.dp))
         BelfryTextField(about, { about = it.take(200) }, Modifier.fillMaxWidth(), label = "A line to explain it (optional)")
         if (changed) Text("Changing the words asks everyone to agree again.", fontSize = 14.sp, color = Belfry.colors.text, modifier = Modifier.padding(top = 8.dp))

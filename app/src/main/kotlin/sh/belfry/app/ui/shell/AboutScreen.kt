@@ -121,7 +121,7 @@ fun AboutScreen() {
 private fun Diagnostics() {
     val c = Belfry.colors
     val session = LocalSession.current
-    val clipboard = LocalClipboardManager.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     var open by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
     var copied by remember { mutableStateOf(false) }
@@ -132,7 +132,7 @@ private fun Diagnostics() {
         )
         if (open) {
             ActionRow(
-                if (copied) "Copied" else "Copy", onClick = { clipboard.setText(AnnotatedString(text)); copied = true },
+                if (copied) "Copied" else "Copy", onClick = { sh.belfry.app.ui.kit.copyText(context, text, "Diagnostics"); copied = true },
                 icon = BelfryIcons.Copy, modifier = Modifier.testTag("about-diagnostics-copy"),
             )
         }

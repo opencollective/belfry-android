@@ -104,6 +104,7 @@ fun AddChannelScreen() {
                         typed, { typed = sh.belfry.core.model.HashtagInput.typed(it); error = null }, Modifier.fillMaxWidth().testTag("add-channel-name"),
                         placeholder = "# Name, e.g. repair-cafe",
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None),
+                        autoFocus = true,
                     )
                     Spacer(Modifier.size(10.dp))
                     WhoReads(name) { nav.go(Routes.createPod(OneShape.MAIN)) }

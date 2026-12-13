@@ -8,7 +8,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import sh.belfry.app.ui.people.ConversationScreen
 import sh.belfry.app.ui.people.DevicesScreen
-import sh.belfry.app.ui.people.Enc3OneDeviceScreen
 import sh.belfry.app.ui.people.MessagesScreen
 import sh.belfry.app.ui.people.ProfileScreen
 import sh.belfry.core.enc.DeviceCard
@@ -59,16 +58,6 @@ class Enc3MeShotsTest : DemoShots() {
     @Test fun devicesRemove() {
         session.demoEnc3Device(mine())
         demoScreenShot("enc3-devices-remove", act = { compose.onNodeWithContentDescription("Remove Safari on Mac").performClick() }) { DevicesScreen() }
-    }
-
-    @Test fun oneDevice() {
-        session.demoEnc3Device(mine())
-        demoShot("enc3-device") { Enc3OneDeviceScreen(tablet) }
-    }
-
-    @Test fun oneDeviceHere() {
-        session.demoEnc3Device(mine())
-        demoShot("enc3-device-here") { Enc3OneDeviceScreen(here) }
     }
 
     private fun profileAt(name: String, act: (() -> Unit)? = null) {

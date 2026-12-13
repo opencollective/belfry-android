@@ -159,50 +159,6 @@ fun Enc3DevicesScreen() {
 }
 
 /**
- * One device (encrypted/device): its own name, Added, Last active, Earlier messages (Shared / Not shared: was its card
- * answered "shared"), then Remove this device (asks first; revoke with `by` = this device). This device: no Remove.
- */
-@Composable
-fun Enc3OneDeviceScreen(key: String) {
-    val session = LocalSession.current
-    val world = LocalWorld.current
-    val nav = LocalNav.current
-    val st by rememberEnc3Device()
-    val sessions = rememberMySessions(0)
-    val s = sessions?.let { MyDeviceText.byClientKey(it)[key] }
-    val name = MyDeviceText.name(s, sessions != null).orEmpty()
-    val here = key == st.here
-    val now = session.now()
-    val zone = world.ctx.zone
-    val h24 = rememberH24()
-    var removing by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    Page(name) {
-        ActionGroup(Modifier.testTag("enc3-one-device")) {
-            ActionRow(EncDeviceText.ADDED, onClick = null, value = st.added[key]?.let { EncDeviceText.time(it, now, zone, h24) } ?: "—")
-            ActionRow(EncDeviceText.LAST_ACTIVE, onClick = null, value = EncDeviceText.isoSeconds(s?.lastActivity)?.let { EncDeviceText.dayWord(it, now, zone) } ?: "—")
-            if (!here) ActionRow(EncDeviceText.EARLIER, onClick = null, value = if (key in st.sharedWith) EncDeviceText.SHARED else EncDeviceText.NOT_SHARED, modifier = Modifier.testTag("enc3-one-earlier"))
-        }
-        Spacer(Modifier.height(18.dp))
-        if (here) Hint(EncDeviceText.HERE_NOTE, Modifier.testTag("enc3-one-here"))
-        else {
-            ActionGroup {
-                ActionRow(EncDeviceText.REMOVE_DEVICE, onClick = { error = null; removing = true }, icon = BelfryIcons.Trash, danger = true, modifier = Modifier.testTag("enc3-one-remove"))
-            }
-            Hint(EncDeviceText.ONE_REMOVE_TEXT, Modifier.padding(top = 8.dp))
-        }
-        ErrorLine(error)
-    }
-    if (removing) Enc3RemoveSheet(Enc3Removing(key, name.ifEmpty { null }, false), onConfirm = {
-        try {
-            session.enc3RemoveListed(key, false)
-            removing = false
-            nav.back()
-        } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.shown(EncDeviceText.FAILED); removing = false }
-    }, onDismiss = { removing = false }, confirmTag = "enc3-one-remove-confirm")
-}
-
-/**
  * On my own agent's profile, format 3 only (encrypted/agent-access, -confirm, -on): "Give access to my private messages and
  * private groups", off by default. On is what my list says (a `reader` entry for this agent); after a call, "Waiting for the
  * belfry…" until the list agrees. Turning it on asks first, then `POST /agents {pubkey, reads: true}`; off asks first (the

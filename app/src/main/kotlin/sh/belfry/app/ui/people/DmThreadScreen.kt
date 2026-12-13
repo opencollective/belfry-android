@@ -59,6 +59,7 @@ import sh.belfry.app.ui.nav.LocalSession
 import sh.belfry.app.ui.nav.LocalWorld
 import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.dm.Dm
+import sh.belfry.core.dm.DmNewFile
 import sh.belfry.core.dm.DmSnapshot
 
 /** Who may start a thread on a direct message (docs/one-shape.md 3). */
@@ -121,9 +122,12 @@ fun DmThreadScreen(conv: String, root: String) {
     val composer = rememberComposerState("$conv#$root")
     val state = rememberLazyListState()
     var acting by remember(conv, root) { mutableStateOf<Pair<String, Boolean>?>(null) }
-    val all = listOfNotNull(first) + replies
+    var plusOpen by remember(conv, root) { mutableStateOf(false) }
+    var recording by remember(conv, root) { mutableStateOf(false) }
+    val all = remember(first, replies) { listOfNotNull(first) + replies }
+    val collapsed = remember(replies) { DmGroups.collapse(replies) }
 
-    LaunchedEffect(conv, replies.size) { if (all.isNotEmpty()) state.scrollToItem(all.size) }
+    LaunchedEffect(conv, collapsed.size) { if (first != null) state.scrollToItem(collapsed.size + 1) }
 
     Column(Modifier.fillMaxSize().background(c.bg).imePadding()) {
         // two lines (Xavier, 22 Nov: "too crowded to have 3 lines in the header")
@@ -164,8 +168,15 @@ fun DmThreadScreen(conv: String, root: String) {
                         Hairline(Modifier.weight(1f))
                     }
                 }
-                items(replies, key = { it.rid }) { r ->
-                    Bubble(r, dms, world, group = peers.size > 1 || !r.mine, onMenu = { emojiOnly -> acting = r.rid to emojiOnly })
+                items(collapsed, key = { if (it is DmGroup) "g:" + it.key else (it as Dm).rid }, contentType = { if (it is DmGroup) "files" else "msg" }) { item ->
+                    if (item is DmGroup) {
+                        FilesBubble(item, dms, world, group = peers.size > 1 || !item.mine, onMenu = { rid, emojiOnly -> acting = rid to emojiOnly }) { cap ->
+                            Bubble(cap, dms, world, group = peers.size > 1 || !cap.mine, onMenu = { emojiOnly -> acting = cap.rid to emojiOnly })
+                        }
+                    } else {
+                        val r = item as Dm
+                        Bubble(r, dms, world, group = peers.size > 1 || !r.mine, onMenu = { emojiOnly -> acting = r.rid to emojiOnly })
+                    }
                 }
             }
         }
@@ -189,12 +200,21 @@ fun DmThreadScreen(conv: String, root: String) {
             Composer(
                 composer,
                 placeholder = "Reply in the thread",
-                onSend = { text, _, _, _ -> session.sendDm(conv, text, root = root, preview = composer.previewTags(world.ctx.domain, session.community.blossom)) },
+                onSend = { text, files, _, _ ->
+                    if (files.isNotEmpty()) {
+                        session.sendDmFiles(conv, files.map { DmNewFile(it.name, it.mime, it.bytes, it.width, it.height) }, text.takeIf { it.isNotBlank() }, root = root)
+                        return@Composer
+                    }
+                    session.sendDm(conv, text, root = root, preview = composer.previewTags(world.ctx.domain, session.community.blossom))
+                },
                 modifier = Modifier.navigationBarsPadding(),
                 linkPreview = sh.belfry.core.engine.LinkPreviewService.modeForDm(),
-                photos = false,
+                photos = true,
+                onPlus = { plusOpen = true },
                 typingPlace = if (sh.belfry.core.model.Notes.isNotes(conv, world.me)) null else sh.belfry.core.typing.TypingPlace.dm(conv),
             )
+            if (plusOpen) DmPlusSheet(conv, composer, onClose = { plusOpen = false }, onRecord = { recording = true }, root = root)
+            if (recording) DmRecorderSheet(conv, root = root) { recording = false }
         }
     }
 }

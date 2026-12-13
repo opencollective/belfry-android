@@ -29,7 +29,7 @@ object OneShape {
      * last 30 days I posted (9 / 1111), reacted (7) or someone else's 9 / 1111 tagged me with p;
      * ordered by the channel's newest 9 / 1111 / 7 by anyone, newest first, ties by id.
      */
-    fun townList(me: String, now: Long, known: Set<String>, pinsAll: List<String>, pinsMine: List<String>, events: List<Event>): TownList {
+    fun townList(me: String, now: Long, known: Set<String>, pinsAll: List<String>, pinsMine: List<String>, events: Iterable<Event>): TownList {
         val pinned = LinkedHashSet<String>()
         // the main channel is always first, pinned or not, and can't be unpinned (docs/one-shape.md 1)
         if (MAIN in known) pinned.add(MAIN)

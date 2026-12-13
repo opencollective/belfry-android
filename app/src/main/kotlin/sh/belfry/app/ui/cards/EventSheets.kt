@@ -156,7 +156,7 @@ internal fun TakeSheet(e: CalEvent, tks: List<Ticket>, p: EventPeople, t: Ticket
             if (needs) {
                 BelfryTextField(
                     answer, { answer = it.take(2000); error = null }, Modifier.fillMaxWidth().testTag("take-answer"),
-                    placeholder = if (waitlist || (priced && !t.closed)) "Optional" else "Your answer", singleLine = false, minLines = 3, maxLines = 8,
+                    placeholder = if (waitlist || (priced && !t.closed)) "Optional" else "Your answer", singleLine = false, minLines = 3, maxLines = 8, autoFocus = true,
                 )
             } else {
                 Text(t.summary.ifEmpty { "A free place." } + (if (left != null) " $left left." else ""), fontSize = 15.sp, color = Belfry.colors.text)
@@ -189,7 +189,7 @@ internal fun TicketsSheet(e: CalEvent, onDismiss: () -> Unit) {
     if (form != null) {
         BelfrySheet(onDismiss = onDismiss, title = if (form.id != null) "Edit the ticket" else "New ticket") {
             Column(Modifier.padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                BelfryTextField(form.title, { editing = form.copy(title = it.take(120)) }, Modifier.fillMaxWidth().testTag("ticket-name"), label = "Name", placeholder = "e.g. Standard, Speaker, Volunteer")
+                BelfryTextField(form.title, { editing = form.copy(title = it.take(120)) }, Modifier.fillMaxWidth().testTag("ticket-name"), label = "Name", placeholder = "e.g. Standard, Speaker, Volunteer", autoFocus = true)
                 BelfryTextField(form.summary, { editing = form.copy(summary = it.take(300)) }, Modifier.fillMaxWidth(), label = "Summary")
                 BelfryTextField(
                     form.quantity, { v -> editing = form.copy(quantity = v.filter { it.isDigit() }.take(6)) }, Modifier.fillMaxWidth(),
@@ -290,26 +290,16 @@ internal fun GuestListSheet(e: CalEvent, onDismiss: () -> Unit) {
  */
 @Composable
 internal fun QrSheet(url: String, title: String, onDismiss: () -> Unit) {
-    val c = Belfry.colors
     BelfrySheet(onDismiss = onDismiss, title = title, modifier = Modifier.testTag("qr-sheet")) {
-        Column(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.clip(RoundedCornerShape(16.dp)).background(androidx.compose.ui.graphics.Color.White).padding(16.dp)) {
-                sh.belfry.app.ui.kit.QrCode(url, size = 240.dp)
-            }
-            Gap(14)
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, c.line, RoundedCornerShape(12.dp)).padding(start = 12.dp, end = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    url.removePrefix("https://"), fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontSize = 14.sp, color = c.text,
-                    maxLines = 1, softWrap = false,
-                    modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(vertical = 12.dp).testTag("qr-address"),
-                )
-                sh.belfry.app.ui.kit.CopyIconButton(url, title, Modifier.testTag("qr-copy"))
-            }
-            Gap(8)
-            Muted("Show it to someone: their camera opens the page.", Modifier.fillMaxWidth())
+        Box(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+            sh.belfry.app.ui.kit.QrAddressBlock(
+                code = url,
+                shownText = url.removePrefix("https://"),
+                copyValue = url,
+                copyTitle = title,
+                footer = "Show it to someone: their camera opens the page.",
+                textTag = "qr-address",
+            )
         }
     }
 }
@@ -343,7 +333,7 @@ internal fun CancelSheet(e: CalEvent, onDismiss: () -> Unit) {
     BelfrySheet(onDismiss = onDismiss, title = "Cancel the event?") {
         Column(Modifier.padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Muted("Everyone with a place or an application is told by e-mail when they gave one. You can reopen it later.")
-            BelfryTextField(reason, { reason = it.take(500) }, Modifier.fillMaxWidth().testTag("cancel-reason"), label = "A line for the guests (optional)", singleLine = false, minLines = 2)
+            BelfryTextField(reason, { reason = it.take(500) }, Modifier.fillMaxWidth().testTag("cancel-reason"), label = "A line for the guests (optional)", singleLine = false, minLines = 2, autoFocus = true)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BusyButton("Keep it", onClick = { onDismiss() }, modifier = Modifier.weight(1f), kind = ButtonKind.Ghost)
                 BusyButton("Cancel the event", onClick = { session.events.setStatus(e, EventStatus.CANCELLED, reason.trim()); onDismiss() }, modifier = Modifier.weight(1f).testTag("cancel-confirm"), kind = ButtonKind.Danger)
@@ -403,7 +393,7 @@ internal fun EventInviteSheet(e: CalEvent, onDismiss: () -> Unit) {
     val shown = (picked + all.filter { it !in picked && (q.isBlank() || world.displayName(it).contains(q.trim(), ignoreCase = true)) }).take(40)
     BelfrySheet(onDismiss = onDismiss, title = "Invite people", modifier = Modifier.testTag("event-invite")) {
         Column(Modifier.padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            BelfryTextField(q, { q = it.take(60) }, Modifier.fillMaxWidth().testTag("invite-search"), placeholder = "Search members")
+            BelfryTextField(q, { q = it.take(60) }, Modifier.fillMaxWidth().testTag("invite-search"), placeholder = "Search members", autoFocus = true)
             if (shown.isEmpty()) Muted(if (all.isEmpty()) "Everyone here is invited already." else "Nobody by that name.")
             else Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
                 for (k in shown) {

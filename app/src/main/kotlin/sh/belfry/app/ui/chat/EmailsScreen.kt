@@ -73,18 +73,23 @@ fun EmailsScreen(groupId: String) {
     val nav = LocalNav.current
     var tab by rememberSaveable(groupId) { mutableIntStateOf(0) }
     val tabs = MailTab.entries
+    val byTab = remember(world, groupId) { tabs.associateWith { world.mailTab(groupId, it) } }
+    val allShown = remember(world, groupId) { world.mailShown(groupId).associateBy { it.id } }
     Column(Modifier.fillMaxSize().background(c.bg).testTag("place-emails")) {
         TopBar("E-mails", subtitle = world.group(groupId)?.name, navigation = { BackButton { nav.back() } })
-        Tabs(tabs.map { t -> world.mailTab(groupId, t).size.let { if (it > 0 && t != MailTab.ANSWERED && t != MailTab.CLOSED) "${t.label} $it" else t.label } }, tab, { tab = it }, Modifier.testTag("emails-tabs"))
+        Tabs(tabs.map { t -> (byTab[t]?.size ?: 0).let { if (it > 0 && t != MailTab.ANSWERED && t != MailTab.CLOSED) "${t.label} $it" else t.label } }, tab, { tab = it }, Modifier.testTag("emails-tabs"))
         // CH-98 (one-shape/mail-swipe-closed): the list does not move while the person stays on the tab. A thread that no
         // longer belongs here (closed from Open, reopened from Closed, given to someone else from Mine) keeps its place with
         // its new state's chip; the tab's count drops at once; it leaves once the tab is left and opened again. A thread
         // being deleted leaves at once (`mailShown`).
-        val live = world.mailTab(groupId, tabs[tab])
+        val live = byTab[tabs[tab]].orEmpty()
         val shownOrder = remember(groupId, tab) { mutableListOf<String>() }
-        val liveIds = live.mapTo(HashSet()) { it.id }
-        val list = keepPlaces(live, shownOrder, world.mailShown(groupId).associateBy { it.id })
-        shownOrder.clear(); list.mapTo(shownOrder) { it.id }
+        val liveIds = remember(live) { live.mapTo(HashSet()) { it.id } }
+        val list = remember(live, allShown, shownOrder) {
+            keepPlaces(live, shownOrder, allShown).also { kept ->
+                shownOrder.clear(); kept.mapTo(shownOrder) { it.id }
+            }
+        }
         if (list.isEmpty()) {
             EmptyState(
                 when (tabs[tab]) { MailTab.OPEN -> "No open e-mails"; MailTab.MINE -> "Nothing on you"; MailTab.ANSWERED -> "Nothing answered yet"; MailTab.CLOSED -> "Nothing closed" },

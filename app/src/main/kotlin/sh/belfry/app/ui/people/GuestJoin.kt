@@ -291,12 +291,14 @@ private fun WhoStep(
         BelfryTextField(
             name, { onName(it.take(100)); error = null }, Modifier.fillMaxWidth().testTag("join-name"), label = "Your name",
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+            autoFocus = true,
         )
         Spacer(Modifier.height(12.dp))
     }
     BelfryTextField(
         email, { onEmail(it.take(254)); error = null }, Modifier.fillMaxWidth().testTag("join-email"), label = "E-mail", placeholder = "you@example.org",
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None),
+        autoFocus = saveOnly,
     )
     if (summary != null) {
         Spacer(Modifier.height(14.dp))

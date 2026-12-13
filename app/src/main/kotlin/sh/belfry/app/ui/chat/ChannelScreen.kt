@@ -3,7 +3,6 @@ package sh.belfry.app.ui.chat
 import sh.belfry.core.model.runs
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.first
-import sh.belfry.core.model.secondAttentionLine
 import sh.belfry.app.ui.kit.TodoTextField
 import sh.belfry.core.model.TodoLimit
 import androidx.activity.compose.BackHandler
@@ -114,7 +113,6 @@ import sh.belfry.core.model.feedRowsWithPreviews
 import sh.belfry.core.model.Mentions
 import sh.belfry.core.model.Message
 import sh.belfry.core.model.Topics
-import sh.belfry.core.model.attentionLine
 import sh.belfry.core.model.isDeletedGroup
 import sh.belfry.core.model.isLocked
 import androidx.compose.ui.text.style.TextOverflow
@@ -600,9 +598,9 @@ fun PlusSheetContent(groupId: String, admin: Boolean, composer: ComposerState, o
         reading = true
         scope.launch {
             try {
-                val f = readChannelFile(context, uri)
+                val f = sh.belfry.app.ui.kit.readPickedFile(context, uri, sh.belfry.core.dm.DmFiles.MAX)
                 if (f == null) composer.error = sh.belfry.core.dm.DmFiles.tooLarge(false)
-                else session.postMessage(groupId, composer.outgoing(composer.value.text).trim(), listOf(f), picked = composer.picked.toList()).also { composer.clear() }
+                else session.postMessage(groupId, composer.outgoing(composer.value.text).trim(), listOf(sh.belfry.core.engine.NewAttachment(f.name, f.mime, f.bytes)), picked = composer.picked.toList()).also { composer.clear() }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: sh.belfry.core.engine.ActionException) {
@@ -650,31 +648,43 @@ fun PlusSheetContent(groupId: String, admin: Boolean, composer: ComposerState, o
     }
 }
 
-/** A picked file for a channel: its bytes, name and type; null when it is over 25 MB (not read whole then). */
-private suspend fun readChannelFile(context: android.content.Context, uri: android.net.Uri): sh.belfry.core.engine.NewAttachment? = withContext(Dispatchers.IO) {
-    val max = sh.belfry.core.dm.DmFiles.MAX
-    val r = context.contentResolver
-    var name = "file"
-    var size = -1L
-    r.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE), null, null, null)?.use { cur ->
-        if (cur.moveToFirst()) {
-            cur.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 }?.let { i -> cur.getString(i)?.let { name = it } }
-            cur.getColumnIndex(android.provider.OpenableColumns.SIZE).takeIf { it >= 0 && !cur.isNull(it) }?.let { i -> size = cur.getLong(i) }
+/** The ＋ sheet inside a channel or mail thread: Photos, File, and Audio recording. */
+@Composable
+fun ThreadPlusSheet(groupId: String, root: sh.belfry.core.nostr.Event, composer: ComposerState, onClose: () -> Unit, onRecord: () -> Unit) {
+    val session = LocalSession.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var reading by remember { mutableStateOf(false) }
+    val pickFile = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        reading = true
+        scope.launch {
+            try {
+                val f = sh.belfry.app.ui.kit.readPickedFile(context, uri, sh.belfry.core.dm.DmFiles.MAX)
+                if (f == null) composer.error = sh.belfry.core.dm.DmFiles.tooLarge(false)
+                else session.replyInThread(groupId, root, composer.outgoing(composer.value.text).trim(), listOf(sh.belfry.core.engine.NewAttachment(f.name, f.mime, f.bytes)), picked = composer.picked.toList()).also { composer.clear() }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: sh.belfry.core.engine.ActionException) {
+                composer.error = e.message
+            } catch (e: Exception) {
+                composer.error = "This file could not be read."
+            } finally {
+                reading = false
+                onClose()
+            }
         }
     }
-    if (size > max) return@withContext null
-    val bytes = r.openInputStream(uri)?.use { input ->
-        val out = java.io.ByteArrayOutputStream()
-        val buf = ByteArray(64 * 1024)
-        while (true) {
-            val n = input.read(buf)
-            if (n < 0) break
-            out.write(buf, 0, n)
-            if (out.size() > max) return@withContext null
+    BelfrySheet(onDismiss = onClose) {
+        ActionGroup {
+            ActionRow("Photos", onClick = { onClose(); composer.pickPhotos?.invoke() }, icon = BelfryIcons.Image, sub = "Pictures from this device", modifier = Modifier.testTag("plus-photos"))
+            ActionRow(
+                "File", onClick = { if (!reading) pickFile.launch(arrayOf("*/*")) }, icon = MoreIcons.File, sub = "A document or a video", modifier = Modifier.testTag("plus-file"),
+                enabled = !reading, trailing = if (reading) ({ sh.belfry.app.ui.kit.Spinner(size = 16.dp) }) else null,
+            )
+            ActionRow("Audio recording", onClick = { onClose(); onRecord() }, icon = MoreIcons.Mic, sub = "Record here; kept on this device until it is posted", modifier = Modifier.testTag("plus-record"))
         }
-        out.toByteArray()
-    } ?: throw java.io.IOException("unreadable")
-    sh.belfry.core.engine.NewAttachment(name, r.getType(uri) ?: "application/octet-stream", bytes)
+    }
 }
 
 /** A snippet without Markdown marks (bold, italics, links stay as their text). */
@@ -689,7 +699,7 @@ fun NewTodoContent(groupId: String, onDone: () -> Unit, initial: String = "", fr
     val draft = rememberFormDraft(FormDrafts.todo(groupId)) { kept -> if (initial.isEmpty()) title = kept["title"] ?: title }
     draft.Keep("title" to title)
     // never cut: past 300 the extra is tinted and Add is off (canvas todos/new-todo-limit)
-    TodoTextField(title, { title = it }, label = "What needs doing?", placeholder = "e.g. Book the room for Friday", modifier = Modifier.fillMaxWidth().testTag("todo-title"))
+    TodoTextField(title, { title = it }, label = "What needs doing?", placeholder = "e.g. Book the room for Friday", minLines = 3, autoFocus = true, modifier = Modifier.fillMaxWidth().testTag("todo-title"))
     Spacer(Modifier.height(12.dp))
     BusyButton(
         "Add to the list",
@@ -718,12 +728,14 @@ private fun rememberFeedWorld(live: World, groupId: String): World {
     return held[0] as World
 }
 
+private val WS_CH = Regex("\\s+")
+
 /** The answered message on one grey line: an elbow, its author's face and name, the start of its text. A tap opens the thread. */
 @Composable
 private fun ReplyQuote(root: Message, open: Boolean, onOpen: () -> Unit) {
     val c = Belfry.colors
     val world = LocalWorld.current
-    val text = unmarked(world.activitySnippet(root)).replace(Regex("\\s+"), " ").trim().ifEmpty { if (root.media.isNotEmpty()) "a photo" else "" }
+    val text = unmarked(world.activitySnippet(root)).replace(WS_CH, " ").trim().ifEmpty { if (root.media.isNotEmpty()) "a photo" else "" }
     Row(
         Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp).clip(RoundedCornerShape(8.dp))
             .background(if (open) c.surface else Color.Transparent)

@@ -38,19 +38,7 @@ import sh.belfry.app.ui.nav.LocalSession
 import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.model.Group
 import sh.belfry.core.model.World
-import sh.belfry.core.model.channelCounts
 import sh.belfry.core.model.mayArchive
-
-/** The words under a channel's name: "Members only · 6 active · 12 photos · 1 group" (words, not icons alone). */
-fun channelSubtitle(world: World, groupId: String, now: Long): String {
-    val n = world.channelCounts(groupId, now)
-    return listOfNotNull(
-        when { n.isPublic -> "Public"; world.group(groupId)?.closed == true -> "Closed"; else -> "Members only" },
-        "${n.active} active",
-        if (n.photos > 0) "${n.photos} ${if (n.photos == 1) "photo" else "photos"}" else null,
-        if (n.groups > 0) "${n.groups} ${if (n.groups == 1) "group" else "groups"}" else null,
-    ).joinToString(" · ")
-}
 
 /** "Archived · read only" under the header, with Unarchive for those who may (SPEC 19.30). */
 @Composable

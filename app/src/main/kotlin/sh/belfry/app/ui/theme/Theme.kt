@@ -90,9 +90,11 @@ fun BelfryColors.branded(hex: String?, secondary: String? = null, colors: sh.bel
     return out
 }
 
+private val HEX_COLOR_RE = Regex("^#[0-9a-fA-F]{6}$")
+
 /** `#rrggbb` as a colour, null for anything else. */
 fun brandColour(hex: String?): Color? {
-    if (hex == null || !Regex("^#[0-9a-fA-F]{6}$").matches(hex)) return null
+    if (hex == null || !HEX_COLOR_RE.matches(hex)) return null
     return Color(0xFF000000 or hex.substring(1).toLong(16))
 }
 

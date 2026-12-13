@@ -132,8 +132,8 @@ fun LabelEditor(groupId: String, row: MemberRow, vocab: List<String>, onClose: (
         }
     }
     Spacer(Modifier.height(14.dp))
-    Row(verticalAlignment = Alignment.Bottom) {
-        BelfryTextField(extra, { extra = it }, Modifier.weight(1f), placeholder = "New label")
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+        BelfryTextField(extra, { extra = it }, Modifier.weight(1f), placeholder = "New label", autoFocus = true)
         Spacer(Modifier.width(8.dp))
         BusyButton(
             "Add",

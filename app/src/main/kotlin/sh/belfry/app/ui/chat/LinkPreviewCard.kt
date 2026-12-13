@@ -136,18 +136,23 @@ sealed interface PictureState {
 private fun rememberPreviewPicture(p: PreviewPicture): PictureState {
     val session = LocalSession.current
     val network = (LocalNetworkImages.current || session.localOnly) && !LocalInspectionMode.current
-    var state by remember(p) { mutableStateOf(session.linkPreviews.kept(p)?.let { decode(it) }?.let { PictureState.Shown(it) } ?: PictureState.Loading) }
+    val cacheKey = "og:${p.url}"
+    var state by remember(p) {
+        mutableStateOf<PictureState>(sh.belfry.app.ui.kit.ImageBitmapCache.get(cacheKey)?.let { PictureState.Shown(it) } ?: PictureState.Loading)
+    }
     if (state is PictureState.Loading) LaunchedEffect(p, network) {
+        val kept = session.linkPreviews.kept(p)
+        if (kept != null) {
+            val bm = withContext(Dispatchers.Default) { sh.belfry.app.ui.kit.ImageBitmapCache.getOrDecode(cacheKey, kept, maxSide = 1024) }
+            state = bm?.let { PictureState.Shown(it) } ?: PictureState.Failed
+            return@LaunchedEffect
+        }
         if (!network) { state = PictureState.Failed; return@LaunchedEffect }
         val bytes = session.linkPreviews.picture(p)
-        state = bytes?.let { withContext(Dispatchers.Default) { decode(it) } }?.let { PictureState.Shown(it) } ?: PictureState.Failed
+        state = bytes?.let { withContext(Dispatchers.Default) { sh.belfry.app.ui.kit.ImageBitmapCache.getOrDecode(cacheKey, it, maxSide = 1024) } }?.let { PictureState.Shown(it) } ?: PictureState.Failed
     }
     return state
 }
-
-private fun decode(bytes: ByteArray): ImageBitmap? = try {
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-} catch (e: Exception) { null }
 
 /** What the composer's preview is doing for its link. */
 sealed interface ComposerPreview {
@@ -204,7 +209,7 @@ fun ComposerLinkPreview(state: ComposerState, mode: PreviewMode, compact: Boolea
         is ComposerPreview.Ready -> if (s.preview.url == link) {
             val p = s.preview
             Row(frame.padding(start = 8.dp, top = 4.dp, bottom = 4.dp).testTag("og-composer"), verticalAlignment = Alignment.CenterVertically) {
-                val pic = p.picture?.let { session.linkPreviews.kept(it) }?.let { remember(it) { decode(it) } }
+                val pic = p.picture?.let { rememberPreviewPicture(it) as? PictureState.Shown }?.bitmap
                 if (pic != null) {
                     Image(pic, contentDescription = "Picture from the page", contentScale = ContentScale.Crop, modifier = Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)))
                     Spacer(Modifier.width(10.dp))

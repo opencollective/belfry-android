@@ -625,7 +625,7 @@ object DmReader {
         )
         if (rumor.kind == DmFiles.KIND) {
             val f = DmFileRef.of(rumor) ?: return null
-            return Dm(rid, conv, rumor.pubkey, mine, rumor.createdAt, DmFiles.KIND, "", file = f, group = rumor.tag("group"))
+            return Dm(rid, conv, rumor.pubkey, mine, rumor.createdAt, DmFiles.KIND, "", file = f, group = rumor.tag("group"), root = OneShape.dmRoot(rumor.tags)?.takeIf { it != rid })
         }
         if (rumor.kind != 1301) return null
         // format 3 (the web's 7401a37, iOS): my copy of an answer sent as a shared inbox (its card shows in the channel)
@@ -829,41 +829,49 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         for ((rid, d) in items.toList()) if (d.pending && rid !in waiting) items[rid] = d.copy(pending = false)
     }
 
+    private val lastSavedKv = HashMap<String, String>(16)
+
     private fun publish(save: Boolean = true) {
         val snap = synchronized(lock) {
             if (save) {
                 val writes = LinkedHashMap<String, String>(16)
-                writes[K_ITEMS] = JsonArray(items.values.map { it.toJson() }).toString()
-                writes[K_SEEN] = JsonArray(seen.map { JsonPrimitive(it) }).toString()
-                writes[K_REPORTS] = buildJsonObject {
+                fun putIfChanged(key: String, value: String) {
+                    if (lastSavedKv[key] != value) {
+                        lastSavedKv[key] = value
+                        writes[key] = value
+                    }
+                }
+                putIfChanged(K_ITEMS, JsonArray(items.values.map { it.toJson() }).toString())
+                putIfChanged(K_SEEN, JsonArray(seen.map { JsonPrimitive(it) }).toString())
+                putIfChanged(K_REPORTS, buildJsonObject {
                     for ((k, r) in reports) put(k, buildJsonObject { put("status", JsonPrimitive(r.status)); put("details", JsonPrimitive(r.details)); r.at?.let { put("at", JsonPrimitive(it)) } })
-                }.toString()
-                writes[K_REACTS] = JsonArray(reacts.values.map { it.toJson() }).toString()
-                writes[K_GONE] = buildJsonObject { for ((k, v) in gone) put(k, JsonPrimitive(v)) }.toString()
+                }.toString())
+                putIfChanged(K_REACTS, JsonArray(reacts.values.map { it.toJson() }).toString())
+                putIfChanged(K_GONE, buildJsonObject { for ((k, v) in gone) put(k, JsonPrimitive(v)) }.toString())
                 val keptIds = kept.keys.toList()
-                if (keptIds != keptWritten) { writes[K_KEPT] = JsonArray(kept.values.map { it.toJson() }).toString(); keptWritten = keptIds }
+                if (keptIds != keptWritten) { putIfChanged(K_KEPT, JsonArray(kept.values.map { it.toJson() }).toString()); keptWritten = keptIds }
                 val lockedIds = locked.keys.toList()
-                if (lockedIds != lockedWritten) { writes[K_LOCKED] = buildJsonObject { for ((id, t) in locked) put(id, JsonPrimitive(t)) }.toString(); lockedWritten = lockedIds }
-                writes[K_SEALED_RUMORS] = JsonArray(sealedRumors.values.map { it.toJson() }).toString()
+                if (lockedIds != lockedWritten) { putIfChanged(K_LOCKED, buildJsonObject { for ((id, t) in locked) put(id, JsonPrimitive(t)) }.toString()); lockedWritten = lockedIds }
+                putIfChanged(K_SEALED_RUMORS, JsonArray(sealedRumors.values.map { it.toJson() }).toString())
                 val kept3Ids = kept3.keys.toList()
-                if (kept3Ids != kept3Written) { writes[K_KEPT3] = JsonArray(kept3.values.map { it.toJson() }).toString(); kept3Written = kept3Ids }
-                writes[K_ENCOUT] = heldJson(encOut)
-                writes[K_MAILOUT] = JsonArray(mailOut.values.map { it.toJson() }).toString()
-                writes[K_OPENED] = buildJsonObject { for ((id, m) in opened) put(id, buildJsonObject { for ((a, t) in m) put(a, JsonPrimitive(t)) }) }.toString()
-                writes[K_REFUSED] = buildJsonObject {
+                if (kept3Ids != kept3Written) { putIfChanged(K_KEPT3, JsonArray(kept3.values.map { it.toJson() }).toString()); kept3Written = kept3Ids }
+                putIfChanged(K_ENCOUT, heldJson(encOut))
+                putIfChanged(K_MAILOUT, JsonArray(mailOut.values.map { it.toJson() }).toString())
+                putIfChanged(K_OPENED, buildJsonObject { for ((id, m) in opened) put(id, buildJsonObject { for ((a, t) in m) put(a, JsonPrimitive(t)) }) }.toString())
+                putIfChanged(K_REFUSED, buildJsonObject {
                     for ((rid, h) in refused) put(rid, buildJsonObject {
                         put("rumor", h.rumor.toJson()); put("to", JsonArray(h.to.map { JsonPrimitive(it) })); put("self", JsonPrimitive(h.self)); put("conv", JsonPrimitive(h.conv))
                     })
-                }.toString()
-                writes[K_HELD] = buildJsonObject {
+                }.toString())
+                putIfChanged(K_HELD, buildJsonObject {
                     for ((rid, h) in held) put(rid, buildJsonObject {
                         put("rumor", h.rumor.toJson()); put("to", JsonArray(h.to.map { JsonPrimitive(it) })); put("self", JsonPrimitive(h.self)); put("conv", JsonPrimitive(h.conv))
                     })
-                }.toString()
-                writes[K_SEALQ] = buildJsonObject {
+                }.toString())
+                putIfChanged(K_SEALQ, buildJsonObject {
                     for ((wid, q) in sealQ) put(wid, buildJsonObject { put("rumor", q.rumor.toJson()); put("to", JsonPrimitive(q.recipient)); put("lb", JsonPrimitive(q.lb)) })
-                }.toString()
-                store.setAll(writes)
+                }.toString())
+                if (writes.isNotEmpty()) store.setAll(writes)
             }
             DmSnapshot(items.values.toList(), HashMap(reports), readState, host.me, host.now(), reacts.values.toList(), locked.size,
                 openingCount = kept3State.values.count { it == K3_OPENING }, unreadableCount = kept3State.values.count { it == K3_UNREADABLE },
@@ -1196,8 +1204,10 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
 
     /** The shared read state changed (here or on another device): unread counts follow. */
     fun setReadState(r: ReadState) {
-        if (r === readState) return
+        val prev = readState
+        if (r === prev) return
         readState = r
+        if (r.d == prev.d && r.local == prev.local) return
         publish(save = false)
     }
 
@@ -1621,8 +1631,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
      * through the outbox: encrypted, uploaded and wrapped when it goes ([prepareFile]). Throws
      * [DmException] (too large, not a Nostr conversation) before anything is queued.
      */
-    suspend fun sendFiles(conv: String, files: List<DmNewFile>, caption: String? = null) {
-        if (files.isEmpty()) { if (!caption.isNullOrBlank()) send(conv, caption); return }
+    suspend fun sendFiles(conv: String, files: List<DmNewFile>, caption: String? = null, root: String? = null) {
+        if (files.isEmpty()) { if (!caption.isNullOrBlank()) send(conv, caption, root = root); return }
         if (MailThreads.isMail(conv)) throw DmException("Files go in a conversation on this belfry, not by e-mail.")
         val to = MailThreads.peers(conv)
         if (to.any { !Hex.isKey(it) }) throw DmException("This is not a valid Nostr key.")
@@ -1646,16 +1656,17 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 if (f.width != null && f.height != null) add(listOf("dim", "${f.width}x${f.height}"))
                 f.durationSec?.let { add(listOf("duration", it.toString())) }
                 group?.let { add(listOf("group", it)) }
+                root?.let { add(listOf("e", it, "", "root")) }
             }
-            val shown = meta.filter { it[0] != "_key" && it[0] != "_nonce" && it[0] != "p" } + listOf(listOf("size", f.bytes.size.toString()))
-            set(Dm(id, conv, me, true, at, DmFiles.KIND, "", pending = true, group = group, file = DmFileRef("", shown, localBlob = id)))
+            val shown = meta.filter { it[0] != "_key" && it[0] != "_nonce" && it[0] != "p" && it[0] != "e" } + listOf(listOf("size", f.bytes.size.toString()))
+            set(Dm(id, conv, me, true, at, DmFiles.KIND, "", pending = true, group = group, root = root, file = DmFileRef("", shown, localBlob = id)))
             host.enqueue(OutboxItem(
                 localId = id, target = Target.MAIN, kind = DmFiles.KIND, content = "", tags = meta, createdAt = at,
                 attachments = listOf(sh.belfry.core.outbox.Attachment(id, f.name, mime, f.bytes.size.toLong(), f.width, f.height)), dm = id,
             ))
         }
         publish()
-        if (!caption.isNullOrBlank()) send(conv, caption, group = group)
+        if (!caption.isNullOrBlank()) send(conv, caption, group = group, root = root)
     }
 
     /**
@@ -1694,10 +1705,12 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         step(sh.belfry.core.outbox.SendState.STEP_PREPARE)
         val sealed = DmFiles.seal(plain, t("_key") ?: throw IllegalStateException("invalid: no key"), t("_nonce") ?: throw IllegalStateException("invalid: no nonce"))
         val url = host.uploadSealed(sealed.ciphertext) { sent, total -> step(sh.belfry.core.outbox.SendState.uploading(sent, total)) }
-        val tags = DmFiles.tags(
+        val rootTag = item.tags.firstOrNull { it.size >= 4 && it[0] == "e" && it[3] == "root" }
+        val baseTags = DmFiles.tags(
             others, t("file-type") ?: a.mime, sealed, name = t("name"), dim = t("dim"),
             duration = t("duration")?.toIntOrNull(), group = t("group"),
         )
+        val tags = if (rootTag != null) baseTags + listOf(rootTag) else baseTags
         val rumor = GiftWrap.rumor(DmFiles.KIND, me, tags, url, item.createdAt)
         step("waiting for the server")
         val wraps = if (plan3 != null) {

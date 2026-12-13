@@ -94,7 +94,6 @@ fun ProfileScreen(pubkey: String, startEditing: Boolean = false, group: String? 
     val guestAgent = owner == null && joins.any { it.agent }
     val canOwn = guestAgent && !world.isGuest(world.me) && world.agentOwner(world.me) == null && (world.isCommunityAdmin || joins.any { it.by == world.me })
     val canDrop = owner != null && (owner == world.me || world.isCommunityAdmin)
-    val noAdmin = world.noAdminReason(pubkey)
     val admin = world.isBelfryAdmin(pubkey)
     val name = world.realName(pubkey).ifEmpty { world.displayName(pubkey) }
     var confirming by rememberSaveable { mutableStateOf(false) }

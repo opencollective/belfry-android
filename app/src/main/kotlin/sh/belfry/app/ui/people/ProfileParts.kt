@@ -318,20 +318,15 @@ internal fun ProfileQrSheet(name: String, link: String?, address: String?, onDis
                 }
                 Spacer(Modifier.height(16.dp))
             }
-            Box(Modifier.clip(RoundedCornerShape(16.dp)).background(Color.White).padding(16.dp)) { QrCode(code, size = 240.dp) }
-            Spacer(Modifier.height(14.dp))
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, c.line, RoundedCornerShape(12.dp)).padding(start = 12.dp, end = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text, fontFamily = FontFamily.Monospace, fontSize = 14.sp, color = c.text, maxLines = 1, softWrap = false,
-                    modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(vertical = 12.dp).testTag("qr-text"),
-                )
-                CopyIconButton(text, name, Modifier.testTag("qr-copy"), label = if (email) "Copy the address" else "Copy the link")
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(if (email) Profiles.EMAIL_FOOT else Profiles.LINK_FOOT, fontSize = 13.sp, lineHeight = 18.sp, color = c.muted, modifier = Modifier.fillMaxWidth())
+            sh.belfry.app.ui.kit.QrAddressBlock(
+                code = code,
+                shownText = text,
+                copyValue = text,
+                copyTitle = name,
+                footer = if (email) Profiles.EMAIL_FOOT else Profiles.LINK_FOOT,
+                textTag = "qr-text",
+                copyLabel = if (email) "Copy the address" else "Copy the link",
+            )
         }
     }
 }
@@ -344,7 +339,7 @@ internal fun RenameAgentSheet(pubkey: String, current: String, onDismiss: () -> 
     var error by remember { mutableStateOf<String?>(null) }
     BelfrySheet(onDismiss = onDismiss, title = Profiles.RENAME, modifier = Modifier.testTag("rename-sheet")) {
         Column(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            BelfryTextField(name, { name = it.take(80); error = null }, Modifier.fillMaxWidth().testTag("agent-name"), label = Profiles.NAME, hint = Profiles.RENAME_HINT)
+            BelfryTextField(name, { name = it.take(80); error = null }, Modifier.fillMaxWidth().testTag("agent-name"), label = Profiles.NAME, hint = Profiles.RENAME_HINT, autoFocus = true)
             ErrorLine(error, Modifier.testTag("rename-error"))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BusyButton("Cancel", onClick = { onDismiss() }, modifier = Modifier.weight(1f), kind = ButtonKind.Ghost)

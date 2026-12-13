@@ -200,10 +200,11 @@ fun ProposalVersionsPane(p: Proposal, onReadCurrent: () -> Unit) {
     val world = LocalWorld.current
     val session = LocalSession.current
     val now = session.now()
+    val versions = remember(world, p.coord) { world.proposalVersions(p) }
     var open by remember(p.coord) { mutableStateOf<Int?>(null) }
     LazyColumn(Modifier.fillMaxSize().testTag("proposal-versions"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        items(world.proposalVersions(p).size) { i ->
-            val v: ProposalVersion = world.proposalVersions(p)[i]
+        items(versions.size, key = { versions[it].version }) { i ->
+            val v: ProposalVersion = versions[i]
             Panel {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Version ${v.version}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, modifier = Modifier.weight(1f))

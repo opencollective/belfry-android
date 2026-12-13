@@ -77,6 +77,7 @@ fun PeoplePickerBody(
         query, onQuery, placeholder = searchHint, enabled = !locked,
         leading = { Icon(BelfryIcons.Search, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp)) },
         modifier = Modifier.testTag("$tag-search"),
+        autoFocus = true,
     )
     Spacer(Modifier.height(12.dp))
     val shown = search(people, query)

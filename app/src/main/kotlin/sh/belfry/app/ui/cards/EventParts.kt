@@ -187,47 +187,6 @@ fun TicketSheet(e: CalEvent, url: String, checkedIn: Long?, onDismiss: () -> Uni
     }
 }
 
-/** Chat · Photos · People under the event's header (all three kept, the chosen one shown). */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-@Composable
-fun EventTabs(e: CalEvent, modifier: Modifier = Modifier, tab: Int = 0, onTab: (Int) -> Unit = {}) {
-    val c = Belfry.colors
-    Column(modifier.fillMaxWidth()) {
-        PrimaryTabRow(selectedTabIndex = tab, containerColor = c.bg, contentColor = c.text) {
-            listOf("Chat", "Photos", "People").forEachIndexed { i, t ->
-                Tab(selected = tab == i, onClick = { onTab(i) }, text = { Text(t, fontSize = 15.sp) }, selectedContentColor = c.text, unselectedContentColor = c.muted, modifier = Modifier.testTag("event-tab-$i"))
-            }
-        }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            when (tab) {
-                0 -> ChannelScreen(e.groupId, embedded = true)
-                1 -> EventPhotos(e)
-                else -> EventPeoplePane(e)
-            }
-        }
-    }
-}
-
-@Composable
-private fun EventPhotos(e: CalEvent) {
-    val session = LocalSession.current
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var error by remember { mutableStateOf<String?>(null) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(6)) { uris ->
-        if (uris.isNotEmpty()) scope.launch {
-            val files = uris.mapIndexedNotNull { i, u -> Photos.load(context, u, i)?.attachment }
-            try { session.postMessage(e.groupId, "", files) } catch (x: ActionException) { error = x.message }
-        }
-    }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding()) {
-        BusyButton("Add photos", onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, kind = ButtonKind.Ghost, icon = BelfryIcons.Image, modifier = Modifier.fillMaxWidth().testTag("event-add-photos"))
-        error?.let { Text(it, color = Belfry.colors.danger, fontSize = 14.sp) }
-        Spacer(Modifier.height(12.dp))
-        FilesTab(e.groupId)
-    }
-}
-
 /** events/people: Hosts (Host, Co-host, Door), Going, Maybe; a tap opens the profile, where hosts set Co-host or Door. */
 @Composable
 private fun EventPeoplePane(e: CalEvent) {

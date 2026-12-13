@@ -306,7 +306,7 @@ object Recorder {
      * files and uploads them; the recording is deleted here once the outbox has it. A recording of
      * more than three parts goes a part a message, so no message holds more than the phone's memory takes.
      */
-    suspend fun post(context: Context, session: Session, meta: RecMeta, target: String) = withContext(Dispatchers.IO) {
+    suspend fun post(context: Context, session: Session, meta: RecMeta, target: String, root: sh.belfry.core.nostr.Event? = null) = withContext(Dispatchers.IO) {
         val c = context.applicationContext
         val f = audio(c, meta.id)
         val sum = try { f.inputStream().buffered().use { Adts.read(it) } } catch (e: Exception) { throw RecException(RecNotice.EMPTY) }
@@ -323,14 +323,18 @@ object Recorder {
         if (parts <= Recordings.PARTS_PER_MESSAGE) {
             val files = ArrayList<NewAttachment>()
             f.inputStream().buffered().use { input -> Adts.read(input, Recordings.PART_FRAMES) { files.add(attachment(it, files.size + 1)) } }
-            session.postMessage(target, Recordings.text(ms, parts), files)
+            if (root != null) session.replyInThread(target, root, Recordings.text(ms, parts), files)
+            else session.postMessage(target, Recordings.text(ms, parts), files)
         } else {
             var part = 0
             f.inputStream().buffered().use { input ->
                 Adts.read(input, Recordings.PART_FRAMES) { adts ->
                     part++
                     val file = attachment(adts, part)
-                    runBlocking { session.postMessage(target, Recordings.textOfPart(ms, part, parts), listOf(file)) }
+                    runBlocking {
+                        if (root != null) session.replyInThread(target, root, Recordings.textOfPart(ms, part, parts), listOf(file))
+                        else session.postMessage(target, Recordings.textOfPart(ms, part, parts), listOf(file))
+                    }
                 }
             }
         }
@@ -341,7 +345,7 @@ object Recorder {
      * A stopped recording goes to a direct message (canvas v109): one .m4a file (the .aac when
      * making it fails), encrypted and sent like any file there; 25 MB at most (a guest 5 MB).
      */
-    suspend fun postToDm(context: Context, session: Session, meta: RecMeta, conv: String) = withContext(Dispatchers.IO) {
+    suspend fun postToDm(context: Context, session: Session, meta: RecMeta, conv: String, root: String? = null) = withContext(Dispatchers.IO) {
         val c = context.applicationContext
         val f = audio(c, meta.id)
         val adts = try { f.readBytes() } catch (e: Exception) { throw RecException(RecNotice.EMPTY) }
@@ -351,7 +355,7 @@ object Recorder {
         val zone = ZoneId.systemDefault()
         val file = if (m4a != null) sh.belfry.core.dm.DmNewFile(Recordings.fileName(meta.startedAt, zone, 1, 1, "m4a"), "audio/mp4", m4a, durationSec = (sum.durationMs / 1000).toInt())
         else sh.belfry.core.dm.DmNewFile(Recordings.fileName(meta.startedAt, zone, 1, 1, "aac"), "audio/aac", adts, durationSec = (sum.durationMs / 1000).toInt())
-        session.sendDmFiles(conv, listOf(file))
+        session.sendDmFiles(conv, listOf(file), root = root)
         discard(c, meta.id)
     }
 

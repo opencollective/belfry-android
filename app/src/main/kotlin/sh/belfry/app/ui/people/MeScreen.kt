@@ -220,6 +220,7 @@ private fun UsernameSheet(current: String, domain: String, onClose: () -> Unit) 
             error = error,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
             trailing = { Text("@$domain", fontSize = 15.sp, color = Belfry.colors.muted, maxLines = 1) },
+            autoFocus = true,
         )
         UsernameRefused()
         Spacer(Modifier.height(14.dp))

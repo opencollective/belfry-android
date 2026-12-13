@@ -86,7 +86,7 @@ internal fun ApplyBody(g: Group, answer: String, onAnswer: (String) -> Unit, onS
     Column(Modifier.padding(bottom = 16.dp)) {
         Text(g.prompt?.takeIf { it.isNotBlank() } ?: Actions.DEFAULT_PROMPT, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, color = Belfry.colors.text)
         Gap(10)
-        BelfryTextField(answer, onAnswer, Modifier.fillMaxWidth().testTag("apply-answer"), placeholder = "Your answer", singleLine = false, minLines = 4, maxLines = 8)
+        BelfryTextField(answer, onAnswer, Modifier.fillMaxWidth().testTag("apply-answer"), placeholder = "Your answer", singleLine = false, minLines = 4, maxLines = 8, autoFocus = true)
         Gap(12)
         BusyButton("Send my request", onClick = onSend, modifier = Modifier.fillMaxWidth().testTag("apply-send"), enabled = answer.isNotBlank())
         Gap(10)

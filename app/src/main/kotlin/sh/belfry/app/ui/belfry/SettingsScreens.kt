@@ -150,9 +150,9 @@ private fun RoleSheet(role: Role?, onDone: () -> Unit) {
     var about by remember { mutableStateOf(role?.description ?: "") }
     var error by remember { mutableStateOf<String?>(null) }
     BelfrySheet(onDismiss = onDone, title = if (role == null) "New role" else role.label) {
-        BelfryTextField(label, { label = it.take(40) }, Modifier.fillMaxWidth().testTag("role-label"), label = "Name", enabled = role?.builtin != true)
+        BelfryTextField(label, { label = it.take(40) }, Modifier.fillMaxWidth().testTag("role-label"), label = "Name", enabled = role?.builtin != true, autoFocus = role?.builtin != true)
         Spacer(Modifier.height(10.dp))
-        BelfryTextField(about, { about = it.take(200) }, Modifier.fillMaxWidth(), label = "What it means", singleLine = false, minLines = 2)
+        BelfryTextField(about, { about = it.take(200) }, Modifier.fillMaxWidth(), label = "What it means", singleLine = false, minLines = 2, autoFocus = role?.builtin == true)
         error?.let { Text(it, color = Belfry.colors.danger, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp)) }
         Spacer(Modifier.height(12.dp))
         BusyButton("Save", onClick = {
@@ -270,7 +270,7 @@ fun ChannelsSettingsScreen() {
         val cat = naming
         var name by remember(cat?.id) { mutableStateOf(cat?.name ?: "") }
         BelfrySheet(onDismiss = { newCat = false; naming = null }, title = if (cat == null) "New category" else "Rename") {
-            BelfryTextField(name, { name = it.take(60) }, Modifier.fillMaxWidth().testTag("cat-name"), label = "Name")
+            BelfryTextField(name, { name = it.take(60) }, Modifier.fillMaxWidth().testTag("cat-name"), label = "Name", autoFocus = true)
             Spacer(Modifier.height(12.dp))
             BusyButton("Save", onClick = {
                 val next = if (cat == null) cats + ChannelCategory(Categories.newId(name), name.trim(), emptyList()) else Categories.rename(cat.id, name, cats)

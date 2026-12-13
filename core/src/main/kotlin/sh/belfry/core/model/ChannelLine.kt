@@ -23,7 +23,7 @@ fun World.canPin(groupId: String): Boolean = mayPin(group(groupId), me)
  * `L belfry/pin`, `l pinned|unpinned`, `e` = the message; only labels by a channel or community
  * admin count and the latest label per message wins.
  */
-fun World.pinned(groupId: String): List<Message> {
+fun World.pinned(groupId: String): List<Message> = pinnedCache.getOrPut(groupId) {
     val g = group(groupId)
     val state = HashMap<String, Pair<Boolean, Long>>()
     for (e in groupEventsSorted(groupId)) {
@@ -34,8 +34,8 @@ fun World.pinned(groupId: String): List<Message> {
         val had = state[id]
         if (had == null || had.second <= e.createdAt) state[id] = (l == "pinned") to e.createdAt
     }
-    if (state.isEmpty()) return emptyList()
-    return messages(groupId).filter { state[it.id]?.first == true }.sortedByDescending { state[it.id]!!.second }
+    if (state.isEmpty()) emptyList()
+    else messages(groupId).filter { state[it.id]?.first == true }.sortedByDescending { state[it.id]!!.second }
 }
 
 fun World.isPinned(groupId: String, messageId: String): Boolean = pinned(groupId).any { it.id == messageId }
@@ -54,9 +54,13 @@ object PodShapes {
 fun World.todosBySource(groupId: String): Map<String, Task> =
     tasks(groupId).filter { it.source != null }.associateBy { it.source!! }
 
+private val WS_CL = Regex("\\s+")
+private val PIN_MD = Regex("[*_`>]")
+private val PIN_HASH = Regex("(^|\\s)#(?=\\s|$)")
+
 /** The title a message gives its to-do: its text without mentions, channels as "#name", on one line, 300 chars. */
 fun World.todoTitle(m: Message): String =
-    plainRefs(m.text, "").replace(Regex("\\s+"), " ").trim()
+    plainRefs(m.text, "").replace(WS_CL, " ").trim()
 
 /**
  * A to-do holds 300 characters and is never cut silently (canvas todos/new-todo-limit, Xavier's
@@ -146,12 +150,16 @@ private val OPEN_STATUS = setOf(ProposalStatus.DRAFT, ProposalStatus.FEEDBACK, P
 
 fun World.needsMyVote(p: Proposal): Boolean = p.votingNow && p.poll?.votes?.get(me) == null
 
-fun World.channelFacts(groupId: String, now: Long): ChannelFacts {
+fun World.channelFacts(groupId: String, now: Long): ChannelFacts = channelFactsCache.getOrPut(groupId to now) {
     val g = group(groupId)
-    val subs = groups.filter { it.parent == groupId }
+    val subs = subgroupsByParent[groupId] ?: emptyList()
     val media = files(groupId).distinctBy { it.url }
     val photos = media.filter { it.isImage }
-    return ChannelFacts(
+    val allT = tasks(groupId)
+    var doneCount = 0
+    val openTasks = ArrayList<Task>(allT.size)
+    for (t in allT) if (t.done) doneCount++ else openTasks.add(t)
+    ChannelFacts(
         members = g?.members?.toList() ?: emptyList(),
         photos = photos,
         files = media.size - photos.size - media.count { it.mime.startsWith("video/") },
@@ -160,10 +168,10 @@ fun World.channelFacts(groupId: String, now: Long): ChannelFacts {
         proposals = subs.filter { it.isProposal }.mapNotNull { proposalFor(it.id) }.filter { it.status in OPEN_STATUS },
         events = upcoming(groupId, now),
         pins = pinned(groupId),
-        todos = tasks(groupId).filter { !it.done },
-        todosAll = tasks(groupId).size,
-        allTasks = tasks(groupId),
-        todosDone = tasks(groupId).count { it.done },
+        todos = openTasks,
+        todosAll = allT.size,
+        allTasks = allT,
+        todosDone = doneCount,
         active = recentlyActive(groupId, now),
         own = if (g?.isProposal == true) proposalFor(groupId) else null,
     )
@@ -216,18 +224,7 @@ fun World.lineDay(at: Long, now: Long): String =
 
 fun World.lineTime(at: Long): String = TIME_FMT.format(Instant.ofEpochSecond(at).atZone(ctx.zone))
 
-/** "18:00 – 21:00", "18:00" or "All day". */
-fun World.lineWhen(e: CalEvent): String = when {
-    e.allDay -> "All day"
-    e.end != null -> lineTime(e.start) + " – " + lineTime(e.end!!)
-    else -> lineTime(e.start)
-}
-
 private fun World.dayAt(e: CalEvent, now: Long): String = lineDay(e.start, now) + if (e.allDay) "" else " " + lineTime(e.start)
-
-fun peopleLine(n: Int): String = if (n > 0) "$n ${if (n == 1) "person" else "people"} active this month" else "Nobody active this month yet"
-/** "12 members": what the line says when nothing else needs saying (web 2026-11-12); a channel says "12 followers" ([Followers.peopleCount]). */
-fun membersLine(n: Int): String = "$n ${if (n == 1) "member" else "members"}"
 
 private fun membersWord(n: Int) = "$n ${if (n == 1) "member" else "members"}"
 private fun cap(s: String) = s.replaceFirstChar { it.uppercase() }
@@ -235,7 +232,7 @@ private fun cap(s: String) = s.replaceFirstChar { it.uppercase() }
 /** A pinned message as one plain line. */
 fun World.pinLine(m: Message): String =
     plainRefs(m.text.ifEmpty { if (m.media.isNotEmpty()) "A photo or file" else "" })
-        .replace(Regex("[*_`>]"), "").replace(Regex("(^|\\s)#(?=\\s|$)"), "$1").split('\n').first()
+        .replace(PIN_MD, "").replace(PIN_HASH, "$1").split('\n').first()
 
 /**
  * The line, picked in this order: the topic the feed is filtered on; (a proposal's chat: its
@@ -341,13 +338,6 @@ val Task.upNext: Boolean
     get() = !done && assignee != null && !inProgress // assigned and not started, or claimed and idle again (the lead: idle = back to up next)
 
 const val UP_NEXT_PART = false
-
-/** With a vote waiting, the to-dos' line sits under the vote's (canvas channels/header-todos): at most two lines. */
-fun World.secondAttentionLine(groupId: String, now: Long, topic: String? = null, hiddenPins: Set<String> = emptySet()): ChannelLine? {
-    val first = attentionLine(groupId, now, topic, hiddenPins) ?: return null
-    if (first.icon != LineIcon.PROPOSAL || first.pill != "Vote") return null
-    return todoParts(groupId, now)?.let { p -> ChannelLine(LineIcon.TODO, p.total, p.parts, action = LineAction.Todos, twoLines = true) }
-}
 
 /** A channel's to-dos in parts: the total = the sum; a part at 0 is left out; all at 0 = null. */
 data class TodoParts(val unclaimed: Int, val inProgress: Int, val closedToday: Int, val upNext: Int = 0) {

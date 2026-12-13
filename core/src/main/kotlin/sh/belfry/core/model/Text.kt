@@ -48,11 +48,13 @@ object Mentions {
     /** The query of an open @ picker, given the text before the caret; null when none is open. */
     fun query(beforeCaret: String): String? = PICKER.find(beforeCaret)?.groupValues?.get(2)
 
+    private val WS = Regex("\\s+")
+
     /** People for the picker: someone whose name has a word starting with the query (at most 6). */
     fun candidates(query: String, people: List<Pair<String, String>>, me: String, limit: Int = 6): List<Pair<String, String>> {
         val q = query.lowercase(Locale.ROOT)
         return people.filter { (pk, name) ->
-            pk != me && name.isNotEmpty() && name.lowercase(Locale.ROOT).split(Regex("\\s+")).any { it.startsWith(q) }
+            pk != me && name.isNotEmpty() && name.lowercase(Locale.ROOT).split(WS).any { it.startsWith(q) }
         }.take(limit)
     }
 
@@ -94,9 +96,15 @@ object Mentions {
     fun hide(text: String): String = NPUB_LOOSE.replace(text, "@…")
 }
 
+private val COMBINING_MARKS = Regex("\\p{M}")
+
 /** Folding for search: accents and case ignored (JS: normalize('NFD'), strip \p{M}, lowercase). */
-fun fold(s: String): String =
-    Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase(Locale.ROOT)
+fun fold(s: String): String {
+    var ascii = true
+    for (i in 0 until s.length) if (s[i].code >= 128) { ascii = false; break }
+    return if (ascii) s.lowercase(Locale.ROOT)
+    else Normalizer.normalize(s, Normalizer.Form.NFD).replace(COMBINING_MARKS, "").lowercase(Locale.ROOT)
+}
 
 /** JS `String.prototype.slice(0, n)` on UTF-16 units, never splitting a surrogate pair badly for display. */
 internal fun String.sliceUnits(n: Int): String = if (length <= n) this else substring(0, n)

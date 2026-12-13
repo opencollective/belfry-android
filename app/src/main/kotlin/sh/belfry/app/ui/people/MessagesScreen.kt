@@ -124,8 +124,9 @@ fun MessagesScreen(
     val withAgents = remember(rows, world) { rows.filter { !it.notes && agentsOnlyConv(it.conv, dms, world) }.map { it.conv }.toSet() }
     // my agents I have not written with yet: a row each, so the filter shows every one of mine
     val myAgents = remember(world) { world.ctx.agents.filterValues { it == world.me }.keys.sortedBy { world.realName(it).lowercase() } }
-    val quiet = if (agentsOnly) myAgents.filter { a -> rows.none { it.conv == "n:$a" } } else emptyList()
-    val shown = if (agentsOnly) rows.filter { it.conv in withAgents } else rows
+    val quiet = remember(agentsOnly, myAgents, rows) { if (agentsOnly) myAgents.filter { a -> rows.none { it.conv == "n:$a" } } else emptyList() }
+    val shown = remember(agentsOnly, rows, withAgents) { if (agentsOnly) rows.filter { it.conv in withAgents } else rows }
+    val typing by session.typing.collectAsState()
     // who may add an agent: as on Me → Agents (not a guest, not an agent)
     val mayAdd = !world.amGuest && !world.isAgent(world.me)
     var addingAgent by remember { mutableStateOf(false) }
@@ -181,12 +182,12 @@ fun MessagesScreen(
                 // added, the key on its way (messages/encryption-locked-added): goes by itself
                 item(key = "seal-added-here") { AddedHereBanner(seal) }
             }
-            items(shown, key = { it.conv }) { r ->
+            items(shown, key = { it.conv }, contentType = { if (it.notes) "notes" else "thread" }) { r ->
                 val t = r.thread
                 // encrypted/list: no lock in the list on a format-3 belfry (SPEC 19.84 / 19.86), the version-1 locked look neither
                 val f3 = session.enc3View?.format3 == true || v1Off
                 if (r.notes) NotesRow(r, dms, world, now, sealed = seal.seal(r.conv) != null && !f3, locked = !f3 && r.conv in seal.locked) { nav.go(Routes.conversation(r.conv)) }
-                else if (t != null) ThreadRow(t, dms, world, now, locked = !f3 && t.conv in seal.locked) { nav.go(Routes.conversation(t.conv)) }
+                else if (t != null) ThreadRow(t, dms, world, now, typing = typing, locked = !f3 && t.conv in seal.locked) { nav.go(Routes.conversation(t.conv)) }
             }
             if (agentsOnly) {
                 items(quiet, key = { "quiet:$it" }) { a -> QuietAgentRow(a, world) { nav.go(Routes.conversation("n:$a")) } }
@@ -318,14 +319,19 @@ private fun NotesRow(row: sh.belfry.core.dm.MessagesRow, dms: DmSnapshot, world:
 }
 
 @Composable
-private fun ThreadRow(t: DmThread, dms: DmSnapshot, world: World, now: Long, locked: Boolean = false, onClick: () -> Unit) {
+private fun ThreadRow(t: DmThread, dms: DmSnapshot, world: World, now: Long, typing: sh.belfry.core.typing.TypingState, locked: Boolean = false, onClick: () -> Unit) {
     val c = Belfry.colors
     val mail = dms.isMail(t.conv)
     // every row: a face, the name in bold, one line: the subject for an e-mail thread, else the last message
-    val title = if (mail) dms.convName(t.conv, world) else if (dms.peers(t.conv).let { it.isEmpty() || it == listOf(world.me) }) sh.belfry.core.model.Notes.TITLE else dms.convName(t.conv, world)
-    val first = LocalDms.current.fileLine(t.last) ?: Markdown.plain(world.namedRefs(t.last.text)).lineSequence().firstOrNull { it.isNotBlank() } ?: if (t.last.attachments.isNotEmpty()) "Attachment" else ""
-    val preview = if (mail) dms.threadName(t.conv) else (if (t.last.mine) "You: " else "") + first
-    val typing by sh.belfry.app.ui.nav.LocalSession.current.typing.collectAsState()
+    val title = remember(t.conv, mail, dms, world) {
+        if (mail) dms.convName(t.conv, world) else if (dms.peers(t.conv).let { it.isEmpty() || it == listOf(world.me) }) sh.belfry.core.model.Notes.TITLE else dms.convName(t.conv, world)
+    }
+    val preview = remember(t.conv, t.last.rid, t.last.text, mail, dms, world) {
+        if (mail) dms.threadName(t.conv) else {
+            val first = dms.fileLine(t.last) ?: Markdown.plain(world.namedRefs(t.last.text)).lineSequence().firstOrNull { it.isNotBlank() } ?: if (t.last.attachments.isNotEmpty()) "Attachment" else ""
+            (if (t.last.mine) "You: " else "") + first
+        }
+    }
     val others = if (mail) emptyList<String>() else dms.peers(t.conv).filter { it != world.me }
     val oneToOne = others.size == 1
     // board messages/writing-list: whoever writes here (never e-mail, never Notes to myself)

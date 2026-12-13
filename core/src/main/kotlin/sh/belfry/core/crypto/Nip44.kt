@@ -22,15 +22,23 @@ object Nip44 {
     }
 
     private fun hkdfExpand(prk: ByteArray, info: ByteArray, length: Int): ByteArray {
-        var out = ByteArray(0)
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(SecretKeySpec(prk, "HmacSHA256"))
+        val out = ByteArray(length)
+        var pos = 0
         var t = ByteArray(0)
         var counter = 1
-        while (out.size < length) {
-            t = hmacSha256(prk, t + info + byteArrayOf(counter.toByte()))
-            out += t
+        while (pos < length) {
+            if (t.isNotEmpty()) mac.update(t)
+            mac.update(info)
+            mac.update(counter.toByte())
+            t = mac.doFinal()
+            val n = minOf(t.size, length - pos)
+            System.arraycopy(t, 0, out, pos, n)
+            pos += n
             counter++
         }
-        return out.copyOf(length)
+        return out
     }
 
     fun conversationKey(secret: ByteArray, publicKey: ByteArray): ByteArray {
@@ -103,8 +111,7 @@ object Nip44 {
 
     fun decrypt(payload: String, conversationKey: ByteArray): String {
         if (payload.isEmpty() || payload.startsWith("#")) throw CryptoException("unknown version")
-        val plen = payload.toByteArray(Charsets.UTF_8).size
-        if (plen < 132 || plen > 87472) throw CryptoException("invalid payload size")
+        if (payload.length < 132 || payload.length > 87472) throw CryptoException("invalid payload size")
         val d = B64.decodeOrNull(payload) ?: throw CryptoException("invalid base64")
         if (d.size < 99 || d.size > 65603) throw CryptoException("invalid data size")
         if (d[0].toInt() != 2) throw CryptoException("unknown version")
@@ -146,10 +153,11 @@ object ChaCha20 {
         state[12] = counter
         for (i in 0 until 3) state[13 + i] = word(nonce, i * 4)
         val out = data.copyOf()
+        val x = IntArray(16)
         val block = ByteArray(64)
         var offset = 0
         while (offset < out.size) {
-            val x = state.copyOf()
+            System.arraycopy(state, 0, x, 0, 16)
             for (round in 0 until 10) {
                 quarter(x, 0, 4, 8, 12); quarter(x, 1, 5, 9, 13); quarter(x, 2, 6, 10, 14); quarter(x, 3, 7, 11, 15)
                 quarter(x, 0, 5, 10, 15); quarter(x, 1, 6, 11, 12); quarter(x, 2, 7, 8, 13); quarter(x, 3, 4, 9, 14)

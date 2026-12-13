@@ -23,8 +23,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.belfry.app.ui.cards.MailThreadScreen
 import sh.belfry.app.ui.chat.EmailsScreen
-import sh.belfry.app.ui.kit.AssignPull
-import sh.belfry.app.ui.kit.assignPull
 import sh.belfry.app.ui.nav.LocalWorld
 import sh.belfry.app.ui.theme.BelfryTheme
 import sh.belfry.core.engine.Demo
@@ -56,13 +54,6 @@ class MailAssignTest : DemoShots() {
         compose.onNodeWithTag("mail-who-name", useUnmergedTree = true).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString("") { it.text }
 
     private fun waitFor(what: () -> Boolean) = compose.waitUntil(10_000) { what() }
-
-    @Test fun thePullThresholds() {
-        assertEquals(AssignPull.NONE, assignPull(10f, 72f, 168f))
-        assertEquals(AssignPull.ME, assignPull(72f, 72f, 168f))
-        assertEquals(AssignPull.ME, assignPull(150f, 72f, 168f))
-        assertEquals(AssignPull.ELSE, assignPull(200f, 72f, 168f))
-    }
 
     @Test fun noClaimButtonAnywhere() {
         show { EmailsScreen(hello) }

@@ -1288,7 +1288,9 @@ class Session(
         enc3?.let { e -> if (e.offer(fresh)) launchSafely { e.check() } }
         // format 3, private groups (SPEC 19.88): their envelopes and messages judged; new lists may settle waits
         enc3Groups?.let { g -> if (!g.offer(fresh) && fresh.any { it.kind == sh.belfry.core.enc.Enc.LIST }) g.poke() }
-        markDirty()
+        if (fresh.any { e -> e.kind != sh.belfry.core.receipts.Receipts.KIND_GROUP && e.kind != sh.belfry.core.receipts.Receipts.KIND_PRIVATE && !(e.kind == 30078 && e.tag("d")?.startsWith("belfry:receipt:") == true) }) {
+            markDirty()
+        }
         if (fresh.any { it.kind == 1059 || it.kind == 4 || it.kind == sh.belfry.core.enc.Enc.MSG }) launchSafely { dm.process(); resubscribeIfSealedGrew(); encPartners() }
     }
 
@@ -2167,7 +2169,7 @@ class Session(
                 val signedNow = HashMap<String, Event>()
                 val signedPlain = HashMap<String, Event>() // signed for a first try: kept for every later one (UI-66)
                 val handled = HashSet<String>()
-                val result = Outbox.run(items, clock(), current = { id -> store.outbox().firstOrNull { it.localId == id } }) { item -> if (item.isReceipt) {
+                val result = Outbox.run(items, clock(), current = { id -> store.getOutbox(id) }) { item -> if (item.isReceipt) {
                     // a receipt leaves no trace: no "Not sent" line, no diagnostics row (receipts.md §3: a failure is silent)
                     val outcome = sendOne(item, signedNow, signedPlain)
                     if (outcome is SendOutcome.Ok) { handled.add(item.localId); sent(item, outcome.event ?: item.signed) }
@@ -2214,7 +2216,8 @@ class Session(
                     // format 3: an envelope refused for good goes; the copies under its key make it again (envelopesFirst)
                     if (f.kind == sh.belfry.core.enc.Enc.KEY && f.dm == null && f.signed != null) store.dropOutbox(f.localId)
                 }
-                rebuild()
+                val receiptOnly = result.sent.all { it.item.isReceipt } && result.failed.all { it.isReceipt } && result.dropped.all { it.isReceipt } && result.items.all { before[it.localId] == it }
+                if (receiptOnly) countOutbox() else rebuild()
                 if (result.sent.isNotEmpty()) retryStep = 0
                 if (result.stalled.isNotEmpty()) {
                     stalledTargets.addAll(result.stalled)
@@ -2254,7 +2257,7 @@ class Session(
             if (localOnly) synthesizeRelayEvents(event)
         }
         dm.onSent(item)
-        markDirty()
+        if (!item.isReceipt) markDirty()
     }
 
     private suspend fun sendOne(item: OutboxItem, signedNow: MutableMap<String, Event>, signedPlain: MutableMap<String, Event>? = null, step: (String) -> Unit = {}): SendOutcome {
@@ -2473,11 +2476,11 @@ class Session(
             out.toByteArray()
         }
 
-    /** Sends files (pictures, documents, a recording) in a direct message, with an optional caption after them. */
-    suspend fun sendDmFiles(conv: String, files: List<DmNewFile>, caption: String? = null) {
+    /** Sends files (pictures, documents, a recording) in a direct message (or a DM thread when [root] is set), with an optional caption after them. */
+    suspend fun sendDmFiles(conv: String, files: List<DmNewFile>, caption: String? = null, root: String? = null) {
         guard()
         lastDmSentMs = System.currentTimeMillis()
-        dmCall { dm.sendFiles(conv, files, caption) }
+        dmCall { dm.sendFiles(conv, files, caption, root) }
     }
 
     /** A queued API call (SPEC 19.37): NIP-98 signed now, POSTed; the answer's status decides. */
@@ -3033,7 +3036,12 @@ class Session(
         override fun writes(): Boolean = !localOnly && !reading && !stopped
         override fun privateGroup(groupId: String): Boolean = privateNow(groupId)
         override fun newestIn(groupId: String): Long = synchronized(logLock) {
-            log.filter { it.kind != sh.belfry.core.receipts.Receipts.KIND_GROUP && it.kind != sh.belfry.core.receipts.Receipts.KIND_PRIVATE && it.tag("h") == groupId }.maxOfOrNull { it.createdAt } ?: 0
+            var best = 0L
+            for (e in log) {
+                if (e.kind == sh.belfry.core.receipts.Receipts.KIND_GROUP || e.kind == sh.belfry.core.receipts.Receipts.KIND_PRIVATE) continue
+                if (e.createdAt > best && e.tag("h") == groupId) best = e.createdAt
+            }
+            best
         }
         override suspend fun enqueueGroup(groupId: String, kind: Int, tags: List<List<String>>): Boolean = withContext(Dispatchers.Default) {
             enqueueLock.withLock {

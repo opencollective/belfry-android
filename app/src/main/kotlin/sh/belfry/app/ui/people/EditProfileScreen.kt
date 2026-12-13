@@ -52,27 +52,8 @@ import java.io.ByteArrayOutputStream
 internal object AvatarPhoto {
     const val MAX_SIDE = 512
 
-    suspend fun load(context: Context, uri: Uri, maxSide: Int = MAX_SIDE): ByteArray? {
-        val picked = Photos.load(context, uri, 0) ?: return null
-        return withContext(Dispatchers.Default) {
-            try {
-                val full = BitmapFactory.decodeByteArray(picked.attachment.bytes, 0, picked.attachment.bytes.size) ?: return@withContext null
-                val scale = maxSide.toFloat() / maxOf(full.width, full.height)
-                val small = if (scale < 1f) {
-                    Bitmap.createScaledBitmap(full, (full.width * scale).toInt().coerceAtLeast(1), (full.height * scale).toInt().coerceAtLeast(1), true)
-                } else {
-                    full
-                }
-                val out = ByteArrayOutputStream()
-                small.compress(Bitmap.CompressFormat.JPEG, 85, out)
-                out.toByteArray()
-            } catch (e: Exception) {
-                null
-            } catch (e: OutOfMemoryError) {
-                null
-            }
-        }
-    }
+    suspend fun load(context: Context, uri: Uri, maxSide: Int = MAX_SIDE): ByteArray? =
+        Photos.loadJpeg(context, uri, maxSide)
 }
 
 /**

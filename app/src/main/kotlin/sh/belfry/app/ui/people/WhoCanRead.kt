@@ -188,8 +188,10 @@ internal fun MyReaderRow(d: sh.belfry.core.engine.MyReader, world: World, onRemo
     }
 }
 
+private val ADDED_DAY_FMT = java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH)
+
 internal fun addedDay(world: World, at: Long): String =
-    java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH).format(java.time.Instant.ofEpochSecond(at).atZone(world.ctx.zone))
+    ADDED_DAY_FMT.format(java.time.Instant.ofEpochSecond(at).atZone(world.ctx.zone))
 
 @Composable
 internal fun WhoHead(text: String, end: String? = null) {

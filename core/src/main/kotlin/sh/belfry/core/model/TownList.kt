@@ -13,7 +13,11 @@ fun World.everyonePins(): List<String> = OneShape.parsePins(channelOrderContent,
 
 /** The Town list: pins (everyone's, then [mine]), then the recent channels. Queued events count (a message I just wrote brings its channel in). */
 fun World.townList(mine: List<String>, now: Long): OneShape.TownList {
-    val events = ofKind(9) + ofKind(1111) + ofKind(7)
+    val events = sequence {
+        yieldAll(ofKind(9))
+        yieldAll(ofKind(1111))
+        yieldAll(ofKind(7))
+    }.asIterable()
     return OneShape.townList(me, now, townKnown(), everyonePins(), mine, events)
 }
 

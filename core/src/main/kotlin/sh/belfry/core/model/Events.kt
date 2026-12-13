@@ -320,20 +320,27 @@ object EventLinks {
         else -> null
     }
 
+    private val SLUG_MARKS = Regex("\\p{M}+")
+    private val SLUG_NON_ALNUM = Regex("[^a-z0-9]+")
+    private val SLUG_BAD = Regex("[^a-z0-9-]")
+    private val LINK_REGEX_CACHE = java.util.concurrent.ConcurrentHashMap<String, Regex>()
+
     /** The URL name a title suggests (the web's slugOf). */
     fun slugOf(title: String): String =
-        java.text.Normalizer.normalize(title.lowercase(), java.text.Normalizer.Form.NFKD).replace(Regex("\\p{M}+"), "")
-            .replace(Regex("[^a-z0-9]+"), "-").trim('-').take(40).trimEnd('-')
+        java.text.Normalizer.normalize(title.lowercase(), java.text.Normalizer.Form.NFKD).replace(SLUG_MARKS, "")
+            .replace(SLUG_NON_ALNUM, "-").trim('-').take(40).trimEnd('-')
 
     /** Keeps what a URL name may hold while it is typed. */
-    fun cleanSlug(s: String): String = s.lowercase().replace(Regex("[^a-z0-9-]"), "").take(40)
+    fun cleanSlug(s: String): String = s.lowercase().replace(SLUG_BAD, "").take(40)
 
     fun url(domain: String, link: String): String = "https://$domain/events/$link"
 
     /** https://<own domain>/events/<link> in a text: the links, at most three, in order. */
     fun linksIn(text: String, domain: String): List<String> {
-        if (domain.isEmpty() || text.isEmpty()) return emptyList()
-        val re = Regex("https://" + Regex.escape(domain) + "/events/([a-z0-9][a-z0-9-]{1,38}[a-z0-9])(?![a-z0-9-])")
+        if (domain.isEmpty() || text.isEmpty() || !text.contains("/events/")) return emptyList()
+        val re = LINK_REGEX_CACHE.getOrPut(domain) {
+            Regex("https://" + Regex.escape(domain) + "/events/([a-z0-9][a-z0-9-]{1,38}[a-z0-9])(?![a-z0-9-])")
+        }
         return re.findAll(text).map { it.groupValues[1] }.distinct().take(3).toList()
     }
 
@@ -387,16 +394,16 @@ fun World.eventPeople(e: CalEvent): EventPeople = if (e.remote) EventPeople.EMPT
 fun World.tickets(e: CalEvent, api: ApiEvent? = null): List<Ticket> {
     if (api != null) return api.tickets.map { it.ticket() }.ifEmpty { listOf(EventLinks.freeTicket(e.d)) }
     if (e.remote) return listOf(EventLinks.freeTicket(e.d))
-    val list = all
     val latest = LinkedHashMap<String, Event>()
-    for (x in list) {
-        if (x.kind != 30402 || x.t("a") != e.coord || x.pubkey !in e.hosts) continue
+    for (x in ofKind(30402)) {
+        if (x.t("a") != e.coord || x.pubkey !in e.hosts) continue
         val d = x.t("d") ?: continue
         if (!d.startsWith(e.d + ":")) continue
         val had = latest[d]
         if (had == null || had.createdAt < x.createdAt) latest[d] = x
     }
-    fun gone(d: String, at: Long) = list.any { x -> x.kind == 5 && x.pubkey in e.hosts && x.createdAt >= at && x.tags.any { it.size >= 2 && it[0] == "a" && it[1].endsWith(":$d") } }
+    val deletions = ofKind(5).filter { it.pubkey in e.hosts }
+    fun gone(d: String, at: Long) = deletions.any { x -> x.createdAt >= at && x.tags.any { it.size >= 2 && it[0] == "a" && it[1].endsWith(":$d") } }
     val out = ArrayList<Ticket>()
     for ((d, x) in latest) {
         if (gone(d, x.createdAt)) continue

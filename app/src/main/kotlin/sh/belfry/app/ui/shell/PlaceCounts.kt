@@ -50,17 +50,22 @@ fun rememberPlaceCounts(): PlaceCounts {
     LaunchedEffect(session) { try { session.members.refreshRequests() } catch (e: Exception) { } }
     val now = session.now()
     val pins by session.pins.collectAsState()
+    val nowMin = now / 60
     val list = androidx.compose.runtime.remember(world, pins, now / 3600) { world.townList(pins.c, now) }
-    val town = world.groups.count { it.type == sh.belfry.core.model.ChannelType.CHANNEL && !Charter.hidden(it.id) && Unread.channel(world, read, it.id, now) > 0 }
-    return PlaceCounts(
-        requests = if (world.amGuest) 0 else people.size + agents.size + world.groupRequestCount(),
-        toAgree = if (world.amGuest) 0 else world.charterToAgree().size,
-        mentions = world.mentionsOfMe(99).count { Unread.mentionIsNew(read, it, now) },
-        dms = dms.unreadTotal,
-        todosOnMe = world.myTodos().first.size,
-        town = town,
-        dmConvs = dms.threads.count { it.unread > 0 },
-        groups = world.myPods().sumOf { Unread.channel(world, read, it.id, now) },
-        channels = list.list.sumOf { Unread.channel(world, read, it, now) },
-    )
+    return androidx.compose.runtime.remember(world, dms, read, people, agents, list, nowMin) {
+        val unreadCache = HashMap<String, Int>()
+        fun unread(id: String): Int = unreadCache.getOrPut(id) { Unread.channel(world, read, id, now) }
+        val town = world.groups.count { it.type == sh.belfry.core.model.ChannelType.CHANNEL && !Charter.hidden(it.id) && unread(it.id) > 0 }
+        PlaceCounts(
+            requests = if (world.amGuest) 0 else people.size + agents.size + world.groupRequestCount(),
+            toAgree = if (world.amGuest) 0 else world.charterToAgree().size,
+            mentions = world.mentionsOfMe(99).count { Unread.mentionIsNew(read, it, now) },
+            dms = dms.unreadTotal,
+            todosOnMe = world.myTodos().first.size,
+            town = town,
+            dmConvs = dms.threads.count { it.unread > 0 },
+            groups = world.myPods().sumOf { unread(it.id) },
+            channels = list.list.sumOf { unread(it) },
+        )
+    }
 }

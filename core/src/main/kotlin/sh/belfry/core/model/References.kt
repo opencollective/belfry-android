@@ -43,6 +43,18 @@ object References {
     private val NADDR = Regex("nostr:(naddr1[02-9ac-hj-np-z]{20,400})")
     private val TRAILING = Regex("[${Js.WS}]+$")
 
+    private class DomainRegex(val chat: Regex, val event: Regex, val drop: Regex)
+    private val DOMAIN_CACHE = java.util.concurrent.ConcurrentHashMap<String, DomainRegex>()
+
+    private fun domainRegex(domain: String): DomainRegex = DOMAIN_CACHE.getOrPut(domain) {
+        val d = Regex.escape(domain)
+        DomainRegex(
+            chat = Regex("^https://(?:chat\\.$d|$d/chat)/#/([^?#${Js.WS}]{1,600})$"),
+            event = Regex("^https://(?:chat\\.$d|$d)/events/([A-Za-z0-9_-]{1,80})/?$"),
+            drop = Regex("^https://$d/drop/([A-Za-z0-9_-]{8,100})/?$"),
+        )
+    }
+
     fun target(token: String, domain: String): RefTarget? {
         if (token.startsWith("nostr:")) {
             val a = Nip19.decodeNaddr(token.removePrefix("nostr:")) ?: return null
@@ -53,11 +65,11 @@ object References {
                 else -> null
             }
         }
-        if (domain.isEmpty()) return null
-        val d = Regex.escape(domain)
-        Regex("^https://(?:chat\\.$d|$d/chat)/#/([^?#${Js.WS}]{1,600})$").matchEntire(token)?.let { return route(it.groupValues[1]) }
-        Regex("^https://(?:chat\\.$d|$d)/events/([A-Za-z0-9_-]{1,80})/?$").matchEntire(token)?.let { return RefTarget.Event(link = it.groupValues[1]) }
-        Regex("^https://$d/drop/([A-Za-z0-9_-]{8,100})/?$").matchEntire(token)?.let { return RefTarget.Drop(it.groupValues[1]) }
+        if (domain.isEmpty() || !token.startsWith("https://")) return null
+        val re = domainRegex(domain)
+        re.chat.matchEntire(token)?.let { return route(it.groupValues[1]) }
+        re.event.matchEntire(token)?.let { return RefTarget.Event(link = it.groupValues[1]) }
+        re.drop.matchEntire(token)?.let { return RefTarget.Drop(it.groupValues[1]) }
         return null
     }
 

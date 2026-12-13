@@ -47,8 +47,42 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
     /** A queued decision on a belfry or agent request shows nothing here; a group's refused one neither (UI-71). */
     private fun hidden(o: OutboxItem): Boolean = o.isCall || o.isDecision && o.status == sh.belfry.core.outbox.OutboxStatus.FAILED
 
+    // ---- what the snapshot before already worked out -----------------------------------------------
+
+    /** The channels whose events changed since [prev] and whether to-dos did; null: nothing is taken over. */
+    private class Delta(val groups: Set<String>, val tasks: Boolean, val added: List<Event>, val pureAppend: Boolean)
+    private val delta: Delta? = prev?.let { deltaFrom(it) }
+
+    private fun deltaFrom(prev: World): Delta? {
+        val old = prev.log
+        if (old.size > log.size || prev.ctx != ctx || prev.pendingItems != pendingItems) return null
+        for (i in old.indices) if (old[i] !== log[i]) return null
+        val groups = HashSet<String>()
+        var tasks = pendingItems.any { it.kind in 2100..2103 }
+        val addedCount = log.size - old.size
+        val added = ArrayList<Event>(addedCount)
+        var pureAppend = pendingItems.isEmpty()
+        for (i in old.size until log.size) {
+            val e = log[i]
+            val h = e.t("h")
+            if (!isEveryday(e, h)) return null
+            added.add(e)
+            if (h != null) groups.add(h)
+            if (e.kind in 2100..2103) tasks = true
+            if (pureAppend && (e.kind in 39000..39003 || replaceKey(e) != null)) pureAppend = false
+        }
+        // what waits in the outbox is shown from fresh copies: its channels are worked out again
+        for (p in pendingItems) p.tags.firstOrNull { it.isNotEmpty() && it[0] == "h" }?.getOrNull(1)?.let(groups::add)
+        return Delta(groups, tasks, added, pureAppend)
+    }
+
     /** All events, queued ones shown as if published (not the pre-signed gift wraps). In arrival order. */
-    val all: List<Event> = newestCopies(relaySigned(if (pendingItems.isEmpty()) events else events + pendingItems.filterNot(::hidden).map { it.asEvent(ctx.me) }, ctx.groupsRelayKey))
+    val all: List<Event> = if (delta != null && delta.pureAppend && prev != null) {
+        if (delta.added.isEmpty()) prev.all
+        else ArrayList<Event>(prev.all.size + delta.added.size).apply { addAll(prev.all); addAll(delta.added) }
+    } else {
+        newestCopies(relaySigned(if (pendingItems.isEmpty()) events else events + pendingItems.filterNot(::hidden).map { it.asEvent(ctx.me) }, ctx.groupsRelayKey))
+    }
 
     /**
      * SPEC 19.94: the groups' relay metadata (39000–39003) can be trusted here: the groups relay's own key (its NIP-11
@@ -63,30 +97,6 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         val key = ctx.groupsRelayKey ?: return null
         val n = ofKind(39002).filter { it.pubkey == key && it.t("d") == h }.maxWithOrNull(BY_TIME) ?: return null
         return n.createdAt to n.tags.filter { it.size >= 2 && it[0] == "p" && Hex.isKey(it[1]) }.mapTo(LinkedHashSet()) { it[1] }
-    }
-
-    // ---- what the snapshot before already worked out -----------------------------------------------
-
-    /** The channels whose events changed since [prev] and whether to-dos did; null: nothing is taken over. */
-    private class Delta(val groups: Set<String>, val tasks: Boolean)
-    private val delta: Delta? = prev?.let { deltaFrom(it) }
-
-    private fun deltaFrom(prev: World): Delta? {
-        val old = prev.log
-        if (old.size > log.size || prev.ctx != ctx || prev.pendingItems != pendingItems) return null
-        for (i in old.indices) if (old[i] !== log[i]) return null
-        val groups = HashSet<String>()
-        var tasks = pendingItems.any { it.kind in 2100..2103 }
-        for (i in old.size until log.size) {
-            val e = log[i]
-            val h = e.t("h")
-            if (!isEveryday(e, h)) return null
-            if (h != null) groups.add(h)
-            if (e.kind in 2100..2103) tasks = true
-        }
-        // what waits in the outbox is shown from fresh copies: its channels are worked out again
-        for (p in pendingItems) p.tags.firstOrNull { it.isNotEmpty() && it[0] == "h" }?.getOrNull(1)?.let(groups::add)
-        return Delta(groups, tasks)
     }
 
     /**
@@ -113,23 +123,72 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
     fun pending(eventId: String): OutboxItem? = pendingById[eventId]
     fun isPending(eventId: String): Boolean = pendingById.containsKey(eventId)
 
-    private val byH: Map<String, List<Event>> by lazy {
-        val out = HashMap<String, MutableList<Event>>()
-        for (e in all) { val h = e.t("h") ?: continue; out.getOrPut(h) { ArrayList() }.add(e) }
-        out
+    private val keptByH: Map<String, List<Event>>? = if (delta != null && delta.pureAppend) kept(prev) { it.byHLazy } else null
+    private val byHLazy: Lazy<Map<String, List<Event>>> = lazy {
+        val base = keptByH
+        if (base != null && delta != null) {
+            if (delta.added.isEmpty()) base
+            else {
+                val out = HashMap<String, List<Event>>(base)
+                val touched = HashMap<String, ArrayList<Event>>()
+                for (e in delta.added) {
+                    val h = e.t("h") ?: continue
+                    touched.getOrPut(h) { ArrayList<Event>((base[h]?.size ?: 0) + 2).apply { base[h]?.let(::addAll) } }.add(e)
+                }
+                if (touched.isEmpty()) base else { out.putAll(touched); out }
+            }
+        } else {
+            val out = HashMap<String, MutableList<Event>>()
+            for (e in all) { val h = e.t("h") ?: continue; out.getOrPut(h) { ArrayList() }.add(e) }
+            out
+        }
     }
-    private val byKind: Map<Int, List<Event>> by lazy { all.groupBy { it.kind } }
+    private val byH: Map<String, List<Event>> by byHLazy
+
+    private val keptByKind: Map<Int, List<Event>>? = if (delta != null && delta.pureAppend) kept(prev) { it.byKindLazy } else null
+    private val byKindLazy: Lazy<Map<Int, List<Event>>> = lazy {
+        val base = keptByKind
+        if (base != null && delta != null) {
+            if (delta.added.isEmpty()) base
+            else {
+                val out = HashMap<Int, List<Event>>(base)
+                val touched = HashMap<Int, ArrayList<Event>>()
+                for (e in delta.added) {
+                    touched.getOrPut(e.kind) { ArrayList<Event>((base[e.kind]?.size ?: 0) + 2).apply { base[e.kind]?.let(::addAll) } }.add(e)
+                }
+                out.putAll(touched)
+                out
+            }
+        } else {
+            all.groupBy { it.kind }
+        }
+    }
+    private val byKind: Map<Int, List<Event>> by byKindLazy
 
     /** Group id → who claimed the printed card it was started from (SPEC 19.75: the card line's `p`). */
-    private val cardClaimers: Map<String, String> by lazy { CardAuthors.claimers(ofKind(9), ctx.groupsKey) }
+    private val keptCardClaimers: Map<String, String>? = kept(prev) { it.cardClaimersLazy }
+    private val cardClaimersLazy: Lazy<Map<String, String>> = lazy { keptCardClaimers ?: CardAuthors.claimers(ofKind(9), ctx.groupsKey) }
+    private val cardClaimers: Map<String, String> by cardClaimersLazy
     private val sortedByH: ConcurrentHashMap<String, List<Event>> = seeded(prev) { it.sortedByH }
 
-    /** Who wrote each event, by id (deletions and edits count only from the author). */
-    private val authorOf: Map<String, String> by lazy {
-        val out = HashMap<String, String>(all.size * 2)
-        for (e in all) out[e.id] = e.pubkey
-        out
+    private class AuthorLookup(val base: AuthorLookup?, val own: Map<String, String>, val depth: Int) {
+        operator fun get(id: String): String? = own[id] ?: base?.get(id)
     }
+
+    /** Who wrote each event, by id (deletions and edits count only from the author). */
+    private val keptAuthorLookup: AuthorLookup? = if (delta != null && delta.pureAppend) kept(prev) { it.authorLookupLazy } else null
+    private val authorLookupLazy: Lazy<AuthorLookup> = lazy {
+        val base = keptAuthorLookup
+        if (base != null && delta != null && base.depth < 32) {
+            if (delta.added.isEmpty()) base
+            else AuthorLookup(base, delta.added.associate { it.id to it.pubkey }, base.depth + 1)
+        } else {
+            val out = HashMap<String, String>(all.size * 2)
+            for (e in all) out[e.id] = e.pubkey
+            AuthorLookup(null, out, 0)
+        }
+    }
+    private val authorOf: AuthorLookup by authorLookupLazy
 
     /** Events carrying this `h`, in arrival order. */
     private fun inGroup(id: String): List<Event> = byH[id] ?: emptyList()
@@ -141,17 +200,35 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
     // ---- deletion ------------------------------------------------------------------------------
 
     /** Deleted event ids and addresses (`kind:pubkey:d`): kind 5 by the same author, kind 9005 by a moderator. */
-    val deleted: Set<String> by lazy {
-        val out = HashSet<String>()
-        val authors = authorOf
-        for (e in ofKind(9005)) for (t in e.tags) if (t.size >= 2 && t[0] == "e" && t[1].isNotEmpty()) out.add(t[1])
-        for (e in ofKind(5)) for (t in e.tags) {
-            if (t.size < 2) continue
-            if (t[0] == "e" && authors[t[1]] == e.pubkey) out.add(t[1])
-            if (t[0] == "a" && t[1].split(":").getOrNull(1) == e.pubkey) out.add(t[1])
+    private val keptDeleted: Set<String>? = kept(prev) { it.deletedLazy }
+    private val deletedLazy: Lazy<Set<String>> = lazy {
+        val base = keptDeleted
+        if (base != null && delta != null) {
+            val k5 = ofKind(5)
+            if (k5.isEmpty() || delta.added.isEmpty()) base
+            else {
+                val addedById = delta.added.associate { it.id to it.pubkey }
+                var extra: HashSet<String>? = null
+                for (e in k5) for (t in e.tags) {
+                    if (t.size >= 2 && t[0] == "e" && addedById[t[1]] == e.pubkey && t[1] !in base) {
+                        (extra ?: HashSet(base).also { extra = it }).add(t[1])
+                    }
+                }
+                extra ?: base
+            }
+        } else {
+            val out = HashSet<String>()
+            val authors = authorOf
+            for (e in ofKind(9005)) for (t in e.tags) if (t.size >= 2 && t[0] == "e" && t[1].isNotEmpty()) out.add(t[1])
+            for (e in ofKind(5)) for (t in e.tags) {
+                if (t.size < 2) continue
+                if (t[0] == "e" && authors[t[1]] == e.pubkey) out.add(t[1])
+                if (t[0] == "a" && t[1].split(":").getOrNull(1) == e.pubkey) out.add(t[1])
+            }
+            out
         }
-        out
     }
+    val deleted: Set<String> by deletedLazy
 
     // ---- profiles ------------------------------------------------------------------------------
 
@@ -266,7 +343,13 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
      */
     class GroupIndex(val all: List<Group>, val deleted: Set<String>, val newestMeta: Map<String, Long>, val hiddenPrivate: Set<String> = emptySet())
 
-    val groupIndex: GroupIndex by lazy { readGroups() }
+    private val keptGroupIndex: GroupIndex? = kept(prev) { it.groupIndexLazy }
+    private val groupIndexLazy: Lazy<GroupIndex> = lazy {
+        val base = keptGroupIndex
+        if (base != null && delta != null) carryGroups(base, delta.added) ?: readGroups()
+        else readGroups()
+    }
+    val groupIndex: GroupIndex by groupIndexLazy
 
     /** The groups in lists: `general` first, then by latest activity. Not deleted, not archived (SPEC 19.30). */
     val groups: List<Group> by lazy { groupIndex.all.filter { !it.archived } }
@@ -274,8 +357,73 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
     /** Every group that is there, archived ones too (a card, a link, search). */
     val allGroups: List<Group> get() = groupIndex.all
 
+    private fun carryGroups(base: GroupIndex, added: List<Event>): GroupIndex? {
+        if (added.isEmpty()) return base
+        val byId = HashMap<String, Group>(base.all.size * 2)
+        for (g in base.all) byId[g.id] = g
+        var updated: HashMap<String, Group>? = null
+        var anyActivityChange = false
+        for (e in added) {
+            val h = e.t("h")
+            if (h.isNullOrEmpty()) continue
+            if (h in base.deleted || h in base.hiddenPrivate) return null
+            val g = updated?.get(h) ?: byId[h] ?: return null
+            if (e.createdAt < g.createdAt) return null
+            if (e.kind == 9) {
+                if (CardAuthors.isCardLine(e, ctx.groupsKey)) return null
+                val newAct = maxOf(g.lastActivity, e.createdAt)
+                val addMember = e.pubkey !in g.members && (e.pubkey == me || e.pubkey !in g.reading)
+                if (newAct != g.lastActivity || addMember) {
+                    if (newAct != g.lastActivity) anyActivityChange = true
+                    val nextMembers = if (addMember) LinkedHashSet<String>(g.members.size + 1).apply { addAll(g.members); add(e.pubkey) } else g.members
+                    (updated ?: HashMap<String, Group>().also { updated = it })[h] = g.copy(lastActivity = newAct, members = nextMembers)
+                }
+            }
+        }
+        val ups = updated ?: return base
+        val list = ArrayList<Group>(base.all.size)
+        for (g in base.all) list.add(ups[g.id] ?: g)
+        if (anyActivityChange) {
+            // Tie-break guard: if any bumped lastActivity ties another group's, fall back to readGroups() for exact insertion-order ties.
+            for ((id, ug) in ups) {
+                if (ug.id == "general") continue
+                for (other in list) if (other.id != id && other.id != "general" && other.lastActivity == ug.lastActivity) return null
+            }
+            list.sortWith(compareBy<Group> { if (it.id == "general") 0 else 1 }.thenByDescending { it.lastActivity })
+        }
+        return GroupIndex(list, base.deleted, base.newestMeta, base.hiddenPrivate)
+    }
+
     private fun readGroups(): GroupIndex {
-        val map = LinkedHashMap<String, G>()
+        // Build group index without sorting the entire 30k-event log: only group-state events
+        // (~1% of the log) and pod/proposal announcements need time ordering.
+        val earliest = HashMap<String, Event>()
+        for ((h, list) in byH) {
+            if (h.isEmpty()) continue
+            var minEv: Event? = null
+            for (e in list) if (minEv == null || BY_TIME.compare(e, minEv) < 0) minEv = e
+            if (minEv != null) earliest[h] = minEv
+        }
+        val structural = ArrayList<Event>()
+        for (k in STRUCTURAL_GROUP_KINDS) {
+            for (e in ofKind(k)) {
+                val id = if (k in 39000..39003) e.t("d") else e.t("h")
+                if (id.isNullOrEmpty()) continue
+                if (k == 1985 && e.t("L") != GUEST_NS) continue
+                structural.add(e)
+                if (k in 39000..39003) {
+                    val cur = earliest[id]
+                    if (cur == null || BY_TIME.compare(e, cur) < 0) earliest[id] = e
+                }
+            }
+        }
+        structural.sortWith(BY_TIME)
+
+        val map = LinkedHashMap<String, G>(earliest.size * 2)
+        for ((id, minEv) in earliest.entries.sortedWith(compareBy(BY_TIME) { it.value })) {
+            map[id] = G(id, minEv.createdAt)
+        }
+
         val applied = LinkedHashMap<Pair<String, String>, Event>()
         val decided = HashMap<Pair<String, String>, Long>()
         val gone = HashSet<String>()
@@ -283,7 +431,11 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         val byRole = LinkedHashMap<Pair<String, String>, Boolean>()
         val created = HashMap<String, Long>()
         val removed = HashMap<String, Long>()
-        for (e in sorted) {
+        val removedMe = HashMap<String, Boolean>()
+        val last39002 = HashMap<String, Event>()
+        val lastRemoved = HashMap<Pair<String, String>, Event>()
+
+        for (e in structural) {
             val id = (if (e.kind in 39000..39003) e.t("d") else e.t("h")) ?: continue
             if (id.isEmpty()) continue
             val g = map.getOrPut(id) { G(id, e.createdAt) }
@@ -326,11 +478,15 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
             // admins (SPEC 19.29): the relay's latest 39001 (zooid lists only its own keys, the
             // belfry's admins and the creator), the creator, and admins by role
             if (e.kind == 39001) g.listedAdmins = e.tags.filter { it.size >= 2 && it[0] == "p" }.mapTo(LinkedHashSet()) { it[1] }
-            if (e.kind == 39002) g.members = e.tags.filter { it.size >= 2 && it[0] == "p" }.mapTo(LinkedHashSet()) { it[1] }
+            if (e.kind == 39002) {
+                g.members = e.tags.filter { it.size >= 2 && it[0] == "p" }.mapTo(LinkedHashSet()) { it[1] }
+                last39002[id] = e
+            }
             if (e.kind == 9000 || e.kind == 9001) {
+                if (e.hasTag("p", me)) removedMe[id] = e.kind == 9001
                 val p = e.t("p")
                 if (!p.isNullOrEmpty()) {
-                    if (e.kind == 9000) g.members.add(p) else g.members.remove(p)
+                    if (e.kind == 9000) g.members.add(p) else { g.members.remove(p); lastRemoved[id to p] = e }
                     decided[id to p] = e.createdAt
                     // guest mode: a 9000 tagged `reading` is someone who opened a guest link and has
                     // not joined; a later 9000 without it (they joined), a 9001 or a label ends it
@@ -341,19 +497,37 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
                     else if (e.kind == 9001 || e.t("role") == "member") byRole[id to p] = false
                 }
             }
-            if (e.kind == 9) {
-                g.lastActivity = maxOf(g.lastActivity, e.createdAt)
-                // what the groups key wrote for someone (a printed card: SPEC 19.75) puts nobody in here
-                if (CardAuthors.by(e, ctx.groupsKey) == null && !CardAuthors.isCardLine(e, ctx.groupsKey)) g.members.add(e.pubkey)
-            }
             if (e.kind == 9021) {
                 // an event's application or waitlist place is not a join
                 if (!g.closed && e.tags.none { it.firstOrNull() == "waitlist" || it.firstOrNull() == "ticket" }) g.members.add(e.pubkey) else applied[id to e.pubkey] = e
             }
-            if (e.kind == 9022) { g.members.remove(e.pubkey); applied.remove(id to e.pubkey) }
+            if (e.kind == 9022) { g.members.remove(e.pubkey); lastRemoved[id to e.pubkey] = e; applied.remove(id to e.pubkey) }
             if (e.kind == 1985 && e.t("L") == GUEST_NS && e.tags.any { it.size >= 2 && it[0] == "l" && (it[1] == "saved" || it[1] == "member") }) {
                 e.t("p")?.let(g.reading::remove)
             }
+        }
+        // Single linear pass over kind-9 messages: lastActivity, author membership, and pod/proposal parent announcements.
+        val maxKind9 = HashMap<Pair<String, String>, Event>()
+        val subAnnouncements = ArrayList<Event>()
+        for (e in ofKind(9)) {
+            val id = e.t("h") ?: continue
+            if (id.isEmpty()) continue
+            val g = map[id] ?: continue
+            if (e.createdAt > g.lastActivity) g.lastActivity = e.createdAt
+            if (CardAuthors.by(e, ctx.groupsKey) == null && !CardAuthors.isCardLine(e, ctx.groupsKey)) {
+                val key = id to e.pubkey
+                val prev9 = maxKind9[key]
+                if (prev9 == null || BY_TIME.compare(e, prev9) > 0) maxKind9[key] = e
+            }
+            if (podOf(e) != null || proposalOf(e) != null) subAnnouncements.add(e)
+        }
+        for ((key, ev) in maxKind9) {
+            val g = map[key.first] ?: continue
+            val r39002 = last39002[key.first]
+            if (r39002 != null && BY_TIME.compare(ev, r39002) <= 0) continue
+            val rem = lastRemoved[key]
+            if (rem != null && BY_TIME.compare(ev, rem) <= 0) continue
+            g.members.add(key.second)
         }
         for (g in map.values) {
             val a = LinkedHashSet<String>()
@@ -368,12 +542,14 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         // … and until then they are in no member list or count (the relay's 39002 has their key)
         for (g in map.values) for (p in g.reading) if (p != me) g.members.remove(p)
         // a pod or proposal lives where it was announced: the first post carrying its tag
-        for (e in sorted) {
-            if (e.kind != 9) continue
-            val sub = podOf(e) ?: proposalOf(e) ?: continue
-            val h = e.t("h")
-            val g = map[sub] ?: continue
-            if (!h.isNullOrEmpty() && h != sub && g.parent == null) g.parent = h
+        if (subAnnouncements.isNotEmpty()) {
+            subAnnouncements.sortWith(BY_TIME)
+            for (e in subAnnouncements) {
+                val sub = podOf(e) ?: proposalOf(e) ?: continue
+                val h = e.t("h")
+                val g = map[sub] ?: continue
+                if (!h.isNullOrEmpty() && h != sub && g.parent == null) g.parent = h
+            }
         }
         for (g in map.values) if ((isPodId(g.id) || isProposalId(g.id)) && g.parent == null) g.parent = "general"
         if (ctx.placeNames) for (g in map.values) PlaceNames.display(g.id, g.name)?.let { g.name = it }
@@ -393,8 +569,6 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         for (id in ctx.groupsAbsent.keys) if (Presence.mayBeAbsent(id) && id !in newestMeta && map[id]?.pending != true) gone.add(id)
         // a Private group I'm not in is in no list, card, count or search (SPEC 19.59): left out here
         // … but one I was removed from stays, read only, with its "removed you" line (SPEC 19.88, encrypted/group-removed-self)
-        val removedMe = HashMap<String, Boolean>()
-        for (e in sorted) if ((e.kind == 9000 || e.kind == 9001) && e.hasTag("p", me)) e.t("h")?.let { removedMe[it] = e.kind == 9001 }
         val hidden = map.values.filter { GroupJoin.hides(it.isPrivate, me, it.members, it.admins, it.reading) && removedMe[it.id] != true }.mapTo(HashSet()) { it.id }
         val all = map.values.filter { it.id !in gone && it.id !in hidden }
             .sortedWith(compareBy<G> { if (it.id == "general") 0 else 1 }.thenByDescending { it.lastActivity })
@@ -469,8 +643,17 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         return who to CardAuthors.startedLine(name, typeOfId(groupId) == ChannelType.POD, CardAuthors.cardIdOf(m.ev))
     }
 
+    internal val subgroupsByParent: Map<String, List<Group>> by lazy {
+        val out = HashMap<String, ArrayList<Group>>()
+        for (g in groups) {
+            val p = g.parent ?: continue
+            out.getOrPut(p) { ArrayList() }.add(g)
+        }
+        out
+    }
+
     /** Sub-groups announced in this channel or pod. */
-    fun pods(parent: String): List<Group> = groups.filter { it.isPod && it.parent == parent }
+    fun pods(parent: String): List<Group> = subgroupsByParent[parent]?.filter { it.isPod } ?: emptyList()
     fun proposalsIn(parent: String): List<Proposal> = proposals.filter { group(it.groupId)?.parent == parent }
 
     // ---- admin rights --------------------------------------------------------------------------
@@ -594,20 +777,40 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
     /** An announcement: tagged `t announcement` by one of the channel's admins. */
     fun isAnnouncement(m: Message, g: Group?): Boolean = Topics.ANNOUNCE in m.topics && g != null && m.pubkey in g.admins
 
+    private val filesCache: ConcurrentHashMap<String, List<Media>> = seeded(prev) { it.filesCache }
+
     /** Every photo and file posted in the channel, newest first. */
-    fun files(groupId: String): List<Media> = messages(groupId).flatMap { it.media }.filter { it.sealed == null }.reversed() // a sealed file opens from its message only (SPEC 19.88)
+    fun files(groupId: String): List<Media> = filesCache.getOrPut(groupId) {
+        messages(groupId).flatMap { it.media }.filter { it.sealed == null }.reversed() // a sealed file opens from its message only (SPEC 19.88)
+    }
+
+    internal val pinnedCache: ConcurrentHashMap<String, List<Message>> = seeded(prev) { it.pinnedCache }
+    internal val channelFactsCache: ConcurrentHashMap<Pair<String, Long>, ChannelFacts> = ConcurrentHashMap()
 
     // ---- threads (NIP-22 kind 1111, `E` = the message) -----------------------------------------
 
     private val repliesCache: ConcurrentHashMap<String, List<Message>> = seeded(prev) { it.repliesCache }
+    private val repliesByRootCache: ConcurrentHashMap<String, Map<String, List<Message>>> = seeded(prev) { it.repliesByRootCache }
     private fun allReplies(groupId: String): List<Message> = repliesCache.getOrPut(groupId) {
         inGroupSorted(groupId).filter { it.kind == 1111 && it.id !in deleted }.map(::parse)
+    }
+    private fun repliesByRoot(groupId: String): Map<String, List<Message>> = repliesByRootCache.getOrPut(groupId) {
+        val replies = allReplies(groupId)
+        if (replies.isEmpty()) emptyMap()
+        else {
+            val out = HashMap<String, ArrayList<Message>>()
+            for (m in replies) {
+                val r = rootOf(m.ev) ?: continue
+                out.getOrPut(r) { ArrayList() }.add(m)
+            }
+            out
+        }
     }
 
     /** The root of thread reply ID (a 1111 here), or null when ID is no reply this device holds. */
     fun replyRoot(groupId: String, id: String): String? = allReplies(groupId).firstOrNull { it.id == id }?.let { rootOf(it.ev) }
 
-    fun threadReplies(groupId: String, rootId: String): List<Message> = allReplies(groupId).filter { rootOf(it.ev) == rootId }
+    fun threadReplies(groupId: String, rootId: String): List<Message> = repliesByRoot(groupId)[rootId] ?: emptyList()
 
     /** Every thread reply (kind 1111) of a group, oldest first, each with its root (receipts' watch set). */
     fun repliesWithRoots(groupId: String): List<Pair<Message, String?>> = allReplies(groupId).map { it to rootOf(it.ev) }
@@ -669,11 +872,15 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
             for (j in belfryJoins(groupId)) items.add(FeedItem.BelfryJoined(j))
             // an event's chat: each person's latest answer, where they gave it (one shape)
             calEventFor(groupId)?.let { e -> for ((pk, ev) in e.rsvpEvents) e.rsvps[pk]?.let { items.add(FeedItem.Answer(pk, it, ev.createdAt)) } }
-            val byId = list.associateBy { it.id }
+            val byIdIdx = HashMap<String, Int>(list.size * 2)
+            for (i in list.indices) byIdIdx[list[i].id] = i
             for ((rootId, info) in threadsOf(groupId)) {
                 if (rootId in mt.of) continue
-                val root = byId[rootId] ?: continue
-                if (list.none { it.at > root.at && it.at < info.last }) continue
+                val idx = byIdIdx[rootId] ?: continue
+                val root = list[idx]
+                var j = idx + 1
+                while (j < list.size && list[j].at <= root.at) j++
+                if (j >= list.size || list[j].at >= info.last) continue
                 val last = threadReplies(groupId, rootId).lastOrNull() ?: continue
                 items.add(FeedItem.Activity(root, last, info.last))
             }
@@ -722,7 +929,6 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         val base = root.text.ifEmpty { if (root.media.isNotEmpty()) "a photo" else "" }
         return plainRefs(base).sliceUnits(80) + if (root.text.length > 80) "…" else ""
     }
-    fun activityReply(last: Message): String = plainRefs(last.text.ifEmpty { "a photo" }).sliceUnits(140)
 
     /** Topics a message carries that its text doesn't show (sent inside an open topic), except the open one. */
     fun extraTopics(m: Message, openTopic: String? = null): List<String> {
@@ -807,6 +1013,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         val reading = group(groupId)?.reading ?: emptySet()
         val seen = HashSet<String>()
         val out = ArrayList<BelfryJoin>()
+        var wroteAnywhere: HashSet<String>? = null
         for (e in list) {
             if (e.kind != 9000 || e.pubkey != key || !e.hasTag("joined", "belfry")) continue
             if (!e.t("invited-by").isNullOrEmpty() || e.t(GuestMode.TAG) == "1") continue
@@ -814,7 +1021,14 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
             if (!seen.add(p)) continue
             if (p in reading || p in readingOnly || p in removedSilent) continue
             // taken out again later and never wrote anywhere: no line
-            if ((gone[p] ?: 0) >= e.createdAt && ofKind(9).none { it.pubkey == p } && ofKind(1111).none { it.pubkey == p }) continue
+            if ((gone[p] ?: 0) >= e.createdAt) {
+                val authors = wroteAnywhere ?: HashSet<String>().also { set ->
+                    for (ev in ofKind(9)) set.add(ev.pubkey)
+                    for (ev in ofKind(1111)) set.add(ev.pubkey)
+                    wroteAnywhere = set
+                }
+                if (p !in authors) continue
+            }
             out.add(BelfryJoin(e.id, p, e.t("name").orEmpty(), e.t("agent") == "1", e.createdAt))
         }
         out
@@ -842,6 +1056,13 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
     /** Someone's guest joins across all channels, members-since left out. Empty for a member. */
     fun guestJoinsOf(pubkey: String): List<GuestJoin> = allGuestJoins.filter { it.pubkey == pubkey }
     private val allGuestJoins: List<GuestJoin> by lazy { groups.flatMap { guestJoins(it.id) }.filter { !it.member } }
+
+    /** Pubkeys marked as guest agents in any channel (memoized for O(1) [isAgent]). */
+    internal val guestAgents: Set<String> by lazy {
+        val out = HashSet<String>()
+        for (g in groups) for (j in guestJoins(g.id)) if (j.agent) out.add(j.pubkey)
+        out
+    }
 
     /** Am I (still) a guest here, and not a member. */
     val amGuest: Boolean by lazy {
@@ -879,9 +1100,6 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         }
     }
 
-    /** The channels someone is in (not proposals), for their profile. */
-    fun sharedGroups(pubkey: String): List<Group> = groups.filter { pubkey in it.members && !it.isProposal }
-
     // ---- who sees a channel --------------------------------------------------------------------
 
     /** The people who opened or wrote in this channel in the last 30 days, most recent first. */
@@ -906,12 +1124,14 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         return if (n == 0) "Nobody active this month yet" else "$n active ${if (n == 1) "member" else "members"} this month"
     }
 
+    private val mySeenCache: ConcurrentHashMap<String, Long> = seeded(prev) { it.mySeenCache }
+
     /** When I last told this channel I opened it (0: never). */
-    fun mySeen(groupId: String): Long {
+    fun mySeen(groupId: String): Long = mySeenCache.getOrPut(groupId) {
         val d = seenD(groupId)
         var at = 0L
         for (e in inGroup(groupId)) if (e.kind == 30078 && e.pubkey == me && e.t("d") == d) at = maxOf(at, e.createdAt)
-        return at
+        at
     }
 
     /** A closed pod I'm not in is not marked as seen. */
@@ -1158,8 +1378,8 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
     }
 
     private val mailCache: ConcurrentHashMap<String, MailThreadIndex> = seeded(prev) { it.mailCache }
-    /** Activity previews per channel (Previews.kt); never taken over: they read the calendar and proposals too. */
-    internal val previewCache: ConcurrentHashMap<String, PreviewList> = ConcurrentHashMap()
+    /** Activity previews per channel (Previews.kt), carried over when tasks and the channel did not change. */
+    internal val previewCache: ConcurrentHashMap<String, PreviewList> = seeded(prev, drop = delta?.tasks == true) { it.previewCache }
 
     /** GROUP's e-mail threads, oldest first, and which thread each e-mail is in. */
     fun mailThreads(groupId: String): MailThreadIndex = mailCache.getOrPut(groupId) { readMailThreads(groupId) }
@@ -1219,13 +1439,33 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         }
         // state: Open → Answered once something went out → Open again when they write back; Closed
         // and who has it are NIP-32 labels (belfry/inbox) on any of its e-mails, latest wins
-        val labels = inGroupSorted(groupId).filter { e -> e.kind == 1985 && e.id !in deleted && e.tags.any { it.size >= 2 && it[0] == "L" && it[1] == INBOX_NS } }
-        // CH-96: "Not spam", counted only from the channel's stewards, the belfry's admins and the groups key
-        val senderLabels = inGroupSorted(groupId).filter { e -> e.kind == 1985 && e.id !in deleted && e.tags.any { it.size >= 2 && it[0] == "L" && it[1] == MailInbox.SENDER_NS } }
+        val labelsByTarget = HashMap<String, ArrayList<Event>>()
+        val senderLabels = ArrayList<Event>()
+        for (e in inGroupSorted(groupId)) {
+            if (e.kind != 1985 || e.id in deleted) continue
+            var isInbox = false
+            var isSender = false
+            for (t in e.tags) {
+                if (t.size >= 2 && t[0] == "L") {
+                    if (t[1] == INBOX_NS) isInbox = true
+                    else if (t[1] == MailInbox.SENDER_NS) isSender = true
+                }
+            }
+            if (isInbox) {
+                val target = e.t("e")
+                if (!target.isNullOrEmpty()) labelsByTarget.getOrPut(target) { ArrayList() }.add(e)
+            }
+            if (isSender) senderLabels.add(e)
+        }
         val mayAccept: (String) -> Boolean = { pk -> pk in admins || pk in ctx.communityAdmins || pk == ctx.groupsKey }
         val out = list.map { th ->
             val ids = th.ids.toSet()
-            val own = labels.filter { (it.t("e") ?: "") in ids }
+            val own = if (labelsByTarget.isEmpty()) emptyList() else {
+                val acc = ArrayList<Event>()
+                for (id in th.ids) labelsByTarget[id]?.let(acc::addAll)
+                if (acc.size > 1) acc.sortWith(BY_TIME)
+                acc
+            }
             val sent = th.mails.mapNotNull { it.draftId }.toSet()
             InboxThread(
                 id = th.id, mails = th.mails, ids = th.ids, address = th.address, name = th.name, subject = th.subject,
@@ -1364,13 +1604,15 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         val creators = HashMap<String, String>() // group id → its creator (first 9007)
         for (e in ofKind(9007).sortedWith(BY_TIME)) { val h = e.t("h") ?: continue; if (h !in creators) creators[h] = realAuthor(e) }
         val byKey = LinkedHashMap<String, MutableList<Event>>()
-        for (e in all) {
-            if (e.kind != 31922 && e.kind != 31923) continue
+        fun addCal(e: Event) {
             val d = e.t("d")
-            if (d.isNullOrEmpty()) continue
+            if (d.isNullOrEmpty()) return
             val key = if (EventLinks.D.matches(d)) "d:$d" else "${e.kind}:${e.pubkey}:$d"
             byKey.getOrPut(key) { ArrayList() }.add(e)
         }
+        for (e in ofKind(31922)) addCal(e)
+        for (e in ofKind(31923)) addCal(e)
+        if (byKey.isEmpty()) return emptyList()
         val rsvps = HashMap<String, LinkedHashMap<String, Pair<Rsvp, Event>>>()
         for (e in ofKind(31925)) {
             val a = e.t("a") ?: continue
@@ -1437,19 +1679,31 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
                 out.add(base.copy(goingKeys = going, goingCount = going.size))
             } else out.add(base)
         }
+        if (out.isEmpty()) return emptyList()
         // the channels showing each event's card: messages with its `a` tag or its URL, not deleted
         val byLink = HashMap<String, Int>()
         out.forEachIndexed { i, x -> byLink[x.d] = i; x.slug?.let { byLink[it] = i } }
         val byCoord = HashMap<String, Int>()
         out.forEachIndexed { i, x -> byCoord[x.coord] = i }
-        val channels = HashMap<Int, LinkedHashSet<String>>()
-        for (e in sorted) {
-            if (e.kind != 9 || e.id in deleted) continue
+        val matches = ArrayList<Pair<Event, List<Int>>>()
+        for (e in ofKind(9)) {
+            if (e.id in deleted) continue
             val h = e.t("h") ?: continue
+            val hasA = e.tags.any { it.size >= 2 && it[0] == "a" }
+            val hasUrl = e.content.contains("/events/")
+            if (!hasA && !hasUrl) continue
             val found = LinkedHashSet<Int>()
-            for (c in EventLinks.coordsOf(e)) byCoord[c]?.let(found::add)
-            for (l in EventLinks.linksIn(e.content, ctx.domain)) byLink[l]?.let(found::add)
-            for (i in found) if (out[i].groupId != h) channels.getOrPut(i) { LinkedHashSet() }.add(h)
+            if (hasA) for (c in EventLinks.coordsOf(e)) byCoord[c]?.let(found::add)
+            if (hasUrl) for (l in EventLinks.linksIn(e.content, ctx.domain)) byLink[l]?.let(found::add)
+            if (found.isNotEmpty()) matches.add(e to found.toList())
+        }
+        val channels = HashMap<Int, LinkedHashSet<String>>()
+        if (matches.isNotEmpty()) {
+            matches.sortWith(compareBy(BY_TIME) { it.first })
+            for ((e, found) in matches) {
+                val h = e.t("h") ?: continue
+                for (i in found) if (out[i].groupId != h) channels.getOrPut(i) { LinkedHashSet() }.add(h)
+            }
         }
         return out.mapIndexed { i, x -> channels[i]?.let { x.copy(channels = it.toList()) } ?: x }.sortedBy { it.start }
     }
@@ -1500,6 +1754,11 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
             val prev = latest[coord]
             if (prev == null || BY_TIME.compare(prev, e) < 0) latest[coord] = e
         }
+        val votesByPoll = HashMap<String, ArrayList<Event>>()
+        for (x in ofKind(1018)) {
+            val pid = x.t("e") ?: continue
+            votesByPoll.getOrPut(pid) { ArrayList() }.add(x)
+        }
         val out = ArrayList<Proposal>()
         for ((coord, e) in latest) {
             if (coord in deleted) continue
@@ -1520,8 +1779,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
             val poll = pollEv?.let { p ->
                 val votes = LinkedHashMap<String, String>()
                 val at = HashMap<String, Long>()
-                for (x in ofKind(1018)) {
-                    if (x.t("e") != p.id) continue
+                for (x in votesByPoll[p.id] ?: emptyList()) {
                     if ((at[x.pubkey] ?: -1) > x.createdAt) continue
                     val r = x.t("response")
                     if (!r.isNullOrEmpty()) { votes[x.pubkey] = r; at[x.pubkey] = x.createdAt }
@@ -1600,12 +1858,14 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
      */
     val removedSilent: Set<String> by lazy {
         val latest = HashMap<Pair<String, String>, Event>()
-        for (e in ofKind(9000) + ofKind(9001)) {
-            val p = e.t("p")?.takeIf { it.isNotEmpty() } ?: continue
-            val k = (e.t("h") ?: continue) to p
+        fun offer(e: Event) {
+            val p = e.t("p")?.takeIf { it.isNotEmpty() } ?: return
+            val k = (e.t("h") ?: return) to p
             val had = latest[k]
             if (had == null || BY_TIME.compare(had, e) < 0) latest[k] = e
         }
+        for (e in ofKind(9000)) offer(e)
+        for (e in ofKind(9001)) offer(e)
         val removed = HashSet<String>()
         val kept = HashSet<String>()
         for ((k, e) in latest) if (e.kind == 9001) removed.add(k.second) else kept.add(k.second)
@@ -1622,7 +1882,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
 
     /** Every word must appear (accents and case folded) in the text, the author's name or a file name. */
     fun search(query: String, channel: String? = null, limit: Int = 200): List<SearchHit> {
-        val words = fold(query).split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val words = fold(query).split(WS).filter { it.isNotEmpty() }
         if (words.isEmpty()) return emptyList()
         val scope = if (channel == null) allGroups.map { it.id } else listOf(channel)
         val out = ArrayList<SearchHit>()
@@ -1655,6 +1915,8 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         private val MARKS = Regex("[\\u0300-\\u036f]")
         private val NOT_SLUG = Regex("[^a-z0-9]+")
         private val DASH_ENDS = Regex("^-+|-+$")
+        private val WS = Regex("\\s+")
+        private val STRUCTURAL_GROUP_KINDS = intArrayOf(9000, 9001, 9002, 9007, 9008, 9021, 9022, 39000, 39001, 39002, 39003, 1985)
 
         /** A page address from a name (web model.ts slugify): lower case, accents folded, dashes, 40 characters. */
         fun slugify(s: String): String =

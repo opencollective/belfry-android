@@ -135,7 +135,7 @@ fun RefBox(target: RefTarget, modifier: Modifier = Modifier) {
                         val m = seen.message
                         Title(world.displayName(m.ev.pubkey))
                         Line("Message in " + (seen.event?.title ?: seen.group.takeIf { it.named }?.let { "#${it.name}" } ?: "a channel"))
-                        val excerpt = sh.belfry.core.markdown.Markdown.text(sh.belfry.core.markdown.Markdown.inline(m.text.take(400))).replace(Regex("\\s+"), " ").trim()
+                        val excerpt = sh.belfry.core.markdown.Markdown.text(sh.belfry.core.markdown.Markdown.inline(m.text.take(400))).replace(REF_WS, " ").trim()
                         if (excerpt.isNotEmpty()) About(excerpt)
                     }
                     is RefSeen.PersonSeen -> {
@@ -144,7 +144,7 @@ fun RefBox(target: RefTarget, modifier: Modifier = Modifier) {
                     }
                     is RefSeen.DropSeen -> {
                         Title("Drop box")
-                        val day = CardFormat.zoned(world, seen.until).format(java.time.format.DateTimeFormatter.ofPattern("MMM d", java.util.Locale.ENGLISH))
+                        val day = CardFormat.zoned(world, seen.until).format(DROP_DAY_FMT)
                         Line("Photos and files" + (seen.group?.takeIf { it.named }?.let { " for #${it.name}" } ?: "") + " · until $day")
                     }
                     is RefSeen.Locked -> {
@@ -162,6 +162,9 @@ fun RefBox(target: RefTarget, modifier: Modifier = Modifier) {
         }
     }
 }
+
+private val REF_WS = Regex("\\s+")
+private val DROP_DAY_FMT = java.time.format.DateTimeFormatter.ofPattern("MMM d", java.util.Locale.ENGLISH)
 
 private fun iconOf(seen: RefSeen): ImageVector = when (seen) {
     is RefSeen.Locked -> BelfryIcons.Lock

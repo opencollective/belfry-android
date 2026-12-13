@@ -617,6 +617,7 @@ internal fun AssignSheet(groupId: String, t: Task, onDone: () -> Unit) {
         BelfryTextField(
             query, { query = it }, Modifier.fillMaxWidth().testTag("todo-assign-search"),
             placeholder = TodoAssign.search(world.group(groupId)?.name), enabled = !busy.busy,
+            autoFocus = true,
         )
         Spacer(Modifier.height(10.dp))
         if (people.isEmpty()) {

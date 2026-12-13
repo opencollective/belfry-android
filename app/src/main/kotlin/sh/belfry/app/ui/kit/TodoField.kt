@@ -1,5 +1,6 @@
 package sh.belfry.app.ui.kit
 
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -7,6 +8,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
@@ -25,7 +27,9 @@ fun TodoTextField(
     modifier: Modifier = Modifier,
     label: String? = null,
     placeholder: String? = null,
+    minLines: Int = 1,
     maxLines: Int = 8,
+    autoFocus: Boolean = false,
 ) {
     val c = Belfry.colors
     val tint = remember(c.danger) { OverLimit(c.danger, c.danger.copy(alpha = 0.14f)) }
@@ -34,8 +38,10 @@ fun TodoTextField(
         label = label, placeholder = placeholder,
         error = TodoLimit.error(value),
         counter = TodoLimit.counter(value),
-        singleLine = false, maxLines = maxLines,
+        singleLine = false, minLines = minLines, maxLines = maxLines,
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         visualTransformation = tint,
+        autoFocus = autoFocus,
     )
 }
 

@@ -1,12 +1,19 @@
 package sh.belfry.app.ui.chat
 
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.content.MediaType
+import androidx.compose.foundation.content.ReceiveContentListener
+import androidx.compose.foundation.content.consume
+import androidx.compose.foundation.content.contentReceiver
+import androidx.compose.foundation.content.hasMediaType
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,11 +28,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.yield
 import sh.belfry.app.ui.nav.LocalSession
 import sh.belfry.core.model.ComposerDraft
 import androidx.compose.runtime.LaunchedEffect
@@ -40,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
@@ -47,6 +58,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -79,7 +91,18 @@ import sh.belfry.core.model.isGuest
 /** What the person is writing: the text with its caret, picked mentions, attached photos. */
 @Stable
 class ComposerState {
-    var value by mutableStateOf(TextFieldValue(""))
+    /** Backing state for Compose Foundation's text field (enables clipboard/keyboard image paste via contentReceiver). */
+    val fieldState = TextFieldState()
+    internal var programmaticText: String? = null
+    var value: TextFieldValue
+        get() = TextFieldValue(fieldState.text.toString(), fieldState.selection)
+        set(v) {
+            programmaticText = v.text
+            fieldState.edit {
+                if (asCharSequence().toString() != v.text) replace(0, length, v.text)
+                selection = TextRange(v.selection.start.coerceIn(0, length), v.selection.end.coerceIn(0, length))
+            }
+        }
     /** (name, pubkey) of the people picked with @; sent as `nostr:npub…`. */
     val picked = mutableStateListOf<Pair<String, String>>()
     /** ("#Name", `nostr:naddr…`) of the channels picked with #; sent as the reference. */
@@ -149,6 +172,7 @@ fun rememberComposerState(key: Any? = null): ComposerState = remember(key) { Com
  * channels (a pick writes "#Name", sent as `nostr:naddr…`); the @ picker marks people who are not
  * in the channel, and a note above the field says so with Invite ([onInvite]).
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Composer(
     state: ComposerState,
@@ -191,21 +215,69 @@ fun Composer(
     val focusRequester = remember { FocusRequester() }
     val busy = rememberBusy()
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(6)) { uris ->
+    val addPhotoUris: (List<Uri>) -> Unit = { uris ->
         if (uris.isNotEmpty()) scope.launch {
-            state.loadingPhotos += uris.size
-            uris.forEachIndexed { i, uri ->
-                val p = Photos.load(context, uri, i)
-                state.loadingPhotos -= 1
-                if (p != null) state.photos.add(p) else state.error = "A photo could not be read."
+            val allowed = (6 - state.photos.size).coerceAtLeast(0)
+            val batch = uris.take(allowed)
+            if (batch.isEmpty()) {
+                state.error = "At most 6 photos per message."
+            } else {
+                state.loadingPhotos += batch.size
+                batch.forEachIndexed { i, uri ->
+                    val p = Photos.load(context, uri, state.photos.size + i)
+                    state.loadingPhotos -= 1
+                    if (p != null) state.photos.add(p) else state.error = "A photo could not be read."
+                }
             }
         }
     }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(6)) { uris ->
+        addPhotoUris(uris)
+    }
+    val receiveContent = remember(photos, context) {
+        ReceiveContentListener { transferableContent ->
+            if (!photos || !transferableContent.hasMediaType(MediaType.Image)) {
+                return@ReceiveContentListener transferableContent
+            }
+            val uris = ArrayList<Uri>()
+            val remaining = transferableContent.consume { item ->
+                val uri = item.uri
+                if (uri != null && context.contentResolver.getType(uri)?.startsWith("image/") != false) {
+                    uris.add(uri)
+                    true
+                } else {
+                    false
+                }
+            }
+            if (uris.isNotEmpty()) addPhotoUris(uris)
+            remaining
+        }
+    }
+    LaunchedEffect(state, typingPlace) {
+        var prev = state.fieldState.text.toString()
+        snapshotFlow { state.fieldState.text.toString() }
+            .distinctUntilChanged()
+            .collect { current ->
+                if (current == prev) return@collect
+                prev = current
+                val prog = state.programmaticText
+                if (prog != null && prog == current) {
+                    state.programmaticText = null
+                    return@collect
+                }
+                state.programmaticText = null
+                state.error = null
+                if (typingPlace != null) {
+                    if (current.isBlank()) typingSession.typingCleared(typingPlace)
+                    else typingSession.typed(typingPlace, current, restored = draftPaused())
+                }
+            }
+    }
     SideEffect {
         state.pickPhotos = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-        state.focus = { try { focusRequester.requestFocus() } catch (e: IllegalStateException) { } }
+        state.focus = { runCatching { focusRequester.requestFocus() } }
     }
-    if (autoFocus) LaunchedEffect(Unit) { try { focusRequester.requestFocus() } catch (e: IllegalStateException) { } }
+    if (autoFocus) LaunchedEffect(Unit) { yield(); runCatching { focusRequester.requestFocus() } }
 
     val v = state.value
     val caret = v.selection.end.coerceIn(0, v.text.length)
@@ -297,28 +369,43 @@ fun Composer(
                 Spacer(Modifier.width(8.dp))
             }
             val shape = RoundedCornerShape(10.dp)
+            val pickLabels = remember(state.picked.toList(), state.pickedChannels.toList()) {
+                state.picked.map { "@" + it.first } + state.pickedChannels.map { it.first }
+            }
+            val markRanges = remember(v.text, pickLabels) {
+                if (pickLabels.isEmpty()) emptyList() else PickMarks.marks(v.text, pickLabels)
+            }
+            val markTint = c.text.copy(alpha = 0.14f)
+            val layoutRef = remember { object { var value: TextLayoutResult? = null } }
             Box(
                 Modifier.weight(1f).heightIn(min = 40.dp).clip(shape).border(if (tint != null) 2.dp else 1.dp, tint ?: c.line, shape).background(c.bg).padding(horizontal = 12.dp, vertical = 9.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                if (v.text.isEmpty()) Text(placeholder, fontSize = 16.sp, color = c.faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 BasicTextField(
-                    value = v,
-                    onValueChange = {
-                        val before = state.value.text
-                        state.value = it; state.error = null
-                        if (typingPlace != null && it.text != before) {
-                            if (it.text.isBlank()) typingSession.typingCleared(typingPlace)
-                            else typingSession.typed(typingPlace, it.text, restored = draftPaused())
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().focusRequester(focusRequester).testTag("composer-field"),
+                    state = state.fieldState,
+                    modifier = Modifier.fillMaxWidth().focusRequester(focusRequester).contentReceiver(receiveContent).testTag("composer-field"),
                     textStyle = TextStyle(color = c.text, fontSize = 16.sp, lineHeight = 22.sp),
                     cursorBrush = SolidColor(c.text),
-                    maxLines = 6,
+                    lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    // channels/composer-mention: a picked @name or #channel is marked while its label is whole
-                    visualTransformation = PickMarks(state.picked.map { "@" + it.first } + state.pickedChannels.map { it.first }, c.text),
+                    onTextLayout = { getResult -> layoutRef.value = getResult() },
+                    decorator = { inner ->
+                        Box(
+                            Modifier.fillMaxWidth().drawBehind {
+                                if (markRanges.isEmpty()) return@drawBehind
+                                val layout = layoutRef.value ?: return@drawBehind
+                                val len = layout.layoutInput.text.length
+                                for (r in markRanges) {
+                                    if (r.first >= 0 && r.last + 1 <= len) {
+                                        drawPath(layout.getPathForRange(r.first, r.last + 1), color = markTint)
+                                    }
+                                }
+                            },
+                        ) {
+                            if (v.text.isEmpty()) Text(placeholder, fontSize = 16.sp, color = c.faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            inner()
+                        }
+                    },
                 )
             }
             Spacer(Modifier.width(8.dp))

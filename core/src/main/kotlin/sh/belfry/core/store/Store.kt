@@ -20,6 +20,8 @@ interface Store {
     fun dropOutbox(localId: String)
     /** Ordered by created_at. */
     fun outbox(): List<OutboxItem>
+    /** Single outbox item by localId, or null if absent. */
+    fun getOutbox(localId: String): OutboxItem? = outbox().firstOrNull { it.localId == localId }
 
     fun putBlob(key: String, bytes: ByteArray)
     fun blob(key: String): ByteArray?
@@ -59,6 +61,7 @@ class MemoryStore : Store {
     @Synchronized override fun putOutbox(item: OutboxItem) { outbox[item.localId] = item }
     @Synchronized override fun dropOutbox(localId: String) { outbox.remove(localId) }
     @Synchronized override fun outbox(): List<OutboxItem> = outbox.values.sortedBy { it.createdAt }
+    @Synchronized override fun getOutbox(localId: String): OutboxItem? = outbox[localId]
 
     @Synchronized override fun putBlob(key: String, bytes: ByteArray) { blobs[key] = bytes }
     @Synchronized override fun blob(key: String): ByteArray? = blobs[key]

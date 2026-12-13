@@ -19,12 +19,16 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import kotlinx.coroutines.yield
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -60,10 +64,19 @@ fun BelfryTextField(
     counter: String? = null,
     /** Inside the frame before the text, e.g. a hashtag's "#". */
     leading: (@Composable () -> Unit)? = null,
+    /** Request focus once when the field enters composition (e.g. first input of a sheet or form). */
+    autoFocus: Boolean = false,
 ) {
     val c = Belfry.colors
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    val autoFocusRequester = if (autoFocus) remember { FocusRequester() } else null
+    if (autoFocusRequester != null) {
+        LaunchedEffect(Unit) {
+            yield()
+            runCatching { autoFocusRequester.requestFocus() }
+        }
+    }
     val shape = RoundedCornerShape(Belfry.buttonRadius)
     val border = when {
         error != null -> c.danger
@@ -88,7 +101,7 @@ fun BelfryTextField(
             keyboardActions = keyboardActions,
             interactionSource = interaction,
             visualTransformation = visualTransformation,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().let { if (autoFocusRequester != null) it.focusRequester(autoFocusRequester) else it },
             decorationBox = { inner ->
                 Row(
                     Modifier
@@ -104,7 +117,7 @@ fun BelfryTextField(
                         leading()
                         Spacer(Modifier.width(4.dp))
                     }
-                    Box(Modifier.weight(1f)) {
+                    Box(Modifier.weight(1f), propagateMinConstraints = true) {
                         if (value.isEmpty() && placeholder != null) {
                             Text(placeholder, fontSize = 16.sp, lineHeight = 22.sp, color = c.faint, maxLines = if (singleLine) 1 else 3)
                         }

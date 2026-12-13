@@ -243,6 +243,7 @@ private fun InviteCodeSheet(c: Community, onLink: (InviteLink) -> Unit, onScan: 
             text, { text = it.take(400); error = null }, Modifier.fillMaxWidth().testTag("invite-code"),
             label = "Invitation link or code", placeholder = "https://chat.${c.domain}/join/…", error = error,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri),
+            autoFocus = true,
         )
         Spacer(Modifier.height(12.dp))
         BusyButton("Open the invitation", onClick = {

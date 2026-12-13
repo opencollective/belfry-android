@@ -73,6 +73,7 @@ fun NewConversationScreen() {
             to, { to = it; error = null }, label = "To", placeholder = "A name, name@$domain or an e-mail address", error = error,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Email),
             modifier = Modifier.testTag("new-to"),
+            autoFocus = true,
         )
         Spacer(Modifier.height(12.dp))
         BusyButton(

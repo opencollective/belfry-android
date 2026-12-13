@@ -81,19 +81,16 @@ private fun rememberFile(d: Dm): Got {
 
 @Composable
 private fun rememberPicture(d: Dm, side: Int): Pair<Boolean, ImageBitmap?> {
+    val cacheKey = "dm:${d.rid}:$side"
+    val cached = sh.belfry.app.ui.kit.ImageBitmapCache.get(cacheKey)
+    if (cached != null) return false to cached
     val got = rememberFile(d)
     // null: still decoding; Got.Failed: not a picture this phone can show
     var bmp by remember(got) { mutableStateOf<Any?>(null) }
     LaunchedEffect(got) {
         val b = (got as? Got.Bytes)?.b ?: return@LaunchedEffect
         bmp = withContext(Dispatchers.Default) {
-            try {
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeByteArray(b, 0, b.size, bounds)
-                var sample = 1
-                while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= side) sample *= 2
-                BitmapFactory.decodeByteArray(b, 0, b.size, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
-            } catch (e: Throwable) { null } ?: Got.Failed
+            sh.belfry.app.ui.kit.ImageBitmapCache.getOrDecode(cacheKey, b, maxSide = side) ?: Got.Failed
         }
     }
     return (got is Got.Failed || bmp === Got.Failed) to (bmp as? ImageBitmap)

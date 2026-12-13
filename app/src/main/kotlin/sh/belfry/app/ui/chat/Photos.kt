@@ -20,6 +20,20 @@ object Photos {
     const val MAX_SIDE = 2048
     private const val THUMB_SIDE = 256
 
+    /** Reads a picked photo off the main thread: downscaled to [maxSide], JPEG bytes only (no thumbnail). */
+    suspend fun loadJpeg(context: Context, uri: Uri, maxSide: Int = MAX_SIDE): ByteArray? = withContext(Dispatchers.IO) {
+        try {
+            val bitmap = decode(context, uri, maxSide) ?: return@withContext null
+            val out = ByteArrayOutputStream()
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+            out.toByteArray()
+        } catch (e: Exception) {
+            null
+        } catch (e: OutOfMemoryError) {
+            null
+        }
+    }
+
     /** Reads a picked photo off the main thread: downscaled to [MAX_SIDE], JPEG. Null when it can't be read. */
     suspend fun load(context: Context, uri: Uri, index: Int): PickedPhoto? = withContext(Dispatchers.IO) {
         try {

@@ -55,6 +55,8 @@ fun InlineThread(groupId: String, root: Message, chat: ChatState, focus: Boolean
                 val first = prev == null || prev.pubkey != r.pubkey || r.at - prev.at > 300
                 MessageRow(groupId, r, first, chat, compact = true)
             }
+            var plusOpen by remember(root.id) { mutableStateOf(false) }
+            var recording by remember(root.id) { mutableStateOf(false) }
             // guest mode: no reply box (the channel's bar says Join)
             if (session.guest.collectAsState().value?.reading != true) Composer(
                 composer,
@@ -63,10 +65,13 @@ fun InlineThread(groupId: String, root: Message, chat: ChatState, focus: Boolean
                 linkPreview = session.previewModeForGroup(groupId),
                 compact = true,
                 autoFocus = focus,
+                onPlus = { plusOpen = true },
                 groupId = groupId,
                 onInvite = { pk -> inviteSaid(session.inviteMember(groupId, pk)) },
                 typingPlace = sh.belfry.core.typing.TypingPlace.thread(groupId, root.ev.id),
             )
+            if (plusOpen) ThreadPlusSheet(groupId, root.ev, composer, onClose = { plusOpen = false }, onRecord = { recording = true })
+            if (recording) RecorderSheet(groupId, root = root.ev) { recording = false }
             Row {
                 Text("Hide", fontSize = 13.sp, color = c.muted, modifier = Modifier.clickable(role = Role.Button, onClick = onHide).padding(vertical = 4.dp))
                 Spacer(Modifier.width(16.dp))

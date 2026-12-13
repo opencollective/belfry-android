@@ -1,9 +1,6 @@
 package sh.belfry.app.ui.people
 
 import android.Manifest
-import android.content.Context
-import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -35,10 +32,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import sh.belfry.app.rec.RecException
 import sh.belfry.app.rec.Recorder
 import sh.belfry.app.scan.openAppSettings
@@ -130,7 +125,7 @@ internal fun FilesBubble(g: DmGroup, dms: DmSnapshot, world: World, group: Boole
 
 /** The ＋ in a conversation (canvas v109 messages/attach-plus): Photos, File, Audio recording. */
 @Composable
-internal fun DmPlusSheet(conv: String, composer: ComposerState, onClose: () -> Unit, onRecord: () -> Unit) {
+internal fun DmPlusSheet(conv: String, composer: ComposerState, onClose: () -> Unit, onRecord: () -> Unit, root: String? = null) {
     val context = LocalContext.current
     val session = LocalSession.current
     val scope = rememberCoroutineScope()
@@ -139,9 +134,9 @@ internal fun DmPlusSheet(conv: String, composer: ComposerState, onClose: () -> U
         if (uri != null) scope.launch {
             composer.error = null
             try {
-                val f = readPicked(context, uri, if (guest) DmFiles.MAX_GUEST else DmFiles.MAX)
+                val f = sh.belfry.app.ui.kit.readPickedFile(context, uri, if (guest) DmFiles.MAX_GUEST else DmFiles.MAX)
                 if (f == null) composer.error = DmFiles.tooLarge(guest)
-                else session.sendDmFiles(conv, listOf(f))
+                else session.sendDmFiles(conv, listOf(DmNewFile(f.name, f.mime, f.bytes)), root = root)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: sh.belfry.core.engine.ActionException) {
@@ -161,35 +156,9 @@ internal fun DmPlusSheet(conv: String, composer: ComposerState, onClose: () -> U
     }
 }
 
-/** The picked file's bytes, name and type; null when it is larger than MAX (it is not read whole then). */
-private suspend fun readPicked(context: Context, uri: Uri, max: Int): DmNewFile? = withContext(Dispatchers.IO) {
-    val r = context.contentResolver
-    var name = "file"
-    var size = -1L
-    r.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cur ->
-        if (cur.moveToFirst()) {
-            cur.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 }?.let { i -> cur.getString(i)?.let { name = it } }
-            cur.getColumnIndex(OpenableColumns.SIZE).takeIf { it >= 0 && !cur.isNull(it) }?.let { i -> size = cur.getLong(i) }
-        }
-    }
-    if (size > max) return@withContext null
-    val bytes = r.openInputStream(uri)?.use { input ->
-        val out = java.io.ByteArrayOutputStream()
-        val buf = ByteArray(64 * 1024)
-        while (true) {
-            val n = input.read(buf)
-            if (n < 0) break
-            out.write(buf, 0, n)
-            if (out.size() > max) return@withContext null
-        }
-        out.toByteArray()
-    } ?: throw java.io.IOException("unreadable")
-    DmNewFile(name, r.getType(uri) ?: "application/octet-stream", bytes)
-}
-
-/** The channel's recorder for a direct message: Stop sends it (no "where" step). */
+/** The channel's recorder for a direct message (or DM thread when [root] is set): Stop sends it (no "where" step). */
 @Composable
-internal fun DmRecorderSheet(conv: String, onClose: () -> Unit) {
+internal fun DmRecorderSheet(conv: String, root: String? = null, onClose: () -> Unit) {
     val context = LocalContext.current
     val session = LocalSession.current
     val rec by Recorder.state.collectAsState()
@@ -227,7 +196,7 @@ internal fun DmRecorderSheet(conv: String, onClose: () -> Unit) {
                 if (m != null && m.phase == RecPhase.STOPPED && m.groupId == target) {
                     sending = true
                     try {
-                        Recorder.postToDm(context, session, m, conv)
+                        Recorder.postToDm(context, session, m, conv, root = root)
                         onClose()
                     } catch (e: RecException) {
                         error = e.notice.text

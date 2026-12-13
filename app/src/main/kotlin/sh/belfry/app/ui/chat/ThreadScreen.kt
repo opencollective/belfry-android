@@ -83,7 +83,13 @@ fun ThreadScreen(
     val nav = LocalNav.current
     val g = world.group(groupId)
     val root = world.message(groupId, resolvedRootId)
-    val replies = world.threadReplies(groupId, resolvedRootId)
+    val replies = remember(world, groupId, resolvedRootId) { world.threadReplies(groupId, resolvedRootId) }
+    val flow = remember(world, groupId, resolvedRootId, replies) {
+        val ids = HashSet<String>(replies.size + 1).apply { add(resolvedRootId); for (r in replies) add(r.id) }
+        val steps = TaskSteps.groups(world.tasks(groupId).filter { it.source != null && it.source in ids })
+        (replies.map { it.at to (it as Any) } + steps.map { it.at to (it as Any) })
+            .sortedWith(compareBy({ it.first }, { if (it.second is StepGroup) 1 else 0 })).map { it.second }
+    }
     val list = rememberLazyListState()
     var flash by remember(resolvedFocus) { mutableStateOf<String?>(null) }
     LaunchedEffect(replies.size, resolvedFocus) {
@@ -128,11 +134,11 @@ fun ThreadScreen(
                 }
             }
             // the replies and, between them, the status of to-dos made from this thread (web 2026-11-11)
-            val ids = setOf(resolvedRootId) + replies.map { it.id }
-            val steps = TaskSteps.groups(world.tasks(groupId).filter { it.source != null && it.source in ids })
-            val flow: List<Any> = (replies.map { it.at to (it as Any) } + steps.map { it.at to (it as Any) })
-                .sortedWith(compareBy({ it.first }, { if (it.second is StepGroup) 1 else 0 })).map { it.second }
-            itemsIndexed(flow, key = { _, x -> if (x is StepGroup) "step:" + x.task.id + x.at + x.what.joinToString() else (x as sh.belfry.core.model.Message).id }) { i, x ->
+            itemsIndexed(
+                flow,
+                key = { _, x -> if (x is StepGroup) "step:" + x.task.id + x.at + x.what.joinToString() else (x as sh.belfry.core.model.Message).id },
+                contentType = { _, x -> if (x is StepGroup) "step" else "reply" },
+            ) { i, x ->
                 if (x is StepGroup) {
                     StepLine(x)
                 } else {
@@ -147,6 +153,9 @@ fun ThreadScreen(
         WatchTyping(groupId)
         WatchReceipts(groupId)
         TypingLine(sh.belfry.core.typing.TypingPlace.thread(groupId, resolvedRootId)) { lastReply[it] ?: 0L }
+        var plusOpen by remember(resolvedRootId) { mutableStateOf(false) }
+        var recording by remember(resolvedRootId) { mutableStateOf(false) }
+        RecordingBar(groupId, root = root.ev)
         val reading = session.guest.collectAsState().value?.reading == true
         if (reading) sh.belfry.app.ui.people.GuestBar(groupId)
         if (!reading) Hairline()
@@ -168,10 +177,13 @@ fun ThreadScreen(
             draftPaused = { chat.editing != null },
             linkPreview = if (editing == null) session.previewModeForGroup(groupId) else null,
             photos = editing == null,
+            onPlus = if (editing == null) ({ plusOpen = true }) else null,
             groupId = groupId,
             onInvite = { pk -> inviteSaid(session.inviteMember(groupId, pk)) },
             typingPlace = sh.belfry.core.typing.TypingPlace.thread(groupId, resolvedRootId),
         )
+        if (plusOpen) ThreadPlusSheet(groupId, root.ev, composer, onClose = { plusOpen = false }, onRecord = { recording = true })
+        if (recording) RecorderSheet(groupId, root = root.ev) { recording = false }
     }
     val startEdit: (Message) -> Unit = { m ->
         val (named, chans) = world.unsubstituteChannels(m.text)

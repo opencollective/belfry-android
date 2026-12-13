@@ -61,12 +61,6 @@ internal fun Hint(text: String, modifier: Modifier = Modifier) {
 internal fun Throwable.shown(fallback: String = "That did not work. Try again."): String =
     (this as? ActionException)?.message?.takeIf { it.isNotEmpty() } ?: fallback
 
-/** A key as people see it: short, copied whole. */
-internal fun shortNpub(pubkey: String): String {
-    val npub = npubOf(pubkey)
-    return if (npub.length > 20) npub.take(10) + "…" + npub.takeLast(6) else npub
-}
-
 internal fun npubOf(pubkey: String): String = try { Bech32.npub(pubkey) } catch (e: Exception) { pubkey }
 
 internal fun fileSize(n: Long): String =

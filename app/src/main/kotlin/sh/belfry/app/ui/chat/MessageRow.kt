@@ -203,13 +203,13 @@ fun MessageRow(
             EventCards(m)
             MessageButtons(groupId, m)
             if (!first && m.edited != null) Text("edited", fontSize = 12.sp, color = c.faint)
-            val extra = world.extraTopics(m, chat.topic)
+            val extra = remember(world, m, chat.topic) { world.extraTopics(m, chat.topic) }
             if (extra.isNotEmpty()) {
                 Text(extra.joinToString("  ") { "#$it" }, fontSize = 13.sp, color = c.orange, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             MessageMedia(m, chat)
             if (pending != null) for (a in pending.attachments) PendingAttachment(a, session, chat)
-            val reactions = world.reactionsOf(groupId, m.id)
+            val reactions = remember(world, groupId, m.id) { world.reactionsOf(groupId, m.id) }
             // no to-do mark here any more (web 2026-11-12): the ⏳ / ☑️ reactions say it
             if (reactions.isNotEmpty()) Reactions(groupId, m, reactions, chat)
             if (thread != null && thread.count > 0 && onToggleThread != null) {
@@ -301,10 +301,14 @@ private fun ThreadLine(groupId: String, rootId: String, thread: ThreadInfo, open
     }
 }
 
+private val REPLY_LEAD_MENTION = Regex("^(\\s*(nostr:npub1[02-9ac-hj-np-z]+|@\\S+)[,:]?\\s+)+")
+private val REPLY_NOSTR = Regex("nostr:\\S+")
+private val REPLY_WS = Regex("\\s+")
+
 /** A reply's text for a one-line preview: without the "@someone" it starts with, on one line. */
 internal fun replyPreview(text: String): String =
-    text.replace(Regex("^(\\s*(nostr:npub1[02-9ac-hj-np-z]+|@\\S+)[,:]?\\s+)+"), "")
-        .replace(Regex("nostr:\\S+"), "@…").replace(Regex("\\s+"), " ").trim().take(120)
+    text.replace(REPLY_LEAD_MENTION, "")
+        .replace(REPLY_NOSTR, "@…").replace(REPLY_WS, " ").trim().take(120)
 
 /** A photo (tap: full screen) or a file (tap: opens its address). */
 @Composable
@@ -414,12 +418,14 @@ private fun SealedMediaView(media: Media, session: Session, chat: ChatState) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var failed by remember(media.url) { mutableStateOf(false) }
     if (media.mime.startsWith("image/") && !failed) {
-        var image by remember(media.url) { mutableStateOf<ImageBitmap?>(null) }
+        val cacheKey = "sealed:${media.url}"
+        var image by remember(media.url) { mutableStateOf(sh.belfry.app.ui.kit.ImageBitmapCache.get(cacheKey)) }
         val network = LocalNetworkImages.current
         LaunchedEffect(media.url, network) {
+            if (image != null) return@LaunchedEffect
             if (!network && !media.url.startsWith(Session.LOCAL_BLOB)) return@LaunchedEffect
             val bytes = try { session.sealedMedia(media) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
-            val bm = withContext(Dispatchers.IO) { bytes?.let(Photos::decodeBytes) }
+            val bm = withContext(Dispatchers.Default) { bytes?.let { sh.belfry.app.ui.kit.ImageBitmapCache.getOrDecode(cacheKey, it) } }
             if (bm == null) failed = true else image = bm
         }
         val w = media.w ?: 0
@@ -472,8 +478,13 @@ private fun PendingAttachment(a: Attachment, session: Session, chat: ChatState) 
 /** A picture whose bytes are on the device, decoded off the main thread; null until then (or when there is none). */
 @Composable
 private fun rememberLocalImage(key: String, bytes: () -> ByteArray?): ImageBitmap? {
-    var image by remember(key) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(key) { image = withContext(Dispatchers.IO) { bytes()?.let(Photos::decodeBytes) } }
+    val cacheKey = "local:$key"
+    var image by remember(key) { mutableStateOf(sh.belfry.app.ui.kit.ImageBitmapCache.get(cacheKey)) }
+    LaunchedEffect(key) {
+        if (image != null) return@LaunchedEffect
+        val raw = withContext(Dispatchers.IO) { bytes() } ?: return@LaunchedEffect
+        image = withContext(Dispatchers.Default) { sh.belfry.app.ui.kit.ImageBitmapCache.getOrDecode(cacheKey, raw) }
+    }
     return image
 }
 

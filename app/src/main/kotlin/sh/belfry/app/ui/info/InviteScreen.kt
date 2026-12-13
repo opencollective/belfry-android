@@ -43,7 +43,6 @@ import sh.belfry.core.model.isGuest
 import sh.belfry.core.model.kindLabel
 import sh.belfry.core.net.GuestLink
 
-private val PEOPLE = listOf(1 to "One person", 50 to "Up to 50")
 private val LINK_DAYS = listOf(1 to "1 day", 7 to "1 week", 30 to "1 month")
 
 /**
@@ -91,7 +90,6 @@ fun InviteScreen(
     var link by remember { mutableStateOf<GuestLink?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var rolePicker by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     val asked = remember { intArrayOf(0) }
 

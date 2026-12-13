@@ -209,7 +209,7 @@ internal fun ProposalFields(
     titleError: String?,
 ) {
     Column {
-        BelfryTextField(title, onTitle, Modifier.fillMaxWidth().testTag("proposal-title"), label = "Title", placeholder = "What do you propose?", error = titleError)
+        BelfryTextField(title, onTitle, Modifier.fillMaxWidth().testTag("proposal-title"), label = "Title", placeholder = "What do you propose?", error = titleError, autoFocus = true)
         Gap(12)
         BelfryTextField(summary, onSummary, Modifier.fillMaxWidth(), label = "In one line")
         Gap(12)

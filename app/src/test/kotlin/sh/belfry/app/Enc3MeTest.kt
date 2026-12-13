@@ -16,7 +16,6 @@ import sh.belfry.app.ui.people.AgentAccess
 import sh.belfry.app.ui.people.ConversationScreen
 import sh.belfry.app.ui.people.Enc3DeviceCards
 import sh.belfry.app.ui.people.Enc3DevicesScreen
-import sh.belfry.app.ui.people.Enc3OneDeviceScreen
 import sh.belfry.app.ui.people.MessagesScreen
 import sh.belfry.app.ui.theme.BelfryTheme
 import sh.belfry.core.enc.DeviceCard
@@ -65,7 +64,7 @@ class Enc3MeTest : DemoShots() {
         compose.onNodeWithText("Belfry on Boox Tab").assertExists()
         compose.onNodeWithText(WhoText.THIS_DEVICE).assertExists()
         // UI-67: no "New" chip, no "Added", one line each (the fixture's sessions were never used)
-        assertEquals(0, compose.onAllNodesWithText(EncDeviceText.NEW).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("New").fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodesWithText("Added", substring = true).fetchSemanticsNodes().size)
         assertEquals(3, compose.onAllNodesWithText(MyDeviceText.NEVER_USED).fetchSemanticsNodes().size)
         assertEquals(1, count("enc3-device-here"))
@@ -134,30 +133,6 @@ class Enc3MeTest : DemoShots() {
         waitForText(EncDeviceText.agentOff(agentName))
         assertEquals(listOf(agent to false), session.demoAgentReads.toList())
         assertTrue("an agent is never revoked as a session", session.demoRevoked.isEmpty())
-    }
-
-    @Test fun oneDeviceRemoveAsksFirstAndThisDeviceHasNone() {
-        Enc3Fixture.install(session, emptyMap())
-        session.demoEnc3Device(mine().copy(sharedWith = setOf(mac)))
-        show { Enc3OneDeviceScreen(mac) }
-        waitForText("Safari on Mac")
-        compose.onNodeWithText(EncDeviceText.SHARED).assertExists()
-        compose.onNodeWithTag("enc3-one-remove").performClick()
-        waitForText(EncDeviceText.removeTitle("Safari on Mac"))
-        assertTrue(session.demoRevoked.isEmpty())
-        compose.onNodeWithTag("enc3-one-remove-confirm").performClick()
-        compose.waitUntil(10_000) { session.demoRevoked.isNotEmpty() }
-        assertEquals(listOf(mac), session.demoRevoked.toList())
-    }
-
-    @Test fun oneDeviceForThisDevice() {
-        Enc3Fixture.install(session, emptyMap())
-        session.demoEnc3Device(mine())
-        show { Enc3OneDeviceScreen(here) }
-        waitForText("Belfry on Pixel 8")
-        assertEquals(0, count("enc3-one-remove"))
-        assertEquals(0, count("enc3-one-earlier"))
-        compose.onNodeWithText(EncDeviceText.HERE_NOTE).assertExists()
     }
 
     @Test fun agentAccessAsksBeforeTurningOnAndFollowsTheList() {

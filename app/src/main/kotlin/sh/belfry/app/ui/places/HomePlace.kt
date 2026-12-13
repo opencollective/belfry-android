@@ -197,7 +197,7 @@ private fun guestHome(scope: androidx.compose.foundation.lazy.LazyListScope, now
             PlaceCard {
                 mine.forEachIndexed { i, g ->
                     if (i > 0) RowDivider()
-                    NavRow(g.glyph(world).icon(), g.name, g.about.replace(Regex("[*_`#>]"), "").takeIf { it.isNotBlank() }, { nav.openChannel(g.id) }, titleLoading = sh.belfry.app.ui.kit.rememberNameLoading(g.named))
+                    NavRow(g.glyph(world).icon(), g.name, g.about.replace(HOME_MD_STRIP, "").takeIf { it.isNotBlank() }, { nav.openChannel(g.id) }, titleLoading = sh.belfry.app.ui.kit.rememberNameLoading(g.named))
                 }
             }
         }
@@ -242,4 +242,6 @@ private fun Tile(icon: ImageVector, title: String, count: Int, sub: String, modi
         Text(sub, fontSize = 13.sp, color = c.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
+
+private val HOME_MD_STRIP = Regex("[*_`#>]")
 

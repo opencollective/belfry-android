@@ -184,6 +184,9 @@ fun MailThreadScreen(groupId: String, t: InboxThread, onClose: (() -> Unit)? = n
             }
         }
         if (locked) return@Column
+        var plusOpen by remember(t.id) { mutableStateOf(false) }
+        var recording by remember(t.id) { mutableStateOf(false) }
+        sh.belfry.app.ui.chat.RecordingBar(groupId, root = t.root?.ev)
         Hairline()
         Composer(
             composer,
@@ -194,8 +197,11 @@ fun MailThreadScreen(groupId: String, t: InboxThread, onClose: (() -> Unit)? = n
             },
             modifier = Modifier.navigationBarsPadding(),
             draftKey = ComposerDraft.thread(t.id),
+            onPlus = if (t.root != null) ({ plusOpen = true }) else null,
             groupId = groupId,
         )
+        if (plusOpen) t.root?.let { r -> sh.belfry.app.ui.chat.ThreadPlusSheet(groupId, r.ev, composer, onClose = { plusOpen = false }, onRecord = { recording = true }) }
+        if (recording) t.root?.let { r -> sh.belfry.app.ui.chat.RecorderSheet(groupId, root = r.ev) { recording = false } }
     }
     full?.let { m -> m.original?.let { FullMailSheet(m.subject, it) { full = null } } }
     compose?.let { open -> MailComposeSheet(groupId, t, open.draft) { compose = null } }

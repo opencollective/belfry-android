@@ -43,9 +43,11 @@ internal fun rememberChannelMark(groupId: String, m: Message, pending: OutboxIte
     val session = LocalSession.current
     val book by session.receiptBook.collectAsState()
     val receiptsOn by session.readReceipts.collectAsState()
+    val rootId = World.rootOf(m.ev)
+    val scoped = book["g:$groupId"]
     // receipts.md §2: the members' 38576 (a private group's 8576), "up to"; a reply follows its thread's entry
-    val got = remember(groupId, m.id, book, receiptsOn, world) {
-        sh.belfry.core.receipts.ReceiptPeople.group(world, groupId, m.at, World.rootOf(m.ev), book, myOff = !receiptsOn)
+    val got = remember(groupId, m.id, scoped, receiptsOn, world) {
+        sh.belfry.core.receipts.ReceiptPeople.group(world, groupId, m.at, rootId, book, myOff = !receiptsOn)
     }
     return MarkFacts(
         SendPlace.CHANNEL, waiting = pending != null, failed = pending?.status == OutboxStatus.FAILED || line?.retry == true,
@@ -62,7 +64,7 @@ internal fun channelWhat(world: World, groupId: String): String {
 
 /** The details of my channel message M (LOCAL_ID: its outbox item while it has one; null once it is gone). */
 internal fun channelDetails(session: Session, world: World, groupId: String, m: Message, localId: String?, facts: MarkFacts, online: Boolean, connection: String): SendDetails? {
-    val item = localId?.let { id -> session.store.outbox().firstOrNull { it.localId == id } }
+    val item = localId?.let { id -> session.store.getOutbox(id) }
     if (localId != null && item == null) return null // out (or discarded): its row shows the new mark
     val p = localId?.let { session.sendProgress(it) }
     val mark = SendMarks.of(facts)

@@ -375,6 +375,7 @@ internal fun ReplySheet(groupId: String, m: Message, card: Special.InboxCard, on
                 singleLine = false,
                 minLines = 5,
                 maxLines = 10,
+                autoFocus = true,
             )
             Gap(8)
             Muted("$first will receive exactly this. The thread stays inside the belfry.")
@@ -519,7 +520,7 @@ internal fun MailComposeSheet(groupId: String, t: InboxThread, draft: Message?, 
             Gap(8)
             BelfryTextField(
                 text, { text = it; if (draft == null) ReplyQueue.drafts[last.m.id] = it },
-                Modifier.fillMaxWidth().testTag("compose-text"), placeholder = "Write to $first…", singleLine = false, minLines = 6, maxLines = 14,
+                Modifier.fillMaxWidth().testTag("compose-text"), placeholder = "Write to $first…", singleLine = false, minLines = 6, maxLines = 14, autoFocus = true,
             )
             Text(
                 if (quoted) "Hide ${first}’s e-mail" else "··· ${first}’s e-mail",

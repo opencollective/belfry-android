@@ -15,8 +15,10 @@ fun World.isGuest(pubkey: String): Boolean = when (ctx.kinds[pubkey]) {
     else -> agentOwner(pubkey) == null && guestJoinsOf(pubkey).isNotEmpty()
 }
 
+private val WS_ACCESS = Regex("\\s+")
+
 /** An agent (a channel's guest, or a member's own), not a person. */
-fun World.isAgent(pubkey: String): Boolean = agentOwner(pubkey) != null || ctx.kinds[pubkey] == "agent" || groups.any { g -> guestJoins(g.id).any { it.pubkey == pubkey && it.agent } }
+fun World.isAgent(pubkey: String): Boolean = agentOwner(pubkey) != null || ctx.kinds[pubkey] == "agent" || pubkey in guestAgents
 
 /**
  * Whether PUBKEY can read channel G: an open channel is every member's (and its own guests'); a
@@ -46,7 +48,7 @@ fun World.kindLabel(pubkey: String): String? {
 fun World.inviteCandidates(query: String, limit: Int = 5): List<String> {
     val q = query.trim().lowercase()
     if (q.isEmpty()) return emptyList()
-    return people.filter { (_, name) -> name.lowercase().split(Regex("\\s+")).any { it.startsWith(q) } }.take(limit).map { it.first }
+    return people.filter { (_, name) -> name.lowercase().split(WS_ACCESS).any { it.startsWith(q) } }.take(limit).map { it.first }
 }
 
 /** The web chat's link to a channel, as a member invite carries it: https://chat.<domain>/#/c/<id>. */
