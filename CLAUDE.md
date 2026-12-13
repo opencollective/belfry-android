@@ -757,6 +757,27 @@ minSdk 26, JDK 17.
   (`core/model/ProfileLink.kt`, also `#/u/…`; `Links.InApp.Profile / Person`) open `Routes.user` → `ProfileByNameScreen`
   (`Session.findUsername`: profiles here, else NIP-05). Tests `PersonActivityTest`, `ProfilesTest`, pictures `ProfilesShotsTest`.
 
+- Outside messages (open-belfry/server docs/outside-messages.md, MSG-95…103; the web's outsidecore.ts / outside.ts / dm.ts at
+  chat 068f5a8; Messages canvas v75 messages/outside-*): someone on any Nostr app writes name@domain, the belfry hands it on as a
+  format-3 kind 14 BY THE BELFRY KEY with `outside-from` / `outside` / `outside-id`. Every rule and word in `core/dm/Outside.kt`.
+  **An `outside-from` counts only on a kind 14 whose author is the belfry key, read through format 3** (`takeEnc3Rumor` passes
+  `belfry`; Enc3 accepts a service copy only when the seal's signer is its author); anywhere else any outside tag = dropped
+  (`Outside.convOf` → ""). Never weaken that. The conversation is `x:<their hex key>`, text only; my answer is a kind 14 to the
+  belfry key with `outside-to` (+ `["outside","nip04"]` only when their newest came as NIP-04, + `e` = its outside-id), through
+  the outbox, format 3 only (never v1, never clear, never their key as a `p`). Ticks from the belfry's 7679 (r = rumor id,
+  `SendPlace.OUTSIDE`: one = the belfry took it, two = "Sent to their relays", never read, ! = `Outside.failWords(code)`).
+  ON only where belfry.json has `"outside": {"messages": true}` (`Community.outsideMessages`) and I'm a member, not a guest or
+  an agent (`OutsideService.here`); off = `Outside.View.OFF`: nothing of it shows anywhere. Requests (Accept / Delete / Block)
+  live in my `belfry:settings` `outside_people` (`ReceiptSettings.decideOutside`, merged per key: newer `at`, then blocked >
+  deleted > accepted; 2000 kept). `vectors/outside-requests.json` is the web's file byte for byte (sha256 pinned in
+  `OutsideRequestsVectorsTest`). Profiles / lookup / the switch only through the belfry's API (`net/OutsideApi.kt`; pictures
+  only from its `/api/v1/link-preview/image/` proxy, `Outside.picture`); never ask a relay or fetch anything outside. App
+  `ui/people/Outside.kt`: `BelfryLockButton` (`BelfryIcons.BelfryLock`, also on every e-mail header, MSG-103) + the plain
+  `BelfryLockSheet` (the path sketch is a draft for Xavier), `MessageRequestsRow` / `MessageRequestsScreen`
+  (`Routes.MESSAGE_REQUESTS`), `OutsideRequestBar` in place of the composer, `BlockOutsideSheet`, `OutsidePrivacy`; New
+  message's "On Nostr" row (`OutsideFound`). Not built: the bunker-link side. Demo: `Session.demoOutsideOn / demoOutside /
+  demoOutsideReport`. Tests `OutsideTest` (core and app), `OutsideRequestsVectorsTest`, pictures `OutsideShotsTest`.
+
 ## UI rules (the owner's, not negotiable)
 
 - Every button disables itself the moment it is tapped and shows progress until its work is done.
