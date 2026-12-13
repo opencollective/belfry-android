@@ -71,17 +71,19 @@ import sh.belfry.core.outbox.OutboxItem
 /** H is drawn as a private group in format 3 (the lock, the lines, the rules). */
 internal fun Session.groupLocked(h: String): Boolean = enc3View?.groupPrivate(h) == true
 
-/** The lock in a private group's header: opens Who can read this for the group. */
+/** The double lock in a private group's header (MSG-104): the e2e sheet, whose last row opens Who can read this. */
 @Composable
 fun GroupLock(groupId: String) {
     var open by remember { mutableStateOf(false) }
+    var sheet by remember { mutableStateOf(false) }
     Box(
-        Modifier.size(32.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button) { open = true }
+        Modifier.size(32.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button) { sheet = true }
             .semantics { contentDescription = GroupEncText.LOCK }.testTag("enc3-group-lock"),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(BelfryIcons.Lock, contentDescription = null, tint = Belfry.colors.text, modifier = Modifier.size(15.dp))
+        Icon(BelfryIcons.DoubleLock, contentDescription = null, tint = Belfry.colors.text, modifier = Modifier.size(17.dp))
     }
+    if (sheet) E2ELockSheet(onClose = { sheet = false }, onWho = { sheet = false; open = true })
     if (open) GroupWhoSheet(groupId) { open = false }
 }
 

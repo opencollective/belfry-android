@@ -39,5 +39,17 @@ class OutsideShotsTest : DemoShots() {
         requests()
         demoScreenShot("outside-block-confirm", act = { compose.onNodeWithTag("outside-block").performClick(); compose.waitForIdle() }) { ConversationScreen("x:$noor") }
     }
+    /** email/thread-lock-sheet: a channel's e-mail thread (Inbound e-mail v31). */
+    @Test fun teamMailLockSheet() {
+        val t = world.mailThreads(sh.belfry.core.engine.Demo.HELLO).list.first { it.subject == "Park cleaning on Saturday" }
+        demoScreenShot("email-thread-lock-sheet", act = { compose.onNodeWithTag("belfry-lock").performClick(); compose.waitForIdle() }) {
+            sh.belfry.app.ui.cards.MailThreadScreen(sh.belfry.core.engine.Demo.HELLO, t)
+        }
+    }
+    /** messages/email-lock-sheet: a member's own e-mail thread in Messages. */
+    @Test fun ownMailLockSheet() {
+        val mail = sh.belfry.core.mail.MailThreads.mailThreadOf("permits@cityhall.example", "Street party permit")
+        demoScreenShot("email-lock-sheet", act = { compose.onNodeWithTag("belfry-lock").performClick(); compose.waitForIdle() }) { ConversationScreen(mail) }
+    }
     @Test fun privacy() { session.demoOutsideOn(); demoShot("outside-privacy") { PrivacyScreen() } }
 }

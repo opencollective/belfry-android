@@ -78,6 +78,7 @@ class Enc3ScreensTest : DemoShots() {
         Enc3Fixture.install(session, mapOf(maya to DemoShots.NOW - 40 * 86400L))
         demoScreenShot("enc3-t-who", act = {
             compose.onNodeWithTag("enc3-lock").performClick()
+            compose.waitForIdle(); compose.onNodeWithTag("lock-sheet-who").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithText("Safari on Mac").fetchSemanticsNodes().isNotEmpty() }
         }) { ConversationScreen(maya) }
         compose.onNodeWithText(WhoText.TITLE).assertExists()
@@ -98,11 +99,29 @@ class Enc3ScreensTest : DemoShots() {
         compose.onNodeWithText(WhoText.HOW_1).assertExists()
     }
 
+    /** MSG-104 / messages/e2e-lock-sheet: the double lock opens the path first (the belfry can't read it), then Who can read it. */
+    @Test fun e2eLockOpensThePathFirst() {
+        Enc3Fixture.install(session, mapOf(maya to DemoShots.NOW - 40 * 86400L))
+        compose.setContent { sh.belfry.app.ui.theme.BelfryTheme { InDemo { ConversationScreen(maya) } } }
+        compose.waitForIdle()
+        compose.onNodeWithTag("enc3-lock").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("lock-sheet-e2e").assertExists()
+        compose.onNodeWithText("End-to-end encrypted").assertExists()
+        assertEquals(1, count("lock-pill-cant"))
+        assertEquals(0, count("lock-pill-reads"))
+        assertEquals(0, count("enc3-who-sheet"))
+        compose.onNodeWithTag("lock-sheet-who").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Safari on Mac").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(WhoText.TITLE).assertExists()
+    }
+
     /** My agent, when it reads (a reader on my list), is among my devices. */
     @Test fun whoCanReadShowsMyAgent() {
         Enc3Fixture.install(session, mapOf(maya to DemoShots.NOW - 40 * 86400L), agent = Demo.wren.pubkey)
         demoScreenShot("enc3-t-agent", act = {
             compose.onNodeWithTag("enc3-lock").performClick()
+            compose.waitForIdle(); compose.onNodeWithTag("lock-sheet-who").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithText("Safari on Mac").fetchSemanticsNodes().isNotEmpty() }
         }) { ConversationScreen(maya) }
         assertEquals(1, count("enc3-who-agent"))
@@ -121,9 +140,10 @@ class Enc3ScreensTest : DemoShots() {
             compose.waitForIdle()
         }) { ConversationScreen(mail) }
         assertEquals(0, count("enc3-lock"))
-        assertEquals(1, count("belfry-lock-sheet"))
+        assertEquals(1, count("lock-sheet-mail_own"))
         assertEquals(0, count("enc3-who-other"))
-        compose.onNodeWithText(sh.belfry.core.dm.Outside.LOCK_MAIL[0]).assertExists()
+        compose.onNodeWithTag("lock-sheet-mail_own").assertExists()
+        compose.onNodeWithText("Like any e-mail, it's not end-to-end encrypted.").assertExists()
     }
 
     /** A held message's Try again asks part 3 to decide it again (Session.retryHeldDms). */

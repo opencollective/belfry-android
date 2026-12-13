@@ -23,6 +23,7 @@ class Enc3GroupsShotsTest : DemoShots() {
 
     private fun openWho(wait: String) {
         compose.onNodeWithContentDescription(GroupEncText.LOCK).performClick()
+        compose.waitForIdle(); compose.onNodeWithTag("lock-sheet-who").performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithText(wait, substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
     }

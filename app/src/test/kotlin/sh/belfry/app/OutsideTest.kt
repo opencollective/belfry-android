@@ -100,7 +100,9 @@ class OutsideTest : DemoShots() {
         show { ConversationScreen(conv) }
         compose.onNodeWithTag("belfry-lock").performClick()
         compose.waitForIdle()
-        compose.onNodeWithTag("belfry-lock-sheet").assertExists()
+        compose.onNodeWithTag("lock-sheet-outside").assertExists()
+        compose.onNodeWithText("Holds your Nostr key.", substring = true, useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("lock-stop-hot").assertExists()
         compose.onNodeWithText(Outside.LOCK_TITLE, useUnmergedTree = true).assertExists()
     }
 

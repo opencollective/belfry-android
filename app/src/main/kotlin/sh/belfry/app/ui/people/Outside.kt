@@ -1,6 +1,9 @@
 package sh.belfry.app.ui.people
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +35,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -63,6 +67,7 @@ import sh.belfry.app.ui.nav.Routes
 import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.dm.DmThread
 import sh.belfry.core.dm.Outside
+import sh.belfry.core.model.LockPath
 import sh.belfry.core.net.OutsideSwitch
 
 // Outside messages (docs/outside-messages.md; MSG-95…103; Messages canvas v75 boards messages/outside-*): someone on any
@@ -90,7 +95,7 @@ internal fun OutsideFace(pk: String, size: Dp = 44.dp) {
 
 /**
  * The through-the-belfry lock (MSG-98, MSG-103): only an icon next to the correspondent's name (an outside person, an
- * e-mail thread), never the end-to-end lock, no extra line, no chip. A tap explains it ([BelfryLockSheet]).
+ * e-mail thread), never the end-to-end lock, no extra line, no chip. A tap explains it ([LockPathSheet]).
  */
 @Composable
 internal fun BelfryLockButton(onClick: () -> Unit) {
@@ -99,38 +104,160 @@ internal fun BelfryLockButton(onClick: () -> Unit) {
             .semantics { contentDescription = Outside.LOCK_LABEL }.testTag("belfry-lock"),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(BelfryIcons.BelfryLock, contentDescription = null, tint = Belfry.colors.text, modifier = Modifier.size(16.dp))
+        Icon(BelfryIcons.Lock, contentDescription = null, tint = Belfry.colors.text, modifier = Modifier.size(16.dp))
     }
 }
 
 /**
- * "Through your belfry": the plain sheet with the approved words (the web's BelfryLockSheet). The path sketch (board
- * messages/outside-lock-sheet) is a draft for Xavier: it comes once he has picked still or animated.
+ * The lock sheet (APPROVED 14 Dec, still; Messages v78 messages/outside-lock-sheet, e2e-lock-sheet; Inbound e-mail v31
+ * email/thread-lock-sheet, messages/email-lock-sheet): one title, the path from them to you, two short lines. Each stop
+ * says who can read it in a pill with an eye (words and icon, never colour alone: e-ink); a small lock on each stretch.
+ * Rules and words: core `LockPath`.
  */
 @Composable
-internal fun BelfryLockSheet(sub: String, lines: List<String>, onClose: () -> Unit) {
+internal fun LockPathSheet(sheet: LockPath.Sheet, onClose: () -> Unit, onWho: (() -> Unit)? = null) {
     val c = Belfry.colors
     BelfrySheet(onDismiss = onClose) {
-        Column(Modifier.fillMaxWidth().testTag("belfry-lock-sheet"), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(BelfryIcons.BelfryLock, contentDescription = null, tint = c.text, modifier = Modifier.size(28.dp))
-            Spacer(Modifier.height(10.dp))
-            Text(Outside.LOCK_TITLE, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.text)
-            Text(sub, fontSize = 14.sp, color = c.muted, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
-            for (l in lines) Text(l, fontSize = 15.sp, lineHeight = 21.sp, color = c.text, modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp))
-            Spacer(Modifier.height(6.dp))
-            BusyButton("OK", onClick = { onClose() }, modifier = Modifier.fillMaxWidth())
+        Column(
+            Modifier.fillMaxWidth().testTag("lock-sheet-${sheet.kind.name.lowercase()}").semantics(mergeDescendants = false) {},
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(if (sheet.kind == LockPath.Kind.E2E) BelfryIcons.DoubleLock else BelfryIcons.Lock, contentDescription = null, tint = c.text, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.height(8.dp))
+            Text(sheet.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = c.text, modifier = Modifier.semantics { heading() })
+            Spacer(Modifier.height(18.dp))
+            Column(Modifier.fillMaxWidth()) {
+                sheet.stops.forEachIndexed { i, st ->
+                    PathStop(st)
+                    sheet.edges.getOrNull(i)?.let { PathEdge(it) }
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            Text(sheet.line, fontSize = 16.sp, lineHeight = 22.sp, color = c.text, modifier = Modifier.fillMaxWidth().testTag("lock-sheet-line"))
+            sheet.line2?.let { Text(it, fontSize = 16.sp, lineHeight = 22.sp, color = c.muted, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) }
+            // messages/e2e-lock-sheet (v79): one list row to the who-can-read screen (Encrypted canvas part 4)
+            if (onWho != null) {
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surface).clickable(role = Role.Button, onClick = onWho)
+                        .padding(horizontal = 14.dp, vertical = 14.dp).testTag("lock-sheet-who"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(BelfryIcons.Devices, contentDescription = null, tint = c.text, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text(LockPath.SEE_WHO, fontSize = 16.sp, color = c.text, modifier = Modifier.weight(1f))
+                    Icon(BelfryIcons.Chevron, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
+                }
+            }
+            Spacer(Modifier.height(12.dp))
         }
     }
 }
 
-/** The lock of an outside conversation with NAME. */
-@Composable
-internal fun OutsideLockSheet(name: String, onClose: () -> Unit) = BelfryLockSheet(Outside.lockNostrSub(name), Outside.LOCK_NOSTR, onClose)
+private fun glyph(g: LockPath.Glyph) = when (g) {
+    LockPath.Glyph.PHONE -> BelfryIcons.Phone
+    LockPath.Glyph.RELAYS -> BelfryIcons.Globe
+    LockPath.Glyph.BELFRY -> BelfryIcons.Bell
+    LockPath.Glyph.DEVICES -> BelfryIcons.Devices
+    LockPath.Glyph.MAIL -> BelfryIcons.Mail
+}
 
-/** The lock of an e-mail thread with NAME at ADDRESS; TEAM: a channel's shared inbox (its comments stay inside). */
+/** The stops' 36 dp circles line up; a stretch's dashed line and lock sit under their centre. */
+private val STOP_CIRCLE = 36.dp
+
 @Composable
-internal fun MailLockSheet(name: String, address: String?, team: Boolean = false, onClose: () -> Unit) =
-    BelfryLockSheet(Outside.lockMailSub(name, address), Outside.LOCK_MAIL + (if (team) listOf(Outside.LOCK_MAIL_TEAM) else emptyList()), onClose)
+private fun PathStop(st: LockPath.Stop) {
+    val c = Belfry.colors
+    val hotBg = if (c.isDark) Color(0xFF2B2016) else Color(0xFFFFF3E4)
+    val hotLine = if (c.isDark) Color(0xFFB07A34) else Color(0xFFF0B868)
+    val frame = if (st.hot) Modifier.clip(RoundedCornerShape(14.dp)).background(hotBg).border(1.5.dp, hotLine, RoundedCornerShape(14.dp)) else Modifier
+    Row(
+        Modifier.fillMaxWidth().then(frame).padding(horizontal = 10.dp, vertical = 10.dp).testTag(if (st.hot) "lock-stop-hot" else "lock-stop"),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Box(Modifier.size(STOP_CIRCLE).clip(CircleShape).background(if (st.hot) c.bg else c.surface), contentAlignment = Alignment.Center) {
+            Icon(glyph(st.glyph), contentDescription = null, tint = c.text, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f).padding(top = 6.dp)) {
+            Text(st.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.text)
+            if (st.key != null || st.sub != null) {
+                Text(
+                    androidx.compose.ui.text.buildAnnotatedString {
+                        st.key?.let { k ->
+                            appendInlineContent("key", "key")
+                            withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.SemiBold, color = c.text)) { append(k) }
+                            append(" ")
+                        }
+                        st.sub?.let { append(it) }
+                    },
+                    inlineContent = mapOf(
+                        "key" to androidx.compose.foundation.text.InlineTextContent(
+                            androidx.compose.ui.text.Placeholder(20.sp, 15.sp, androidx.compose.ui.text.PlaceholderVerticalAlign.Center),
+                        ) { Icon(BelfryIcons.Key, contentDescription = null, tint = c.text) },
+                    ),
+                    fontSize = 15.sp, lineHeight = 20.sp, color = c.muted, modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            st.pill?.let { ReadPill(it) }
+        }
+    }
+}
+
+/** Who can read it at a stop: green with a struck eye, orange with an eye (words + icon). */
+@Composable
+private fun ReadPill(p: LockPath.Pill) {
+    val c = Belfry.colors
+    val (bg, fg) = when {
+        !p.reads && c.isDark -> Color(0xFF14321F) to Color(0xFF86D9A0)
+        !p.reads -> Color(0xFFE3F4E8) to Color(0xFF1B6B33)
+        c.isDark -> Color(0xFF3A2914) to Color(0xFFF2B65E)
+        else -> Color(0xFFFDE8CC) to Color(0xFF8F4E00)
+    }
+    Row(
+        Modifier.padding(top = 6.dp).clip(RoundedCornerShape(8.dp)).background(bg).padding(horizontal = 8.dp, vertical = 3.dp)
+            .testTag(if (p.reads) "lock-pill-reads" else "lock-pill-cant"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(if (p.reads) BelfryIcons.Eye else BelfryIcons.EyeOff, contentDescription = null, tint = fg, modifier = Modifier.size(15.dp))
+        Spacer(Modifier.width(5.dp))
+        Text(p.words, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = fg)
+    }
+}
+
+/** A stretch between two stops: a dashed line with a small lock under the circles' centre, and how it travels. */
+@Composable
+private fun PathEdge(words: String) {
+    val c = Belfry.colors
+    Row(Modifier.fillMaxWidth().padding(start = 10.dp).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(STOP_CIRCLE).fillMaxHeight(), contentAlignment = Alignment.Center) {
+            androidx.compose.foundation.Canvas(Modifier.width(2.dp).fillMaxHeight()) {
+                drawLine(
+                    c.faint, androidx.compose.ui.geometry.Offset(size.width / 2, 0f), androidx.compose.ui.geometry.Offset(size.width / 2, size.height),
+                    strokeWidth = size.width, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6f, 6f)),
+                )
+            }
+            Box(Modifier.background(Belfry.colors.bg).padding(vertical = 2.dp)) {
+                Icon(BelfryIcons.Lock, contentDescription = null, tint = c.muted, modifier = Modifier.size(16.dp))
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(words, fontSize = 14.sp, color = c.muted)
+    }
+}
+
+/** The end-to-end lock (a member conversation, a private group, Notes): the path, then "See who can read it ›" (ONWHO). */
+@Composable
+internal fun E2ELockSheet(onClose: () -> Unit, onWho: () -> Unit) = LockPathSheet(LockPath.of(LockPath.Kind.E2E, communityName()), onClose, onWho)
+
+/** The lock of an outside conversation. */
+@Composable
+internal fun OutsideLockSheet(onClose: () -> Unit) = LockPathSheet(LockPath.of(LockPath.Kind.OUTSIDE, communityName()), onClose)
+
+/** The lock of an e-mail thread: a member's own (Messages), or TEAM, a channel's shared inbox CHANNEL. */
+@Composable
+internal fun MailLockSheet(team: Boolean = false, channel: String? = null, onClose: () -> Unit) =
+    LockPathSheet(LockPath.of(if (team) LockPath.Kind.MAIL_TEAM else LockPath.Kind.MAIL_OWN, communityName(), channel), onClose)
 
 /** messages/outside-requests-row: at the top of Messages while requests wait. */
 @Composable

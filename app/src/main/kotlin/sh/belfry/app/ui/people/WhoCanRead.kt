@@ -63,7 +63,7 @@ internal fun Enc3View.locks(conv: String, mail: Boolean, newMail: Boolean): Bool
     else -> encrypted(conv)
 }
 
-/** The lock next to the conversation's name (never in the Messages list): opens Who can read this. */
+/** The end-to-end lock next to the conversation's name (never in the Messages list; MSG-104 double lock): opens the e2e sheet. */
 @Composable
 internal fun Enc3Lock(onClick: () -> Unit) {
     Box(
@@ -75,7 +75,7 @@ internal fun Enc3Lock(onClick: () -> Unit) {
             .testTag("enc3-lock"),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(BelfryIcons.Lock, contentDescription = null, tint = Belfry.colors.text, modifier = Modifier.size(16.dp))
+        Icon(BelfryIcons.DoubleLock, contentDescription = null, tint = Belfry.colors.text, modifier = Modifier.size(18.dp))
     }
 }
 

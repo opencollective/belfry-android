@@ -186,21 +186,11 @@ object Outside {
     fun blockTitle(name: String) = "Block $name?"
     fun blockText(name: String) = "You won’t see messages from $name. They aren’t told."
 
-    // the lock (MSG-98, MSG-103): the plain sheet with the approved words; the path sketch waits for Xavier
+    // the lock (MSG-98, MSG-103); its sheet is the path sketch, core/model/LockPath.kt
     const val LOCK_TITLE = "Through your belfry"
     const val LOCK_LABEL = "Through your belfry: how this conversation travels"
-    fun lockNostrSub(name: String) = "Conversation with $name"
-    fun lockMailSub(name: String, address: String?) = "E-mail with $name" + (if (address != null && address.isNotEmpty() && address != name) " ($address)" else "")
-    val LOCK_NOSTR = listOf(
-        "These messages travel in the standard Nostr format. Your belfry receives them, encrypts them for your devices at once and keeps no readable copy.",
-        "Their app and relays are outside your belfry.",
-        "Read receipts and typing are not sent outside.",
-    )
-    val LOCK_MAIL = listOf(
-        "Like any e-mail, it is encrypted on the way, and your belfry’s server can read it as it passes.",
-        "Their mail server is outside your belfry.",
-    )
-    const val LOCK_MAIL_TEAM = "Comments for the team never leave the belfry."
+    /** An outside conversation with no message yet (New message): where it goes. */
+    const val NEW_THREAD = "Their app and relays are outside your belfry. Read receipts and typing are not sent outside."
 
     // Me › Privacy (messages/outside-privacy)
     fun privacyTitle(community: String) = "Outside $community"

@@ -31,12 +31,18 @@ class Enc3ScreensShotsTest : DemoShots() {
 
     private fun openWho() {
         compose.onNodeWithTag("enc3-lock").performClick()
+        compose.waitForIdle(); compose.onNodeWithTag("lock-sheet-who").performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Safari on Mac").fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
     }
 
     /** encrypted/list: no lock in the list, Notes to myself first. */
     @Test fun list() { everything(); demoShot("enc3-list") { MessagesScreen() } }
+    /** messages/e2e-lock-sheet (Messages v79, MSG-104): the double lock's sheet, with "See who can read it ›". */
+    @Test fun e2eLockSheet() {
+        everything()
+        demoScreenShot("e2e-lock-sheet", act = { compose.onNodeWithTag("enc3-lock").performClick(); compose.waitForIdle() }) { ConversationScreen(maya) }
+    }
 
     /** encrypted/conversation: the lock next to the name. */
     @Test fun conversation() { everything(); demoShot("enc3-conversation") { ConversationScreen(maya) } }
@@ -59,7 +65,7 @@ class Enc3ScreensShotsTest : DemoShots() {
     /** This device has no list yet. */
     @Test fun whoNotSetUp() {
         Enc3Fixture.install(session, mapOf(maya to long), setUp = false)
-        demoScreenShot("enc3-who-not-set-up", act = { compose.onNodeWithTag("enc3-lock").performClick(); compose.waitForIdle() }) { ConversationScreen(maya) }
+        demoScreenShot("enc3-who-not-set-up", act = { compose.onNodeWithTag("enc3-lock").performClick(); compose.waitForIdle(); compose.onNodeWithTag("lock-sheet-who").performClick(); compose.waitForIdle() }) { ConversationScreen(maya) }
     }
 
     private fun fetching(): List<Dm> {

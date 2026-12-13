@@ -123,11 +123,37 @@ object BelfryIcons {
     /** A sheet of paper with lines: Notes to myself. */
     val Note by lazy { icon("note", "M6 3h9l4 4v14H6z", "M15 3v4h4", "M9 12h6M9 16h4") }
     /**
-     * Through the belfry (MSG-98, MSG-103): a FILLED lock with the belfry's shape cut out of it, never the end-to-end
-     * [Lock]: an outside Nostr conversation and an e-mail thread (the web's BelfryLock, chat 4b62c61).
+     * End-to-end (MSG-104, Messages board messages/lock-shapes, approved 14 Dec): two locks, the back one cut where the front
+     * one sits (no fill, so it reads in dark and on e-ink). Every member conversation's header lock and the who-can-read
+     * entry; through the belfry (outside Nostr, e-mail) is the plain [Lock].
      */
-    val BelfryLock by lazy { icon("belfry-lock", P(rect(5f, 11f, 14f, 9f, 2f) + "M12 13.2l3.2 1.9v3.2H8.8v-3.2Z", filled = true, evenOdd = true), P("M8 11V8a4 4 0 0 1 8 0v3")) }
+    val DoubleLock by lazy {
+        // the back lock, clipped to everything but the front lock and a band around its shackle (the board's mask)
+        val clip = "M0 0H24V24H0Z" +
+            "M9 11.5V23.5H24V11.5Z" +
+            "M11.1 11.5H15.5V10.5A1 1 0 0 1 17.5 10.5V11.5H21.9V10.5A5.4 5.4 0 0 0 11.1 10.5Z"
+        val b = ImageVector.Builder(name = "double lock", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+        fun stroke(d: String) = b.addPath(
+            pathData = addPathNodes(d), fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 1.9f,
+            strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
+        )
+        b.addGroup(name = "back", clipPathData = addPathNodes(clip))
+        stroke(rect(1.5f, 7.5f, 10f, 8f, 1.7f)); stroke("M4 7.5V5.5a2.5 2.5 0 0 1 5 0v2")
+        b.clearGroup()
+        stroke(rect(10.5f, 13f, 12f, 9f, 1.8f)); stroke("M13.3 13v-2.5a3.2 3.2 0 0 1 6.4 0V13")
+        b.build()
+    }
     val Retry by lazy { icon("retry", "M20 12a8 8 0 1 1-2.6-5.9", "M20 4v5h-5") }
+    // the lock sheets' path sketch (Messages v78 messages/outside-lock-sheet, e2e-lock-sheet; Inbound e-mail v31)
+    /** A laptop and a phone: someone's devices. */
+    val Devices by lazy { icon("devices", rect(2f, 5f, 13.5f, 9.5f, 1.5f), "M1 17.5h15", rect(17f, 8f, 5.5f, 11f, 1.3f)) }
+    private const val EYE = "M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"
+    /** Can read it. */
+    val Eye by lazy { icon("eye", EYE, circle(12f, 12f, 3f)) }
+    /** Can't read it. */
+    val EyeOff by lazy { icon("eye off", EYE, circle(12f, 12f, 3f), "M4 4l16 16") }
+    /** Holds your Nostr key. */
+    val Key by lazy { icon("key", circle(7.5f, 12f, 3.5f), "M11 12h10M18 12v3M15 12v2") }
 
     /** Every icon with its name, for the kit gallery. */
     val all: List<Pair<String, ImageVector>> by lazy {
@@ -140,7 +166,7 @@ object BelfryIcons {
             "down" to ChevronDown, "back" to Back, "more" to More, "inbox" to Inbox, "upload" to Upload, "shield" to Shield,
             "at" to At, "globe" to Globe, "react" to SmilePlus, "logout" to Logout, "lock" to Lock, "clock" to Clock,
             "retry" to Retry, "unlock" to Unlock, "phone" to Phone, "tablet" to Tablet, "computer" to Computer, "note" to Note,
-            "belfry lock" to BelfryLock,
+            "double lock" to DoubleLock, "devices" to Devices, "eye" to Eye, "eye off" to EyeOff, "key" to Key,
         )
     }
 }

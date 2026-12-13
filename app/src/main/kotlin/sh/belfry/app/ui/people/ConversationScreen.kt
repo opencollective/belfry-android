@@ -148,6 +148,8 @@ fun ConversationScreen(conv: String) {
     val enc3Lock = enc3?.locks(conv, mail, newMail) == true
     val firstEnc = if (enc3 != null && !mail) enc3.firstKeyAt(conv) else null
     var whoOpen by remember(conv) { mutableStateOf(false) }
+    // MSG-104 / messages/e2e-lock-sheet: the end-to-end lock opens the path first; its last row opens Who can read this
+    var e2eOpen by remember(conv) { mutableStateOf(false) }
     // Notes to myself on a format-3 belfry (Xavier, Encrypted canvas v33 encrypted/notes-self): "Encrypted for your N
     // devices" under the name, N = the devices on my current list (not my agent); null while this device has no list
     val notesDevices: Int? = if (toSelf && format3) enc3?.mine()?.devices?.size?.takeIf { it > 0 } else null
@@ -231,7 +233,7 @@ fun ConversationScreen(conv: String) {
             // MSG-103: everything through the belfry (an outside person, an e-mail thread) carries the one belfry lock
             leading = if (outside) ({ OutsideFace(outsideKey, 34.dp) }) else null,
             titleMark = if (outside || mail) ({ BelfryLockButton { lockOpen = true } })
-            else if (enc3Lock) ({ Enc3Lock { whoOpen = !whoOpen } })
+            else if (enc3Lock) ({ Enc3Lock { if (whoOpen) whoOpen = false else e2eOpen = true } })
             else if (!format3 && (seal != null || (!newMail && (sealState.earlierLocked || sealState.waitingKeys)))) ({ SealLock { nav.go(Routes.encryption(conv)) } }) else null,
             actions = {
                 if (mail && !newMail) IconAction(BelfryIcons.Plus, "New e-mail to $who", { nav.go(Routes.conversation("m:$address")) })
@@ -240,13 +242,13 @@ fun ConversationScreen(conv: String) {
         // Notes to myself (docs/one-shape.md, SPEC 19.66): the screen starts with one fixed line; the lock and the
         // "nobody else" sentence only when sealed
         // on format 3 the header's subline says it (encrypted/notes-self); the fixed line stays for version 1
-        if (toSelf && notesDevices == null) NotesLine(sealed = enc3Lock || (seal != null && !format3)) { if (enc3Lock) whoOpen = true else nav.go(Routes.encryption(conv)) }
+        if (toSelf && notesDevices == null) NotesLine(sealed = enc3Lock || (seal != null && !format3)) { if (enc3Lock) e2eOpen = true else nav.go(Routes.encryption(conv)) }
         if (rows.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 EmptyState(
                     if (mail) "A new e-mail to $address" else if (toSelf) sh.belfry.core.model.Notes.TITLE else "No messages yet",
                     text = if (outside) {
-                        sh.belfry.core.dm.Outside.LOCK_NOSTR[1]
+                        sh.belfry.core.dm.Outside.NEW_THREAD
                     } else if (mail) {
                         "Its subject names the thread. It goes out from ${world.myAddress ?: "your address here"}; answers land in the thread."
                     } else if (toSelf) {
@@ -361,10 +363,11 @@ fun ConversationScreen(conv: String) {
             typingPlace = if (mail || toSelf || outside) null else sh.belfry.core.typing.TypingPlace.dm(conv),
         )
         if (lockOpen) {
-            if (outside) OutsideLockSheet(title) { lockOpen = false } else MailLockSheet(who, address) { lockOpen = false }
+            if (outside) OutsideLockSheet { lockOpen = false } else MailLockSheet { lockOpen = false }
         }
         if (plusOpen) DmPlusSheet(conv, composer, onClose = { plusOpen = false }, onRecord = { recording = true })
         if (recording) DmRecorderSheet(conv) { recording = false }
+        if (e2eOpen) E2ELockSheet(onClose = { e2eOpen = false }, onWho = { e2eOpen = false; whoOpen = true })
         if (whoOpen && enc3Lock && !beside) WhoCanReadSheet(conv) { whoOpen = false }
     }
     // encrypted/laptop-who: beside the conversation when the window has room for both
