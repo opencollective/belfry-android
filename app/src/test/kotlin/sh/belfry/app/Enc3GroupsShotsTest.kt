@@ -2,6 +2,7 @@ package sh.belfry.app
 
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import org.junit.Test
 import sh.belfry.app.ui.chat.ChannelScreen
