@@ -61,6 +61,16 @@ class PushTest {
         }
     }
 
+    /** CH-101 (server ff57680): a mention in a to-do comment opens the to-do, not the channel; its event is the comment. */
+    @Test
+    fun aMentionInATodoCommentOpensTheTodo() {
+        val todo = "7".repeat(64)
+        val note = PushNote("mention", domain, "#garden", "Ana on a to-do: hi", "garden", "8".repeat(64), "https://chat.$domain/#/c/garden/todo/$todo")
+        assertEquals(PushOpen.Todo("garden", todo), Push.target(note, domain))
+        // never anything else than a to-do id there
+        assertEquals(PushOpen.Home, Push.target(note.copy(url = "https://chat.$domain/#/c/garden/todo/nope"), domain))
+    }
+
     @Test
     fun myOwnDmCopyAndAnOpenConversationStayQuiet() {
         val cases = (v["quiet"] as JsonArray).map { it as JsonObject }

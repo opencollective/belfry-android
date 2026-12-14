@@ -314,6 +314,7 @@ private fun PushOpener(state: AppState, shell: ShellState) {
             // Pass the raw id too: ChannelScreen / ThreadScreen resolve session.messageIdFor() reactively as 8572s decrypt
             is PushOpen.Channel -> nav.openChannel(open.channel, open.message?.let { session.messageIdFor(it) })
             is PushOpen.Thread -> { nav.openChannel(open.channel); nav.go(Routes.thread(open.channel, session.messageIdFor(open.root))) }
+            is PushOpen.Todo -> { nav.openChannel(open.channel); nav.go(Routes.todo(open.channel, open.task)) }
             PushOpen.Dms -> { shell.place = ShellState.Place.MESSAGES; nav.openChannelRoot() }
             PushOpen.Home -> { shell.place = ShellState.Place.HOME; nav.openChannelRoot() }
         }

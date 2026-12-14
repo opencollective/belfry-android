@@ -44,6 +44,8 @@ sealed interface PushOpen {
     data class Channel(val channel: String, val message: String?) : PushOpen
     /** A thread reply: its thread (`#/c/<id>/thread/<root id>`). */
     data class Thread(val channel: String, val root: String) : PushOpen
+    /** A mention in a to-do comment (CH-101, server ff57680): the to-do's screen, never the channel (`#/c/<id>/todo/<to-do id>`). */
+    data class Todo(val channel: String, val task: String) : PushOpen
     data object Dms : PushOpen
     data object Home : PushOpen
 }
@@ -93,13 +95,14 @@ object Push {
     private val ID = "[A-Za-z0-9_.-]{1,64}"
     private val TO_MESSAGE = Regex("^/c/($ID)/m/([0-9a-f]{64})$")
     private val TO_THREAD = Regex("^/c/($ID)/thread/([0-9a-f]{64})$")
+    private val TO_TODO = Regex("^/c/($ID)/todo/([0-9a-f]{64})$")
     private val TO_CHANNEL = Regex("^/c/($ID)/?$")
 
     /**
      * Where a tap goes. The url is never opened as such: its host must be `chat.<domain>` of the
      * belfry I am signed in to (and the payload's domain that belfry); then only these fragments
      * count, read as ids: `#/c/<id>/m/<event>` (the channel at the message), `#/c/<id>/thread/<root>`
-     * (a thread reply's thread), `#/c/<id>` (the channel), `#/dm` (Messages). Anything else: home.
+     * (a thread reply's thread), `#/c/<id>/todo/<to-do id>` (a mention in a to-do comment: the to-do), `#/c/<id>` (the channel), `#/dm` (Messages). Anything else: home.
      */
     fun target(note: PushNote, signedInDomain: String): PushOpen {
         val d = signedInDomain.lowercase()
@@ -109,6 +112,7 @@ object Push {
         val frag = uri.rawFragment ?: return PushOpen.Home
         if (frag == "/dm" || frag.startsWith("/dm/")) return PushOpen.Dms
         TO_THREAD.matchEntire(frag)?.let { return PushOpen.Thread(it.groupValues[1], it.groupValues[2]) }
+        TO_TODO.matchEntire(frag)?.let { return PushOpen.Todo(it.groupValues[1], it.groupValues[2]) }
         TO_MESSAGE.matchEntire(frag)?.let { return PushOpen.Channel(it.groupValues[1], it.groupValues[2]) }
         TO_CHANNEL.matchEntire(frag)?.let { return PushOpen.Channel(it.groupValues[1], null) }
         return PushOpen.Home

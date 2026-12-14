@@ -274,6 +274,7 @@ object AndroidPush {
             when (open) {
                 is PushOpen.Channel -> { putExtra(EXTRA_KIND, "channel"); putExtra(EXTRA_CHANNEL, open.channel); open.message?.let { putExtra(EXTRA_MESSAGE, it) } }
                 is PushOpen.Thread -> { putExtra(EXTRA_KIND, "thread"); putExtra(EXTRA_CHANNEL, open.channel); putExtra(EXTRA_MESSAGE, open.root) }
+                is PushOpen.Todo -> { putExtra(EXTRA_KIND, "todo"); putExtra(EXTRA_CHANNEL, open.channel); putExtra(EXTRA_MESSAGE, open.task) }
                 PushOpen.Dms -> putExtra(EXTRA_KIND, "dms")
                 PushOpen.Home -> putExtra(EXTRA_KIND, "home")
             }
@@ -332,6 +333,11 @@ object AndroidPush {
                 val ch = intent.getStringExtra(EXTRA_CHANNEL)?.takeIf { Regex("^[A-Za-z0-9_.-]{1,64}$").matches(it) } ?: return PushOpen.Home
                 val root = intent.getStringExtra(EXTRA_MESSAGE)?.takeIf { Regex("^[0-9a-f]{64}$").matches(it) } ?: return PushOpen.Channel(ch, null)
                 PushOpen.Thread(ch, root)
+            }
+            "todo" -> {
+                val ch = intent.getStringExtra(EXTRA_CHANNEL)?.takeIf { Regex("^[A-Za-z0-9_.-]{1,64}$").matches(it) } ?: return PushOpen.Home
+                val task = intent.getStringExtra(EXTRA_MESSAGE)?.takeIf { Regex("^[0-9a-f]{64}$").matches(it) } ?: return PushOpen.Channel(ch, null)
+                PushOpen.Todo(ch, task)
             }
             "dms" -> PushOpen.Dms
             else -> PushOpen.Home
