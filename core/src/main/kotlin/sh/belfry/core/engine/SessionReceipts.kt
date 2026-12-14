@@ -98,6 +98,17 @@ internal class SessionReceipts(
     /** I read in a channel or a thread of GROUP_ID. */
     fun readGroup(groupId: String) { if (recentFromOthers(groupId)) groupWriter.changed(groupId) }
 
+    /** Notes, up to AT, was on THIS device's screen (never from the synced read state; MSG-106, the lead 2026-12-14). */
+    @Volatile private var notesShown: Long = store.get(K_NOTES_SHOWN)?.toLongOrNull() ?: 0L
+    private val shownStore = store
+
+    fun shownHere(conv: String, at: Long) {
+        if (conv != host.dms().notesConv || at <= notesShown) return
+        notesShown = at
+        shownStore.set(K_NOTES_SHOWN, at.toString())
+        dmWriter.changed(conv)
+    }
+
     /** I read conversation CONV. */
     fun readConv(conv: String) { if (!MailThreads.isMail(conv)) dmWriter.changed(conv) }
 
@@ -150,9 +161,10 @@ internal class SessionReceipts(
         val theirs = answerable(s, conv)
         val delivered = theirs.maxOfOrNull { it.at } ?: return null
         if (delivered < clock() - WEEK) return null
-        // Notes: my own devices, so the Read receipts setting does not apply (receipts.md §3)
+        // Notes: my own devices, so the Read receipts setting does not apply (receipts.md §3); and read only up to what
+        // THIS device showed, never a mark synced from the device that wrote it (the lead, 2026-12-14)
         val readVal = if (!notes && !settings.readReceipts.value) ReadValue.Off else {
-            val mark = host.read().readUpTo('d', conv, clock())
+            val mark = if (notes) notesShown else host.read().readUpTo('d', conv, clock())
             ReadValue.At(theirs.filter { it.at <= mark }.maxOfOrNull { it.at } ?: 0L)
         }
         val now = Receipt(delivered, readVal)
@@ -176,6 +188,7 @@ internal class SessionReceipts(
     companion object {
         const val K_SENT_GROUPS = "receipts-sent-groups"
         const val K_SENT_DMS = "receipts-sent-dms"
+        const val K_NOTES_SHOWN = "receipts-notes-shown"
         const val WEEK = 7 * 86400L
     }
 }

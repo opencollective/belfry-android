@@ -1131,6 +1131,7 @@ class Session(
         dm.setReadState(readSync.state.value)
         readSync.onChange = { dm.setReadState(it) }
         dm.onRead = { conv, at -> readSync.mark('d', conv, at); receipts.readConv(conv) }
+        dm.onShown = { conv, at -> receipts.shownHere(conv, at) }
         receipts = SessionReceipts(store, scope, me, clock, ReceiptHost(), SettingsHost())
         receipts.settings.outsideOn = { outside.here() }
         receipts.offer(all, trigger = false)

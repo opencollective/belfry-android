@@ -69,6 +69,8 @@ class ReceiptsEngineTest {
         override fun newestIn(groupId: String): Long = events.filter { it.tag("h") == groupId }.maxOf { it.createdAt }
         override suspend fun enqueueGroup(groupId: String, kind: Int, tags: List<List<String>>): Boolean { groupSent.add(kind to tags); return true }
         override suspend fun sendDm(conv: String, tags: List<List<String>>): Boolean { dmSent.add(conv to tags); return true }
+        var device: String? = null
+        override fun device(): String? = device
     }
 
     private object Local : ReceiptSettings.Host {
@@ -203,6 +205,37 @@ class ReceiptsEngineTest {
         assertEquals(1, host.dmSent.size)
         // Notes to myself: never
         assertNull(r.dmValues("n:$me"))
+    }
+
+    @Test
+    fun notesSendReadOnlyForWhatThisDeviceShowedNeverASyncedMark() = runBlocking<Unit> {
+        // MSG-106 (the lead, 2026-12-14): the phone writes with Notes open, the read state syncs to the tablet; the tablet
+        // (Notes never opened) sends delivered only; once Notes is on ITS screen it sends read. The setting doesn't apply.
+        val notes = "n:$me"
+        val phone = "e".repeat(64)
+        val tablet = "f".repeat(64)
+        val note = Dm("n1", notes, me, true, now - 30, 14, "milk", enc = true, device = phone)
+        val host = FakeHost(base, DmSnapshot(listOf(note), emptyMap(), ReadState.EMPTY, me))
+        host.device = tablet
+        host.read = ReadState(s = 0).mark('d', notes, now - 30) // the phone's mark, synced here
+        val r = receipts(MemoryStore(), host)
+        r.settings.set(false)
+        r.dmsChanged(host.dms)
+        r.dmsChanged(host.dms)
+        until("the tablet's receipt") { host.dmSent.size == 1 }
+        assertEquals(notes, host.dmSent[0].first)
+        assertEquals((now - 30).toString(), tag(host.dmSent[0].second, "delivered"))
+        assertEquals("0", tag(host.dmSent[0].second, "read"), "never read for a note this tablet didn't show")
+        r.readConv(notes)
+        delay(200)
+        assertEquals(1, host.dmSent.size, "the synced mark moves nothing")
+        // Notes opened on the tablet
+        r.shownHere(notes, now - 30)
+        until("read") { host.dmSent.size == 2 }
+        assertEquals((now - 30).toString(), tag(host.dmSent[1].second, "read"), "read, even with my Read receipts off")
+        // the phone itself answers none of its own notes
+        host.device = phone
+        assertNull(r.dmValues(notes))
     }
 
     @Test

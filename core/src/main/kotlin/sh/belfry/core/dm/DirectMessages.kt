@@ -752,6 +752,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     @Volatile private var readState: ReadState = ReadState.EMPTY
     /** Told when a conversation is read up to a time (Session moves the shared read state). */
     @Volatile var onRead: ((conv: String, at: Long) -> Unit)? = null
+    /** Notes was on screen HERE up to a time (MSG-106: a note's read receipt counts only what this device showed). */
+    @Volatile var onShown: ((conv: String, at: Long) -> Unit)? = null
 
     /**
      * A receipt (kind 8576, receipts.md §3) opened from a people conversation's copy: CONV it belongs to (its p tags plus
@@ -1303,6 +1305,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     /** The conversation is on screen: read up to its newest message or e-mail (reactions are not items: they never move it). */
     fun markRead(conv: String) {
         val last = synchronized(lock) { items.values.filter { it.conv == conv }.maxOfOrNull { it.at } ?: 0 }
+        // Notes (MSG-106; the lead, 2026-12-14): what THIS device has had on screen, whatever the synced mark says
+        if (last > 0 && conv == sh.belfry.core.model.Notes.conv(host.me)) onShown?.invoke(conv, last)
         if (last <= 0 || readState.readUpTo('d', conv, host.now()) >= last) return
         onRead?.invoke(conv, last)
     }
