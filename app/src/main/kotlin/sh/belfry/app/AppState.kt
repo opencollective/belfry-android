@@ -47,6 +47,8 @@ sealed interface Adding {
     data class Join(val link: InviteLink) : Adding
     /** A guest told "This event is for members" (SPEC 19.71): the e-mail log-in of that belfry, or the application ([apply]), at once. */
     data class WayIn(val community: Community, val apply: Boolean) : Adding
+    /** A belfry's homepage QR code scanned (the lead, 2026-12-14): its Welcome; [community] null while it is looked up. */
+    data class Home(val domain: String, val community: Community? = null) : Adding
 }
 
 /**
@@ -168,6 +170,11 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
         _adding.value = Adding.WayIn(s.community, apply)
     }
 
+    companion object {
+        /** No belfry.json at a looked-up address (Find's words, also for a scanned homepage). */
+        const val FIND_FAILED = "No belfry answered at this address. Check the address and your connection."
+    }
+
     // ---- printed cards (SPEC 19.72–19.74) -------------------------------------------------------------
 
     private val _card = MutableStateFlow<CardLink?>(null)
@@ -194,6 +201,38 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
         if (other == null) { _card.value = link; return }
         scope.launch { switchTo(other.id); _card.value = link }
     }
+
+    private val _homeLink = MutableStateFlow<String?>(null)
+    /** Signed out: a scanned homepage's domain for the Find screen to look up as if typed (taken once). */
+    val homeLink: StateFlow<String?> = _homeLink
+    fun takeHomeLink(): String? = _homeLink.value.also { _homeLink.value = null }
+
+    /**
+     * A belfry's homepage QR code (`https://chat.<domain>/`, the lead 2026-12-14): its start, as if the domain had been
+     * typed. Signed out: the Find screen looks it up (its Welcome, or its usual refusal). Signed in there: that account.
+     * Otherwise: its Welcome over the app (Log in · Apply to join · invite code), looked up by the same [discover].
+     */
+    fun onHomeLink(domain: String) {
+        val s = _session.value
+        if (s == null) { _homeLink.value = domain; return }
+        _message.value = null
+        if (s.community.domain.equals(domain, ignoreCase = true)) { _adding.value = null; return }
+        val other = accountsNow().onDomain(domain).firstOrNull()
+        if (other != null) { _adding.value = null; scope.launch { switchTo(other.id) }; return }
+        _adding.value = Adding.Home(domain)
+        scope.launch {
+            val words = try {
+                val c = discover(domain)
+                if ((_adding.value as? Adding.Home)?.domain == domain) _adding.value = Adding.Home(domain, c)
+                null
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: OnboardingException) { e.message } catch (e: Exception) { FIND_FAILED }
+            // the usual refusal, on the add-account screen
+            if (words != null && (_adding.value as? Adding.Home)?.domain == domain) { _adding.value = Adding.SignIn; _message.value = words }
+        }
+    }
+
+    /** From a scanned homepage's Welcome: its e-mail log-in, or its application. */
+    fun homeWayIn(c: Community, apply: Boolean) { _adding.value = Adding.WayIn(c, apply) }
 
     /** The card is dealt with (or closed): nothing of it is kept but what was typed. */
     fun forgetCard() {

@@ -107,6 +107,8 @@ private fun Phases(state: AppState, phase: Phase, adding: Adding?) {
                     androidx.activity.compose.BackHandler { state.cancelAdd() }
                     sh.belfry.app.ui.signin.MemberWayIn(state, a.community, a.apply, onBack = { state.cancelAdd() })
                 }
+                // a belfry's homepage QR code (the lead, 2026-12-14): its Welcome
+                is Adding.Home -> Over { sh.belfry.app.ui.signin.ScannedHome(state, a.domain, a.community, onBack = { state.cancelAdd() }) }
             }
         }
     }

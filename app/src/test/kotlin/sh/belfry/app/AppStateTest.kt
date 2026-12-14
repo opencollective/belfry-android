@@ -199,4 +199,33 @@ class AppStateTest {
         assertNull(state.pushOpen.value)
         assertNull(state.pushOpenAccount.value)
     }
+
+    @Test
+    fun aScannedHomepageOpensThatBelfrysStart() = runBlocking<Unit> {
+        // the lead, 2026-12-14: https://chat.<domain>/ scanned = the domain, as if typed
+        state.boot()
+        until("signed out") { state.phase.value is Phase.SignedOut }
+        state.onHomeLink("one.example")
+        assertEquals("signed out: the Find screen looks it up", "one.example", state.homeLink.value)
+        assertEquals("one.example", state.takeHomeLink())
+        assertNull(state.homeLink.value)
+
+        threeAccounts()
+        state.boot()
+        until("the open account") { state.session.value?.accountId == id(2, "two.example") }
+        // its own belfry: stays there
+        state.addAccount()
+        state.onHomeLink("two.example")
+        assertNull(state.adding.value)
+        assertEquals(id(2, "two.example"), state.session.value?.accountId)
+        // a belfry with an account here: that account
+        state.onHomeLink("one.example")
+        until("switched") { state.session.value?.community?.domain == "one.example" }
+        assertNull(state.adding.value)
+        // a belfry with none: its Welcome over the app; belfry.json can't be read here, so the usual refusal on Add an account
+        state.onHomeLink("three.example")
+        until("refused on Add an account") { state.adding.value == Adding.SignIn && state.message.value != null }
+        assertTrue(state.phase.value is Phase.SignedIn)
+        assertNull(state.homeLink.value)
+    }
 }

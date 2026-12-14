@@ -98,7 +98,7 @@ fun SignedOutFlow(state: AppState) {
     val prefilled = remember { state.hasPrefill() }
     if (pending != null || finishing || prefilled) { SignInScreen(state); return }
     if (scanning) {
-        sh.belfry.app.scan.ScanScreen(onInvite = { scanning = false; state.onInviteLink(it) }, onClose = { scanning = false }, onLogin = { scanning = false; state.onLoginLink(it) }, onCard = { scanning = false; state.onCardLink(it) })
+        sh.belfry.app.scan.ScanScreen(onInvite = { scanning = false; state.onInviteLink(it) }, onClose = { scanning = false }, onLogin = { scanning = false; state.onLoginLink(it) }, onCard = { scanning = false; state.onCardLink(it) }, onHome = { scanning = false; step = NoLinkStep.Find; state.onHomeLink(it) })
         return
     }
     if (asking && step == NoLinkStep.Find) { OpeningEvent(); return }
@@ -156,23 +156,31 @@ fun SignedOutFlow(state: AppState) {
 private fun FindScreen(state: AppState, onCommunity: (Community) -> Unit, onScan: () -> Unit) {
     var address by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    suspend fun go(typed: String) {
+        error = null
+        try {
+            // a member's address goes straight to the code; a belfry's address to its Welcome
+            if (MemberAddress.parse(typed) != null) state.requestCode(typed)
+            else onCommunity(state.discover(typed))
+        } catch (e: CancellationException) { throw e } catch (e: OnboardingException) {
+            error = e.message
+        } catch (e: Exception) {
+            error = sh.belfry.app.AppState.FIND_FAILED
+        }
+    }
+    // a belfry's homepage QR code: its domain, typed in and looked up the same way (the lead, 2026-12-14)
+    val home by state.homeLink.collectAsState()
+    LaunchedEffect(home) {
+        val d = home ?: return@LaunchedEffect
+        state.takeHomeLink()
+        address = d
+        go(d)
+    }
     FindContent(
         address = address,
         onAddress = { address = it.take(320); error = null },
         error = error,
-        onContinue = {
-            error = null
-            val typed = address.trim()
-            try {
-                // a member's address goes straight to the code; a belfry's address to its Welcome
-                if (MemberAddress.parse(typed) != null) state.requestCode(typed)
-                else onCommunity(state.discover(typed))
-            } catch (e: CancellationException) { throw e } catch (e: OnboardingException) {
-                error = e.message
-            } catch (e: Exception) {
-                error = "No belfry answered at this address. Check the address and your connection."
-            }
-        },
+        onContinue = { go(address.trim()) },
         onScan = onScan,
         onDemo = { state.demo() },
     )
@@ -235,7 +243,7 @@ fun WelcomeContent(c: Community, onBack: () -> Unit, onLogIn: () -> Unit, onAppl
 
 /** "I have an invite code": the invitation's link or its code, or scan it. Only what [InviteLink] takes goes on. */
 @Composable
-private fun InviteCodeSheet(c: Community, onLink: (InviteLink) -> Unit, onScan: () -> Unit, onDismiss: () -> Unit, onCard: (sh.belfry.core.model.CardLink) -> Unit = {}) {
+internal fun InviteCodeSheet(c: Community, onLink: (InviteLink) -> Unit, onScan: () -> Unit, onDismiss: () -> Unit, onCard: (sh.belfry.core.model.CardLink) -> Unit = {}) {
     var text by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     BelfrySheet(onDismiss = onDismiss, title = "Your invitation") {
@@ -390,4 +398,27 @@ internal fun BelfryMark(size: Int = 52) {
     Box(Modifier.size(size.dp).clip(RoundedCornerShape((size / 4).dp)).background(c.accent), contentAlignment = Alignment.Center) {
         Icon(BelfryIcons.Shield, contentDescription = null, tint = c.onAccent, modifier = Modifier.size((size * 0.55f).dp))
     }
+}
+
+/**
+ * Signed in, a belfry's homepage QR code scanned for a belfry with no account here (the lead, 2026-12-14): while it
+ * is looked up, a line; then its Welcome over the app (Log in · Apply to join · I have an invite code), as from Find.
+ */
+@Composable
+fun ScannedHome(state: sh.belfry.app.AppState, domain: String, c: Community?, onBack: () -> Unit) {
+    BackHandler { onBack() }
+    if (c == null) {
+        val colors = sh.belfry.app.ui.theme.Belfry.colors
+        Box(Modifier.fillMaxSize().background(colors.bg).systemBarsPadding().testTag("home-looking"), contentAlignment = Alignment.Center) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                sh.belfry.app.ui.kit.Spinner()
+                Spacer(Modifier.width(10.dp))
+                Text("Looking for $domain…", fontSize = 16.sp, color = colors.muted)
+            }
+        }
+        return
+    }
+    var inviting by remember { mutableStateOf(false) }
+    WelcomeContent(c, onBack = onBack, onLogIn = { state.homeWayIn(c, apply = false) }, onApply = { state.homeWayIn(c, apply = true) }, onInviteCode = { inviting = true })
+    if (inviting) InviteCodeSheet(c, onLink = { inviting = false; state.onInviteLink(it) }, onScan = { inviting = false; state.addAccount() }, onDismiss = { inviting = false }, onCard = { inviting = false; state.onCardLink(it) })
 }

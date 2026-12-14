@@ -95,6 +95,8 @@ fun ScanScreen(
     onLogin: ((sh.belfry.core.net.LoginLink) -> Unit)? = null,
     /** A printed card's QR code (SPEC 19.72): its screen opens as when the phone's camera opened the address. */
     onCard: ((sh.belfry.core.model.CardLink) -> Unit)? = null,
+    /** A belfry's homepage QR code (`https://chat.<domain>/`): its domain, opened as if typed. */
+    onHome: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var ui by remember {
@@ -135,7 +137,9 @@ fun ScanScreen(
                     val link = InviteScan.read(text)
                     val login = if (link == null && onLogin != null) sh.belfry.core.net.LoginLink.parse(text.trim()) else null
                     val card = if (link == null && login == null && onCard != null) InviteScan.card(text) else null
-                    if (link != null) { found = true; onInvite(link) } else if (login != null) { found = true; onLogin!!(login) } else if (card != null) { found = true; onCard!!(card) } else badAt = System.nanoTime()
+                    val home = if (link == null && login == null && card == null && onHome != null) InviteScan.home(text) else null
+                    if (link != null) { found = true; onInvite(link) } else if (login != null) { found = true; onLogin!!(login) } else if (card != null) { found = true; onCard!!(card) }
+                    else if (home != null) { found = true; onHome!!(home) } else badAt = System.nanoTime()
                 }
             },
             onFailed = { ui = ScanUi.FAILED },

@@ -17,6 +17,19 @@ object InviteScan {
         return InviteLink.parse(text)
     }
 
+    /** Only scheme and host, both case-insensitive, then at most "/". */
+    private val HOME = Regex("^https://chat\\.([a-z0-9.-]+)/?$", RegexOption.IGNORE_CASE)
+
+    /**
+     * A belfry's homepage QR code (the lead, 2026-12-14): exactly `https://chat.<domain>`, with or without the trailing
+     * slash and nothing after it. Only its domain is used (looked up like a typed one); nothing else of the text.
+     */
+    fun home(text: String?): String? {
+        if (text == null || text.length > MAX) return null
+        val domain = HOME.matchEntire(text.trim())?.groupValues?.get(1)?.lowercase() ?: return null
+        return domain.takeIf { Community.isDomain(it) }
+    }
+
     /** A printed card's QR code (`https://chat.<domain>/g/<id>`, SPEC 19.72): its domain and id, nothing else. */
     fun card(text: String?): sh.belfry.core.model.CardLink? {
         if (text == null || text.length > MAX) return null
