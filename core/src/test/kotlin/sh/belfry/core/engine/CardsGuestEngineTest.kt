@@ -102,6 +102,8 @@ class CardsGuestEngineTest {
 
         // its photos go with it; a file that is not a picture does not
         s.postGuestMessage(Demo.GARDEN, "", listOf(NewAttachment("drill.jpg", "image/jpeg", byteArrayOf(1, 2, 3))))
+        // the demo sends it by itself: wait for it, or it lands inside the first refusal's count (34 → 35)
+        until("the photo is mine") { mine() == before + 2 }
         assertEquals("guest_mode", assertFailsWith<ActionException> { s.postGuestMessage(Demo.GARDEN, "the manual", listOf(NewAttachment("manual.pdf", "application/pdf", byteArrayOf(1))) ) }.code)
         assertTrue(s.joinAsked.value)
         s.closeJoin()
