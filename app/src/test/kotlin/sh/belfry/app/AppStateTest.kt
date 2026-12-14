@@ -211,7 +211,10 @@ class AppStateTest {
         until("signed out: the Find screen looks it up") { state.homeLink.value == "one.example" }
         assertEquals("one.example", state.takeHomeLink())
         assertNull(state.homeLink.value)
+    }
 
+    @Test
+    fun aScannedHomepageWhileSignedIn() = runBlocking<Unit> {
         threeAccounts()
         state.boot()
         until("the open account") { state.session.value?.accountId == id(2, "two.example") }
