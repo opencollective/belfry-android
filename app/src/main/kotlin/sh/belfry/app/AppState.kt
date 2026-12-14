@@ -521,12 +521,18 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
         }
     }
 
+    /** Accounts opened again on a moved relay since the app started ([enter]). */
+    private val relaysReopened: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     /** [fresh]: this session was just made by a sign-in or a join (not reopened, not switched to). */
     private fun enter(s: Session, fresh: Boolean = false) {
         // one account is live at a time: the one that was open stops
         val old = _session.value
         if (old != null && old !== s) try { old.stop() } catch (e: Exception) { }
         s.onBecameMember = { channel -> reopenAsMember(s, channel) }
+        // belfry.json moved a relay (SRV-78): the account opens again on the new one; outbox and store carry over
+        // (once per account while the app runs: a record that failed to save never reopens it in a loop)
+        s.onRelaysChanged = { if (relaysReopened.add(s.accountId)) reopenAsMember(s, null) }
         // signing in to an account that was here already opened it (one account, one session)
         if (fresh) onboarding.takeAlreadySignedIn()?.let { _notice.value = "You're already signed in as $it" }
         s.start()
@@ -564,7 +570,7 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
     /**
      * This guest became a member (a member link's code, a link used with the account, the
      * register): the account opens again, as the web reloads, so the relays see a member's key and
-     * send every channel; CHANNEL opens once it is in.
+     * send every channel; CHANNEL opens once it is in. Also when belfry.json moved a relay (SRV-78; CHANNEL null).
      */
     private fun reopenAsMember(s: Session, channel: String?) {
         scope.launch {

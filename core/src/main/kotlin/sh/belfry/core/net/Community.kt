@@ -183,12 +183,21 @@ data class Community(
 
         private val DOMAIN = Regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$")
 
+        /**
+         * The members relay when belfry.json can't be read or names none (SRV-78, 2026-12-14): relay.members.<domain>,
+         * which every belfry answers; the name belfry.sh has relay.belfry.sh only (the lead, 2026-12-14).
+         */
+        fun defaultMembersRelay(domain: String): String =
+            if (domain in NO_MEMBERS_NAME) "wss://relay.$domain" else "wss://relay.members.$domain"
+
+        private val NO_MEMBERS_NAME = setOf("belfry.sh")
+
         fun defaults(rawDomain: String): Community {
             val d = cleanDomain(rawDomain)
             val api = "https://belfry.$d/api/v1"
             return Community(
                 domain = d, name = d,
-                groupsRelay = "wss://groups-relay.$d", mainRelay = "wss://relay.$d", signerRelays = listOf("wss://bunker.$d"),
+                groupsRelay = "wss://groups-relay.$d", mainRelay = defaultMembersRelay(d), signerRelays = listOf("wss://bunker.$d"),
                 blossom = "https://blossom.$d", apiBase = api, channelInvites = "$api/channel-invites", follows = "$api/me/follows",
                 authorize = "https://belfry.$d/connect/authorize", token = "https://belfry.$d/connect/token",
                 revoke = "https://belfry.$d/connect/revoke", logout = "https://belfry.$d/connect/logout",
@@ -196,8 +205,33 @@ data class Community(
             )
         }
 
-        /** The discovery document over the defaults (the SPEC 1 table). A null document = the defaults. */
-        fun parse(domain: String, doc: JsonObject?): Community {
+        /**
+         * Plain `ws://` relays are taken from belfry.json only here: set by debug builds (the app) and tests. A released
+         * build takes `wss://` alone (SRV-78).
+         */
+        @Volatile var plainRelaysAllowed: Boolean = false
+
+        /**
+         * belfry.json `relays.community` (SRV-78): `wss://` on one of the belfry's own names (DOMAIN, the names in
+         * `domains`, or a subdomain of one of them), no user info; `ws://` only when [plainRelaysAllowed]. Null: refused.
+         */
+        fun ownRelay(raw: String?, domain: String, names: Collection<String>): String? {
+            val v = raw?.trim()?.trimEnd('/')?.takeIf { it.isNotEmpty() } ?: return null
+            val plain = v.startsWith("ws://")
+            if (!v.startsWith("wss://") && !(plain && plainRelaysAllowed)) return null
+            val u = ("http" + v.removePrefix("ws")).toHttpUrlOrNull() ?: return null
+            if (u.username.isNotEmpty() || u.password.isNotEmpty()) return null
+            if (plain) return v
+            val host = u.host.lowercase()
+            val own = (listOf(domain) + names).map { cleanDomain(it) }.filter { it.isNotEmpty() }
+            return v.takeIf { own.any { o -> host == o || host.endsWith(".$o") } }
+        }
+
+        /**
+         * The discovery document over the defaults (the SPEC 1 table). A null document = the defaults. CURRENT: the
+         * members relay in use; kept when the document names one that is not the belfry's own ([ownRelay]).
+         */
+        fun parse(domain: String, doc: JsonObject?, current: String? = null): Community {
             var c = defaults(domain)
             if (doc == null) return c
             fun clean(v: String?): String? = v?.trim()?.trimEnd('/')?.takeIf { it.isNotEmpty() }
@@ -208,7 +242,12 @@ data class Community(
             c = c.withBranding(Branding.clean(doc["branding"].obj()))
             val relays = doc["relays"].obj()
             wss(relays?.s("groups"))?.let { c = c.copy(groupsRelay = it) }
-            wss(relays?.s("community"))?.let { c = c.copy(mainRelay = it) }
+            val (primaryName, otherNames) = domainsOf(c.domain, doc["domains"].obj())
+            val said = relays?.get("community")
+            if (said != null) {
+                val ok = ownRelay(said.str(), c.domain, listOfNotNull(primaryName) + otherNames)
+                c = c.copy(mainRelay = ok ?: current ?: c.mainRelay)
+            }
             relays?.get("signer").arr()?.mapNotNull { wss(it.str()) }?.takeIf { it.isNotEmpty() }?.let { c = c.copy(signerRelays = it) }
             https(doc.s("blossom"))?.let { c = c.copy(blossom = it) }
             val api = doc["api"].obj()
@@ -233,15 +272,14 @@ data class Community(
             val enc = doc["encrypted"] as? JsonObject
             val fmt = (enc?.get("format") as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toDoubleOrNull()
             c = c.copy(encrypted = sh.belfry.core.enc.EncFormatState.docOf(enc != null, fmt))
-            val (primary, others) = domainsOf(c.domain, doc["domains"].obj())
-            c = c.copy(primaryDomain = primary, otherDomains = others)
+            c = c.copy(primaryDomain = primaryName, otherDomains = otherNames)
             // outside messages: only an explicit true (a relays list is the server's own business: never asked from here)
             val om = (doc["outside"] as? JsonObject)?.get("messages") as? JsonPrimitive
             c = c.copy(outsideMessages = om != null && !om.isString && om.content == "true")
             return c
         }
 
-        fun parse(domain: String, document: String): Community = parse(domain, parseJsonOrNull(document) as? JsonObject)
+        fun parse(domain: String, document: String, current: String? = null): Community = parse(domain, parseJsonOrNull(document) as? JsonObject, current)
 
         /** From [toJsonString]; null when the text is not one. */
         fun fromJsonString(text: String): Community? {
@@ -454,7 +492,7 @@ object Discovery {
      * With the [etag] of the copy the app holds, the belfry may answer 304: [Revalidated.NotModified].
      * Throws IOException when there is no document (offline: keep the copy).
      */
-    suspend fun revalidate(domain: String, http: OkHttpClient, etag: String?): Revalidated {
+    suspend fun revalidate(domain: String, http: OkHttpClient, etag: String?, currentRelay: String? = null): Revalidated {
         val d = Community.cleanDomain(domain)
         if (!Community.isDomain(d)) throw IOException("not a domain")
         val b = Request.Builder().url("https://$d/.well-known/belfry.json").header("Accept", "application/json").header("Cache-Control", "no-cache")
@@ -464,7 +502,7 @@ object Discovery {
                 if (res.code == 304 && !etag.isNullOrEmpty()) return@use Revalidated.NotModified
                 val doc = parseJsonOrNull(res.body?.string() ?: "") as? JsonObject
                 if (res.code != 200 || doc == null) throw IOException("no belfry.json")
-                Revalidated.Fresh(Community.parse(d, doc), res.header("ETag"))
+                Revalidated.Fresh(Community.parse(d, doc, currentRelay), res.header("ETag"))
             }
         }
     }

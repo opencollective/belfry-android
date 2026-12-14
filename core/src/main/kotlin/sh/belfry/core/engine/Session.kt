@@ -1582,6 +1582,8 @@ class Session(
         launchSafely { dm.process() }
         lookRemoved() // back in the foreground (SPEC 19.85)
         requestFlush()
+        // belfry.json again, at most every 5 minutes (SRV-78: a moved relay is seen without a restart)
+        if (_status.value.online && clock() - belfryJsonAskedAt >= BELFRY_JSON_EVERY_S) launchSafely { if (readBelfryJson()) markDirty() }
     }
 
     /**
@@ -1897,10 +1899,11 @@ class Session(
      * False: no answer (offline: what we have).
      */
     private suspend fun readBelfryJson(): Boolean {
+        belfryJsonAskedAt = clock()
         try {
             var etag = store.get(K_DISCOVERY_ETAG)
             for (attempt in 0 until 2) {
-                when (val got = Discovery.revalidate(community.domain, http, etag)) {
+                when (val got = Discovery.revalidate(community.domain, http, etag, community.mainRelay)) {
                     is Revalidated.NotModified -> {
                         val doc = community.encrypted
                         if (doc == null) { etag = null; continue } // a copy from an older build: read it whole once
@@ -1916,6 +1919,7 @@ class Session(
                         extraAdmins = emptySet()
                         store.remove(K_ADMINS)
                         got.community.encrypted?.let { encRead(it) }
+                        relaysMaybeMoved()
                     }
                 }
                 return true
@@ -1925,6 +1929,27 @@ class Session(
         }
         return false
     }
+
+    /** When belfry.json was last asked (seconds), for [wake]'s throttle. */
+    @Volatile private var belfryJsonAskedAt = 0L
+
+    /**
+     * belfry.json names other relays than this session's sockets (SRV-78: the members relay moved to
+     * relay.members.<domain>): the community is saved already, so the account opens again on them ([onRelaysChanged]),
+     * once. The outbox and everything read stay in the store: the new session sends and reads on from there.
+     */
+    private fun relaysMaybeMoved() {
+        if (localOnly || relaysMoved) return
+        val main = mainRelay?.url ?: return
+        val groups = groupsRelay?.url ?: return
+        if (community.mainRelay == main && community.groupsRelay == groups) return
+        relaysMoved = true
+        try { onRelaysChanged?.invoke() } catch (e: Exception) { }
+    }
+    @Volatile private var relaysMoved = false
+
+    /** belfry.json names other relays than this session uses: open the account again ([relaysMaybeMoved]). */
+    @Volatile var onRelaysChanged: (() -> Unit)? = null
 
     private fun encRead(doc: String) {
         val st = encFormat.record(doc, clock())
@@ -3822,6 +3847,8 @@ class Session(
         const val K_FOLLOWS = "follows"
         const val ARCHIVED_TEXT = "This group is archived or deleted: nothing can be posted in it."
         const val K_DISCOVERY_ETAG = "belfry-json-etag"
+        /** belfry.json is asked again on a return to the foreground once this long (seconds) after the last time. */
+        const val BELFRY_JSON_EVERY_S = 300L
         private const val RECHECK_MS = 30_000L
         /** How often the session looks whether the groups relay's NIP-11 key is due (SPEC 19.94; the cache decides). */
         private const val RELAY_KEY_LOOK_MS = 60_000L

@@ -694,7 +694,7 @@ class DiscoveryTest {
         assertEquals("example.org", c.domain)
         assertEquals("example.org", c.name)
         assertEquals("wss://groups-relay.example.org", c.groupsRelay)
-        assertEquals("wss://relay.example.org", c.mainRelay)
+        assertEquals("wss://relay.members.example.org", c.mainRelay)
         assertEquals(listOf("wss://bunker.example.org"), c.signerRelays)
         assertEquals("https://blossom.example.org", c.blossom)
         assertEquals("https://belfry.example.org/api/v1", c.apiBase)

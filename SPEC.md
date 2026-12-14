@@ -22,14 +22,16 @@ A client asks the person for one thing: the community's **domain** (e.g. `belfry
 built for one community MAY ship with its domain.
 
 1. `GET https://<domain>/.well-known/belfry.json` (no auth; CORS open). Cache it; on failure use
-   the cached copy (the app MUST open offline).
+   the cached copy (the app MUST open offline). Android also asks it again on a return to the foreground, at most every
+   5 minutes (with the ETag); when it names other relays than the session uses, the account opens again on them at once
+   (outbox and store carried over; SRV-78).
 2. Endpoints, with the fallback when a field is missing (`src/config.ts`):
 
 | What | belfry.json | Fallback |
 |---|---|---|
 | Community name | `name` | the domain |
 | Groups relay (NIP-29) | `relays.groups` | `wss://groups-relay.<domain>` |
-| Community relay | `relays.community` | `wss://relay.<domain>` |
+| Community (members) relay | `relays.community`: `wss://` on the belfry's own names only (the domain, `domains`, their subdomains); anything else is ignored and the relay in use kept (SRV-78) | `wss://relay.members.<domain>` (SRV-78, 2026-12-14; was `relay.<domain>`; `belfry.sh`: `wss://relay.belfry.sh`) |
 | Signer (bunker) relays | `relays.signer[]` | `wss://bunker.<domain>` |
 | File server (Blossom) | `blossom` | `https://blossom.<domain>` |
 | API base (NIP-98) | `api.base` | `https://belfry.<domain>/api/v1` |

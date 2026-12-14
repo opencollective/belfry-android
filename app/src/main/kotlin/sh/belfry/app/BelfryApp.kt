@@ -23,6 +23,8 @@ class BelfryApp : Application() {
     override fun onCreate() {
         super.onCreate()
         // §29 (ENC-17): the model as people know it on every session this phone makes, never the user-set device name
+        // SRV-78: a plain ws:// relay from belfry.json only in a debug build (tests, a local belfry)
+        sh.belfry.core.net.Community.plainRelaysAllowed = BuildConfig.DEBUG
         sh.belfry.core.net.DeviceModel.name = sh.belfry.core.net.DeviceModel.tidy(android.os.Build.MANUFACTURER, android.os.Build.MODEL)
     }
 
