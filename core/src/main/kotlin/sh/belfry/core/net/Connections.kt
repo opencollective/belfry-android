@@ -30,6 +30,22 @@ class Connections(private val scope: CoroutineScope) {
     /** The app is on screen: quiet sockets are asked ([QUIET_MS]); in the background the system decides. */
     @Volatile var foreground: Boolean = true
 
+    /** How long a socket may stay quiet in the foreground before it is asked ([QUIET_PRIVATE_MS] while a private conversation is on screen). */
+    @Volatile var quietMs: Long = QUIET_MS
+    private val privateScreens = java.util.concurrent.atomic.AtomicInteger()
+
+    /**
+     * A private conversation (a DM, Notes, a private group) is on screen (MSG-105; the lead, 2026-12-14): a socket
+     * quiet for [QUIET_PRIVATE_MS] is asked, so one that died silently is found within ~15 s. Call the result when
+     * the screen goes.
+     */
+    fun privateOnScreen(): () -> Unit {
+        privateScreens.incrementAndGet()
+        quietMs = QUIET_PRIVATE_MS
+        val done = java.util.concurrent.atomic.AtomicBoolean(false)
+        return { if (done.compareAndSet(false, true) && privateScreens.decrementAndGet() <= 0) { privateScreens.set(0); quietMs = QUIET_MS } }
+    }
+
     /** Takes R into its care under ROLE ("groups", "main", "signer"). */
     fun add(role: String, r: Relay): Relay {
         entries.removeAll { it.role == role }
@@ -58,7 +74,7 @@ class Connections(private val scope: CoroutineScope) {
             while (isActive) {
                 delay(TICK_MS)
                 if (!foreground) continue
-                for (e in entries) if (e.relay.quietFor(QUIET_MS)) launch { if (!e.relay.probe()) e.relay.wake() }
+                for (e in entries) if (e.relay.quietFor(quietMs)) launch { if (!e.relay.probe()) e.relay.wake() }
             }
         }
     }
@@ -73,6 +89,8 @@ class Connections(private val scope: CoroutineScope) {
     companion object {
         /** In the foreground, a socket quiet this long is asked whether it lives. */
         const val QUIET_MS = 25_000L
+        /** While a private conversation is on screen: with the 5 s tick and the 5 s probe, a dead socket goes within ~15-20 s. */
+        const val QUIET_PRIVATE_MS = 10_000L
         const val TICK_MS = 5_000L
     }
 }

@@ -383,6 +383,7 @@ fun ChannelScreen(
         // SPEC 19.88: a private group's messages that wait here (opening, or no copy for this device)
         sh.belfry.app.ui.people.GroupWaitingLine(groupId)
         val privateHere = session.privateNow(groupId)
+        sh.belfry.app.ui.kit.PrivateOnScreen(privateHere) // MSG-105: a dead socket found sooner in a private group
         // §25: a guest's session can't take part in a private group; one I was removed from reads only
         val privateGuest = privateHere && !guestReading && (guestInfo != null || world.amGuest)
         val removedHere = g != null && g.isPrivate && world.me !in g.members && world.me !in g.admins && !guestReading

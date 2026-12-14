@@ -93,6 +93,8 @@ fun ConversationScreen(conv: String) {
         AndroidPush.dmScreens.incrementAndGet()
         onDispose { AndroidPush.dmScreens.decrementAndGet() }
     }
+    // MSG-105: a socket that died silently is found sooner while a conversation is open (never for e-mail: no live copy)
+    sh.belfry.app.ui.kit.PrivateOnScreen(!conv.startsWith("m:"))
     val c = Belfry.colors
     val world = LocalWorld.current
     val dms = LocalDms.current

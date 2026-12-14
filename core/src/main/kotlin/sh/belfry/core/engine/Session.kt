@@ -615,8 +615,36 @@ class Session(
         // read, never from this device's memory alone (a new device has none); else held with the reason
         if (w is sh.belfry.core.enc.EncWrite.Clear && e != null && !e.neverEncrypted(conv))
             w = sh.belfry.core.enc.EncWrite.Hold(if (guestIn) sh.belfry.core.enc.HoldReason.GUEST else sh.belfry.core.enc.HoldReason.TOO_MANY)
+        if (w is sh.belfry.core.enc.EncWrite.Hold && w.reason == sh.belfry.core.enc.HoldReason.NO_LIST) listsRetrySoon()
         w
     }
+
+    /**
+     * The lists read before a send failed or was not complete (MSG-105; the lead, 2026-12-14): held sends are decided
+     * again [LISTS_RETRY_MS] later, at most [LISTS_RETRIES] times per connection; then the held tick as before.
+     */
+    private fun listsRetrySoon() {
+        val conn = mainRelay?.socketsMade
+        synchronized(listsRetry) {
+            if (conn != listsRetryConn) { listsRetryConn = conn; listsRetries = 0 }
+            if (listsRetryArmed || listsRetries >= LISTS_RETRIES) return
+            listsRetryArmed = true
+            listsRetries++
+        }
+        launchSafely {
+            try { delay(LISTS_RETRY_MS) } finally { synchronized(listsRetry) { listsRetryArmed = false } }
+            if (dm.hasHeld()) dm.process()
+        }
+    }
+    private val listsRetry = Any()
+    private var listsRetryConn: Int? = null
+    private var listsRetries = 0
+    private var listsRetryArmed = false
+    /** How many 2 s retries after a failed lists read were started (tests). */
+    internal val listsRetriesStarted: Int get() = synchronized(listsRetry) { listsRetries }
+
+    /** A private conversation is on screen: sockets are asked after 10 s of quiet instead of 25 s. Call the result when it goes. */
+    fun privateOnScreen(): () -> Unit = connections.privateOnScreen()
 
     /**
      * Format 3 (SPEC 19.83; docs/encrypted.md §12): this device knows the belfry as format 3, so nothing of version 1 is
@@ -1293,7 +1321,8 @@ class Session(
         val device = sealed?.device?.pubkey
         if (device != null) for (w in fresh) if (w.kind == 1059 && w.hasTag("p", device)) launchSafely { sealed?.onDeviceWrap(w) }
         // format 3: device lists kept (regular events, never pruned) and this device's place on mine looked at again
-        enc3?.let { e -> if (e.offer(fresh)) launchSafely { e.check() } }
+        // a held send is decided again the moment new lists arrive (the lead, 2026-12-14)
+        enc3?.let { e -> if (e.offer(fresh)) launchSafely { e.check(); if (dm.hasHeld()) dm.process() } }
         // format 3, private groups (SPEC 19.88): their envelopes and messages judged; new lists may settle waits
         enc3Groups?.let { g -> if (!g.offer(fresh) && fresh.any { it.kind == sh.belfry.core.enc.Enc.LIST }) g.poke() }
         if (fresh.any { e -> e.kind != sh.belfry.core.receipts.Receipts.KIND_GROUP && e.kind != sh.belfry.core.receipts.Receipts.KIND_PRIVATE && !(e.kind == 30078 && e.tag("d")?.startsWith("belfry:receipt:") == true) }) {
@@ -3857,6 +3886,8 @@ class Session(
         const val K_DISCOVERY_ETAG = "belfry-json-etag"
         /** belfry.json is asked again on a return to the foreground once this long (seconds) after the last time. */
         const val BELFRY_JSON_EVERY_S = 300L
+        const val LISTS_RETRY_MS = 2_000L
+        const val LISTS_RETRIES = 3
         private const val RECHECK_MS = 30_000L
         /** How often the session looks whether the groups relay's NIP-11 key is due (SPEC 19.94; the cache decides). */
         private const val RELAY_KEY_LOOK_MS = 60_000L
