@@ -139,11 +139,7 @@ class Enc3ScreensShotsTest : DemoShots() {
     /** encrypted/email: an e-mail thread on format 3: "By e-mail" stays, the header has the lock. */
     @Test fun email() { everything(); demoShot("enc3-email") { ConversationScreen(mail) } }
 
-    /** encrypted/email-who: the lock of an e-mail thread explains e-mail. */
-    @Test fun emailWho() {
-        everything()
-        demoScreenShot("enc3-email-who", act = { openWho() }) { ConversationScreen(mail) }
-    }
+    // encrypted/email-who is gone: since MSG-103 an e-mail header carries only the through-the-belfry lock (OutsideShotsTest)
 
     /** encrypted/edge-21st: the twenty-first device, its final words. */
     @Test fun edge21st() {
