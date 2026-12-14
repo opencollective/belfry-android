@@ -263,11 +263,12 @@ class MembersService internal constructor(private val s: Session) {
      * A reply in the request's thread: a 1111 in its group (`E` / `e` = the request, `K` / `k` = its kind), through the outbox.
      * In `joining` the person asking reads it on their waiting screen; a group's request has no such view (ONB-89).
      */
-    suspend fun reply(r: Req, text: String) {
+    /** A member's reply on a request (a 1111, UI-84: everything a thread reply carries — @ as nostr:npub + p, files as imeta). */
+    suspend fun reply(r: Req, text: String, files: List<NewAttachment> = emptyList(), picked: List<Pair<String, String>> = emptyList()) {
         val t = r.thread ?: return
-        val clean = text.trim().take(2000)
-        if (clean.isEmpty()) return
-        s.send(sh.belfry.core.model.Actions.postThreadReply(t.group, t.id, t.author, t.kind, clean))
+        val clean = sh.belfry.core.model.Mentions.substitute(text, picked).trim().take(2000)
+        if (clean.isEmpty() && files.isEmpty()) return
+        s.send(sh.belfry.core.model.Actions.postThreadReply(t.group, t.id, t.author, t.kind, clean), files)
     }
 
     suspend fun vouch(r: Req, on: Boolean) {

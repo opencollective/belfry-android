@@ -331,7 +331,13 @@ private fun RequestReplies(r: Req) {
                         Spacer(Modifier.width(6.dp))
                         Text(ChatFormat.time(world, m.at), fontSize = 12.sp, color = c.muted)
                     }
-                    LinkText(m.text, fontSize = 15.sp, color = c.text)
+                    // UI-84: a reply reads like a thread reply (@ names, its files)
+                    if (m.text.isNotEmpty()) sh.belfry.app.ui.kit.MarkdownText(m.text, fontSize = 15.sp)
+                    if (m.media.isNotEmpty()) {
+                        val chat = sh.belfry.app.ui.chat.rememberChatState("request-reply:" + m.id)
+                        sh.belfry.app.ui.chat.MediaList(m.media, chat)
+                        chat.viewer?.let { v -> sh.belfry.app.ui.chat.ImageViewer(v) { chat.viewer = null } }
+                    }
                 }
             }
         }
@@ -345,21 +351,22 @@ private fun RequestReplyBox(r: Req) {
     if (t.outcome == "accepted") return
     val c = Belfry.colors
     val session = LocalSession.current
-    var text by remember(r.key) { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxWidth().background(c.bg).padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            BelfryTextField(text, { if (it.length <= 2000) text = it }, Modifier.weight(1f).testTag("request-reply-field"), placeholder = RequestText.replyTo(r.name), singleLine = false, maxLines = 5)
-            Spacer(Modifier.width(8.dp))
-            BusyButton(RequestText.SEND, onClick = {
-                val v = text.trim()
-                if (v.isNotEmpty()) {
-                    error = null; text = ""
-                    try { session.members.reply(r, v) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { text = v; error = RequestText.REPLY_FAILED }
-                }
-            }, enabled = text.isNotBlank(), small = true, modifier = Modifier.testTag("request-reply-send"))
-        }
-        error?.let { Text(it, fontSize = 14.sp, color = c.danger, modifier = Modifier.padding(top = 4.dp)) }
+    // UI-84: the one Composer, with everything a 1111 carries (pictures, files, @, #, its draft); the group is the request's
+    val composer = sh.belfry.app.ui.chat.rememberComposerState(r.key)
+    var plusOpen by remember(r.key) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().background(c.bg).padding(vertical = 4.dp)) {
+        sh.belfry.app.ui.chat.Composer(
+            composer,
+            placeholder = RequestText.replyTo(r.name),
+            onSend = { text, files, picked, _ -> session.members.reply(r, text, files, picked) },
+            modifier = Modifier.testTag("request-reply-field"),
+            onPlus = { plusOpen = true },
+            groupId = t.group,
+            draftKey = sh.belfry.core.model.ComposerDraft.thread(t.id),
+        )
+    }
+    if (plusOpen) sh.belfry.app.ui.chat.FilesPlusSheet(composer, onClose = { plusOpen = false }) { text, file, picked ->
+        session.members.reply(r, text, listOf(file), picked)
     }
 }
 

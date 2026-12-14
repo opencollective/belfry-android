@@ -44,7 +44,7 @@ class JoiningTest : DemoShots() {
         compose.onNodeWithTag("request-thread").assertExists()
         compose.onNodeWithText("Could you fix the café's kiln too?", useUnmergedTree = true).assertExists()
         compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("request-reply-field"))).performTextInput("Welcome, Lina!")
-        compose.onNodeWithTag("request-reply-send").performClick()
+        compose.onNodeWithTag("composer-send").performClick()
         compose.waitUntil(10_000) { world.requestThread(event())?.replies?.any { it.text == "Welcome, Lina!" } == true }
     }
 
