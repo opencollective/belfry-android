@@ -64,7 +64,7 @@ class PrintedCardsTest : DemoShots() {
     private val invite = DemoCards.invite(DemoCards.CLAIMED)
     private val sourdough = CardForm(title = "Sourdough starters", about = "Swap starters, share flour, bake together on Saturday mornings.", name = "Lou", email = "lou@example.org")
     private val tools = CardForm(about = "Borrow drills, ladders and the big saw instead of buying them. Say what you need, say what you lend.", hashtag = "tool-library", name = "Dev", email = "dev@example.org")
-    private val lina = CardAccount(Demo.me("Lina Moreau").pubkey, "Lina Moreau", address = "lina@demo.belfry.sh")
+    private val lina = CardAccount(Demo.me("Lina Moreau").pubkey, "Lina Moreau", address = "lina@yourcommunity.tld")
 
     private fun field(tag: String) = compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag(tag)))
     private fun waitFor(tag: String) = compose.waitUntil(10_000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
@@ -130,7 +130,7 @@ class PrintedCardsTest : DemoShots() {
         compose.onNodeWithText("Card K7Q2MX").assertExists()
         // who you are, below Create, with Log out
         compose.onNodeWithText("Lina Moreau").assertExists()
-        compose.onNodeWithText("lina@demo.belfry.sh").assertExists()
+        compose.onNodeWithText("lina@yourcommunity.tld").assertExists()
         compose.onNodeWithText("Create the group").assertExists()
         // signed in: no name, no e-mail asked
         assertTrue(compose.onAllNodesWithTag("card-email").fetchSemanticsNodes().isEmpty())

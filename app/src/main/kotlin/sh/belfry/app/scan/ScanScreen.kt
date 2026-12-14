@@ -164,7 +164,7 @@ fun ScanContent(
     onSettings: () -> Unit,
     onRetry: () -> Unit,
     /** Another scanner's words (Sign in to an app): its title, and the line under the frame. */
-    title: String = "Scan an invitation",
+    title: String = "Scan a QR code",
     hint: String? = null,
     /** Under the line while scanning (a "Paste a code" button). */
     footer: (@Composable () -> Unit)? = null,

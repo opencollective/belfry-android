@@ -202,7 +202,7 @@ class Onboarding(
     /** The community at DOMAIN (what the person typed). Throws [OnboardingException] `not_a_domain` / `not_found`. */
     suspend fun discover(domain: String): Community {
         val d = Community.cleanDomain(domain)
-        if (!Community.isDomain(d)) throw OnboardingException("not_a_domain", "Type your community's address, like belfry.sh.")
+        if (!Community.isDomain(d)) throw OnboardingException("not_a_domain", "Type your community's address, like yourcommunity.tld.")
         return try {
             discovery(d)
         } catch (e: IOException) {
@@ -273,7 +273,7 @@ class Onboarding(
      * offer the browser sign-in), or a [SessionFailure]'s name in lower case.
      */
     suspend fun requestCode(address: String): PendingCode = withContext(Dispatchers.Default) {
-        val a = MemberAddress.parse(address) ?: throw OnboardingException("not_an_address", "Type your address like name@belfry.sh.")
+        val a = MemberAddress.parse(address) ?: throw OnboardingException("not_an_address", "Type your address like username@yourcommunity.tld.")
         val community = try {
             discovery(a.domain)
         } catch (e: IOException) {

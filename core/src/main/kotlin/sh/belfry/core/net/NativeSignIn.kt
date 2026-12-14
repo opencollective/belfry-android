@@ -44,7 +44,7 @@ data class MemberAddress(val name: String, val domain: String) {
 enum class SessionFailure(val message: String) {
     UNKNOWN_MEMBER("No member has this address. Check the name before the @."),
     NO_EMAIL("This account has no e-mail address to send a code to. Ask an admin of your community."),
-    INVALID("Type your address like name@belfry.sh."),
+    INVALID("Type your address like username@yourcommunity.tld."),
     TOO_MANY("Too many codes were asked for. Try again in half an hour."),
     UNAUTHORIZED("The belfry did not accept this request. Check the date and time of this phone, then try again."),
     WRONG_CODE("That code is not right."),

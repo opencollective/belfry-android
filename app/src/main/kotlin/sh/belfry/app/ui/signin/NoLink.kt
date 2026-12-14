@@ -178,7 +178,7 @@ private fun FindScreen(state: AppState, onCommunity: (Community) -> Unit, onScan
     )
 }
 
-/** onboarding/no-link-belfry: the belfry's address (or name@address), Scan an invitation, Try the demo. */
+/** onboarding/no-link-belfry: the belfry's address (or name@address), Scan a QR code, Try the demo. */
 @Composable
 fun FindContent(address: String, onAddress: (String) -> Unit, error: String?, onContinue: suspend () -> Unit, onScan: () -> Unit, onDemo: suspend () -> Unit) {
     val c = Belfry.colors
@@ -192,7 +192,7 @@ fun FindContent(address: String, onAddress: (String) -> Unit, error: String?, on
         Spacer(Modifier.height(24.dp))
         BelfryTextField(
             address, onAddress, Modifier.fillMaxWidth().testTag("find-address"),
-            label = "Belfry address", placeholder = "belfry.sh", error = error,
+            label = "Belfry address", placeholder = "yourcommunity.tld", error = error,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
             keyboardActions = KeyboardActions(onGo = { if (address.isNotBlank()) busy.run(block = onContinue) }),
         )
@@ -200,7 +200,7 @@ fun FindContent(address: String, onAddress: (String) -> Unit, error: String?, on
         BusyButton("Continue", onClick = onContinue, modifier = Modifier.fillMaxWidth().testTag("find-continue"), enabled = address.isNotBlank(), busy = busy)
         Spacer(Modifier.height(28.dp))
         ActionGroup {
-            ActionRow("Scan an invitation", onClick = onScan, icon = BelfryIcons.Qr, sub = "The QR code someone shows you", modifier = Modifier.testTag("signin-scan"))
+            ActionRow(SignInText.SCAN, onClick = onScan, icon = BelfryIcons.Qr, sub = SignInText.SCAN_SUB, modifier = Modifier.testTag("signin-scan"))
             BusyRow("Try the demo", onClick = onDemo, icon = BelfryIcons.Users, sub = "A made-up community, kept on this device")
         }
         Spacer(Modifier.height(16.dp))

@@ -135,7 +135,7 @@ fun SignInScreen(
         val typed = address.trim()
         val domain = MemberAddress.parse(typed)?.domain ?: Community.cleanDomain(typed).takeIf(Community::isDomain) ?: community?.domain
         if (domain == null) {
-            error = "Type your address first, like name@belfry.sh."
+            error = "Type your address first, like username@yourcommunity.tld."
         } else {
             try {
                 openInBrowser(context, state.beginSignIn(state.discover(domain)))
@@ -168,7 +168,7 @@ fun SignInScreen(
         onBack = onBack ?: onLeave,
         title = community?.let { "Log in to ${it.name}" },
         explain = community?.let { "Type your address in ${it.name}. A 6-digit code goes to your e-mail; no password." },
-        placeholder = community?.let { "name@${it.domain}" } ?: "name@belfry.sh",
+        placeholder = community?.let { "username@${it.domain}" } ?: "username@yourcommunity.tld",
         showDemo = community == null,
     )
 }
@@ -239,8 +239,18 @@ private fun CodeScreen(state: AppState, pending: PendingCode) {
 
 private const val RESEND_SECONDS = 30
 
+/** The start screen's and Add an account's words (ONB-91, Xavier's own, 2026-12-14). */
+object SignInText {
+    const val LOGO_TITLE = "Open Belfry"
+    const val LOGO_SUB = "Connect with your community"
+    const val ADD_TITLE = "Add an account"
+    const val ADD_TEXT = "Scan the QR code to add your account or enter your address in your community or invitation link. A 6-digit code will be sent to the email associated with your account."
+    const val SCAN = "Scan a QR code"
+    const val SCAN_SUB = "Scan a QR code to join a community or connect an existing account"
+}
+
 @Composable
-fun Logo(sub: String = "Your community's own chat") {
+fun Logo(sub: String = SignInText.LOGO_SUB) {
     val c = Belfry.colors
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(c.accent), contentAlignment = Alignment.Center) {
@@ -248,7 +258,7 @@ fun Logo(sub: String = "Your community's own chat") {
         }
         Spacer(Modifier.width(12.dp))
         Column {
-            Text("Belfry", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.text)
+            Text(SignInText.LOGO_TITLE, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.text)
             Text(sub, fontSize = 13.sp, color = c.muted)
         }
     }
@@ -281,7 +291,7 @@ fun SignInContent(
     hint: String? = null,
     title: String? = null,
     explain: String? = null,
-    placeholder: String = "name@belfry.sh",
+    placeholder: String = "username@yourcommunity.tld",
     showDemo: Boolean = true,
 ) {
     val c = Belfry.colors
@@ -292,10 +302,10 @@ fun SignInContent(
         }
         Logo()
         Spacer(Modifier.height(40.dp))
-        Text(title ?: if (onBack != null) "Add an account" else "Sign in to your community", fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, color = c.text)
+        Text(title ?: if (onBack != null) SignInText.ADD_TITLE else "Sign in to your community", fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, color = c.text)
         Spacer(Modifier.height(8.dp))
         Text(
-            explain ?: if (onBack != null) "Another address in this community, or your address in another one. A 6-digit code goes to your e-mail; no password. The account you are in stays on this device."
+            explain ?: if (onBack != null) SignInText.ADD_TEXT
             else "Type your address in your community. A 6-digit code goes to your e-mail; no password.",
             fontSize = 15.sp, color = c.muted,
         )
@@ -326,7 +336,7 @@ fun SignInContent(
             Spacer(Modifier.height(32.dp))
             ActionGroup {
                 if (!offerBrowser) BusyRow("Sign in with the browser instead", onClick = onBrowser, icon = BelfryIcons.Globe, sub = "On your community’s own sign-in page")
-                if (onScan != null) ActionRow("Scan an invitation", onClick = onScan, icon = BelfryIcons.Qr, sub = "The QR code of a guest link", modifier = Modifier.testTag("signin-scan"))
+                if (onScan != null) ActionRow(SignInText.SCAN, onClick = onScan, icon = BelfryIcons.Qr, sub = SignInText.SCAN_SUB, modifier = Modifier.testTag("signin-scan"))
                 if (showDemo) BusyRow("Try the demo", onClick = onDemo, icon = BelfryIcons.Users, sub = "A made-up community. Everything in it stays on this device.")
             }
         }

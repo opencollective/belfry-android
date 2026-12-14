@@ -64,19 +64,19 @@ class ShellShotsTest : DemoShots() {
     }
 
     @Test fun signInCode() = shot("signin-code") {
-        CodeContent("m•••@example.org", "maya@belfry.sh", "", {}, false, null, null, 24, null, {}, {})
+        CodeContent("m•••@example.org", "maya@yourcommunity.tld", "", {}, false, null, null, 24, null, {}, {})
     }
 
     @Test fun signInCodeTyped() = shot("signin-code-typed") {
-        CodeContent(null, "maya@belfry.sh", "4821", {}, false, null, "A new code is on its way.", 0, null, {}, {})
+        CodeContent(null, "maya@yourcommunity.tld", "4821", {}, false, null, "A new code is on its way.", 0, null, {}, {})
     }
 
     @Test fun signInCodeWrong() = shot("signin-code-wrong") {
-        CodeContent("m•••@example.org", "maya@belfry.sh", "", {}, false, "That code is not right. 3 tries left.", null, 0, null, {}, {})
+        CodeContent("m•••@example.org", "maya@yourcommunity.tld", "", {}, false, "That code is not right. 3 tries left.", null, 0, null, {}, {})
     }
 
     @Test fun signInCodeVerifying() = shot("signin-code-verifying") {
-        CodeContent("m•••@example.org", "maya@belfry.sh", "482193", {}, true, null, null, 0, null, {}, {})
+        CodeContent("m•••@example.org", "maya@yourcommunity.tld", "482193", {}, true, null, null, 0, null, {}, {})
     }
 
     /** Typing or pasting six digits submits by itself; fewer do not. */
@@ -85,7 +85,7 @@ class ShellShotsTest : DemoShots() {
         val sent = ArrayList<String>()
         compose.setContent {
             BelfryTheme {
-                CodeContent(null, "maya@belfry.sh", digits, { raw ->
+                CodeContent(null, "maya@yourcommunity.tld", digits, { raw ->
                     val d = NativeSignIn.digits(raw)
                     digits = d
                     if (d.length == 6) sent.add(d)

@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -54,6 +55,9 @@ import sh.belfry.app.ui.theme.Belfry
  * [onPull] (a tap on the title or a drag down) opens the level under it, drawn by [OnePulled] over
  * the screen's content; [onPush] (a drag up) closes it. [pulled] says which, for screen readers.
  */
+/** The height a title mark counts as (one line of the 17 sp title). */
+private val MARK_LINE = 24.dp
+
 @Composable
 fun OneHeader(
     title: String,
@@ -96,7 +100,13 @@ fun OneHeader(
                         title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false).semantics { heading() },
                     )
-                    titleMark?.invoke()
+                    // MSG-107: the mark (a 40 dp lock) never makes the title's line taller: it counts as one line of text
+                    // and its touch area spills over, so the second line follows the title with nothing empty between
+                    if (titleMark != null) Box(Modifier.layout { m, cs ->
+                        val p = m.measure(cs.copy(minHeight = 0))
+                        val h = minOf(p.height, MARK_LINE.roundToPx())
+                        layout(p.width, h) { p.place(0, (h - p.height) / 2) }
+                    }) { titleMark() }
                 }
                 if (items.isNotEmpty()) {
                     Spacer(Modifier.height(2.dp))

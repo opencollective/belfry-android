@@ -34,7 +34,7 @@ import sh.belfry.core.model.Special
 class CardsV2ShotsTest : DemoShots() {
     private val sourdough = CardForm(title = "Sourdough starters", about = "Swap starters, share flour, bake together on Saturday mornings.", name = "Lou", email = "lou@example.org")
     private val tools = CardForm(about = "Borrow drills, ladders and the big saw instead of buying them. Say what you need, say what you lend.", hashtag = "tool-library", name = "Dev", email = "dev@example.org")
-    private val ana = CardAccount(Demo.me("Ana Silva").pubkey, "Ana Silva", address = "ana@demo.belfry.sh")
+    private val ana = CardAccount(Demo.me("Ana Silva").pubkey, "Ana Silva", address = "ana@yourcommunity.tld")
     private val free = Cards.hashtagLine(HashtagState.FREE, false)
 
     @Test fun groupForm() = shot("cards-v2-onb-group-form") {

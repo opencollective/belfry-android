@@ -1,6 +1,12 @@
 package sh.belfry.app
 
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -60,6 +66,12 @@ class Enc3ScreensTest : DemoShots() {
         compose.waitForIdle()
         compose.onNodeWithText("Encrypted for your 3 devices", useUnmergedTree = true).assertExists()
         assertEquals(0, count("notes-line-sealed") + count("notes-line-unsealed"))
+        // MSG-107: the title, then that line, nothing empty between (the 40 dp lock beside the title made a gap)
+        assertEquals("the lock is beside the title", 1, count("enc3-lock"))
+        val title = compose.onAllNodes(isHeading() and hasAnyAncestor(hasTestTag("one-header-title")), useUnmergedTree = true)
+            .onFirst().getUnclippedBoundsInRoot()
+        val line = compose.onNodeWithTag("icon-row", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue("nothing empty between the title and its line: ${line.top - title.bottom}", line.top - title.bottom <= 4.dp)
         compose.onNodeWithText("Encrypted for your 3 devices", useUnmergedTree = true).performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Only your devices can read your notes.").assertExists()
