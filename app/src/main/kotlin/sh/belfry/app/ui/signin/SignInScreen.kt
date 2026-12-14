@@ -153,7 +153,8 @@ fun SignInScreen(
         offerBrowser = offerBrowser,
         onContinue = {
             error = null
-            try {
+            // ONB-91: the field takes an invitation link too (the same links the scanner takes)
+            if (!openTypedLink(state, address)) try {
                 state.requestCode(address)
             } catch (e: OnboardingException) {
                 error = e.message
@@ -239,12 +240,24 @@ private fun CodeScreen(state: AppState, pending: PendingCode) {
 
 private const val RESEND_SECONDS = 30
 
+/** A link typed or pasted in the address field: an invitation, a login or a card link goes where a scanned one goes. */
+private fun openTypedLink(state: AppState, text: String): Boolean {
+    val t = text.trim()
+    if (!t.startsWith("https://")) return false
+    sh.belfry.core.net.InviteScan.read(t)?.let { state.onInviteLink(it); return true }
+    sh.belfry.core.net.LoginLink.parse(t)?.let { state.onLoginLink(it); return true }
+    sh.belfry.core.net.InviteScan.card(t)?.let { state.onCardLink(it); return true }
+    return false
+}
+
 /** The start screen's and Add an account's words (ONB-91, Xavier's own, 2026-12-14). */
 object SignInText {
     const val LOGO_TITLE = "Open Belfry"
     const val LOGO_SUB = "Connect with your community"
     const val ADD_TITLE = "Add an account"
     const val ADD_TEXT = "Scan the QR code to add your account or enter your address in your community or invitation link. A 6-digit code will be sent to the email associated with your account."
+    const val ADD_FIELD = "Address or invitation link"
+    const val ADD_BUTTON = "Send me a code"
     const val SCAN = "Scan a QR code"
     const val SCAN_SUB = "Scan a QR code to join a community or connect an existing account"
 }
@@ -293,6 +306,8 @@ fun SignInContent(
     explain: String? = null,
     placeholder: String = "username@yourcommunity.tld",
     showDemo: Boolean = true,
+    /** Add an account over the app (onboarding/add-account): its field and button words, no logo, no demo. */
+    adding: Boolean = onBack != null && title == null,
 ) {
     val c = Belfry.colors
     val busy = rememberBusy()
@@ -300,8 +315,10 @@ fun SignInContent(
         if (onBack != null) {
             Box(Modifier.padding(bottom = 12.dp).testTag("signin-back")) { sh.belfry.app.ui.kit.BackButton(onBack) }
         }
-        Logo()
-        Spacer(Modifier.height(40.dp))
+        if (!adding) {
+            Logo()
+            Spacer(Modifier.height(40.dp))
+        }
         Text(title ?: if (onBack != null) SignInText.ADD_TITLE else "Sign in to your community", fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, color = c.text)
         Spacer(Modifier.height(8.dp))
         Text(
@@ -324,20 +341,20 @@ fun SignInContent(
             val main = if (offerBrowser) onBrowser else onContinue
             BelfryTextField(
                 address, onAddress, Modifier.fillMaxWidth(),
-                label = "Your address", placeholder = placeholder, error = error,
+                label = if (adding) SignInText.ADD_FIELD else "Your address", placeholder = placeholder, error = error,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Email, imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { if (address.isNotBlank()) busy.run(block = main) }),
             )
             Spacer(Modifier.height(16.dp))
             BusyButton(
-                if (offerBrowser) "Sign in with the browser" else "Continue",
+                if (offerBrowser) "Sign in with the browser" else if (adding) SignInText.ADD_BUTTON else "Continue",
                 onClick = main, modifier = Modifier.fillMaxWidth(), enabled = address.isNotBlank(), busy = busy,
             )
             Spacer(Modifier.height(32.dp))
             ActionGroup {
                 if (!offerBrowser) BusyRow("Sign in with the browser instead", onClick = onBrowser, icon = BelfryIcons.Globe, sub = "On your community’s own sign-in page")
                 if (onScan != null) ActionRow(SignInText.SCAN, onClick = onScan, icon = BelfryIcons.Qr, sub = SignInText.SCAN_SUB, modifier = Modifier.testTag("signin-scan"))
-                if (showDemo) BusyRow("Try the demo", onClick = onDemo, icon = BelfryIcons.Users, sub = "A made-up community. Everything in it stays on this device.")
+                if (showDemo && !adding) BusyRow("Try the demo", onClick = onDemo, icon = BelfryIcons.Users, sub = "A made-up community. Everything in it stays on this device.")
             }
         }
     }

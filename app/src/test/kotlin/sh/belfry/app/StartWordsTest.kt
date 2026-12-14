@@ -35,6 +35,11 @@ class StartWordsTest : DemoShots() {
         ).assertExists()
         compose.onNodeWithText("Scan a QR code").assertExists()
         compose.onNodeWithText("Scan a QR code to join a community or connect an existing account").assertExists()
+        // onboarding/add-account: its field and button, no logo, no demo
+        compose.onNodeWithText("Address or invitation link").assertExists()
+        compose.onNodeWithText("Send me a code").assertExists()
+        assertEquals("no logo", 0, compose.onAllNodesWithText("Open Belfry").fetchSemanticsNodes().size)
+        assertEquals("no demo", 0, compose.onAllNodesWithText("Try the demo").fetchSemanticsNodes().size)
     }
 
     @Test fun findingABelfryNamesNoRealOne() {
