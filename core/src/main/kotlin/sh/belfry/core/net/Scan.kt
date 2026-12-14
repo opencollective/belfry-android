@@ -17,12 +17,13 @@ object InviteScan {
         return InviteLink.parse(text)
     }
 
-    /** Only scheme and host, both case-insensitive, then at most "/". */
-    private val HOME = Regex("^https://chat\\.([a-z0-9.-]+)/?$", RegexOption.IGNORE_CASE)
+    /** Scheme and host case-insensitive; then nothing, "/", "/start" or "/start/" (server 2602005). */
+    private val HOME = Regex("^(?i:https://chat\\.([a-z0-9.-]+))(?:/|/start/?)?$")
 
     /**
-     * A belfry's homepage QR code (the lead, 2026-12-14): exactly `https://chat.<domain>`, with or without the trailing
-     * slash and nothing after it. Only its domain is used (looked up like a typed one); nothing else of the text.
+     * A belfry's homepage QR code (the lead, 2026-12-14; Xavier "ok for /start"): `https://chat.<domain>/start` (or
+     * `/start/`), also the bare `https://chat.<domain>` with or without its slash; nothing else after it. Only its
+     * domain is used (looked up like a typed one); nothing else of the text.
      */
     fun home(text: String?): String? {
         if (text == null || text.length > MAX) return null

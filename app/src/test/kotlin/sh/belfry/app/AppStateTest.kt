@@ -202,11 +202,13 @@ class AppStateTest {
 
     @Test
     fun aScannedHomepageOpensThatBelfrysStart() = runBlocking<Unit> {
-        // the lead, 2026-12-14: https://chat.<domain>/ scanned = the domain, as if typed
+        // the lead, 2026-12-14: https://chat.<domain>/start = the domain, as if typed. From the camera before the app has
+        // booted: held until it knows there is no account, then the Find screen looks it up
+        state.onHomeLink("one.example")
+        assertNull(state.homeLink.value)
         state.boot()
         until("signed out") { state.phase.value is Phase.SignedOut }
-        state.onHomeLink("one.example")
-        assertEquals("signed out: the Find screen looks it up", "one.example", state.homeLink.value)
+        until("signed out: the Find screen looks it up") { state.homeLink.value == "one.example" }
         assertEquals("one.example", state.takeHomeLink())
         assertNull(state.homeLink.value)
 

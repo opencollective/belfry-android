@@ -73,6 +73,7 @@
                 <data android:host="chat.belfry.brussels" />
                 <data android:host="chat.enspiral.eu" />
                 <data android:host="chat.opensourcevillage.org" />
+                <data android:host="chat.votc.commonshub.dev" />
                 <data android:pathPrefix="/join/" />
                 <!-- "Link your phone": the web chat's QR of /login/<username> (the code mailed is the proof) -->
                 <data android:pathPrefix="/login/" />
@@ -82,6 +83,9 @@
                 <data android:pathPrefix="/g/" />
                 <!-- A person's profile link (UI-68): https://chat.<domain>/u/<username> -->
                 <data android:pathPrefix="/u/" />
+                <!-- A belfry's homepage QR code (server 2602005): /start only, so ordinary chat links stay in the browser -->
+                <data android:path="/start" />
+                <data android:path="/start/" />
             </intent-filter>
         </activity>
 

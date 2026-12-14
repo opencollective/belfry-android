@@ -213,6 +213,8 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
      * Otherwise: its Welcome over the app (Log in · Apply to join · invite code), looked up by the same [discover].
      */
     fun onHomeLink(domain: String) {
+        // opened from the camera before the app knows whether an account opens: once it does
+        if (_phase.value is Phase.Loading) { scope.launch { _phase.first { it !is Phase.Loading }; onHomeLink(domain) }; return }
         val s = _session.value
         if (s == null) { _homeLink.value = domain; return }
         _message.value = null

@@ -54,6 +54,8 @@ class MainActivity : ComponentActivity() {
                 ?: sh.belfry.core.model.CardLink.parse(url)?.let { state.onCardLink(it) }
                 // a profile link (UI-68): only its domain and username are read
                 ?: sh.belfry.core.model.ProfileLink.parse(url)?.let { state.onProfileLink(it) }
+                // a belfry's homepage QR code (https://chat.<domain>/start): only its domain is read, looked up as if typed
+                ?: sh.belfry.core.net.InviteScan.home(url)?.let { state.onHomeLink(it) }
         }
     }
 }

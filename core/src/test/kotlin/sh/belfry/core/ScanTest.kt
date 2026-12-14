@@ -31,12 +31,17 @@ class ScanTest {
 
     @Test fun aBelfrysHomepage() {
         // the lead, 2026-12-14: exactly https://chat.<domain>, with or without the slash; only the domain comes out
+        assertEquals("belfry.sh", InviteScan.home("https://chat.belfry.sh/start"))
+        assertEquals("belfry.sh", InviteScan.home("https://chat.belfry.sh/start/"))
+        assertEquals("votc.commonshub.dev", InviteScan.home("https://chat.votc.commonshub.dev/start"))
         assertEquals("belfry.sh", InviteScan.home("https://chat.belfry.sh/"))
         assertEquals("belfry.sh", InviteScan.home("https://chat.belfry.sh"))
         assertEquals("enspiral.eu", InviteScan.home("  HTTPS://Chat.Enspiral.EU/\n"))
         for (t in listOf(null, "", "belfry.sh", "chat.belfry.sh", "http://chat.belfry.sh/", "https://belfry.sh/", "https://www.belfry.sh/",
             "https://chat.belfry.sh//", "https://chat.belfry.sh/#/", "https://chat.belfry.sh/?ref=qr", "https://chat.belfry.sh/#x",
-            "https://chat.belfry.sh/join/$token", "https://chat.belfry.sh@evil.example/", "https://chat.belfry.sh:8443/",
+            "https://chat.belfry.sh/join/$token",
+            "https://chat.belfry.sh/START", "https://chat.belfry.sh/starts", "https://chat.belfry.sh/start/x", "https://chat.belfry.sh/start?x=1",
+            "https://chat.belfry.sh/start//", "https://chat.belfry.sh/#/start", "https://chat.belfry.sh/start#x", "https://chat.belfry.sh@evil.example/", "https://chat.belfry.sh:8443/",
             "https://chat.localhost/", "https://chat." + "a".repeat(600) + ".sh/")) {
             assertNull(t, InviteScan.home(t))
         }
