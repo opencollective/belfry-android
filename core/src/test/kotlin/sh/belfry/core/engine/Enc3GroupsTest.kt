@@ -23,6 +23,7 @@ import sh.belfry.core.model.GroupLines
 import sh.belfry.core.model.MessageButton
 import sh.belfry.core.model.World
 import sh.belfry.core.model.WorldContext
+import sh.belfry.core.model.todoLines
 import sh.belfry.core.nostr.Event
 import sh.belfry.core.nostr.EventTemplate
 import sh.belfry.core.nostr.LocalSigner
@@ -533,6 +534,47 @@ class Enc3GroupsTest {
         assertEquals(msg.id, inner?.id, "the message as opened, its id kept")
         assertTrue(copy.content.contains("ox 11"))
         assertEquals(EncKeys.peopleId(listOf(bob.pubkey, groupsKey)), EncKeys.peopleOf(copy), "a people conversation with the groups key")
+    }
+
+    /**
+     * CH-101 (the lead 2026-12-14: "the web has not tested that either"): a to-do comment (2103) with a mention and a file in a
+     * PRIVATE group, written as Session.sendGroupEncrypted writes it (the outer p from the text's nostr:npub) and read back by
+     * another member: the rumor keeps its p and its sealed imeta, the outer 8572 names only who is mentioned.
+     */
+    @Test fun aTodoCommentWithAMentionAndAFileInAPrivateGroupIsWrittenAndReadBack() {
+        val (a, b) = setUp()
+        val add = sh.belfry.core.model.Actions.addTask(g, "Order the seeds")
+        val (task, taskOut) = a.send(add.content, kind = 2100, tags = add.tags)
+        b.receive(taskOut)
+        val plain = "a photo of the shelf".toByteArray()
+        val f = DmFiles.seal(plain)
+        val url = "https://f.example/${f.x}"
+        val npub = sh.belfry.core.crypto.Bech32.npub(bob.pubkey)
+        val d = sh.belfry.core.model.Actions.commentTask(g, task.rumor.id, "Can you check nostr:$npub")
+        // as the outbox adds a private group's file: its imeta sealed, the URL in the text
+        val imeta = listOf("imeta", "url $url", "m image/jpeg", "size ${f.size}", "x ${f.x}", "ox ${f.ox}", "encryption-algorithm ${DmFiles.ALGORITHM}", "decryption-key ${f.key}", "decryption-nonce ${f.nonce}", "dim 640x480", "alt shelf.jpg")
+        val content = d.content + "\n" + url
+        val mentions = sh.belfry.core.model.Mentions.tags(content).mapNotNull { it.getOrNull(1) }
+        assertEquals(listOf(bob.pubkey), mentions, "Session.sendGroupEncrypted's mentions: from the text")
+        val (s, out) = a.send(content, kind = 2103, tags = d.tags + listOf(imeta), mentions = mentions)
+        val msg = out.last()
+        assertEquals(Enc.MSG, msg.kind)
+        assertEquals(listOf(bob.pubkey), Enc.values(msg, "p"), "the outer 8572: one p per person mentioned (the push)")
+        assertFalse(msg.content.contains("check"), "nothing of the text in clear")
+        val got = b.receive(out).single()
+        assertEquals(2103, got.kind)
+        assertEquals(s.rumor.id, got.id)
+        assertTrue(listOf("p", bob.pubkey) in got.tags, "the rumor keeps the mention's p, as a 9")
+        assertTrue(got.tags.any { it.firstOrNull() == "imeta" }, "and the file's imeta")
+        assertTrue(listOf("e", task.rumor.id) in got.tags)
+        // read back as the to-do's conversation: the words, the mention, the sealed picture that opens
+        val w = World(b.opened.toList(), emptyList(), WorldContext(me = bob.pubkey, zone = ZoneOffset.UTC))
+        val c = w.todoLines(g, task.rumor.id, 2000).single { it.what == "comment" }
+        assertEquals("Can you check nostr:$npub", c.comment)
+        val m = c.media.single()
+        assertEquals(url, m.url)
+        val sealed = assertNotNull(m.sealed)
+        assertTrue(plain.contentEquals(DmFiles.open(sealed.tags(), f.ciphertext)!!))
     }
 
     @Test fun aGroupFileIsSealedAndOpensFromItsImeta() {

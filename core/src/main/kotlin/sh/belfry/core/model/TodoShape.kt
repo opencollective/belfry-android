@@ -14,7 +14,7 @@ import java.util.Locale
 // weaves in quiet lines: made, took it, gave it, done, reopened, set the due date.
 
 /** One quiet line in a to-do's conversation ([words] after the name), or a comment ([comment]). */
-data class TodoLine(val id: String, val who: String, val at: Long, val words: String?, val comment: String? = null, val what: String = "", val media: List<Media> = emptyList())
+data class TodoLine(val id: String, val who: String, val at: Long, val words: String?, val comment: String? = null, val what: String = "", val media: List<Media> = emptyList(), val preview: List<List<String>> = emptyList())
 
 object TodoShape {
     private val DAY = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
@@ -92,7 +92,7 @@ fun World.todoLines(groupId: String, taskId: String, now: Long): List<TodoLine> 
         if (e.kind == 2103) {
             // CH-101: its files from `imeta` (their URLs left out of the words); an older comment has none and is drawn as before
             val media = Imeta.media(e.tags)
-            out.add(TodoLine(e.id, e.pubkey, e.createdAt, null, Imeta.textWithout(e.content, media).sliceUnits(2000), "comment", media))
+            out.add(TodoLine(e.id, e.pubkey, e.createdAt, null, Imeta.textWithout(e.content, media).sliceUnits(2000), "comment", media, sh.belfry.core.preview.LinkPreviews.wireTags(e.tags)))
             continue
         }
         if (e.kind != 2101) continue

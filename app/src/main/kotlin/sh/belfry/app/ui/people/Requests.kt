@@ -333,6 +333,7 @@ private fun RequestReplies(r: Req) {
                     }
                     // UI-84: a reply reads like a thread reply (@ names, its files)
                     if (m.text.isNotEmpty()) sh.belfry.app.ui.kit.MarkdownText(m.text, fontSize = 15.sp)
+                    sh.belfry.app.ui.chat.MessageLinkPreview(m)
                     if (m.media.isNotEmpty()) {
                         val chat = sh.belfry.app.ui.chat.rememberChatState("request-reply:" + m.id)
                         sh.belfry.app.ui.chat.MediaList(m.media, chat)
@@ -351,6 +352,7 @@ private fun RequestReplyBox(r: Req) {
     if (t.outcome == "accepted") return
     val c = Belfry.colors
     val session = LocalSession.current
+    val world = LocalWorld.current
     // UI-84: the one Composer, with everything a 1111 carries (pictures, files, @, #, its draft); the group is the request's
     val composer = sh.belfry.app.ui.chat.rememberComposerState(r.key)
     var plusOpen by remember(r.key) { mutableStateOf(false) }
@@ -358,7 +360,8 @@ private fun RequestReplyBox(r: Req) {
         sh.belfry.app.ui.chat.Composer(
             composer,
             placeholder = RequestText.replyTo(r.name),
-            onSend = { text, files, picked, _ -> session.members.reply(r, text, files, picked) },
+            onSend = { text, files, picked, _ -> session.members.reply(r, text, files, picked, preview = composer.previewTags(world.ctx.domain, session.community.blossom)) },
+            linkPreview = session.previewModeForGroup(t.group),
             modifier = Modifier.testTag("request-reply-field"),
             onPlus = { plusOpen = true },
             groupId = t.group,

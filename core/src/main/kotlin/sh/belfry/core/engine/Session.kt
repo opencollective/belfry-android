@@ -2670,8 +2670,11 @@ class Session(
      * A comment on to-do TASK_ID (kind 2103, CH-101): the composer's picks as `nostr:npub…` + `p`, its files as `imeta`
      * (uploaded by the outbox like a message's), through the outbox.
      */
-    suspend fun commentTask(groupId: String, taskId: String, text: String, files: List<NewAttachment> = emptyList(), picked: List<Pair<String, String>> = emptyList()): String =
-        send(Actions.commentTask(groupId, taskId, Mentions.substitute(text, picked).trim()), files)
+    suspend fun commentTask(
+        groupId: String, taskId: String, text: String, files: List<NewAttachment> = emptyList(), picked: List<Pair<String, String>> = emptyList(),
+        /** The link preview's tags from the composer, exactly as a kind 9's (SPEC 19.87; CH-101, the lead 2026-12-14). */
+        preview: List<Tag> = emptyList(),
+    ): String = send(Actions.commentTask(groupId, taskId, Mentions.substitute(text, picked).trim()).let { d -> d.copy(tags = d.tags + LinkPreviewService.onSend(preview)) }, files)
 
     /**
      * A reading guest's message in the topic they reached through a card (SPEC 19.77; the web's

@@ -272,6 +272,43 @@ class NotesTest {
         assertEquals(notes, a.dm.snapshot.value.thread(notes).single().conv)
     }
 
+    /**
+     * UI-84 / CH-101 (the lead 2026-12-14): in a private conversation a mention is nostr:npub in the text ONLY, never a p (every
+     * p of a kind 14 / 15 is a participant): a DM, Notes, and a file + caption in a DM thread. And a file in a DM thread is a
+     * kind 15 whose LAST tag is ["e", root, "", "root"], its caption a kind 14 with the same, as in v0.18.0.
+     */
+    @Test fun aMentionIsNeverAPInAPrivateConversationAndAThreadFileCarriesItsRoot() = runBlocking<Unit> {
+        val carol = LocalSigner.random().pubkey
+        val text = "Ask nostr:" + sh.belfry.core.crypto.Bech32.npub(carol) + " about the shed"
+        // a DM (NIP-17, the old way: the rumor is readable here)
+        val old = side(null)
+        val withBob = "n:${bob.pubkey}"
+        old.dm.send(withBob, text)
+        val dm = GiftWrap.unwrap(old.host.queued.map { it.signed!! }.single { it.tag("p") == me }, old.signer)!!.rumor
+        assertEquals(14, dm.kind)
+        assertEquals(listOf(bob.pubkey), dm.tagValues("p"), "the participants only, never the person mentioned")
+        assertTrue(dm.content.contains(sh.belfry.core.crypto.Bech32.npub(carol)), "the mention stays in the text")
+        // Notes (sealed): one p, me
+        val eng = engine(); eng.start("Pixel 8", "phone")
+        val a = side(eng)
+        a.dm.send(notes, text)
+        assertEquals(listOf(me), opened(eng, a.host.queued.single().signed!!).rumor.tagValues("p"))
+        // a file and its caption in a DM thread
+        val root = "9".repeat(64)
+        old.host.queued.clear()
+        old.dm.sendFiles(withBob, listOf(sh.belfry.core.dm.DmNewFile("shed.jpg", "image/jpeg", ByteArray(64) { 3 }, 4, 4)), caption = text, root = root)
+        val item = old.host.files.single()
+        val file = GiftWrap.unwrap(old.dm.prepareFile(item) {}.single { it.tag("p") == me }, old.signer)!!.rumor
+        assertEquals(15, file.kind)
+        assertEquals(listOf("e", root, "", "root"), file.tags.last(), "the thread's root, last, in the 4-element form")
+        assertEquals(listOf(bob.pubkey), file.tagValues("p"))
+        val caption = GiftWrap.unwrap(old.host.queued.map { it.signed!! }.single { it.tag("p") == me }, old.signer)!!.rumor
+        assertEquals(14, caption.kind)
+        assertTrue(listOf("e", root, "", "root") in caption.tags)
+        assertEquals(file.tag("group"), caption.tag("group"), "one group: the file and its caption")
+        assertEquals(listOf(bob.pubkey), caption.tagValues("p"))
+    }
+
     @Test fun noChainMakesOneAndNothingGoesUnsealed() = runBlocking<Unit> {
         val eng = engine()
         var made = 0

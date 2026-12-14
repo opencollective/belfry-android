@@ -104,6 +104,38 @@ class TodoShapeTest {
         assertTrue(comments[1].media.isEmpty())
     }
 
+    /**
+     * CH-101 (the lead 2026-12-14): a 2103 written by the web (chat 87a5615: e, t, h, then mentionTags = p, then the file's
+     * imeta with its URL in the text) reads here; and ours reads by the web's rules (model.ts parseMedia: imeta url / m /
+     * alt / dim, the text without the files' URLs, trimmed; mentions = the p tags and nostr:npub in the text).
+     */
+    @Test fun aWebCommentReadsHereAndOursByTheWebsRules() {
+        val npub = sh.belfry.core.crypto.Bech32.npub(bob)
+        val url = "https://files.belfry.example/5f1d.png"
+        val web = Event("e".repeat(64), ana, t0 + 30, 2103,
+            listOf(listOf("e", made.id), listOf("t", World.listIdFor(g)), listOf("h", g), listOf("p", bob),
+                listOf("imeta", "url $url", "m image/png", "x " + "a".repeat(64), "size 1234", "dim 480x360", "alt shelf.png")),
+            "Thanks nostr:$npub\n$url")
+        val here = world(listOf(made, web)).todoLines(g, made.id, t0).single { it.what == "comment" }
+        assertEquals("Thanks nostr:$npub", here.comment)
+        assertEquals(Media(url, "image/png", "shelf.png", 480, 360), here.media.single())
+        // ours, as the outbox sends it, read by the web's rules
+        val d = Actions.commentTask(g, made.id, "Thanks nostr:$npub")
+        val ours = signed(d.copy(content = d.content + "\n" + url, tags = d.tags + listOf(listOf("imeta", "url $url", "m image/png", "size 1234", "x " + "a".repeat(64), "dim 480x360", "alt shelf.png"))), ana, t0 + 40)
+        fun webParse(e: Event): Triple<String, List<Map<String, String>>, List<String>> {
+            val media = e.tags.filter { it.firstOrNull() == "imeta" && "purpose preview" !in it }.map { t -> t.drop(1).associate { p -> p.substringBefore(' ') to p.substringAfter(' ') } }.filter { it["url"]?.startsWith("https:") == true }
+            var text = e.content
+            for (m in media) text = text.split(m.getValue("url")).joinToString("")
+            return Triple(text.trim(), media, e.tags.filter { it.firstOrNull() == "p" }.map { it[1] })
+        }
+        val (text, media, ps) = webParse(ours)
+        assertEquals("Thanks nostr:$npub", text)
+        assertEquals(url, media.single()["url"]); assertEquals("image/png", media.single()["m"]); assertEquals("480x360", media.single()["dim"])
+        assertEquals(listOf(bob), ps, "one p per person mentioned")
+        assertEquals(listOf("e", made.id), ours.tags.first(), "the to-do first, as the web writes it")
+        assertEquals(webParse(web).first, text, "both read the same words")
+    }
+
     @Test fun conversationWords() {
         val evs = listOf(
             profile(ana, "Ana Silva"), profile(bob, "Sam Rivera"), made,
