@@ -205,6 +205,8 @@ fun Composer(
      * The sender passes [ComposerState.previewTags] with the message. Null: no preview here (an edit, e-mail).
      */
     linkPreview: sh.belfry.core.preview.PreviewMode? = null,
+    /** The # picker where there is no [groupId] (a private conversation: the channel as `nostr:naddr` in the text, UI-84). */
+    channels: Boolean = false,
 ) {
     val c = Belfry.colors
     val typingSession = LocalSession.current
@@ -284,7 +286,7 @@ fun Composer(
     val query = if (v.selection.collapsed && !plain) Mentions.query(v.text.substring(0, caret)) else null
     val candidates = if (query != null) Mentions.candidates(query, world.people, world.me) else emptyList()
     val here = groupId?.let { world.group(it) }
-    val chanQuery = if (groupId != null && query == null && v.selection.collapsed) ChannelRefs.query(v.text.substring(0, caret)) else null
+    val chanQuery = if ((groupId != null || channels) && !plain && query == null && v.selection.collapsed) ChannelRefs.query(v.text.substring(0, caret)) else null
     val chans = if (chanQuery != null) world.channelCandidates(chanQuery) else emptyList()
     // people mentioned in the draft who cannot see this channel: said before sending, with Invite
     val outside = if (here != null) state.picked.filter { (name, pk) -> v.text.contains("@$name") && !world.inChannel(here, pk) } else emptyList()

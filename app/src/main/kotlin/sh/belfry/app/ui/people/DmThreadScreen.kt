@@ -200,13 +200,17 @@ fun DmThreadScreen(conv: String, root: String) {
             Composer(
                 composer,
                 placeholder = "Reply in the thread",
-                onSend = { text, files, _, _ ->
+                onSend = { typed, files, picked, _ ->
+                    // UI-84 / CH-101: in a private conversation a mention is nostr:npub in the text only, never a p (every p is a participant)
+                    val text = sh.belfry.core.model.Mentions.substitute(typed, picked).trim()
                     if (files.isNotEmpty()) {
                         session.sendDmFiles(conv, files.map { DmNewFile(it.name, it.mime, it.bytes, it.width, it.height) }, text.takeIf { it.isNotBlank() }, root = root)
                         return@Composer
                     }
                     session.sendDm(conv, text, root = root, preview = composer.previewTags(world.ctx.domain, session.community.blossom))
                 },
+                draftKey = sh.belfry.core.model.ComposerDraft.dmThread(conv, root),
+                channels = true,
                 modifier = Modifier.navigationBarsPadding(),
                 linkPreview = sh.belfry.core.engine.LinkPreviewService.modeForDm(),
                 photos = true,

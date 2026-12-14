@@ -69,6 +69,8 @@ fun InlineThread(groupId: String, root: Message, chat: ChatState, focus: Boolean
                 groupId = groupId,
                 onInvite = { pk -> inviteSaid(session.inviteMember(groupId, pk)) },
                 typingPlace = sh.belfry.core.typing.TypingPlace.thread(groupId, root.ev.id),
+                // the thread's draft, the same as its screen's (UI-84: drafts everywhere)
+                draftKey = sh.belfry.core.model.ComposerDraft.thread(root.ev.id),
             )
             if (plusOpen) ThreadPlusSheet(groupId, root.ev, composer, onClose = { plusOpen = false }, onRecord = { recording = true })
             if (recording) RecorderSheet(groupId, root = root.ev) { recording = false }

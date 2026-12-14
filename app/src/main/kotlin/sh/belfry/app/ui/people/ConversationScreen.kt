@@ -341,7 +341,9 @@ fun ConversationScreen(conv: String) {
         } else Composer( // link previews (SPEC 19.87): built here, the picture encrypted like the conversation's files, inside the rumor
             composer,
             placeholder = if (mail && !newMail && seal != null) "Reply by e-mail" else if (mail) "Write an e-mail" else if (toSelf) sh.belfry.core.model.Notes.PLACEHOLDER else "Message",
-            onSend = { text, files, _, _ ->
+            onSend = { typed, files, picked, _ ->
+                // UI-84 / CH-101: a mention is nostr:npub in the text only, never a p (every p of a kind 14 is a participant)
+                val text = if (mail || outside) typed else sh.belfry.core.model.Mentions.substitute(typed, picked).trim()
                 if (files.isNotEmpty() && !mail) {
                     // pictures with the text as their caption (canvas v109)
                     session.sendDmFiles(conv, files.map { DmNewFile(it.name, it.mime, it.bytes, it.width, it.height) }, text.takeIf { it.isNotBlank() })
@@ -361,6 +363,10 @@ fun ConversationScreen(conv: String) {
             linkPreview = if (mail || outside) null else sh.belfry.core.engine.LinkPreviewService.modeForDm(),
             onPlus = if (!mail && !outside) ({ plusOpen = true }) else null,
             typingPlace = if (mail || toSelf || outside) null else sh.belfry.core.typing.TypingPlace.dm(conv),
+            // e-mail and outside: plain text (no @ / #: nothing on their wire reads them); the rest: @ and # in the text
+            plain = mail || outside,
+            channels = !mail && !outside,
+            draftKey = sh.belfry.core.model.ComposerDraft.dm(conv),
         )
         if (lockOpen) {
             if (outside) OutsideLockSheet { lockOpen = false } else MailLockSheet { lockOpen = false }

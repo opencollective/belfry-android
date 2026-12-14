@@ -41,6 +41,9 @@ data class ComposerDraft(
         fun thread(rootId: String): String = "t:$rootId"
         /** A to-do's comment box (UI-84: drafts everywhere). */
         fun todo(taskId: String): String = "todo:$taskId"
+        /** A private conversation (a DM, Notes, e-mail, outside) and a DM thread (UI-84: drafts everywhere). */
+        fun dm(conv: String): String = "d:$conv"
+        fun dmThread(conv: String, rootId: String): String = "dt:$conv:$rootId"
 
         private fun pairs(list: List<Pair<String, String>>): JsonArray = buildJsonArray {
             for ((a, b) in list) add(buildJsonArray { add(JsonPrimitive(a)); add(JsonPrimitive(b)) })
