@@ -88,6 +88,8 @@ class OutsideTest : DemoShots() {
         compose.onNodeWithText("You won’t see messages from Noor Haddad. They aren’t told.", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("outside-block-confirm").performClick()
         compose.waitUntil(5_000) { session.outsidePeople.value[noor]?.s == Outside.State.BLOCKED }
+        // the conversation list is worked out again after the setting: wait for it, not only for the setting
+        compose.waitUntil(5_000) { session.dms.value.requests.isEmpty() }
         assertTrue(session.dms.value.requests.isEmpty())
         assertTrue(session.dms.value.threads.none { it.conv == conv })
     }
