@@ -35,11 +35,12 @@ object ReceiptPeople {
 
     /**
      * A note's "recipients" (MSG-106, [NoteReceipts]): my devices that answered it, one per receipt signer at Notes'
-     * place (the book keys Notes by device), never the note's WRITER; none when the writer is unknown (one tick).
+     * place (the book keys Notes by device), never the note's WRITER, only devices on my current list ([myDevices];
+     * empty = none, null = not filtered); none when the writer is unknown (one tick).
      */
-    fun notes(conv: String, at: Long, book: Map<String, Map<String, Seen>>, writer: String?): List<Recipient> {
+    fun notes(conv: String, at: Long, book: Map<String, Map<String, Seen>>, writer: String?, myDevices: Collection<String>? = null): List<Recipient> {
         if (writer == null) return emptyList()
-        return book["d:$conv"].orEmpty().filterKeys { it != writer }.values.map { s ->
+        return book["d:$conv"].orEmpty().filterKeys { it != writer && (myDevices == null || it in myDevices) }.values.map { s ->
             val r = s.receipt
             Recipient(NOTE_DEVICE,
                 deliveredAt = if (r.delivered >= at) s.deliveredBy(at) ?: r.delivered else null,

@@ -20,7 +20,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * vectors/receipt-copies.json, iPhone's file byte for byte (belfry-ios fbd71aa, the "notes" section added; never edit it here): the outer tags of a
+ * vectors/receipt-copies.json, iPhone's file byte for byte (belfry-ios 65e7665, the "notes" section added; never edit it here): the outer tags of a
  * message's copy and of the receipt's copy to the same reader, built here by the very functions that send them, and the
  * receipt rumor's tags. Placeholders: a = me, b = the other person; d / lb values are the copy's own.
  */
@@ -114,7 +114,7 @@ class ReceiptCopiesVectorsTest {
     @Test
     fun notesMarks() {
         val cases = notes["marks"]!!.jsonArray.map { it.jsonObject }
-        assertEquals(11, cases.size)
+        assertEquals(14, cases.size)
         for (c in cases) {
             val name = c["name"]!!.jsonPrimitive.content
             val i = c["input"]!!.jsonObject
@@ -123,18 +123,37 @@ class ReceiptCopiesVectorsTest {
             val at = i["at"]!!.jsonPrimitive.long
             val receipts = i["receipts"]!!.jsonObject.mapValues { noteReceipt(it.value) }
             val sentBy = i["sent_by"]?.jsonPrimitive?.content
+            val myDevices = i["my_devices"]?.jsonArray?.map { it.jsonPrimitive.content }
             val expect = c["expect"]!!.jsonPrimitive.content
-            assertEquals(expect, NoteReceipts.mark(sent, at, receipts, sentBy).key, name)
+            assertEquals(expect, NoteReceipts.mark(sent, at, receipts, sentBy, myDevices).key, name)
             // the screens' way: the receipt book by device → ReceiptPeople.notes → SendMarks (my setting given as the case says)
             val book = mapOf("d:n:me" to receipts.mapValues { (_, r) -> Seen(r, 0) })
             val facts = sh.belfry.core.outbox.MarkFacts(sh.belfry.core.outbox.SendPlace.NOTE, waiting = sent == Sent.QUEUED, failed = sent == Sent.FAILED,
-                people = ReceiptPeople.notes("n:me", at, book, sentBy),
+                people = ReceiptPeople.notes("n:me", at, book, sentBy, myDevices),
                 receiptsOn = i["my_receipts_off"]?.jsonPrimitive?.content != "true")
             val screen = when (sh.belfry.core.outbox.SendMarks.of(facts)) {
                 sh.belfry.core.outbox.SendMark.CLOCK -> "clock"; sh.belfry.core.outbox.SendMark.FAILED -> "failed"; sh.belfry.core.outbox.SendMark.ONE -> "one"
                 sh.belfry.core.outbox.SendMark.TWO -> "two"; sh.belfry.core.outbox.SendMark.TWO_FIRST_BLUE -> "half"; sh.belfry.core.outbox.SendMark.TWO_BLUE -> "blue"
             }
             assertEquals(expect, screen, "screens: $name")
+        }
+    }
+
+    @Test
+    fun notesSend() {
+        val cases = notes["send"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(5, cases.size)
+        for (c in cases) {
+            val name = c["name"]!!.jsonPrimitive.content
+            val list = c["notes"]!!.jsonArray.map { n ->
+                val o = n.jsonObject
+                NoteReceipts.Note(o["at"]!!.jsonPrimitive.long, o["device"]?.jsonPrimitive?.takeIf { it.isString }?.content)
+            }
+            val want = c["expect"]?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.jsonObject?.let {
+                Receipt(it["delivered"]!!.jsonPrimitive.long, ReadValue.At(it["read"]!!.jsonPrimitive.long))
+            }
+            // synced_read is in the file only to show it is never used: nothing here takes it
+            assertEquals(want, NoteReceipts.answer(list, c["my_device"]!!.jsonPrimitive.content, c["shown"]!!.jsonPrimitive.long), name)
         }
     }
 
@@ -154,6 +173,6 @@ class ReceiptCopiesVectorsTest {
     }
 
     private companion object {
-        const val PINNED = "d2b09da0034a488aa24d1bb314511916da13ad21fdc8b99f2c85f19948d62bed"
+        const val PINNED = "0dc0ceda52e82dfc4469c3e160c195dff23e3766cac779034f1b70324b4a9a70"
     }
 }

@@ -9,6 +9,7 @@ import sh.belfry.core.mail.MailThreads
 import sh.belfry.core.model.World
 import sh.belfry.core.nostr.Event
 import sh.belfry.core.read.ReadState
+import sh.belfry.core.receipts.NoteReceipts
 import sh.belfry.core.receipts.ReadValue
 import sh.belfry.core.receipts.Receipt
 import sh.belfry.core.receipts.ReceiptGates
@@ -158,6 +159,14 @@ internal class SessionReceipts(
         val s = host.dms()
         if (MailThreads.isMail(conv)) return null
         val notes = conv == s.notesConv
+        if (notes) {
+            // MSG-106 (vectors receipt-copies.json notes.send): only up to what THIS device showed
+            val here = host.device() ?: return null
+            val r = NoteReceipts.answer(s.thread(conv).filter { !it.opening && !it.pending && it.failed == null && (it.kind == 14 || it.kind == sh.belfry.core.dm.DmFiles.KIND) }
+                .map { NoteReceipts.Note(it.at, it.device) }, here, notesShown) ?: return null
+            if (r.delivered < clock() - WEEK) return null
+            return Receipts.merge(book.of(ReceiptBook.conv(conv))[here]?.receipt, r, nextIsNewer = true)
+        }
         val theirs = answerable(s, conv)
         val delivered = theirs.maxOfOrNull { it.at } ?: return null
         if (delivered < clock() - WEEK) return null

@@ -1020,7 +1020,16 @@ class Session(
 
     /** Each send's steps and timing, the last 20 (About Belfry → Diagnostics; SPEC 19.50). No content. */
     val trace = SendTrace({ Relay.nowMs() }, zone = zone)
-        /** Diagnostics of the live subscriptions, encrypted arrivals and notes sent (MSG-105). */
+        /**
+     * The devices on my CURRENT list (Notes' ticks count only these, MSG-106): null without format 3 (not filtered),
+     * empty while my list isn't known (nothing counts).
+     */
+    fun myDevicesNow(): List<String>? {
+        val e = enc3 ?: return null
+        return e.chainOnly(me)?.current?.devices ?: emptyList()
+    }
+
+    /** Diagnostics of the live subscriptions, encrypted arrivals and notes sent (MSG-105). */
     internal val liveDiag = LiveDiagnostics(zone = zone)
 
     /** UI-75: what this app sent and received and how each one went (newest first), for the log screen. */
