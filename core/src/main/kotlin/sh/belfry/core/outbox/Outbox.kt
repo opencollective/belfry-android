@@ -218,7 +218,14 @@ object Outbox {
             val i = box.indexOfFirst { it.localId == next.localId }
             if (i >= 0) box[i] = next
         }
-        for (given in items.sortedBy { it.createdAt }) {
+        fun kindOrder(kind: Int): Int = when (kind) {
+            sh.belfry.core.enc.Enc.KEY -> 0
+            sh.belfry.core.enc.Enc.MSG -> 1
+            sh.belfry.core.enc.Enc.PACK -> 2
+            sh.belfry.core.enc.Enc.ANSWER -> 3
+            else -> 1
+        }
+        for (given in items.sortedWith(compareBy<OutboxItem> { it.createdAt }.thenBy { kindOrder(it.kind) })) {
             val item = if (current == null) given else current(given.localId) ?: run {
                 box.removeAll { it.localId == given.localId } // gone: nothing to try, nothing to write back
                 null

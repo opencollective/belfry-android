@@ -34,7 +34,7 @@ object Outside {
     fun convOf(rumor: Event, me: String, belfry: String?): String? {
         if (rumor.kind != 14 && rumor.kind != DmFiles.KIND) return null
         val from = rumor.tag("outside-from")
-        if (from != null) return if (rumor.kind == 14 && belfry != null && rumor.pubkey == belfry && Hex.isKey(from)) conv(from) else ""
+        if (from != null) return if (rumor.kind == 14 && belfry != null && rumor.pubkey == belfry && Hex.isKey(from) && from != me) conv(from) else ""
         val to = rumor.tag("outside-to")
         if (to != null) return if (rumor.kind == 14 && belfry != null && rumor.pubkey == me && Hex.isKey(to) && to != me) conv(to) else ""
         return null

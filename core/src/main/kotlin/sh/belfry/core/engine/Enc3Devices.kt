@@ -129,7 +129,7 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
         val todo = packs.values.filter { it.id !in packSeen }
         if (todo.isEmpty()) return false
         var c = chain()
-        if (c == null || c.gaps) c = enc3.wholeChain(me)
+        if (c == null || c.gaps || !enc3.readHere(me)) c = enc3.wholeChain(me)
         if (c == null || c.gaps) return false // judged again when my lists are whole
         var added = false
         for (p in todo) {

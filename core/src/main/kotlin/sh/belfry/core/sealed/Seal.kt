@@ -196,7 +196,7 @@ object Sealing {
 
     /** The same with a plain key chain (lb → secret, as held, unchecked). */
     fun openReport(e: Event, belfry: String?, secretFor: (String) -> String?): Report {
-        if (e.kind != 7679 || !e.isValid() || belfry == null || e.pubkey != belfry) return Report.Invalid
+        if ((e.kind != 7679 && e.kind != sh.belfry.core.receipts.Receipts.KIND_OPENED) || !e.isValid() || belfry == null || e.pubkey != belfry) return Report.Invalid
         val peer = e.tags.singleValue("ephemeral-pubkey")?.takeIf { Hex.isKey(it) } ?: return Report.Invalid
         val lbs = e.tags.filter { it.size >= 2 && it[0] == "lb" }.map { it[1] }
         if (lbs.isEmpty()) return Report.Signer

@@ -166,7 +166,8 @@ class Enc3(
     /** The live subscription's filter: my lists, my partners' and the wanted ones' (kept on it, never with `since`: lists are kept for ever). */
     fun filters(): List<JsonObject> {
         val b = ports.belfryKey() ?: return emptyList()
-        val who = (listOf(me) + synchronized(partners) { partners.toList() } + synchronized(wanted) { wanted.toList() }).distinct()
+        val others = (synchronized(partners) { partners.toList() } + synchronized(wanted) { wanted.toList() }).distinct().filter { it != me }.take(200)
+        val who = listOf(me) + others
         return listOf(Filters.of(kinds = listOf(Enc.LIST), authors = listOf(b), limit = 300, tags = mapOf("p" to who)))
     }
 
@@ -757,7 +758,12 @@ class Enc3(
     /** The outbox says envelope ID is out. */
     fun envelopeSent(id: String) {
         val k = synchronized(keys) { keys.values.firstOrNull { id in it.unconfirmed } } ?: return
-        replaceKey(k.copy(unconfirmed = k.unconfirmed - id))
+        val left = k.unconfirmed - id
+        replaceKey(k.copy(
+            unconfirmed = left,
+            rumor = k.rumor ?: k.made?.rumor,
+            made = if (left.isEmpty()) null else k.made,
+        ))
     }
 
     internal fun replaceKey(k: ConvKey) {

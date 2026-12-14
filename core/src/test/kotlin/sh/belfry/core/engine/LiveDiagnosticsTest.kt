@@ -60,4 +60,40 @@ class LiveDiagnosticsTest {
         repeat(15) { d.received(listOf(ev(Enc.KEY, emptyList()))) }
         assertEquals(LiveDiagnostics.MAX, d.lines(emptyList()).count { it.startsWith("envelope") })
     }
+
+    @Test fun liveFiltersAreChunkedWithinRelayLimit() {
+        val fs = (0 until 15).map { sh.belfry.core.net.Filters.of(kinds = listOf(it)) }
+        val chunks = Session.chunkFilters(fs)
+        assertEquals(2, chunks.size)
+        assertEquals(Session.MAX_FILTERS_PER_REQ, chunks[0].size)
+        assertEquals(5, chunks[1].size)
+        assertEquals("main", Session.liveSubId(0))
+        assertEquals("main-2", Session.liveSubId(1))
+        assertTrue(Session.isLiveSub("main"))
+        assertTrue(Session.isLiveSub("main-2"))
+        assertTrue(!Session.isLiveSub("receipts"))
+    }
+
+    @Test fun outboxOrdersKeyEnvelopesBeforeMessagesAndPacksBeforeAnswersOnTie() = kotlinx.coroutines.runBlocking {
+        val items = listOf(
+            sh.belfry.core.outbox.OutboxItem("a-msg", sh.belfry.core.outbox.Target.MAIN, Enc.MSG, "", emptyList(), 1000L, dm = "r1"),
+            sh.belfry.core.outbox.OutboxItem("z-key", sh.belfry.core.outbox.Target.MAIN, Enc.KEY, "", emptyList(), 1000L, dm = "r1"),
+            sh.belfry.core.outbox.OutboxItem("a-ans", sh.belfry.core.outbox.Target.MAIN, Enc.ANSWER, "", emptyList(), 1000L),
+            sh.belfry.core.outbox.OutboxItem("z-pack", sh.belfry.core.outbox.Target.MAIN, Enc.PACK, "", emptyList(), 1000L),
+        )
+        val order = ArrayList<Int>()
+        sh.belfry.core.outbox.Outbox.run(items) { item ->
+            order += item.kind
+            sh.belfry.core.outbox.SendOutcome.Ok(null)
+        }
+        assertEquals(listOf(Enc.KEY, Enc.MSG, Enc.PACK, Enc.ANSWER), order)
+    }
+
+    @Test fun outsideFromMeIsRejected() {
+        val belfry = "e".repeat(64)
+        val bad = Event("f".repeat(64), belfry, 1000L, 14, listOf(listOf("outside-from", me)), "hi")
+        assertEquals("", sh.belfry.core.dm.Outside.convOf(bad, me, belfry))
+        val good = Event("f".repeat(64), belfry, 1000L, 14, listOf(listOf("outside-from", other)), "hi")
+        assertEquals("x:$other", sh.belfry.core.dm.Outside.convOf(good, me, belfry))
+    }
 }

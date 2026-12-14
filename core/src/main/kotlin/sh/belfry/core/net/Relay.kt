@@ -248,8 +248,17 @@ class Relay(
      * (the caller's [onDisconnect] runs, as for any drop). Returns false when it was dropped.
      */
     suspend fun probe(timeoutMs: Long = probeMs): Boolean {
-        val ws = synchronized(lock) { if (isOpen && !probing) { probing = true; socket } else null } ?: return true
+        val (ws, unauthed) = synchronized(lock) {
+            if (isOpen && !probing) { probing = true; socket to (challenged && !authed) } else null to false
+        }
+        if (ws == null) return true
         try {
+            // A socket whose NIP-42 AUTH was refused cannot receive live events: drop it so keepConnected() reconnects.
+            if (unauthed) {
+                ws.cancel()
+                dropped(ws)
+                return false
+            }
             val id = "p" + Random.hex(4)
             val box = QueryBox()
             synchronized(lock) { if (socket === ws) queries[id] = box }

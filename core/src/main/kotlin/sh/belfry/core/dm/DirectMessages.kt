@@ -746,6 +746,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     private val gone = HashMap<String, String>()
     /** Early 8576 receipts whose conversation's messages haven't arrived yet (id → rumor, kept up to 30 days / 500). */
     private val waitingReceipts = LinkedHashMap<String, Event>()
+    private val waitingReceiptDevices = HashMap<String, String>()
     /** The per-conversation marks kept here before SPEC 19.27: only read to seed the shared read state. */
     private val legacyRead = HashMap<String, Long>()
     /** The shared read state (Session's [sh.belfry.core.engine.ReadSync]); set with [setReadState]. */
@@ -824,7 +825,13 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
 
     private fun capKept3() {
         val over = kept3.size - MAX_KEPT3
-        if (over > 0) kept3.keys.take(over).forEach { kept3.remove(it); kept3State.remove(it); items.remove("p:$it") }
+        if (over <= 0) return
+        // Evict silent receipts first, then the OLDEST messages (never the newest incoming messages)
+        val victims = kept3.entries.sortedWith(
+            compareBy<Map.Entry<String, Event>> { if (kept3State[it.key] == K3_SILENT) 0 else 1 }
+                .thenBy { it.value.createdAt }
+        ).take(over).map { it.key }
+        victims.forEach { kept3.remove(it); kept3State.remove(it); items.remove("p:$it") }
     }
 
     private fun heldJson(m: Map<String, Held>): String = buildJsonObject {
@@ -1016,6 +1023,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             } catch (x: SignerTimeout) {
                 break // the signer is away: next time
             } catch (x: Exception) {
+                if (isTransientSignerError(x)) break // transient disconnect/offline: retry next pass
                 synchronized(lock) { seen.add(e.id); backlog.removeAll { it.id == e.id } } // not for me, or broken
                 changed = true
             }
@@ -1131,13 +1139,19 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val byKey = convs.associateBy { sh.belfry.core.receipts.Receipts.peopleKey(MailThreads.peers(it) + me) }
         val key = sh.belfry.core.receipts.Receipts.conversation(p, rumor.pubkey, byKey.keys.map { it.split(",") })
         if (key == null) {
-            if (!fromWaiting && (p + rumor.pubkey).toSet().size > 1) {
+            val all = (p + rumor.pubkey).toSet()
+            val canWait = all.size > 1 || (all == setOf(me) && device != null)
+            if (!fromWaiting && canWait) {
                 val id = rumor.id.ifEmpty { rumor.computedId() }
                 synchronized(lock) {
                     if (id !in waitingReceipts) {
                         waitingReceipts[id] = rumor
+                        if (device != null) waitingReceiptDevices[id] = device
                         if (waitingReceipts.size > MAX_WAITING_RECEIPTS) {
-                            waitingReceipts.keys.take(waitingReceipts.size - MAX_WAITING_RECEIPTS).forEach { waitingReceipts.remove(it) }
+                            waitingReceipts.keys.take(waitingReceipts.size - MAX_WAITING_RECEIPTS).forEach {
+                                waitingReceipts.remove(it)
+                                waitingReceiptDevices.remove(it)
+                            }
                         }
                     }
                 }
@@ -1157,14 +1171,17 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
 
     /** Replays waiting 8576 receipts whose conversation has arrived, pruning ones older than 30 days. */
     private fun recheckWaitingReceipts(): Boolean {
-        val snap = synchronized(lock) { if (waitingReceipts.isEmpty()) return false; waitingReceipts.entries.map { it.key to it.value } }
+        val snap = synchronized(lock) {
+            if (waitingReceipts.isEmpty()) return false
+            waitingReceipts.entries.map { Triple(it.key, it.value, waitingReceiptDevices[it.key]) }
+        }
         val floor = host.now() - 30 * 86400L
         var changed = false
-        for ((id, r) in snap) {
+        for ((id, r, dev) in snap) {
             if (r.createdAt < floor) {
-                synchronized(lock) { if (waitingReceipts.remove(id) != null) changed = true }
-            } else if (receiptRumor(r, fromWaiting = true)) {
-                synchronized(lock) { if (waitingReceipts.remove(id) != null) changed = true }
+                synchronized(lock) { if (waitingReceipts.remove(id) != null) { waitingReceiptDevices.remove(id); changed = true } }
+            } else if (receiptRumor(r, fromWaiting = true, device = dev)) {
+                synchronized(lock) { if (waitingReceipts.remove(id) != null) { waitingReceiptDevices.remove(id); changed = true } }
             }
         }
         return changed
@@ -1196,6 +1213,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
 
     /** Messages held on this device (format 3 tries them again when lists change). */
     fun hasHeld(): Boolean = synchronized(lock) { held.isNotEmpty() }
+    fun hasKept3(): Boolean = synchronized(lock) { kept3.isNotEmpty() }
 
     /** A sealed rumor the engine accepted: a message, a reaction, or a shared history (§8). */
     private suspend fun takeSealed(rumor: Event, sealPubkey: String?) {
@@ -1286,12 +1304,21 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     /** Holds the lock. */
     private fun reactionRumor(r: Event, plain: Boolean = false) = DmReaction.apply(reacts, gone, r, plain)
 
-    private suspend fun readOld(e: Event): Dm {
+    private suspend fun readOld(e: Event): Dm? {
         val me = host.me
         val peer = if (e.pubkey == me) e.tag("p") ?: me else e.pubkey
+        if (!Hex.isKey(peer)) return null
+        val since3 = host.format3Since()
+        if (since3 != null && e.createdAt >= since3 && host.enc3?.devices(e.pubkey) is Devices.Listed) return null
         val text = host.signer.nip04Decrypt(peer, e.content)
         return Dm(e.id, "n:$peer", e.pubkey, e.pubkey == me, e.createdAt, 4, text, plain = true,
             clear = EncRules.clearAfterKey(host.enc3?.firstKeyAt("n:$peer"), e.createdAt))
+    }
+
+    private fun isTransientSignerError(x: Exception): Boolean {
+        if (x is java.io.IOException) return true
+        val m = x.message?.lowercase() ?: return false
+        return "timeout" in m || "connection closed" in m || "not connected" in m || "offline" in m || "network" in m
     }
 
     private fun known(): List<KnownMail> = synchronized(lock) { items.values.filter { it.isMail }.map { KnownMail(it.messageId, it.conv) } }
@@ -1755,7 +1782,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             val w = try { host.encWrite("m:") } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { throw DmException(Outside.NEEDS_ENC) }
             if (w !is EncWrite.V3 && w !is EncWrite.Hold) throw DmException(Outside.NEEDS_ENC)
         }
-        val theirs = synchronized(lock) { items.values.filter { it.conv == conv && !it.mine && it.outsideId != null }.maxByOrNull { it.at } }
+        val theirs = synchronized(lock) { items.values.filter { it.conv == conv && !it.mine }.maxByOrNull { it.at } }
         val tags = Outside.answerTags(b, key, theirs)
         val rumor = GiftWrap.rumor(14, me, tags, text, nextAt())
         val mode = if (theirs?.outside == Outside.NIP04) Outside.NIP04 else Outside.NIP17

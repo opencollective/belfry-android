@@ -330,7 +330,7 @@ class Session(
             override fun addEvents(events: List<Event>) = addToLog(events)
             override suspend fun chatSessions(): Int? = try { api().sessions(signer).count { it.chat } } catch (e: Exception) { null }
             override suspend fun enqueueByDevice(kind: Int, tags: List<Tag>, content: String) { this@Session.enqueueByDevice(kind, tags, content) }
-            override fun resubscribe() { mainRelay?.let { r -> if (r.isUp) r.subscribe(SUB, filters(Target.MAIN)) } }
+            override fun resubscribe() { mainRelay?.let { r -> if (r.isUp) subscribeLive(Target.MAIN, r) } }
             override fun later(block: suspend () -> Unit) = launchSafely(block)
             override fun nowMs(): Long = System.currentTimeMillis()
         }, enc3Keys)
@@ -374,7 +374,8 @@ class Session(
                 if (!_status.value.online) null else try { api().sessionsRemoved(e.device) } catch (x: Exception) { null }
             override fun v1Secrets(): Map<String, String> = sealed?.keys?.toMap() ?: emptyMap()
             override fun takeV1(secrets: Map<String, String>) { sealed?.takeV1Secrets(secrets) }
-            override fun missing(): Int = dm.snapshot.value.let { it.unreadableCount + it.lockedCount }
+            override fun missing(): Int = dm.snapshot.value.let { it.unreadableCount + it.lockedCount } +
+                privateSubscribed.sumOf { enc3Groups?.waiting(it)?.second ?: 0 }
             override fun since3(): Long = encFormat.state().since3
             override fun later(block: suspend () -> Unit) = launchSafely(block)
         })
@@ -791,7 +792,7 @@ class Session(
         val now = sealedPeers().toSet()
         if ((now - subscribedPeers).isEmpty()) return
         subscribedPeers = now
-        mainRelay?.let { r -> if (r.isUp) r.subscribe(SUB, filters(Target.MAIN)) }
+        mainRelay?.let { r -> if (r.isUp) subscribeLive(Target.MAIN, r) }
     }
 
     /** A sealed conversation opened: its people's chains asked again, kept wraps tried again (§4; the review's 1). */
@@ -826,7 +827,7 @@ class Session(
     private suspend fun enc3CatchUp() {
         val r = mainRelay ?: return
         val kinds = listOf(sh.belfry.core.enc.Enc.KEY, sh.belfry.core.enc.Enc.MSG)
-        val since = maxOf(0, latest { it.kind in kinds } - 3600)
+        val since = maxOf(0, minOf(latest { it.kind in kinds && it.tag("h") == null && it.hasTag("p", me) }, clock()) - 3600)
         val got = Paging.all { f -> r.queryKnown(listOf(f), 8_000) }(Filters.of(kinds = kinds, since = since, tags = mapOf("p" to listOf(me))))
         addToLog(got.events)
         dm.process()
@@ -1227,7 +1228,7 @@ class Session(
         privateSubscribed = now
         enc3Groups?.poke() // messages of a group that just became known as private are judged now
         val r = groupsRelay ?: return
-        if (r.isUp) r.subscribe(SUB, filters(Target.GROUPS))
+        if (r.isUp) subscribeLive(Target.GROUPS, r)
         val seen = store.get(K_ENC_GROUPS_SEEN)?.split(',')?.filter { it.isNotEmpty() }?.toMutableSet() ?: mutableSetOf()
         val fresh = now - seen
         if (fresh.isEmpty()) return
@@ -1332,7 +1333,7 @@ class Session(
         if (device != null) for (w in fresh) if (w.kind == 1059 && w.hasTag("p", device)) launchSafely { sealed?.onDeviceWrap(w) }
         // format 3: device lists kept (regular events, never pruned) and this device's place on mine looked at again
         // a held send is decided again the moment new lists arrive (the lead, 2026-12-14)
-        enc3?.let { e -> if (e.offer(fresh)) launchSafely { e.check(); if (dm.hasHeld()) dm.process() } }
+        enc3?.let { e -> if (e.offer(fresh)) launchSafely { e.check(); if (dm.hasHeld() || dm.hasKept3()) dm.process() } }
         // format 3, private groups (SPEC 19.88): their envelopes and messages judged; new lists may settle waits
         enc3Groups?.let { g -> if (!g.offer(fresh) && fresh.any { it.kind == sh.belfry.core.enc.Enc.LIST }) g.poke() }
         if (fresh.any { e -> e.kind != sh.belfry.core.receipts.Receipts.KIND_GROUP && e.kind != sh.belfry.core.receipts.Receipts.KIND_PRIVATE && !(e.kind == 30078 && e.tag("d")?.startsWith("belfry:receipt:") == true) }) {
@@ -1460,6 +1461,17 @@ class Session(
         if (!localOnly) launchSafely { _format3Here.value = encFormat.state().format == 3 } // the vault: off the main thread
         // SPEC 19.94: the groups relay's key from its NIP-11 document, now and whenever due (never blocks a screen)
         if (!localOnly) launchSafely { while (!stopped) { refreshRelayKey(); delay(RELAY_KEY_LOOK_MS) } }
+        // format 3: wire enc3 and offer stored lists/keys BEFORE the first dm.process() so stored
+        // 8572s open immediately without firing spurious missing-key queries on startup
+        enc3?.let { e ->
+            e.onKeys = { launchSafely { dm.keysArrived(); enc3Groups?.poke() } }
+            val d = enc3Devices // SPEC 19.85: its hooks on Enc3 before the first offer
+            e.offer(synchronized(logLock) { log.filter { it.kind == sh.belfry.core.enc.Enc.LIST || it.kind == sh.belfry.core.enc.Enc.KEY || it.kind in sh.belfry.core.enc.Enc.PACK..sh.belfry.core.enc.Enc.ANSWER } })
+            e.setFormat3(encFormat.state().format == 3)
+            // SPEC 19.88: the private groups' envelopes and messages kept in the store, judged again
+            enc3Groups?.offer(synchronized(logLock) { log.filter { (it.kind == sh.belfry.core.enc.Enc.KEY || it.kind == sh.belfry.core.enc.Enc.MSG) && it.sig.isNotEmpty() && it.tags.any { t -> t.isNotEmpty() && t[0] == "h" } } })
+            d?.refresh()
+        }
         launchSafely { dm.process() }
         if (localOnly) {
             setStatus { it.copy(access = AccessState.IN) }
@@ -1474,11 +1486,23 @@ class Session(
             r.authSigner = signer
             r.onEvent = { _, e -> if (!typingEngine.offer(e)) incoming.trySend(Incoming.Ev(e)) } // typing: live only, never stored
             r.known = { id -> synchronized(logLock) { id in logIds } }
-            r.onEose = { sub -> if (sub == SUB) { reopens[t.ordinal] = 0; refusals[t.ordinal] = 0; incoming.trySend(Incoming.Eose(t, r.isAuthenticated || r.authSigner == null || localOnly)) } }
+            r.onEose = { sub ->
+                if (isLiveSub(sub)) {
+                    val done = synchronized(livePartsLock) {
+                        val pending = livePendingEose[t.ordinal]
+                        pending.remove(sub)
+                        pending.isEmpty()
+                    }
+                    if (done) {
+                        reopens[t.ordinal] = 0; refusals[t.ordinal] = 0
+                        incoming.trySend(Incoming.Eose(t, r.isAuthenticated || r.authSigner == null || localOnly))
+                    }
+                }
+            }
             r.onClosed = { sub, reason ->
                 if (t == Target.GROUPS) noteRefusal(reason)
                 if (reason.startsWith("auth-required") || reason.startsWith("restricted")) lookRemoved() // SPEC 19.85
-                if (sub == SUB) { liveDiag.closedLive(t.key, reason); reopen(t, reason) }
+                if (isLiveSub(sub)) { liveDiag.closedLive(t.key, reason); reopen(t, reason) }
             }
             r.onAuthRefused = { reason ->
                 if (t == Target.GROUPS) noteRefusal(reason)
@@ -1495,9 +1519,9 @@ class Session(
             r.onConnected = { requestFlush() }
             r.onDisconnect = {
                 if (t == Target.MAIN) { sealed?.trace("disconnect (session)"); sealed?.connectionLost() } // knowledge needs a live connection (c233eec)
-                r.subscribe(SUB, filters(t)) // catch up from the last event seen
+                subscribeLive(t, r) // catch up from the last event seen
             }
-            r.subscribe(SUB, filters(t))
+            subscribeLive(t, r)
             jobs += scope.launch { r.state.collect { s -> setStatus { if (t == Target.GROUPS) it.copy(groups = s) else it.copy(main = s) } } }
             if (_status.value.online) r.keepConnected()
         }
@@ -1511,17 +1535,11 @@ class Session(
             }
         }
         launchSafely { refreshCommunity() }
-        // format 3 (SPEC 19.82): the lists kept in the store, then my place on my list, looked at every 5 s for the
+        // format 3 (SPEC 19.82): my place on my list, looked at every 5 s for the
         // first 70 s (the 60 s of §3) and every 30 s after
         enc3?.let { e ->
-            e.onKeys = { launchSafely { dm.keysArrived() } }
-            val d = enc3Devices // SPEC 19.85: its hooks on Enc3 before the first offer
-            e.offer(synchronized(logLock) { log.filter { it.kind == sh.belfry.core.enc.Enc.LIST || it.kind == sh.belfry.core.enc.Enc.KEY || it.kind in sh.belfry.core.enc.Enc.PACK..sh.belfry.core.enc.Enc.ANSWER } })
-            e.setFormat3(encFormat.state().format == 3)
-            // SPEC 19.88: the private groups' envelopes and messages kept in the store, judged again
-            enc3Groups?.offer(synchronized(logLock) { log.filter { (it.kind == sh.belfry.core.enc.Enc.KEY || it.kind == sh.belfry.core.enc.Enc.MSG) && it.sig.isNotEmpty() && it.tags.any { t -> t.isNotEmpty() && t[0] == "h" } } })
+            val d = enc3Devices
             launchSafely { encPartners() }
-            d?.refresh()
             launchSafely { d?.readNames() }
             lookRemoved(force = true) // the app starts
             jobs += scope.launch(Dispatchers.Default) {
@@ -1532,8 +1550,8 @@ class Session(
                     // SPEC 19.85: asked again (24 h, a new device of mine), packs waiting for whole lists; removed? every 5 minutes
                     try { if (_status.value.online) d?.tick() } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { }
                     if (_status.value.online && System.currentTimeMillis() - removedLookMs > 5 * 60_000L) lookRemoved(force = true)
-                    // format 3: held messages decided again (a person's device came, my list arrived…)
-                    try { if (_status.value.online && dm.hasHeld()) dm.process() } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { }
+                    // format 3: held messages and waiting incoming 8572s decided again (a person's device came, my list arrived…)
+                    try { if (_status.value.online && (dm.hasHeld() || dm.hasKept3())) dm.process() } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { }
                     enc3Groups?.poke() // SPEC 19.88: group messages waiting on lists judged again
                 }
             }
@@ -1596,7 +1614,7 @@ class Session(
         scope.launch(Dispatchers.Default) {
             delay(ms)
             val r = relay(t) ?: return@launch
-            if (!stopped && r.isUp && _status.value.access != AccessState.REFUSED) { r.subscribe(SUB, filters(t)); liveDiag.reopened(t.key) }
+            if (!stopped && r.isUp && _status.value.access != AccessState.REFUSED) { subscribeLive(t, r); liveDiag.reopened(t.key) }
         }
     }
 
@@ -1643,7 +1661,8 @@ class Session(
         if (caughtUp && now - caughtUpAt < CATCH_UP_GAP_MS) return
         caughtUpAt = now
         caughtUp = true
-        for (t in Target.entries) { val r = relay(t) ?: continue; if (r.isUp) r.subscribe(SUB, filters(t)) }
+        for (t in Target.entries) { val r = relay(t) ?: continue; if (r.isUp) subscribeLive(t, r) }
+        if (mainRelay?.isUp == true && enc3 != null) launchSafely { enc3CatchUp() }
     }
     @Volatile private var caughtUpAt = 0L
     @Volatile private var caughtUp = false
@@ -1671,7 +1690,7 @@ class Session(
             return
         }
         if (!was) {
-            for (t in Target.entries) { val r = relay(t) ?: continue; r.subscribe(SUB, filters(t)); r.keepConnected() }
+            for (t in Target.entries) { val r = relay(t) ?: continue; subscribeLive(t, r); r.keepConnected() }
             (signer as? BunkerSigner)?.relay?.keepConnected()
         } else if (networkChanged) {
             // Wi-Fi <-> cellular handoff: drop stale sockets immediately instead of waiting for probe timeouts
@@ -1872,7 +1891,30 @@ class Session(
         at
     }
 
+    private val livePartsLock = Any()
+    private val livePartCount = IntArray(Target.entries.size)
+    private val livePendingEose = Array(Target.entries.size) { HashSet<String>() }
+
+    /**
+     * Subscribes R to [filters](T) split into chunks of at most [MAX_FILTERS_PER_REQ] filters per REQ
+     * (rnostr community relay enforces max_filters = 10; matches web sync.ts MAX_FILTERS).
+     */
+    private fun subscribeLive(t: Target, r: Relay) {
+        val parts = chunkFilters(filters(t))
+        val ids = parts.indices.map { liveSubId(it) }
+        val prev = synchronized(livePartsLock) {
+            val old = livePartCount[t.ordinal]
+            livePartCount[t.ordinal] = parts.size
+            livePendingEose[t.ordinal].clear()
+            livePendingEose[t.ordinal].addAll(ids)
+            old
+        }
+        parts.forEachIndexed { i, part -> r.subscribe(ids[i], part) }
+        for (i in parts.size until prev) r.unsubscribe(liveSubId(i))
+    }
+
     private fun filters(t: Target): List<JsonObject> {
+        val now = clock()
         if (t == Target.GROUPS) {
             val kinds = KINDS_GROUPS.toSet()
             // a member who has never had the whole groups relay on this device (a guest until now:
@@ -1884,17 +1926,17 @@ class Session(
             val mark = store.get(K_GROUPS_MARK)?.toLongOrNull() ?: 0L
             val enc = privateSubscribed.takeIf { it.isNotEmpty() && enc3Groups != null }?.let { ids ->
                 // SPEC 19.88 (§6): my private groups' envelopes and messages, ordinary catch-up (§17.11)
-                val since = maxOf(0, latest { (it.kind == sh.belfry.core.enc.Enc.KEY || it.kind == sh.belfry.core.enc.Enc.MSG) && it.sig.isNotEmpty() && it.tag("h") != null } - 3600)
+                val since = maxOf(0, minOf(latest { (it.kind == sh.belfry.core.enc.Enc.KEY || it.kind == sh.belfry.core.enc.Enc.MSG) && it.sig.isNotEmpty() && it.tag("h") != null }, now) - 3600)
                 listOf(Filters.of(kinds = listOf(sh.belfry.core.enc.Enc.KEY, sh.belfry.core.enc.Enc.MSG), since = since, limit = 2000, tags = mapOf("h" to ids)))
             }.orEmpty()
             // receipts in groups (38576) are not here: their own subscription, only for the groups of receipts.md §2 (watchReceipts)
-            return GroupFilters.of(KINDS_GROUPS, if (localOnly) latest { it.kind in kinds } else mark, full) + enc
+            return GroupFilters.of(KINDS_GROUPS, if (localOnly) minOf(latest { it.kind in kinds }, now) else minOf(mark, now), full) + enc
         }
         val kinds = KINDS_MAIN.toSet()
-        val since = maxOf(0, latest { it.kind in kinds } - 3600)
-        val wraps = maxOf(0, latest { it.kind == 1059 } - 3 * 86400)
-        val old = maxOf(0, latest { it.kind == 4 } - 3600)
-        val extras = maxOf(0, latest { it.kind == 30078 && it.hasTag("d", World.PROFILE_D) } - 3600)
+        val since = maxOf(0, minOf(latest { it.kind in kinds }, now) - 3600)
+        val wraps = maxOf(0, minOf(latest { it.kind == 1059 }, now) - 3 * 86400)
+        val old = maxOf(0, minOf(latest { it.kind == 4 }, now) - 3600)
+        val extras = maxOf(0, minOf(latest { it.kind == 30078 && it.hasTag("d", World.PROFILE_D) }, now) - 3600)
         return listOf(
             Filters.of(kinds = KINDS_MAIN, since = since, limit = 2000),
             Filters.of(kinds = listOf(30078), since = extras, limit = 2000, tags = mapOf("d" to listOf(World.PROFILE_D))),
@@ -1916,7 +1958,7 @@ class Session(
         ) + enc3?.filters().orEmpty() + listOfNotNull(
             // format 3, people (SPEC 19.83; §6, §18.1): envelopes and messages for me, ordinary catch-up (§17.11)
             // scoped to #p: me (excluding private-group #h events) so group activity never advances DM since
-            enc3?.let { Filters.of(kinds = listOf(sh.belfry.core.enc.Enc.KEY, sh.belfry.core.enc.Enc.MSG), since = maxOf(0, latest { (it.kind == sh.belfry.core.enc.Enc.KEY || it.kind == sh.belfry.core.enc.Enc.MSG) && it.tag("h") == null && it.hasTag("p", me) } - 3600), limit = 300, tags = mapOf("p" to listOf(me))) },
+            enc3?.let { Filters.of(kinds = listOf(sh.belfry.core.enc.Enc.KEY, sh.belfry.core.enc.Enc.MSG), since = maxOf(0, minOf(latest { (it.kind == sh.belfry.core.enc.Enc.KEY || it.kind == sh.belfry.core.enc.Enc.MSG) && it.tag("h") == null && it.hasTag("p", me) }, now) - 3600), limit = 300, tags = mapOf("p" to listOf(me))) },
             // SPEC 19.85: packs to me, asks and answers of my account (live; the catch-up reads them whole)
             enc3?.let { Filters.of(kinds = listOf(sh.belfry.core.enc.Enc.PACK, sh.belfry.core.enc.Enc.ASK, sh.belfry.core.enc.Enc.ANSWER), limit = 300, tags = mapOf("p" to listOf(me))) },
         ) + listOf(
@@ -1956,6 +1998,7 @@ class Session(
                         encRead(doc)
                     }
                     is Revalidated.Fresh -> {
+                        val belfryChanged = got.community.belfryPubkey != community.belfryPubkey
                         if (got.community != community) {
                             community = got.community
                             onRecordChanged?.invoke(got.community, _guest.value)
@@ -1965,6 +2008,7 @@ class Session(
                         extraAdmins = emptySet()
                         store.remove(K_ADMINS)
                         got.community.encrypted?.let { encRead(it) }
+                        if (belfryChanged && enc3 != null) mainRelay?.let { r -> if (r.isUp) subscribeLive(Target.MAIN, r) }
                         relaysMaybeMoved()
                     }
                 }
@@ -3570,14 +3614,14 @@ class Session(
         val joined = call { it.joinWithAccount(signer, token) }
         if (joined.member) { becameMember(joined.channel); return joined }
         if (joined.guest && _guest.value == null) setGuest(GuestInfo(joined.channel, false, card = joined.card))
-        relay(Target.GROUPS)?.let { it.subscribe(SUB, filters(Target.GROUPS)) } // the new channel's history
+        relay(Target.GROUPS)?.let { subscribeLive(Target.GROUPS, it) } // the new channel's history
         return joined
     }
 
     /** The belfry just made a group for me (a printed card's claim, SPEC 19.72): the groups relay is asked again, for it and its history. */
     internal suspend fun groupsAgain() {
         if (localOnly) return
-        try { relay(Target.GROUPS)?.let { it.subscribe(SUB, filters(Target.GROUPS)) } } catch (e: Exception) { }
+        try { relay(Target.GROUPS)?.let { subscribeLive(Target.GROUPS, it) } } catch (e: Exception) { }
     }
 
     /**
@@ -3903,6 +3947,11 @@ class Session(
         /** How often the session looks whether the groups relay's NIP-11 key is due (SPEC 19.94; the cache decides). */
         private const val RELAY_KEY_LOOK_MS = 60_000L
         private const val K_SEEN_SENT = "seen-sent:"
+        internal const val MAX_FILTERS_PER_REQ = 10
+        internal fun chunkFilters(fs: List<JsonObject>, max: Int = MAX_FILTERS_PER_REQ): List<List<JsonObject>> =
+            if (fs.isEmpty()) emptyList() else fs.chunked(maxOf(1, max))
+        internal fun liveSubId(part: Int): String = if (part == 0) SUB else "$SUB-${part + 1}"
+        internal fun isLiveSub(sub: String): Boolean = sub == SUB || sub.startsWith("$SUB-")
         private const val SUB = "main"
         private const val REBUILD_MS = 100L
         private const val WATCHDOG_MS = 15_000L

@@ -298,8 +298,8 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
             val newest = lists.maxWithOrNull(compareBy<Event> { it.createdAt }.thenByDescending { it.id })
             val members = newest?.let { n -> n.createdAt to Enc.values(n, "p").filter { Enc.isKey(it) }.toSet() }
             synchronized(lock) {
-                membersOn[h] = conn to relay
-                if (members != null) fetched[h] = members else fetched.remove(h)
+                if (got.complete) membersOn[h] = conn to relay
+                if (members != null) fetched[h] = members else if (got.complete) fetched.remove(h)
                 Unit
             }
         }
