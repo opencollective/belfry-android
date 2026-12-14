@@ -118,6 +118,8 @@ class UnverifiedMailTest : DemoShots() {
         compose.onNode(hasTestTag("unverified-swipe") and hasAnyDescendant(hasText(prize)), useUnmergedTree = true)
             .performTouchInput { swipeLeft(startX = right - 10f, endX = left + 10f) }
         compose.waitUntil(10_000) { session.deletingMail(t.id) || world.mailThread(hello, t.id) == null }
+        // World is rebuilt a moment after the delete is queued: wait for the list itself (a flake on run 49375585767)
+        compose.waitUntil(10_000) { world.unverifiedMail(hello) { session.deletingMail(it) }.map { it.subject } == listOf(account) }
         assertEquals(listOf(account), world.unverifiedMail(hello) { session.deletingMail(it) }.map { it.subject })
         val gone = runCatching { compose.waitUntil(10_000) { compose.onAllNodesWithText(prize, useUnmergedTree = true).fetchSemanticsNodes().isEmpty() } }.isSuccess
         val rows = compose.onAllNodesWithTag("unverified-row", useUnmergedTree = true).fetchSemanticsNodes()
