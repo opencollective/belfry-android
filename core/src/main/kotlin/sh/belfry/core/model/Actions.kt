@@ -274,8 +274,15 @@ object Actions {
         if (assignee == me) taskAction(groupId, taskId, "unclaim")
         else Draft(Target.GROUPS, 2101, tags = listOf(listOf("e", taskId), listOf("action", "unassign"), listOf("p", assignee)) + taskTags(groupId))
 
-    fun commentTask(groupId: String, taskId: String, text: String): Draft =
-        Draft(Target.GROUPS, 2103, text.sliceUnits(2000), listOf(listOf("e", taskId)) + taskTags(groupId))
+    /**
+     * A to-do comment (kind 2103). CH-101 (server main, the web chat 9879540): files and mentions exactly as a kind 9 —
+     * `nostr:npub…` in the text + one `p` per person, `a` for an event / proposal named in it, a channel as `nostr:naddr` in
+     * the text only; each file an `imeta` (added when it is uploaded, its URL in the text). The text is cut at 2000.
+     */
+    fun commentTask(groupId: String, taskId: String, text: String): Draft {
+        val t = text.sliceUnits(2000)
+        return Draft(Target.GROUPS, 2103, t, listOf(listOf("e", taskId)) + taskTags(groupId) + Mentions.tags(t) + refTags(t))
+    }
 
     // ---- events (NIP-52) ----
 

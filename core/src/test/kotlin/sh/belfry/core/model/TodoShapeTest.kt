@@ -1,6 +1,7 @@
 package sh.belfry.core.model
 
 import sh.belfry.core.nostr.Event
+import sh.belfry.core.outbox.Target
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.test.Test
@@ -79,6 +80,28 @@ class TodoShapeTest {
         assertEquals(t0 + 50, task(listOf(done)).doneAt)
         val reopened = signed(Actions.taskAction(g, made.id, "undone"), bob, t0 + 60)
         assertNull(task(listOf(done, reopened)).doneAt)
+    }
+
+    /** CH-101: a to-do comment carries mentions and files exactly as a kind 9; an older one without tags still reads. */
+    @Test fun commentCarriesMentionsAndFiles() {
+        val npub = sh.belfry.core.crypto.Bech32.npub(bob)
+        val d = Actions.commentTask(g, made.id, "Ask nostr:$npub please")
+        assertEquals(2103, d.kind)
+        assertTrue(listOf("e", made.id) in d.tags)
+        assertTrue(listOf("p", bob) in d.tags, "one p per person mentioned")
+        assertEquals(2000, Actions.commentTask(g, made.id, "x".repeat(2500)).content.length)
+        // as the outbox sends it with a picture: the imeta, and its URL in the text
+        val url = "https://files.belfry.example/abc.jpg"
+        val withFile = d.copy(content = d.content + "\n" + url, tags = d.tags + listOf(listOf("imeta", "url $url", "m image/jpeg", "size 10", "dim 640x480", "alt a.jpg")))
+        val old = signed(Draft(Target.GROUPS, 2103, "Plain old comment", listOf(listOf("e", made.id), listOf("h", g))), ana, t0 + 40)
+        val w = world(listOf(made, signed(withFile, ana, t0 + 30), old))
+        val comments = w.todoLines(g, made.id, t0).filter { it.what == "comment" }
+        assertEquals(2, comments.size)
+        assertEquals("Ask nostr:$npub please", comments[0].comment, "the file's URL is not in the words")
+        assertEquals(listOf(url), comments[0].media.map { it.url })
+        assertEquals(640, comments[0].media[0].w)
+        assertEquals("Plain old comment", comments[1].comment)
+        assertTrue(comments[1].media.isEmpty())
     }
 
     @Test fun conversationWords() {

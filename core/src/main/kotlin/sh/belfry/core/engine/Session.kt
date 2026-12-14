@@ -2667,6 +2667,13 @@ class Session(
     }
 
     /**
+     * A comment on to-do TASK_ID (kind 2103, CH-101): the composer's picks as `nostr:npub…` + `p`, its files as `imeta`
+     * (uploaded by the outbox like a message's), through the outbox.
+     */
+    suspend fun commentTask(groupId: String, taskId: String, text: String, files: List<NewAttachment> = emptyList(), picked: List<Pair<String, String>> = emptyList()): String =
+        send(Actions.commentTask(groupId, taskId, Mentions.substitute(text, picked).trim()), files)
+
+    /**
      * A reading guest's message in the topic they reached through a card (SPEC 19.77; the web's
      * `postGuestMessage`): kind 9 with `[["h", T]]` only, its photos as `imeta`. Anywhere else, or
      * with a file that is not a picture, it is refused like every guest-mode write (the Join sheet).

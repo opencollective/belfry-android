@@ -687,6 +687,46 @@ fun ThreadPlusSheet(groupId: String, root: sh.belfry.core.nostr.Event, composer:
     }
 }
 
+/**
+ * The ＋ of a composer whose place has no recorder yet (UI-84: a to-do comment): Photos, then File, which SEND sends with the
+ * composer's text and picks (like [ThreadPlusSheet]).
+ */
+@Composable
+fun FilesPlusSheet(composer: ComposerState, onClose: () -> Unit, send: suspend (text: String, file: sh.belfry.core.engine.NewAttachment, picked: List<Pair<String, String>>) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var reading by remember { mutableStateOf(false) }
+    val pickFile = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        reading = true
+        scope.launch {
+            try {
+                val f = sh.belfry.app.ui.kit.readPickedFile(context, uri, sh.belfry.core.dm.DmFiles.MAX)
+                if (f == null) composer.error = sh.belfry.core.dm.DmFiles.tooLarge(false)
+                else send(composer.outgoing(composer.value.text).trim(), sh.belfry.core.engine.NewAttachment(f.name, f.mime, f.bytes), composer.picked.toList()).also { composer.clear() }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: sh.belfry.core.engine.ActionException) {
+                composer.error = e.message
+            } catch (e: Exception) {
+                composer.error = "This file could not be read."
+            } finally {
+                reading = false
+                onClose()
+            }
+        }
+    }
+    BelfrySheet(onDismiss = onClose) {
+        ActionGroup {
+            ActionRow("Photos", onClick = { onClose(); composer.pickPhotos?.invoke() }, icon = BelfryIcons.Image, sub = "Pictures from this device", modifier = Modifier.testTag("plus-photos"))
+            ActionRow(
+                "File", onClick = { if (!reading) pickFile.launch(arrayOf("*/*")) }, icon = MoreIcons.File, sub = "A document or a video", modifier = Modifier.testTag("plus-file"),
+                enabled = !reading, trailing = if (reading) ({ sh.belfry.app.ui.kit.Spinner(size = 16.dp) }) else null,
+            )
+        }
+    }
+}
+
 /** A snippet without Markdown marks (bold, italics, links stay as their text). */
 private fun unmarked(text: String): String = Markdown.text(Markdown.inline(text))
 

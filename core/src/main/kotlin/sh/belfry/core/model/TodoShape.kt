@@ -14,7 +14,7 @@ import java.util.Locale
 // weaves in quiet lines: made, took it, gave it, done, reopened, set the due date.
 
 /** One quiet line in a to-do's conversation ([words] after the name), or a comment ([comment]). */
-data class TodoLine(val id: String, val who: String, val at: Long, val words: String?, val comment: String? = null, val what: String = "")
+data class TodoLine(val id: String, val who: String, val at: Long, val words: String?, val comment: String? = null, val what: String = "", val media: List<Media> = emptyList())
 
 object TodoShape {
     private val DAY = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
@@ -89,7 +89,12 @@ fun World.todoLines(groupId: String, taskId: String, now: Long): List<TodoLine> 
     out.add(TodoLine(t.id, t.author, t.at, if (from != null) "made this to-do from ${if (from == t.author) "their own" else name(from) + "'s"} message" else "made this to-do", what = "created"))
     for (e in taskEventsOf(groupId)) {
         if (e.t("e") != taskId) continue
-        if (e.kind == 2103) { out.add(TodoLine(e.id, e.pubkey, e.createdAt, null, e.content.sliceUnits(2000), "comment")); continue }
+        if (e.kind == 2103) {
+            // CH-101: its files from `imeta` (their URLs left out of the words); an older comment has none and is drawn as before
+            val media = Imeta.media(e.tags)
+            out.add(TodoLine(e.id, e.pubkey, e.createdAt, null, Imeta.textWithout(e.content, media).sliceUnits(2000), "comment", media))
+            continue
+        }
         if (e.kind != 2101) continue
         val a = e.t("action") ?: continue
         val p = e.t("p")

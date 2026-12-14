@@ -502,9 +502,11 @@ private fun TodoComment(l: TodoLine) {
                 Spacer(Modifier.width(6.dp))
                 Text(ChatFormat.time(world, l.at), fontSize = 12.sp, color = c.faint)
             }
-            // a picture link shows as the picture (canvas v180); a comment that is only pictures says so
-            val (text, pictures) = sh.belfry.core.model.todoCommentPictures(l.comment ?: "")
-            if (text.isNotEmpty()) LinkText(text, fontSize = 15.sp, lineHeight = 20.sp)
+            // a picture link shows as the picture (canvas v180); a comment that is only pictures says so. CH-101: its
+            // `imeta` files first, then picture links of an older comment; @ names drawn like a message's
+            val (text, linked) = sh.belfry.core.model.todoCommentPictures(l.comment ?: "")
+            val pictures = l.media + linked.filter { p -> l.media.none { it.url == p.url } }
+            if (text.isNotEmpty()) sh.belfry.app.ui.kit.MarkdownText(text, fontSize = 15.sp)
             else if (pictures.isNotEmpty()) Text(if (pictures.size == 1) "added a picture" else "added ${pictures.size} pictures", fontSize = 14.sp, color = c.muted)
             if (pictures.isNotEmpty()) {
                 val chat = sh.belfry.app.ui.chat.rememberChatState("todo-comment:" + l.id)
@@ -515,29 +517,31 @@ private fun TodoComment(l: TodoLine) {
     }
 }
 
-/** "Comment": the to-do's own composer (a kind 2103 through the outbox). */
+/**
+ * "Comment": the one Composer (UI-84) sending a kind 2103 through the outbox (CH-101): pictures and files as `imeta`,
+ * @ people as `nostr:npub` + `p`, # channels in the text, the draft kept on this device. No link preview yet (not on the
+ * 2103's wire) and no recorder (it posts messages only).
+ */
 @Composable
 private fun TodoComposer(groupId: String, t: Task) {
     val c = Belfry.colors
     val session = LocalSession.current
-    var comment by rememberSaveable(t.id) { mutableStateOf("") }
+    val composer = sh.belfry.app.ui.chat.rememberComposerState(t.id)
+    var plusOpen by remember(t.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().background(c.bg).navigationBarsPadding().imePadding()) {
         Hairline()
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BelfryTextField(comment, { comment = it.take(2000) }, Modifier.weight(1f).testTag("todo-comment"), placeholder = "Comment", singleLine = false, maxLines = 5)
-            BusyIconButton(
-                BelfryIcons.Send, "Send the comment",
-                onClick = {
-                    val text = comment.trim()
-                    if (text.isNotEmpty()) {
-                        session.send(Actions.commentTask(groupId, t.id, text))
-                        comment = ""
-                    }
-                },
-                enabled = comment.isNotBlank(),
-                modifier = Modifier.testTag("todo-send"),
-            )
-        }
+        sh.belfry.app.ui.chat.Composer(
+            composer,
+            placeholder = "Comment",
+            onSend = { text, files, picked, _ -> session.commentTask(groupId, t.id, text, files, picked) },
+            modifier = Modifier.testTag("todo-comment"),
+            onPlus = { plusOpen = true },
+            groupId = groupId,
+            draftKey = sh.belfry.core.model.ComposerDraft.todo(t.id),
+        )
+    }
+    if (plusOpen) sh.belfry.app.ui.chat.FilesPlusSheet(composer, onClose = { plusOpen = false }) { text, file, picked ->
+        session.commentTask(groupId, t.id, text, listOf(file), picked)
     }
 }
 

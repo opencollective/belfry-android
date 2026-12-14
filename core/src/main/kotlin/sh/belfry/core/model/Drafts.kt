@@ -39,6 +39,8 @@ data class ComposerDraft(
         fun storeKey(key: String): String = "draft:$key"
         fun channel(groupId: String): String = "c:$groupId"
         fun thread(rootId: String): String = "t:$rootId"
+        /** A to-do's comment box (UI-84: drafts everywhere). */
+        fun todo(taskId: String): String = "todo:$taskId"
 
         private fun pairs(list: List<Pair<String, String>>): JsonArray = buildJsonArray {
             for ((a, b) in list) add(buildJsonArray { add(JsonPrimitive(a)); add(JsonPrimitive(b)) })
