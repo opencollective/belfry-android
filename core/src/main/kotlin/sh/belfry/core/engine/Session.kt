@@ -630,6 +630,8 @@ class Session(
         guard()
         val item = OutboxItem(newLocalId(), Target.MAIN, event.kind, event.content, event.tags, event.createdAt, signed = event, dm = dm, encKey = key)
         store.putOutbox(item)
+        // MSG-105: a note's copy is timed from its writing to the relay's OK (Diagnostics)
+        this@Session.dm.snapshot.value.items.firstOrNull { it.rid == dm }?.let { d -> if (sh.belfry.core.model.Notes.isNotes(d.conv, me)) liveDiag.noteQueued(item.localId, d.at) }
         countOutbox()
         requestFlush()
         item.localId
@@ -990,6 +992,8 @@ class Session(
 
     /** Each send's steps and timing, the last 20 (About Belfry → Diagnostics; SPEC 19.50). No content. */
     val trace = SendTrace({ Relay.nowMs() }, zone = zone)
+    /** Diagnostics of the live subscriptions, encrypted arrivals and notes sent (MSG-105). */
+    internal val liveDiag = LiveDiagnostics(zone = zone)
 
     /** UI-75: what this app sent and received and how each one went (newest first), for the log screen. */
     internal val syncLog = sh.belfry.core.outbox.SyncLog(store.get(K_SYNC_LOG), { store.set(K_SYNC_LOG, it) })
@@ -1270,6 +1274,7 @@ class Session(
         val fresh = store.addEvents(events)
         if (fresh.isEmpty()) return
         syncLog.received(fresh, clock())
+        liveDiag.received(fresh)
         synchronized(logLock) { log.addAll(fresh); fresh.mapTo(logIds) { it.id } }
         dm.offer(fresh)
         readSync.offer(fresh)
@@ -1434,7 +1439,7 @@ class Session(
             r.onClosed = { sub, reason ->
                 if (t == Target.GROUPS) noteRefusal(reason)
                 if (reason.startsWith("auth-required") || reason.startsWith("restricted")) lookRemoved() // SPEC 19.85
-                if (sub == SUB) reopen(t, reason)
+                if (sub == SUB) { liveDiag.closedLive(t.key, reason); reopen(t, reason) }
             }
             r.onAuthRefused = { reason ->
                 if (t == Target.GROUPS) noteRefusal(reason)
@@ -1552,7 +1557,7 @@ class Session(
         scope.launch(Dispatchers.Default) {
             delay(ms)
             val r = relay(t) ?: return@launch
-            if (!stopped && r.isUp && _status.value.access != AccessState.REFUSED) r.subscribe(SUB, filters(t))
+            if (!stopped && r.isUp && _status.value.access != AccessState.REFUSED) { r.subscribe(SUB, filters(t)); liveDiag.reopened(t.key) }
         }
     }
 
@@ -1666,6 +1671,8 @@ class Session(
         }
         append("online: ${_status.value.online}, foreground: ${connections.foreground}\n")
         if (caughtUp) append("caught up on return: ${SendTrace.secs(Relay.nowMs() - caughtUpAt)} ago\n")
+        // MSG-105 (the lead, 2026-12-14): the live subscriptions' CLOSED, what arrived encrypted and when, my notes' sends
+        for (l in liveDiag.lines(listOf(Target.MAIN.key, Target.GROUPS.key))) append(l).append('\n')
         append("\nLast sends\n")
         val l = trace.lines()
         if (l.isEmpty()) append("none yet\n") else l.forEach { append(it).append('\n') }
@@ -2279,6 +2286,7 @@ class Session(
 
     private fun sent(item: OutboxItem, event: Event?) {
         store.dropOutbox(item.localId)
+        liveDiag.sent(item.localId)
         if (item.kind == sh.belfry.core.enc.Enc.KEY) item.signed?.let { enc3?.envelopeSent(it.id) } // format 3: confirmed out
         // a direct message's file stays on the device: it is what my message shows (never uploaded in clear)
         if (!localOnly && item.kind != DmFiles.KIND) item.attachments.forEach { store.dropBlob(it.blobKey); synchronized(uploaded) { uploaded.remove(it.blobKey) } }
