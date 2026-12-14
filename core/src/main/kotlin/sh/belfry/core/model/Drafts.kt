@@ -44,6 +44,8 @@ data class ComposerDraft(
         /** A private conversation (a DM, Notes, e-mail, outside) and a DM thread (UI-84: drafts everywhere). */
         fun dm(conv: String): String = "d:$conv"
         fun dmThread(conv: String, rootId: String): String = "dt:$conv:$rootId"
+        /** An e-mail answer to the e-mail CARD_ID (the e-mail sheets, through [ComposerInput]'s draft store). */
+        fun mail(cardId: String): String = "mail:$cardId"
 
         private fun pairs(list: List<Pair<String, String>>): JsonArray = buildJsonArray {
             for ((a, b) in list) add(buildJsonArray { add(JsonPrimitive(a)); add(JsonPrimitive(b)) })
@@ -77,8 +79,6 @@ object FormDrafts {
     fun todo(groupId: String): String = "todo:$groupId"
     const val CHANNEL = "channel"
     fun meeting(channel: String): String = "meeting:$channel"
-    /** An e-mail answer to the e-mail CARD_ID (UI-84: drafts everywhere; kept past a restart, not only in memory). */
-    fun mail(cardId: String): String = "mail:$cardId"
 
     fun toJsonString(fields: Map<String, String>, at: Long): String = buildJsonObject {
         put("at", JsonPrimitive(at))

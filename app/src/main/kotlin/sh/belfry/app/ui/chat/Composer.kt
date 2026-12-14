@@ -377,39 +377,11 @@ fun Composer(
             val markRanges = remember(v.text, pickLabels) {
                 if (pickLabels.isEmpty()) emptyList() else PickMarks.marks(v.text, pickLabels)
             }
-            val markTint = c.text.copy(alpha = 0.14f)
-            val layoutRef = remember { object { var value: TextLayoutResult? = null } }
-            Box(
-                Modifier.weight(1f).heightIn(min = 40.dp).clip(shape).border(if (tint != null) 2.dp else 1.dp, tint ?: c.line, shape).background(c.bg).padding(horizontal = 12.dp, vertical = 9.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                BasicTextField(
-                    state = state.fieldState,
-                    modifier = Modifier.fillMaxWidth().focusRequester(focusRequester).contentReceiver(receiveContent).testTag("composer-field"),
-                    textStyle = TextStyle(color = c.text, fontSize = 16.sp, lineHeight = 22.sp),
-                    cursorBrush = SolidColor(c.text),
-                    lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    onTextLayout = { getResult -> layoutRef.value = getResult() },
-                    decorator = { inner ->
-                        Box(
-                            Modifier.fillMaxWidth().drawBehind {
-                                if (markRanges.isEmpty()) return@drawBehind
-                                val layout = layoutRef.value ?: return@drawBehind
-                                val len = layout.layoutInput.text.length
-                                for (r in markRanges) {
-                                    if (r.first >= 0 && r.last + 1 <= len) {
-                                        drawPath(layout.getPathForRange(r.first, r.last + 1), color = markTint)
-                                    }
-                                }
-                            },
-                        ) {
-                            if (v.text.isEmpty()) Text(placeholder, fontSize = 16.sp, color = c.faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            inner()
-                        }
-                    },
-                )
-            }
+            ComposerInput(
+                state, placeholder, Modifier.weight(1f),
+                fieldModifier = Modifier.focusRequester(focusRequester).contentReceiver(receiveContent),
+                tint = tint, marks = markRanges,
+            )
             Spacer(Modifier.width(8.dp))
             Box(Modifier.size(40.dp).clip(shape).background(if (canSend || busy.busy) (tint ?: c.accent) else c.surface2), contentAlignment = Alignment.Center) {
                 BusyIconButton(
@@ -483,6 +455,63 @@ fun EditingBar(onCancel: () -> Unit) {
         Text("Cancel", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.text, modifier = Modifier.clickable(role = Role.Button, onClick = onCancel).padding(4.dp))
     }
 }
+
+/**
+ * The Composer's own text input (UI-84): the one field every message-like text is typed in. The Composer draws it with
+ * its picker, photos and Send; the e-mail sheets, whose form has its own Send, draw it alone with [KeepComposerDraft].
+ * MARKS = the picked labels' ranges (semibold on a soft tint); LINES = the height it grows between.
+ */
+@Composable
+fun ComposerInput(
+    state: ComposerState,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    fieldModifier: Modifier = Modifier,
+    tint: androidx.compose.ui.graphics.Color? = null,
+    marks: List<IntRange> = emptyList(),
+    minLines: Int = 1,
+    maxLines: Int = 6,
+) {
+    val c = Belfry.colors
+    val shape = RoundedCornerShape(10.dp)
+    val markTint = c.text.copy(alpha = 0.14f)
+    val layoutRef = remember { object { var value: TextLayoutResult? = null } }
+    Box(
+        modifier.heightIn(min = 40.dp).clip(shape).border(if (tint != null) 2.dp else 1.dp, tint ?: c.line, shape).background(c.bg).padding(horizontal = 12.dp, vertical = 9.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        BasicTextField(
+            state = state.fieldState,
+            modifier = Modifier.fillMaxWidth().then(fieldModifier).testTag("composer-field"),
+            textStyle = TextStyle(color = c.text, fontSize = 16.sp, lineHeight = 22.sp),
+            cursorBrush = SolidColor(c.text),
+            lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = minLines, maxHeightInLines = maxLines),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            onTextLayout = { getResult -> layoutRef.value = getResult() },
+            decorator = { inner ->
+                Box(
+                    Modifier.fillMaxWidth().drawBehind {
+                        if (marks.isEmpty()) return@drawBehind
+                        val layout = layoutRef.value ?: return@drawBehind
+                        val len = layout.layoutInput.text.length
+                        for (r in marks) {
+                            if (r.first >= 0 && r.last + 1 <= len) {
+                                drawPath(layout.getPathForRange(r.first, r.last + 1), color = markTint)
+                            }
+                        }
+                    },
+                ) {
+                    if (state.fieldState.text.isEmpty()) Text(placeholder, fontSize = 16.sp, color = c.faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    inner()
+                }
+            },
+        )
+    }
+}
+
+/** The Composer's draft store for a box drawn with [ComposerInput] alone (the e-mail sheets): brought back, kept as typed. */
+@Composable
+fun KeepComposerDraft(state: ComposerState, key: String) = ComposerDraftKeeper(state, key) { false }
 
 /**
  * Brings the draft of [key] back into an empty box, and keeps what is typed there. The text and

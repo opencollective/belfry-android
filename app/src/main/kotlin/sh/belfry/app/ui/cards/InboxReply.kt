@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -359,10 +360,13 @@ internal fun ReplySheet(groupId: String, m: Message, card: Special.InboxCard, on
     val subject = if (card.subject.startsWith("re:", ignoreCase = true)) card.subject else "Re: " + card.subject.ifEmpty { "(no subject)" }
     val channelName = world.group(groupId)?.name ?: "this channel"
     val myName = world.realName(world.me)
-    var text by remember(m.id) { mutableStateOf(ReplyQueue.drafts[m.id] ?: "") }
-    // UI-84: the answer is kept on this device too (the app may be killed); what Undo brings back comes first
-    val kept = sh.belfry.app.ui.kit.rememberFormDraft(sh.belfry.core.model.FormDrafts.mail(m.id)) { k -> if (text.isEmpty()) text = k["text"] ?: "" }
-    kept.Keep("text" to text)
+    // UI-84 (the lead's exception for e-mail): the Composer's own input and draft store inside this form; what Undo brings back first
+    val composer = sh.belfry.app.ui.chat.rememberComposerState(m.id)
+    LaunchedEffect(m.id) { ReplyQueue.drafts[m.id]?.let { if (composer.value.text.isEmpty()) composer.set(it) } }
+    sh.belfry.app.ui.chat.KeepComposerDraft(composer, sh.belfry.core.model.ComposerDraft.mail(m.id))
+    val text = composer.value.text
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { kotlinx.coroutines.yield(); runCatching { focus.requestFocus() } }
 
     BelfrySheet(onDismiss = onDismiss, title = "E-mail to $first") {
         Column(Modifier.padding(bottom = 16.dp)) {
@@ -370,15 +374,9 @@ internal fun ReplySheet(groupId: String, m: Message, card: Special.InboxCard, on
             HeaderLine("From", world.mailAddress(groupId), "Signed “" + (if (myName.isNotEmpty()) "$myName for $channelName" else channelName) + "”")
             HeaderLine("Subject", subject)
             Gap(10)
-            BelfryTextField(
-                text,
-                { text = it; ReplyQueue.drafts[m.id] = it },
-                Modifier.fillMaxWidth().testTag("reply-text"),
-                placeholder = "Write to $first…",
-                singleLine = false,
-                minLines = 5,
-                maxLines = 10,
-                autoFocus = true,
+            sh.belfry.app.ui.chat.ComposerInput(
+                composer, "Write to $first…", Modifier.fillMaxWidth().testTag("reply-text"),
+                fieldModifier = Modifier.focusRequester(focus), minLines = 5, maxLines = 10,
             )
             Gap(8)
             Muted("$first will receive exactly this. The thread stays inside the belfry.")
@@ -387,7 +385,7 @@ internal fun ReplySheet(groupId: String, m: Message, card: Special.InboxCard, on
                 "Send e-mail",
                 onClick = {
                     ReplyQueue.queue(session, PendingReply(groupId, card.from, first, subject, text.trim(), card.messageId, m.id))
-                    kept.clear()
+                    composer.clear(); session.saveDraft(sh.belfry.core.model.ComposerDraft.mail(m.id), "") // Undo brings the text back from the queue
                     onDismiss()
                 },
                 modifier = Modifier.fillMaxWidth().testTag("reply-send"),
@@ -488,13 +486,14 @@ internal fun MailComposeSheet(groupId: String, t: InboxThread, draft: Message?, 
     val names = (listOfNotNull(r.to) + r.cc).map(::shown)
     val first = (r.to?.let(::shown) ?: last.address).split(' ').firstOrNull { it.isNotEmpty() } ?: last.address
     var subject by remember(t.id) { mutableStateOf(replySubject(t)) }
-    var text by remember(t.id, draft?.id) { mutableStateOf(draft?.text ?: ReplyQueue.drafts[last.m.id] ?: "") }
-    // UI-84: a new answer is kept on this device too (an internal draft being edited is its own message: not kept here)
-    val kept = sh.belfry.app.ui.kit.rememberFormDraft(if (draft == null) sh.belfry.core.model.FormDrafts.mail(last.m.id) else null) { k ->
-        if (text.isEmpty()) text = k["text"] ?: ""
-        k["subject"]?.takeIf { it.isNotEmpty() }?.let { subject = it }
-    }
-    kept.Keep("text" to text, "subject" to subject)
+    // UI-84 (the lead's exception for e-mail): the Composer's own input; a new answer keeps its draft in the Composer's store
+    // (an internal draft being edited is its own message: not kept here)
+    val composer = sh.belfry.app.ui.chat.rememberComposerState(t.id + ":" + (draft?.id ?: ""))
+    LaunchedEffect(t.id, draft?.id) { (draft?.text ?: ReplyQueue.drafts[last.m.id])?.let { if (composer.value.text.isEmpty()) composer.set(it) } }
+    if (draft == null) sh.belfry.app.ui.chat.KeepComposerDraft(composer, sh.belfry.core.model.ComposerDraft.mail(last.m.id))
+    val text = composer.value.text
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { kotlinx.coroutines.yield(); runCatching { focus.requestFocus() } }
     var quoted by remember { mutableStateOf(false) }
     val mine = draft != null && draft.pubkey == world.me
 
@@ -512,7 +511,7 @@ internal fun MailComposeSheet(groupId: String, t: InboxThread, draft: Message?, 
                         val to = r.to ?: return@BusyButton
                         ReplyQueue.queue(session, PendingReply(groupId, to, first, subject.trim().ifEmpty { replySubject(t) }, text.trim(), last.messageId, last.m.id, t.refs,
                             cc = r.cc, draftId = draft?.id, threadId = t.id, names = names))
-                        kept.clear()
+                        composer.clear(); session.saveDraft(sh.belfry.core.model.ComposerDraft.mail(last.m.id), "")
                         onDismiss()
                     },
                     small = true, icon = BelfryIcons.Send, enabled = text.isNotBlank() && r.to != null,
@@ -529,9 +528,9 @@ internal fun MailComposeSheet(groupId: String, t: InboxThread, draft: Message?, 
             Gap(8)
             BelfryTextField(subject, { subject = it }, Modifier.fillMaxWidth().testTag("compose-subject"), label = "Subject")
             Gap(8)
-            BelfryTextField(
-                text, { text = it; if (draft == null) ReplyQueue.drafts[last.m.id] = it },
-                Modifier.fillMaxWidth().testTag("compose-text"), placeholder = "Write to $first…", singleLine = false, minLines = 6, maxLines = 14, autoFocus = true,
+            sh.belfry.app.ui.chat.ComposerInput(
+                composer, "Write to $first…", Modifier.fillMaxWidth().testTag("compose-text"),
+                fieldModifier = Modifier.focusRequester(focus), minLines = 6, maxLines = 14,
             )
             Text(
                 if (quoted) "Hide ${first}’s e-mail" else "··· ${first}’s e-mail",
@@ -553,7 +552,7 @@ internal fun MailComposeSheet(groupId: String, t: InboxThread, draft: Message?, 
                         val root = t.root ?: return@BusyRow
                         if (mine) session.editMessage(groupId, draft!!, text.trim()) else session.send(Actions.mailDraft(groupId, root.ev, text.trim()))
                         ReplyQueue.drafts.remove(last.m.id)
-                        kept.clear()
+                        composer.clear(); session.saveDraft(sh.belfry.core.model.ComposerDraft.mail(last.m.id), "")
                         onDismiss()
                     },
                     icon = BelfryIcons.Edit, sub = "An internal draft: only the team sees it", enabled = text.isNotBlank(),
