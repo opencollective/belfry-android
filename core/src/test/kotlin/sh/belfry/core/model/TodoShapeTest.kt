@@ -93,7 +93,7 @@ class TodoShapeTest {
         // as the outbox sends it with a picture: the imeta, and its URL in the text
         val url = "https://files.belfry.example/abc.jpg"
         val withFile = d.copy(content = d.content + "\n" + url, tags = d.tags + listOf(listOf("imeta", "url $url", "m image/jpeg", "size 10", "dim 640x480", "alt a.jpg")))
-        val old = signed(Draft(Target.GROUPS, 2103, "Plain old comment", listOf(listOf("e", made.id), listOf("h", g))), ana, t0 + 40)
+        val old = signed(Draft(Target.GROUPS, 2103, "Plain old comment", listOf(listOf("e", made.id), listOf("t", World.listIdFor(g)), listOf("h", g))), ana, t0 + 40)
         val w = world(listOf(made, signed(withFile, ana, t0 + 30), old))
         val comments = w.todoLines(g, made.id, t0).filter { it.what == "comment" }
         assertEquals(2, comments.size)
