@@ -3,6 +3,7 @@ package sh.belfry.app
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -72,7 +73,8 @@ class OutsideTest : DemoShots() {
         compose.onNodeWithTag("belfry-lock").assertExists()
         compose.onNodeWithTag("outside-accept").performClick()
         compose.waitUntil(5_000) { session.dms.value.requests.isEmpty() }
-        compose.waitForIdle()
+        // the screen redraws from the snapshot a moment later: wait for the bar itself (a flake on run 49366105999)
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("outside-request-bar").fetchSemanticsNodes().isEmpty() }
         compose.onNodeWithTag("outside-request-bar").assertDoesNotExist()
         assertTrue(session.dms.value.threads.any { it.conv == conv })
         assertEquals(Outside.State.ACCEPTED, session.outsidePeople.value[noor]?.s)
