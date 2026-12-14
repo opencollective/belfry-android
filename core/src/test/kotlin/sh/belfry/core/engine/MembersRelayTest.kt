@@ -28,7 +28,8 @@ import kotlin.test.assertTrue
 
 /**
  * SRV-78 (2026-12-14): the members relay moves to relay.members.<domain>. belfry.json names it; a signed-in phone uses it
- * as soon as it reads it (the account opens again, outbox and store untouched); only the belfry's own names are taken;
+ * as soon as it reads it (the account opens again, outbox and store untouched); for both relays only the belfry's own
+ * names are taken, as scheme://host[:port];
  * the fallback is relay.members.<domain> (belfry.sh: relay.belfry.sh); belfry.json is read again on a return to the
  * foreground, at most every 5 minutes. Through the real Discovery and a real Session; only the HTTP layer is fake.
  */
@@ -61,7 +62,11 @@ class MembersRelayTest {
         assertEquals("wss://relay.members.example.org", own("wss://relay.members.example.org/"))
         assertEquals("wss://example.org", own("wss://example.org"))
         assertEquals("wss://relay.old.example", own("wss://relay.old.example"), "a name in belfry.json domains")
-        assertEquals("wss://relay.example.org:444/x", own("wss://relay.example.org:444/x"))
+        assertEquals("wss://relay.example.org:444", own("wss://relay.example.org:444/"), "normalised: scheme://host[:port]")
+        assertEquals("wss://relay.example.org", own("wss://Relay.Example.org:443"), "the default port is left out")
+        assertNull(own("wss://relay.example.org/x"), "a path beyond /")
+        assertNull(own("wss://relay.example.org/?a=1"), "a query")
+        assertNull(own("wss://relay.example.org#x"), "a fragment")
         assertNull(own("wss://relay.evil.example"))
         assertNull(own("wss://example.org.evil.example"))
         assertNull(own("wss://evilexample.org"))
@@ -70,7 +75,8 @@ class MembersRelayTest {
         assertNull(own("ws://relay.example.org"), "plain ws:// in a released build")
         assertNull(own(""))
         Community.plainRelaysAllowed = true
-        assertEquals("ws://localhost:9", own("ws://localhost:9"), "a debug build or a test")
+        assertEquals("ws://localhost:9", own("ws://localhost:9/"), "a debug build or a test")
+        assertNull(own("ws://localhost:9/x"))
     }
 
     @Test fun aRefusedRelayKeepsTheOneInUse() {
@@ -80,6 +86,17 @@ class MembersRelayTest {
         assertEquals("wss://relay.example.org", Community.parse("example.org", """{"relays":{"community":7}}""", "wss://relay.example.org").mainRelay)
         val moved = """{"domains":{"primary":"example.org","also":["old.example"]},"relays":{"community":"wss://relay.members.old.example"}}"""
         assertEquals("wss://relay.members.old.example", Community.parse("example.org", moved, "wss://relay.example.org").mainRelay)
+    }
+
+    @Test fun theGroupsRelayFollowsTheSameRule() {
+        val now = "wss://groups-relay.example.org"
+        fun groups(v: String) = Community.parse("example.org", """{"relays":{"groups":"$v"}}""", currentGroups = now).groupsRelay
+        assertEquals("wss://groups.members.example.org", groups("wss://groups.members.example.org/"))
+        assertEquals(now, groups("wss://groups.evil.example"), "not the belfry's own: the one in use kept")
+        assertEquals(now, groups("wss://groups.example.org/path"))
+        assertEquals(now, groups("wss://me@groups.example.org"))
+        assertEquals(now, groups("ws://groups.example.org"))
+        assertEquals("wss://groups-relay.example.org", Community.parse("example.org", """{"relays":{"groups":"wss://x.evil.example"}}""").groupsRelay, "nothing in use: the fallback")
     }
 
     @Test fun aMovedRelayOpensTheAccountAgainOnceWithItsOutbox() = runBlocking<Unit> {

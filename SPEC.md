@@ -30,8 +30,8 @@ built for one community MAY ship with its domain.
 | What | belfry.json | Fallback |
 |---|---|---|
 | Community name | `name` | the domain |
-| Groups relay (NIP-29) | `relays.groups` | `wss://groups-relay.<domain>` |
-| Community (members) relay | `relays.community`: `wss://` on the belfry's own names only (the domain, `domains`, their subdomains); anything else is ignored and the relay in use kept (SRV-78) | `wss://relay.members.<domain>` (SRV-78, 2026-12-14; was `relay.<domain>`; `belfry.sh`: `wss://relay.belfry.sh`) |
+| Groups relay (NIP-29) | `relays.groups`: the same rule as `relays.community` (SRV-78) | `wss://groups-relay.<domain>` |
+| Community (members) relay | `relays.community`: `wss://` on the belfry's own names only (the domain, `domains`, their subdomains), no user info, no path beyond `/`, no query or fragment, taken as `wss://host[:port]`; anything else is ignored and the relay in use kept (SRV-78) | `wss://relay.members.<domain>` (SRV-78, 2026-12-14; was `relay.<domain>`; `belfry.sh`: `wss://relay.belfry.sh`) |
 | Signer (bunker) relays | `relays.signer[]` | `wss://bunker.<domain>` |
 | File server (Blossom) | `blossom` | `https://blossom.<domain>` |
 | API base (NIP-98) | `api.base` | `https://belfry.<domain>/api/v1` |

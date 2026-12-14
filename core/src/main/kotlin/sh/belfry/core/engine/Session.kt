@@ -1903,7 +1903,7 @@ class Session(
         try {
             var etag = store.get(K_DISCOVERY_ETAG)
             for (attempt in 0 until 2) {
-                when (val got = Discovery.revalidate(community.domain, http, etag, community.mainRelay)) {
+                when (val got = Discovery.revalidate(community.domain, http, etag, community.mainRelay, community.groupsRelay)) {
                     is Revalidated.NotModified -> {
                         val doc = community.encrypted
                         if (doc == null) { etag = null; continue } // a copy from an older build: read it whole once
