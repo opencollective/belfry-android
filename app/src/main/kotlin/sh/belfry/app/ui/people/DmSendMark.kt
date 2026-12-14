@@ -63,13 +63,15 @@ internal fun rememberDmMark(d: Dm, dms: DmSnapshot, world: World): MarkFacts? {
     }
     val book by session.receiptBook.collectAsState()
     val receiptsOn by session.readReceipts.collectAsState()
-    return dmMarkFacts(d, dms, world, notSentLine = line?.retry == true, book = book, receiptsOn = receiptsOn)
+    return dmMarkFacts(d, dms, world, notSentLine = line?.retry == true, book = book, receiptsOn = receiptsOn, device = session.thisDeviceKey)
 }
 
 /** The pure part of [rememberDmMark]. */
 internal fun dmMarkFacts(
     d: Dm, dms: DmSnapshot, world: World, notSentLine: Boolean,
     book: Map<String, Map<String, sh.belfry.core.receipts.Seen>> = emptyMap(), receiptsOn: Boolean = true,
+    /** This device's format-3 key: its own receipts never count in Notes (MSG-106). */
+    device: String? = null,
 ): MarkFacts {
     val outside = dms.isOutside(d.conv)
     // an outside answer: the belfry's 7679 by the rumor's id (docs/outside-messages.md §4)
@@ -93,9 +95,10 @@ internal fun dmMarkFacts(
     } else if (outside) {
         // two ticks when a relay outside took it; never read (no receipts go outside)
         listOf(Recipient(dms.convName(d.conv, world), deliveredAt = if (report?.status == Report.DELIVERED) report.at ?: d.at else null, receiptsOff = true))
-    } else if (place == SendPlace.NOTE) emptyList()
+    } else if (place == SendPlace.NOTE) sh.belfry.core.receipts.ReceiptPeople.notes(d.conv, d.at, book, here = device, writer = d.device)
     else sh.belfry.core.receipts.ReceiptPeople.conversation(world, d.conv, peers, d.at, book, myOff = !receiptsOn)
-    return MarkFacts(place, waiting = waiting, failed = failed, people = people, receiptsOn = receiptsOn)
+    // Notes: my own devices, the Read receipts setting does not apply (receipts.md §3)
+    return MarkFacts(place, waiting = waiting, failed = failed, people = people, receiptsOn = receiptsOn || place == SendPlace.NOTE)
 }
 
 /** "E-mail to Lou (lou@parkfriends.example)", "Message to Lina Moreau", "Note to yourself". */

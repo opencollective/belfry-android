@@ -84,7 +84,13 @@ object SendMarks {
     fun of(f: MarkFacts): SendMark {
         if (f.failed) return SendMark.FAILED
         if (f.waiting) return SendMark.CLOCK
-        if (f.place == SendPlace.NOTE || f.large) return SendMark.ONE
+        if (f.large) return SendMark.ONE
+        // Notes (MSG-106): my other devices; two grey = one has it, blue = one showed it; the setting never applies
+        if (f.place == SendPlace.NOTE) return when {
+            f.people.any { it.readAt != null } -> SendMark.TWO_BLUE
+            f.people.any { it.deliveredAt != null } -> SendMark.TWO
+            else -> SendMark.ONE
+        }
         if (f.people.none { it.deliveredAt != null }) return SendMark.ONE
         if (!f.receiptsOn) return SendMark.TWO
         // "everyone" = the others who share read receipts; nobody shares: two grey ticks
@@ -102,6 +108,11 @@ object SendMarks {
 
     /** What TalkBack says for the mark ("Read by Lina. Show details"). */
     fun label(mark: SendMark, f: MarkFacts): String = title(mark, f).let { t ->
+        if (f.place == SendPlace.NOTE) return when (mark) {
+            SendMark.TWO -> NOTE_DELIVERED
+            SendMark.TWO_BLUE -> NOTE_SHOWN
+            else -> t
+        } + ". Show details"
         val one = f.people.singleOrNull()?.let { firstName(it.name) }
         val mail = f.place == SendPlace.EMAIL
         when (mark) {
@@ -110,6 +121,10 @@ object SendMarks {
             else -> t
         } + ". Show details"
     }
+
+    /** A note's marks, said (MSG-106). */
+    const val NOTE_DELIVERED = "On another device of yours"
+    const val NOTE_SHOWN = "Shown on another device of yours"
 
     /** One tick on an e-mail (its steps' wording: "The belfry got it"). */
     const val MAIL_ONE = "The belfry got it"

@@ -26,8 +26,14 @@ class SendMarkTest {
         // people whose receipts are off are left out of "everyone"; nobody shares: two grey
         assertEquals(SendMark.TWO_BLUE, SendMarks.of(MarkFacts(SendPlace.GROUP, people = listOf(Recipient("Ben", 10, 20), Recipient("Ana", 10, receiptsOff = true)))))
         assertEquals(SendMark.TWO, SendMarks.of(MarkFacts(SendPlace.GROUP, people = listOf(Recipient("Ana", 10, receiptsOff = true)))))
-        // notes and channels of more than 100: one tick at most
-        assertEquals(SendMark.ONE, SendMarks.of(MarkFacts(SendPlace.NOTE, people = listOf(lina.copy(deliveredAt = 1, readAt = 2)))))
+        // Notes (MSG-106): my other devices, at least one is enough; one device = one tick; the setting never applies
+        val other = Recipient(sh.belfry.core.receipts.ReceiptPeople.NOTE_DEVICE)
+        assertEquals(SendMark.ONE, SendMarks.of(MarkFacts(SendPlace.NOTE)))
+        assertEquals(SendMark.ONE, SendMarks.of(MarkFacts(SendPlace.NOTE, people = listOf(other, other))))
+        assertEquals(SendMark.TWO, SendMarks.of(MarkFacts(SendPlace.NOTE, people = listOf(other, other.copy(deliveredAt = 1)))))
+        assertEquals(SendMark.TWO_BLUE, SendMarks.of(MarkFacts(SendPlace.NOTE, people = listOf(other.copy(deliveredAt = 1), other.copy(deliveredAt = 1, readAt = 2)), receiptsOn = false)))
+        assertEquals("Shown on another device of yours. Show details", SendMarks.label(SendMark.TWO_BLUE, MarkFacts(SendPlace.NOTE)))
+        // channels of more than 100: one tick at most
         assertEquals(SendMark.ONE, SendMarks.of(MarkFacts(SendPlace.CHANNEL, people = listOf(lina.copy(deliveredAt = 1)), large = true)))
         assertTrue(SendMark.CLOCK.faded && SendMark.FAILED.faded)
         assertFalse(SendMark.ONE.faded || SendMark.TWO_BLUE.faded)

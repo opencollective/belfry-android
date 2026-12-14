@@ -313,6 +313,37 @@ class Enc3PeopleTest {
         assertEquals("milk", a.snapshot().thread("n:${alice.pubkey}").single().text)
     }
 
+    @Test fun notesGetReceiptsPerDeviceNeverFromTheSender() = runBlocking<Unit> {
+        // MSG-106 (receipts.md §3): my tablet answers a note from my phone; it counts by the seal's device
+        val tablet = LocalSigner.random()
+        val both = list(alice.pubkey, 1, null, listOf(alicePhone.pubkey, tablet.pubkey))
+        relay += both
+        val a = Device(alice, alicePhone)
+        val t = Device(alice, tablet)
+        a.e3.offer(listOf(both)); t.e3.offer(listOf(both))
+        val notes = "n:${alice.pubkey}"
+        a.dm.send(notes, "milk")
+        assertEquals(alicePhone.pubkey, a.snapshot().thread(notes).single().device, "written here: this device")
+        a.queued.forEach { o -> if (o.kind == Enc.KEY) a.e3.envelopeSent(o.signed!!.id) }
+        val out = a.publish()
+        t.receive(out)
+        assertEquals(alicePhone.pubkey, t.snapshot().thread(notes).single().device, "opened on the tablet: the phone's")
+        a.receive(out)
+        assertEquals(alicePhone.pubkey, a.snapshot().thread(notes).single().device, "my own copy back: still this device")
+        // the tablet's receipt: a copy to my account, silent and marked
+        val tags = listOf(listOf("delivered", "${nowMs / 1000}"), listOf("read", "${nowMs / 1000}"))
+        assertTrue(t.dm.sendReceipt(notes, tags))
+        assertTrue(t.queued.all { it.isReceipt && it.signed!!.tag("p") == alice.pubkey })
+        val got = ArrayList<String>()
+        a.dm.onReceipt = { conv, author, _, _ -> got += "$conv|$author" }
+        t.dm.onReceipt = { conv, author, _, _ -> got += "tablet:$conv|$author" }
+        val receipt = t.publish()
+        a.receive(receipt)
+        t.receive(receipt)
+        assertEquals(listOf("$notes|${tablet.pubkey}"), got, "counted by the tablet's key on the phone; never on the tablet itself")
+        assertEquals(listOf("milk"), a.snapshot().thread(notes).map { it.text }, "never a message")
+    }
+
     @Test fun holdsKeepTheTextAndSayWhyNeverClear() = runBlocking<Unit> {
         val (a, _) = devices(listOf(aliceList, bobList))
         // Carol has no list: held, never her account key

@@ -163,6 +163,8 @@ data class Dm(
     val outsideId: String? = null,
     /** An outside message: how it came, or goes (`nip17` / `nip04`); null for every other message. */
     val outside: String? = null,
+    /** Format 3: the device whose seal it came under (my own notes from my other devices get receipts, MSG-106). */
+    val device: String? = null,
 ) {
     val isMail: Boolean get() = kind == 1301
     val isFile: Boolean get() = kind == DmFiles.KIND
@@ -208,6 +210,7 @@ data class Dm(
         if (preview.isNotEmpty()) put("preview", JsonArray(preview.map { t -> JsonArray(t.map { JsonPrimitive(it) }) }))
         if (outsideId != null) put("outsideId", JsonPrimitive(outsideId))
         if (outside != null) put("outside", JsonPrimitive(outside))
+        if (device != null) put("device", JsonPrimitive(device))
     }
 
     companion object {
@@ -249,6 +252,7 @@ data class Dm(
                 preview = o["preview"].arr()?.mapNotNull { t -> t.arr()?.mapNotNull { it.str() } } ?: emptyList(),
                 outsideId = o.s("outsideId"),
                 outside = o.s("outside"),
+                device = o.s("device"),
             )
         }
     }
@@ -1053,7 +1057,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val got = try { e3.open(e) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { Enc3.Opened3.Wait(false, null) }
         when (got) {
             is Enc3.Opened3.Ok -> {
-                try { takeEnc3Rumor(got.rumor) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { }
+                try { takeEnc3Rumor(got.rumor, got.device) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { }
                 synchronized(lock) { seen.add(e.id); backlog.removeAll { it.id == e.id }; kept3.remove(e.id); kept3State.remove(e.id); items.remove("p:" + e.id) }
             }
             is Enc3.Opened3.Wait -> synchronized(lock) {
@@ -1070,8 +1074,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         }
     }
 
-    private suspend fun takeEnc3Rumor(rumor: Event) {
-        if (rumor.kind == Enc.RECEIPT_KIND) { receiptRumor(rumor); return }
+    private suspend fun takeEnc3Rumor(rumor: Event, device: String? = null) {
+        if (rumor.kind == Enc.RECEIPT_KIND) { receiptRumor(rumor, device = device); return }
         if (rumor.kind == 7 || rumor.kind == 5) { synchronized(lock) { reactionRumor(rumor) }; return }
         if (rumor.kind != 14 && rumor.kind != DmFiles.KIND && rumor.kind != 1301) return
         // e-mail in (§10): the belfry key is the sender (service); its mail is placed like the bridge's
@@ -1081,8 +1085,10 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val d = readRumor(rumor, bridge, belfry = b)?.copy(enc = true) ?: return
         synchronized(lock) {
             val old = items[d.rid]
+            // the device it came from (MSG-106): one written here keeps this device; else the seal it opened under
+            val from = old?.device ?: device
             items[d.rid] = d.copy(mine = d.mine || old?.mine == true, pending = old?.pending ?: false, failed = old?.failed, notTo = old?.notTo ?: emptyList(),
-                heldSince = old?.heldSince, heldWhy = old?.heldWhy)
+                heldSince = old?.heldSince, heldWhy = old?.heldWhy, device = from)
         }
     }
 
@@ -1115,7 +1121,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
      * author, and never creates one; never a message, never unread. If its conversation isn't on this device yet
      * (newest-first paging / cold start), it waits up to 30 days and is replayed when messages arrive.
      */
-    private fun receiptRumor(rumor: Event, fromWaiting: Boolean = false): Boolean {
+    private fun receiptRumor(rumor: Event, fromWaiting: Boolean = false, device: String? = null): Boolean {
         val me = host.me
         val p = rumor.tags.filter { it.size >= 2 && it[0] == "p" }.map { it[1] }
         if (rumor.pubkey != me && me !in p) return false
@@ -1137,7 +1143,12 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             return false
         }
         val conv = byKey[key] ?: return false
-        if (conv == sh.belfry.core.model.Notes.conv(me)) return true // Notes: drop without firing
+        // Notes (MSG-106, receipts.md §3): counted per DEVICE, the seal's signer; this device's own never counts, and
+        // without a device (format 1) there are none
+        if (conv == sh.belfry.core.model.Notes.conv(me)) {
+            if (rumor.pubkey == me && device != null && device != host.enc3?.device?.pubkey) onReceipt?.invoke(conv, device, rumor.tags, rumor.createdAt)
+            return true
+        }
         onReceipt?.invoke(conv, rumor.pubkey, rumor.tags, rumor.createdAt)
         return true
     }
@@ -1165,10 +1176,15 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
      * the conversation is held (a device waiting, a list unknown): false.
      */
     suspend fun sendReceipt(conv: String, tags: List<List<String>>): Boolean {
-        if (MailThreads.isMail(conv) || conv == sh.belfry.core.model.Notes.conv(host.me)) return false
+        if (MailThreads.isMail(conv)) return false
         if (Outside.isOutside(conv)) return false // MSG-102: no read receipts go outside
-        if (!host.localOnly && host.encWrite(conv) is EncWrite.Hold) return false
-        val to = MailThreads.peers(conv).filter { it != host.me }
+        // Notes (MSG-106, receipts.md §3): to my own account, my other devices read it; format 3 only (format 1 has no
+        // device in the seal: no receipts there)
+        val notes = conv == sh.belfry.core.model.Notes.conv(host.me)
+        if (notes && host.localOnly) return false
+        val way = if (host.localOnly) null else host.encWrite(conv)
+        if (way is EncWrite.Hold || (notes && way !is EncWrite.V3)) return false
+        val to = if (notes) listOf(host.me) else MailThreads.peers(conv).filter { it != host.me }
         if (to.isEmpty()) return false
         val rumor = GiftWrap.rumor(Enc.RECEIPT_KIND, host.me, to.map { listOf("p", it) } + tags, "", host.now())
         val went = try { deliver(rumor, to, self = true, conv = conv) } catch (e: Exception) { false }
@@ -1645,7 +1661,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             if (to.any { !Hex.isKey(it) }) throw DmException("This is not a valid Nostr key.")
             // a reply (docs/one-shape.md 3): ["e", root, "", "root"]; wrapped and sealed like any other 14
             val rumor = GiftWrap.rumor(14, me, sh.belfry.core.model.Notes.pTags(conv, me, to) + listOfNotNull(group?.let { listOf("group", it) }, root?.let { OneShape.dmReplyTag(it) }) + preview, text, at ?: nextAt())
-            set(Dm(rumor.id, conv, me, true, rumor.createdAt, 14, text, pending = true, group = group, root = root, preview = sh.belfry.core.preview.LinkPreviews.wireTags(preview)))
+            set(Dm(rumor.id, conv, me, true, rumor.createdAt, 14, text, pending = true, group = group, root = root, preview = sh.belfry.core.preview.LinkPreviews.wireTags(preview), device = host.enc3?.device?.pubkey))
             publish()
             try {
                 if (!deliver(rumor, to, conv = conv)) {
@@ -1802,7 +1818,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 root?.let { add(listOf("e", it, "", "root")) }
             }
             val shown = meta.filter { it[0] != "_key" && it[0] != "_nonce" && it[0] != "p" && it[0] != "e" } + listOf(listOf("size", f.bytes.size.toString()))
-            set(Dm(id, conv, me, true, at, DmFiles.KIND, "", pending = true, group = group, root = root, file = DmFileRef("", shown, localBlob = id)))
+            set(Dm(id, conv, me, true, at, DmFiles.KIND, "", pending = true, group = group, root = root, file = DmFileRef("", shown, localBlob = id), device = host.enc3?.device?.pubkey))
             host.enqueue(OutboxItem(
                 localId = id, target = Target.MAIN, kind = DmFiles.KIND, content = "", tags = meta, createdAt = at,
                 attachments = listOf(sh.belfry.core.outbox.Attachment(id, f.name, mime, f.bytes.size.toLong(), f.width, f.height)), dm = id,

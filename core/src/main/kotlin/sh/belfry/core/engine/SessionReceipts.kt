@@ -42,6 +42,8 @@ internal class SessionReceipts(
         /** Queues my receipt for the group (kind and tags as given), replacing one of mine still waiting there. */
         suspend fun enqueueGroup(groupId: String, kind: Int, tags: List<List<String>>): Boolean
         suspend fun sendDm(conv: String, tags: List<List<String>>): Boolean
+        /** This device's format-3 key (Notes' receipts are per device, MSG-106); null: none. */
+        fun device(): String? = null
     }
 
     val book = ReceiptBook(store)
@@ -82,8 +84,8 @@ internal class SessionReceipts(
         val moved = ArrayList<String>()
         synchronized(dmNewest) {
             for (t in s.threads) {
-                if (t.isMail || t.conv == s.notesConv) continue
-                val newest = s.thread(t.conv).filter { !it.mine && !it.opening && !it.pending && it.failed == null && (it.kind == 14 || it.kind == sh.belfry.core.dm.DmFiles.KIND) }.maxOfOrNull { it.at } ?: continue
+                if (t.isMail) continue
+                val newest = answerable(s, t.conv).maxOfOrNull { it.at } ?: continue
                 val had = dmNewest[t.conv]
                 dmNewest[t.conv] = newest
                 // trigger on new conversations too (dmWriter deduplicates against persisted K_SENT_DMS)
@@ -126,20 +128,37 @@ internal class SessionReceipts(
         return if (sealedGroup) merged.copy(threads = emptyMap()) else merged
     }
 
+    /**
+     * The messages of CONV a receipt answers: someone else's; in Notes (MSG-106) my notes written on ANOTHER device of
+     * mine (format 3: their seal's device), never one written here.
+     */
+    private fun answerable(s: DmSnapshot, conv: String): List<sh.belfry.core.dm.Dm> {
+        val notes = conv == s.notesConv
+        val here = if (notes) host.device() ?: return emptyList() else null
+        return s.thread(conv).filter {
+            (if (notes) it.device != null && it.device != here else !it.mine) &&
+                !it.opening && !it.pending && it.failed == null && (it.kind == 14 || it.kind == sh.belfry.core.dm.DmFiles.KIND)
+        }
+    }
+
     /** What my receipt in people conversation CONV says now (null: nothing to write). */
     internal fun dmValues(conv: String): Receipt? {
         if (!host.writes() || !ReceiptGates.privateWriter) return null
         val s = host.dms()
-        if (MailThreads.isMail(conv) || conv == s.notesConv) return null
-        val theirs = s.thread(conv).filter { !it.mine && !it.opening && !it.pending && it.failed == null && (it.kind == 14 || it.kind == sh.belfry.core.dm.DmFiles.KIND) }
+        if (MailThreads.isMail(conv)) return null
+        val notes = conv == s.notesConv
+        val theirs = answerable(s, conv)
         val delivered = theirs.maxOfOrNull { it.at } ?: return null
         if (delivered < clock() - WEEK) return null
-        val readVal = if (!settings.readReceipts.value) ReadValue.Off else {
+        // Notes: my own devices, so the Read receipts setting does not apply (receipts.md §3)
+        val readVal = if (!notes && !settings.readReceipts.value) ReadValue.Off else {
             val mark = host.read().readUpTo('d', conv, clock())
             ReadValue.At(theirs.filter { it.at <= mark }.maxOfOrNull { it.at } ?: 0L)
         }
         val now = Receipt(delivered, readVal)
-        return Receipts.merge(book.of(ReceiptBook.conv(conv))[me]?.receipt, now, nextIsNewer = true)
+        // another device of mine may be ahead (people), or this device's own last one came back (Notes: by device)
+        val mine = if (notes) host.device() else me
+        return Receipts.merge(mine?.let { book.of(ReceiptBook.conv(conv))[it]?.receipt }, now, nextIsNewer = true)
     }
 
     private suspend fun emitGroup(groupId: String, r: Receipt): Boolean {

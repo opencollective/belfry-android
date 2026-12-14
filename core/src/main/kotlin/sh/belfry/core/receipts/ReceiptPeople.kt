@@ -34,6 +34,18 @@ object ReceiptPeople {
     }
 
     /**
+     * A note's "recipients" (MSG-106, receipts.md §3): my other devices, one per receipt signer at Notes' place
+     * (the book keys Notes by device). Neither THIS device nor the note's WRITER counts.
+     */
+    fun notes(conv: String, at: Long, book: Map<String, Map<String, Seen>>, here: String?, writer: String?): List<Recipient> =
+        book["d:$conv"].orEmpty().filterKeys { it != here && it != writer }.values.map { s ->
+            Recipient(NOTE_DEVICE, deliveredAt = s.deliveredBy(at), readAt = s.readBy(at))
+        }
+
+    /** What a note's other device is called in its details. */
+    const val NOTE_DEVICE = "Another device of yours"
+
+    /**
      * An e-mail's recipients from the belfry's reports (receipts.md §4): RCPTS (To and Cc, never mine), delivered when
      * the 7679 says delivered (a "Not delivered to a@b: …" line in its DETAILS fails that one), opened from the 8577s.
      */

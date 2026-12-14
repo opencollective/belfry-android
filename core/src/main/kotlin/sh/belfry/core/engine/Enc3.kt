@@ -606,8 +606,8 @@ class Enc3(
 
     /** What opening one people 8572 gave (§6, §9). */
     sealed interface Opened3 {
-        /** Accepted: RUMOR (its id computed) in the people conversation CONV, under KEY. */
-        data class Ok(val rumor: Event, val conv: String, val key: ConvKey) : Opened3
+        /** Accepted: RUMOR (its id computed) in the people conversation CONV, under KEY, sealed by DEVICE. */
+        data class Ok(val rumor: Event, val conv: String, val key: ConvKey, val device: String? = null) : Opened3
         /**
          * Kept and judged again (never marked seen): its key isn't here yet ("Opening") or, after a complete read of its
          * envelopes, none has an entry for this device (UNREADABLE: "Can't be read on this device"); CONV when its key is
@@ -637,7 +637,7 @@ class Enc3(
         val author = o.rumor.pubkey
         val people = EncKeys.peopleId(key.people.ifEmpty { listOf(me) })
         return when (sh.belfry.core.enc.EncMessages.acceptPeopleMessage(e, o.seal, o.rumor, people, devices(author))) {
-            sh.belfry.core.enc.Verdict.OK -> { noteEncrypted(key.conv, key.at); Opened3.Ok(o.rumor, key.conv, key) }
+            sh.belfry.core.enc.Verdict.OK -> { noteEncrypted(key.conv, key.at); Opened3.Ok(o.rumor, key.conv, key, o.seal.pubkey) }
             sh.belfry.core.enc.Verdict.NO -> Opened3.Drop
             sh.belfry.core.enc.Verdict.WAIT -> {
                 val c = chainOnly(author)

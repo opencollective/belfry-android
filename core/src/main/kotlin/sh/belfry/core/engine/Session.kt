@@ -1020,7 +1020,9 @@ class Session(
 
     /** Each send's steps and timing, the last 20 (About Belfry → Diagnostics; SPEC 19.50). No content. */
     val trace = SendTrace({ Relay.nowMs() }, zone = zone)
-    /** Diagnostics of the live subscriptions, encrypted arrivals and notes sent (MSG-105). */
+    /** This device's format-3 key (Notes' ticks leave its own receipts out, MSG-106); null without format 3. */
+    val thisDeviceKey: String? get() = enc3?.device?.pubkey
+        /** Diagnostics of the live subscriptions, encrypted arrivals and notes sent (MSG-105). */
     internal val liveDiag = LiveDiagnostics(zone = zone)
 
     /** UI-75: what this app sent and received and how each one went (newest first), for the log screen. */
@@ -3132,6 +3134,7 @@ class Session(
             true
         }
         override suspend fun sendDm(conv: String, tags: List<List<String>>): Boolean = dm.sendReceipt(conv, tags)
+        override fun device(): String? = enc3?.device?.pubkey
     }
 
     private inner class SettingsHost : ReceiptSettings.Host {
