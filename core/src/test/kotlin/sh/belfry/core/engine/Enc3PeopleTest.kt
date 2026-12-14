@@ -334,6 +334,8 @@ class Enc3PeopleTest {
         val tags = listOf(listOf("delivered", "${nowMs / 1000}"), listOf("read", "${nowMs / 1000}"))
         assertTrue(t.dm.sendReceipt(notes, tags))
         assertTrue(t.queued.all { it.isReceipt && it.signed!!.tag("p") == alice.pubkey })
+        // receipt-copies.json notes.outer_note: my own copy's tags, already silent, then receipt; one copy, no envelope
+        assertEquals(listOf(listOf("p", "d", "silent", "receipt")), t.queued.map { o -> o.signed!!.tags.map { it[0] } })
         val got = ArrayList<String>()
         a.dm.onReceipt = { conv, author, _, _ -> got += "$conv|$author" }
         t.dm.onReceipt = { conv, author, _, _ -> got += "tablet:$conv|$author" }

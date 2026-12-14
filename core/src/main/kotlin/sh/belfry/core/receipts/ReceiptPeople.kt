@@ -34,13 +34,18 @@ object ReceiptPeople {
     }
 
     /**
-     * A note's "recipients" (MSG-106, receipts.md §3): my other devices, one per receipt signer at Notes' place
-     * (the book keys Notes by device). Neither THIS device nor the note's WRITER counts.
+     * A note's "recipients" (MSG-106, [NoteReceipts]): my devices that answered it, one per receipt signer at Notes'
+     * place (the book keys Notes by device), never the note's WRITER; none when the writer is unknown (one tick).
      */
-    fun notes(conv: String, at: Long, book: Map<String, Map<String, Seen>>, here: String?, writer: String?): List<Recipient> =
-        book["d:$conv"].orEmpty().filterKeys { it != here && it != writer }.values.map { s ->
-            Recipient(NOTE_DEVICE, deliveredAt = s.deliveredBy(at), readAt = s.readBy(at))
+    fun notes(conv: String, at: Long, book: Map<String, Map<String, Seen>>, writer: String?): List<Recipient> {
+        if (writer == null) return emptyList()
+        return book["d:$conv"].orEmpty().filterKeys { it != writer }.values.map { s ->
+            val r = s.receipt
+            Recipient(NOTE_DEVICE,
+                deliveredAt = if (r.delivered >= at) s.deliveredBy(at) ?: r.delivered else null,
+                readAt = if (r.readAt >= at) s.readBy(at) ?: r.readAt else null)
         }
+    }
 
     /** What a note's other device is called in its details. */
     const val NOTE_DEVICE = "Another device of yours"

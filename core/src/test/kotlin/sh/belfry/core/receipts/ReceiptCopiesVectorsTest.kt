@@ -20,7 +20,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * vectors/receipt-copies.json, iPhone's file byte for byte (belfry-ios 50e23ea; never edit it here): the outer tags of a
+ * vectors/receipt-copies.json, iPhone's file byte for byte (belfry-ios fbd71aa, the "notes" section added; never edit it here): the outer tags of a
  * message's copy and of the receipt's copy to the same reader, built here by the very functions that send them, and the
  * receipt rumor's tags. Placeholders: a = me, b = the other person; d / lb values are the copy's own.
  */
@@ -34,7 +34,7 @@ class ReceiptCopiesVectorsTest {
     @Test
     fun theFileIsIPhonesOwn() {
         assertEquals(PINNED, sha256Hex(Vectors.file("receipt-copies.json").readBytes()))
-        assertEquals(setOf("about", "outer", "rumor"), v.keys)
+        assertEquals(setOf("about", "outer", "rumor", "notes"), v.keys)
     }
 
     private fun tags(e: JsonElement?) = e!!.jsonArray.map { t -> t.jsonArray.map { it.jsonPrimitive.content } }
@@ -101,7 +101,59 @@ class ReceiptCopiesVectorsTest {
         }
     }
 
+    // ---- Notes to myself (MSG-106) ----------------------------------------------------------------------
+
+    private val notes get() = v["notes"]!!.jsonObject
+
+    private fun noteReceipt(e: JsonElement): Receipt {
+        val o = e.jsonObject
+        val r = o["read"]!!.jsonPrimitive
+        return Receipt(o["delivered"]!!.jsonPrimitive.long, if (r.isString && r.content == "off") ReadValue.Off else ReadValue.At(r.long))
+    }
+
+    @Test
+    fun notesMarks() {
+        val cases = notes["marks"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(11, cases.size)
+        for (c in cases) {
+            val name = c["name"]!!.jsonPrimitive.content
+            val i = c["input"]!!.jsonObject
+            assertEquals("note", i["where"]!!.jsonPrimitive.content, name)
+            val sent = when (i["sent"]!!.jsonPrimitive.content) { "queued" -> Sent.QUEUED; "failed" -> Sent.FAILED; else -> Sent.OK }
+            val at = i["at"]!!.jsonPrimitive.long
+            val receipts = i["receipts"]!!.jsonObject.mapValues { noteReceipt(it.value) }
+            val sentBy = i["sent_by"]?.jsonPrimitive?.content
+            val expect = c["expect"]!!.jsonPrimitive.content
+            assertEquals(expect, NoteReceipts.mark(sent, at, receipts, sentBy).key, name)
+            // the screens' way: the receipt book by device → ReceiptPeople.notes → SendMarks (my setting given as the case says)
+            val book = mapOf("d:n:me" to receipts.mapValues { (_, r) -> Seen(r, 0) })
+            val facts = sh.belfry.core.outbox.MarkFacts(sh.belfry.core.outbox.SendPlace.NOTE, waiting = sent == Sent.QUEUED, failed = sent == Sent.FAILED,
+                people = ReceiptPeople.notes("n:me", at, book, sentBy),
+                receiptsOn = i["my_receipts_off"]?.jsonPrimitive?.content != "true")
+            val screen = when (sh.belfry.core.outbox.SendMarks.of(facts)) {
+                sh.belfry.core.outbox.SendMark.CLOCK -> "clock"; sh.belfry.core.outbox.SendMark.FAILED -> "failed"; sh.belfry.core.outbox.SendMark.ONE -> "one"
+                sh.belfry.core.outbox.SendMark.TWO -> "two"; sh.belfry.core.outbox.SendMark.TWO_FIRST_BLUE -> "half"; sh.belfry.core.outbox.SendMark.TWO_BLUE -> "blue"
+            }
+            assertEquals(expect, screen, "screens: $name")
+        }
+    }
+
+    @Test
+    fun notesRumor() {
+        val a = "a".repeat(64)
+        val cases = notes["rumor"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(5, cases.size)
+        for (c in cases) {
+            val name = c["name"]!!.jsonPrimitive.content
+            val pk = c["pubkey"]!!.jsonPrimitive.content
+            assertEquals(c["note"]!!.jsonPrimitive.content == "true", NoteReceipts.isNotesReceipt(pk, tags(c["tags"]), a), name)
+            // and the conversation the reader files it under: Notes only for these
+            val conv = Receipts.conversation(tags(c["tags"]).filter { it[0] == "p" }.map { it[1] }, pk, listOf(listOf(a)))
+            if (c["note"]!!.jsonPrimitive.content == "true") assertEquals(a, conv, name)
+        }
+    }
+
     private companion object {
-        const val PINNED = "8531ac7346b11b8eaaafd6ba0dd3cf0a76eda3c56d1d6084483b9c43b4ef393b"
+        const val PINNED = "d2b09da0034a488aa24d1bb314511916da13ad21fdc8b99f2c85f19948d62bed"
     }
 }
