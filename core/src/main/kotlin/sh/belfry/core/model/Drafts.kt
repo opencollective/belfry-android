@@ -77,6 +77,8 @@ object FormDrafts {
     fun todo(groupId: String): String = "todo:$groupId"
     const val CHANNEL = "channel"
     fun meeting(channel: String): String = "meeting:$channel"
+    /** An e-mail answer to the e-mail CARD_ID (UI-84: drafts everywhere; kept past a restart, not only in memory). */
+    fun mail(cardId: String): String = "mail:$cardId"
 
     fun toJsonString(fields: Map<String, String>, at: Long): String = buildJsonObject {
         put("at", JsonPrimitive(at))

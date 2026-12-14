@@ -360,6 +360,9 @@ internal fun ReplySheet(groupId: String, m: Message, card: Special.InboxCard, on
     val channelName = world.group(groupId)?.name ?: "this channel"
     val myName = world.realName(world.me)
     var text by remember(m.id) { mutableStateOf(ReplyQueue.drafts[m.id] ?: "") }
+    // UI-84: the answer is kept on this device too (the app may be killed); what Undo brings back comes first
+    val kept = sh.belfry.app.ui.kit.rememberFormDraft(sh.belfry.core.model.FormDrafts.mail(m.id)) { k -> if (text.isEmpty()) text = k["text"] ?: "" }
+    kept.Keep("text" to text)
 
     BelfrySheet(onDismiss = onDismiss, title = "E-mail to $first") {
         Column(Modifier.padding(bottom = 16.dp)) {
@@ -384,6 +387,7 @@ internal fun ReplySheet(groupId: String, m: Message, card: Special.InboxCard, on
                 "Send e-mail",
                 onClick = {
                     ReplyQueue.queue(session, PendingReply(groupId, card.from, first, subject, text.trim(), card.messageId, m.id))
+                    kept.clear()
                     onDismiss()
                 },
                 modifier = Modifier.fillMaxWidth().testTag("reply-send"),
@@ -485,6 +489,12 @@ internal fun MailComposeSheet(groupId: String, t: InboxThread, draft: Message?, 
     val first = (r.to?.let(::shown) ?: last.address).split(' ').firstOrNull { it.isNotEmpty() } ?: last.address
     var subject by remember(t.id) { mutableStateOf(replySubject(t)) }
     var text by remember(t.id, draft?.id) { mutableStateOf(draft?.text ?: ReplyQueue.drafts[last.m.id] ?: "") }
+    // UI-84: a new answer is kept on this device too (an internal draft being edited is its own message: not kept here)
+    val kept = sh.belfry.app.ui.kit.rememberFormDraft(if (draft == null) sh.belfry.core.model.FormDrafts.mail(last.m.id) else null) { k ->
+        if (text.isEmpty()) text = k["text"] ?: ""
+        k["subject"]?.takeIf { it.isNotEmpty() }?.let { subject = it }
+    }
+    kept.Keep("text" to text, "subject" to subject)
     var quoted by remember { mutableStateOf(false) }
     val mine = draft != null && draft.pubkey == world.me
 
@@ -502,6 +512,7 @@ internal fun MailComposeSheet(groupId: String, t: InboxThread, draft: Message?, 
                         val to = r.to ?: return@BusyButton
                         ReplyQueue.queue(session, PendingReply(groupId, to, first, subject.trim().ifEmpty { replySubject(t) }, text.trim(), last.messageId, last.m.id, t.refs,
                             cc = r.cc, draftId = draft?.id, threadId = t.id, names = names))
+                        kept.clear()
                         onDismiss()
                     },
                     small = true, icon = BelfryIcons.Send, enabled = text.isNotBlank() && r.to != null,
@@ -542,6 +553,7 @@ internal fun MailComposeSheet(groupId: String, t: InboxThread, draft: Message?, 
                         val root = t.root ?: return@BusyRow
                         if (mine) session.editMessage(groupId, draft!!, text.trim()) else session.send(Actions.mailDraft(groupId, root.ev, text.trim()))
                         ReplyQueue.drafts.remove(last.m.id)
+                        kept.clear()
                         onDismiss()
                     },
                     icon = BelfryIcons.Edit, sub = "An internal draft: only the team sees it", enabled = text.isNotBlank(),
