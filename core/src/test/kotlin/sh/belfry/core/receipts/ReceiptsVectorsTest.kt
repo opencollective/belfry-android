@@ -22,7 +22,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * vectors/receipts.json, the web's file byte for byte (open-belfry/chat d64633e; never edit it here). Every section:
+ * vectors/receipts.json, the web's file byte for byte (open-belfry/chat 02b2627, MSG-109; never edit it here). Every section:
  * marks (also through the step-1 mark model, the way the screens compute it), receipt_of, merge, forward, triggers,
  * conversation, hide_waiting.
  */
@@ -128,6 +128,6 @@ class ReceiptsVectorsTest {
     }
 
     companion object {
-        const val PINNED = "77037fd2689fba74761d7dedf63ccd7ebe15a31a0d8eab548495d4a4f3927526"
+        const val PINNED = "bf4c0136c0d19be894581d0d8bde568588f205f508bb1c5c0cdab582f3b2bf29"
     }
 }
