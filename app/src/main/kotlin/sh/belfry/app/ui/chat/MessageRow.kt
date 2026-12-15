@@ -208,7 +208,7 @@ fun MessageRow(
                 Text(extra.joinToString("  ") { "#$it" }, fontSize = 13.sp, color = c.orange, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             MessageMedia(m, chat)
-            if (pending != null) for (a in pending.attachments) PendingAttachment(a, session, chat)
+            if (pending != null) PendingAttachments(pending.attachments, session, chat)
             val reactions = remember(world, groupId, m.id) { world.reactionsOf(groupId, m.id) }
             // no to-do mark here any more (web 2026-11-12): the ⏳ / ☑️ reactions say it
             if (reactions.isNotEmpty()) Reactions(groupId, m, reactions, chat)
@@ -310,54 +310,42 @@ internal fun replyPreview(text: String): String =
     text.replace(REPLY_LEAD_MENTION, "")
         .replace(REPLY_NOSTR, "@…").replace(REPLY_WS, " ").trim().take(120)
 
-/** A photo (tap: full screen) or a file (tap: opens its address). */
+/** A file (tap: opens its address), a recording, or a picture that couldn't be loaded (its file row, canvas v179). */
 @Composable
-private fun MediaView(media: Media, session: Session, chat: ChatState, pictures: List<String> = emptyList()) {
+private fun MediaView(media: Media, session: Session, chat: ChatState, failedPicture: Boolean = false) {
     val c = Belfry.colors
-    if (media.sealed != null) { SealedMediaView(media, session, chat); return }
+    if (media.sealed != null) { SealedMediaView(media, session, chat, failedPicture); return }
     // a recording plays here (web 2026-11-12); one still on this device only (not sent yet) is a file row
     if (media.mime.startsWith("audio/") && media.url.startsWith("https://") && !media.url.startsWith(Session.LOCAL_BLOB)) {
         AudioRow(media)
         return
     }
-    // a picture that can't be loaded falls back to its file row (canvas v179)
-    var failed by remember(media.url) { mutableStateOf(false) }
-    if (!media.isImage || failed) {
-        val uri = LocalUriHandler.current
-        val shape = RoundedCornerShape(10.dp)
-        Row(
-            Modifier.padding(top = 4.dp).widthIn(max = 320.dp).fillMaxWidth().clip(shape).border(1.dp, c.line, shape)
-                .clickable(role = Role.Button) { if (isSafeLink(media.url)) try { uri.openUri(media.url) } catch (e: Exception) { } }
-                .padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(BelfryIcons.Upload, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
+    val uri = LocalUriHandler.current
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        Modifier.padding(top = 4.dp).widthIn(max = 320.dp).fillMaxWidth().clip(shape).border(1.dp, c.line, shape)
+            .clickable(role = Role.Button) { if (isSafeLink(media.url)) try { uri.openUri(media.url) } catch (e: Exception) { } }
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(BelfryIcons.Upload, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(media.name ?: if (failedPicture) "Picture" else "File", fontSize = 14.sp, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        if (failedPicture) {
             Spacer(Modifier.width(8.dp))
-            Text(media.name ?: if (failed) "Picture" else "File", fontSize = 14.sp, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            if (failed) {
-                Spacer(Modifier.width(8.dp))
-                Text(sh.belfry.app.ui.kit.PICTURE_FAILED, fontSize = 12.sp, color = c.muted, maxLines = 1)
-            }
-        }
-        return
-    }
-    val local = rememberLocalImage(media.url) { if (media.url.startsWith(Session.LOCAL_BLOB)) session.localBlob(media.url) else null }
-    val w = media.w ?: 0
-    val h = media.h ?: 0
-    val ratio = if (w > 0 && h > 0) (w.toFloat() / h).coerceIn(0.6f, 2.4f) else 4f / 3f
-    PhotoBox(ratio, media.name, onClick = { chat.viewer = ViewerImage(media.url.takeIf { local == null }, local, media.name, pictures, pictures.indexOf(media.url).coerceAtLeast(0)) }) {
-        val bitmap = local
-        if (bitmap != null) {
-            Image(bitmap, contentDescription = media.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        } else if (LocalNetworkImages.current && media.url.startsWith("https://")) {
-            AsyncImage(model = media.url, contentDescription = media.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), onError = { failed = true })
+            Text(sh.belfry.app.ui.kit.PICTURE_FAILED, fontSize = 12.sp, color = c.muted, maxLines = 1)
         }
     }
 }
 
+/** A picture of [MediaList]'s row: a private group's sealed one, one still on this device, or one from the network. */
+private fun Media.inRow(): Boolean =
+    if (sealed != null) mime.startsWith("image/") else isImage && !mime.startsWith("audio/")
+
 /**
- * A message's pictures and files after its text (canvas v179 n-email-pictures): several pictures as the
- * DM grid, then the other files; one picture large; files as rows. Also under an e-mail in its thread.
+ * A message's pictures and files after its text: every picture in ONE row, each in its own shape (MSG-108,
+ * [sh.belfry.app.ui.kit.PictureRowView]), then the other files as rows; a picture that can't be loaded leaves the row
+ * for its file row. Also under an e-mail in its thread, a to-do comment, a request's message.
  */
 @Composable
 fun MessageMedia(m: Message, chat: ChatState) = MediaList(m.media, chat)
@@ -367,75 +355,69 @@ fun MessageMedia(m: Message, chat: ChatState) = MediaList(m.media, chat)
 fun MediaList(media: List<Media>, chat: ChatState) {
     if (media.isEmpty()) return
     val session = LocalSession.current
-    val pictures = if (media.size > 1) media.filter { it.sealed == null && it.isImage && it.url.startsWith("https://") && !it.url.startsWith(Session.LOCAL_BLOB) }.map { it.url } else emptyList()
-    if (pictures.size >= 2) {
-        MediaGrid(media.filter { it.isImage && it.url in pictures }, chat, pictures)
-        for (x in media) if (!(x.isImage && x.url in pictures)) MediaView(x, session, chat, pictures)
-    } else {
-        for (x in media) MediaView(x, session, chat, pictures)
+    val failed = remember(media) { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
+    val loaded = remember(media) { androidx.compose.runtime.mutableStateMapOf<String, Float>() }
+    val pics = media.filter { it.inRow() && failed[it.url] != true }
+    // the viewer pages through the pictures it can fetch again by their address
+    val urls = pics.filter { it.sealed == null && it.url.startsWith("https://") && !it.url.startsWith(Session.LOCAL_BLOB) }.map { it.url }
+    sh.belfry.app.ui.kit.PictureRowView(pics.map { sh.belfry.core.model.PictureRow.ratio(it.w, it.h) ?: loaded[it.url] }, Modifier.padding(top = 4.dp)) { i, box ->
+        val p = pics[i]
+        RowPicture(p, session, chat, urls, box, onRatio = { loaded[p.url] = it }, onFailed = { failed[p.url] = true })
+    }
+    for (x in media) if (x !in pics) MediaView(x, session, chat, failedPicture = failed[x.url] == true)
+}
+
+/** One picture in its box, drawn whole (never cropped); a tap opens it full size. */
+@Composable
+private fun RowPicture(media: Media, session: Session, chat: ChatState, urls: List<String>, box: Modifier, onRatio: (Float) -> Unit, onFailed: () -> Unit) {
+    val image: ImageBitmap? = if (media.sealed != null) rememberSealedImage(media, session, onFailed)
+        else rememberLocalImage(media.url) { if (media.url.startsWith(Session.LOCAL_BLOB)) session.localBlob(media.url) else null }
+    LaunchedEffect(image) { image?.let { if (it.width > 0 && it.height > 0) onRatio(it.width.toFloat() / it.height) } }
+    val network = media.sealed == null && image == null && LocalNetworkImages.current && media.url.startsWith("https://")
+    PhotoBox(box, media.name, onClick = {
+        val v = if (media.sealed != null) image?.let { ViewerImage(null, it, media.name) }
+            else ViewerImage(media.url.takeIf { image == null }, image, media.name, urls, urls.indexOf(media.url).coerceAtLeast(0))
+        if (v != null) chat.viewer = v
+    }) {
+        if (image != null) {
+            Image(image, contentDescription = media.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+        } else if (network) {
+            AsyncImage(
+                model = media.url, contentDescription = media.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize(),
+                onSuccess = { s -> val sz = s.painter.intrinsicSize; if (sz.width > 0f && sz.height > 0f && sz.width.isFinite() && sz.height.isFinite()) onRatio(sz.width / sz.height) },
+                onError = { onFailed() },
+            )
+        }
     }
 }
 
-/**
- * Two or more pictures of a channel message (canvas v179, the DM grid): two side by side, three as two +
- * one wide, four or more as 2 × 2 with "+N" on the fourth; a tap opens the viewer on that picture.
- */
+/** SPEC 19.88: a private group's picture, downloaded and decrypted on the device; null until then. */
 @Composable
-private fun MediaGrid(images: List<Media>, chat: ChatState, urls: List<String>) {
-    val c = Belfry.colors
-    val shown = images.take(4)
-    val more = images.size - 4
+private fun rememberSealedImage(media: Media, session: Session, onFailed: () -> Unit): ImageBitmap? {
+    val cacheKey = "sealed:${media.url}"
+    var image by remember(media.url) { mutableStateOf(sh.belfry.app.ui.kit.ImageBitmapCache.get(cacheKey)) }
     val network = LocalNetworkImages.current
-    Column(Modifier.padding(top = 4.dp).widthIn(max = 280.dp).fillMaxWidth().testTag("media-grid"), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        for ((r, row) in shown.chunked(2).withIndex()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                for ((i, media) in row.withIndex()) {
-                    val wide = row.size == 1
-                    val cell = (if (wide) Modifier.fillMaxWidth().aspectRatio(2f) else Modifier.weight(1f).aspectRatio(1f))
-                        .clip(RoundedCornerShape(10.dp)).background(c.surface2)
-                        .clickable(role = Role.Image, onClickLabel = "Open the photo") { chat.viewer = ViewerImage(media.url, null, media.name, urls, urls.indexOf(media.url).coerceAtLeast(0)) }
-                    Box(cell, contentAlignment = Alignment.Center) {
-                        Icon(BelfryIcons.Image, contentDescription = media.name ?: "Photo", tint = c.faint, modifier = Modifier.size(24.dp))
-                        if (network) AsyncImage(model = media.url, contentDescription = media.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                        if (r * 2 + i == shown.size - 1 && more > 0) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
-                            Text("+$more", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                        }
-                    }
-                }
-            }
-        }
+    LaunchedEffect(media.url, network) {
+        if (image != null) return@LaunchedEffect
+        if (!network && !media.url.startsWith(Session.LOCAL_BLOB)) return@LaunchedEffect
+        val bytes = try { session.sealedMedia(media) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+        val bm = withContext(Dispatchers.Default) { bytes?.let { sh.belfry.app.ui.kit.ImageBitmapCache.getOrDecode(cacheKey, it) } }
+        if (bm == null) onFailed() else image = bm
     }
+    return image
 }
 
 /**
  * SPEC 19.88 (§23, §26): a private group's file, encrypted before its upload: downloaded and decrypted on the device. A
- * picture shows here; a video, a recording or a PDF opens in the phone's viewer; anything else is handed on as a download.
+ * picture is in the row ([RowPicture]); here a video, a recording or a PDF opens in the phone's viewer; anything else is
+ * handed on as a download. [failedPicture]: a picture that couldn't be opened, now its row.
  */
 @Composable
-private fun SealedMediaView(media: Media, session: Session, chat: ChatState) {
+private fun SealedMediaView(media: Media, session: Session, chat: ChatState, failedPicture: Boolean = false) {
     val c = Belfry.colors
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var failed by remember(media.url) { mutableStateOf(false) }
-    if (media.mime.startsWith("image/") && !failed) {
-        val cacheKey = "sealed:${media.url}"
-        var image by remember(media.url) { mutableStateOf(sh.belfry.app.ui.kit.ImageBitmapCache.get(cacheKey)) }
-        val network = LocalNetworkImages.current
-        LaunchedEffect(media.url, network) {
-            if (image != null) return@LaunchedEffect
-            if (!network && !media.url.startsWith(Session.LOCAL_BLOB)) return@LaunchedEffect
-            val bytes = try { session.sealedMedia(media) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
-            val bm = withContext(Dispatchers.Default) { bytes?.let { sh.belfry.app.ui.kit.ImageBitmapCache.getOrDecode(cacheKey, it) } }
-            if (bm == null) failed = true else image = bm
-        }
-        val w = media.w ?: 0
-        val h = media.h ?: 0
-        val ratio = if (w > 0 && h > 0) (w.toFloat() / h).coerceIn(0.6f, 2.4f) else 4f / 3f
-        PhotoBox(ratio, media.name, onClick = { image?.let { chat.viewer = ViewerImage(null, it, media.name) } }) {
-            image?.let { Image(it, contentDescription = media.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-        }
-        return
-    }
+    var failed by remember(media.url) { mutableStateOf(failedPicture) }
     var busy by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(10.dp)
     val name = media.name ?: "File"
@@ -463,15 +445,18 @@ private fun SealedMediaView(media: Media, session: Session, chat: ChatState) {
     }
 }
 
-/** A photo still in the outbox: shown from the device's copy. */
+/** Photos still in the outbox, shown from the device's copy: one row, like the sent message's (MSG-108). */
 @Composable
-private fun PendingAttachment(a: Attachment, session: Session, chat: ChatState) {
-    val bitmap = rememberLocalImage(a.blobKey) { session.blob(a.blobKey) }
-    val w = a.width ?: 0
-    val h = a.height ?: 0
-    val ratio = if (w > 0 && h > 0) (w.toFloat() / h).coerceIn(0.6f, 2.4f) else 4f / 3f
-    PhotoBox(ratio, a.name, onClick = { bitmap?.let { chat.viewer = ViewerImage(null, it, a.name) } }) {
-        bitmap?.let { Image(it, contentDescription = a.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+private fun PendingAttachments(list: List<Attachment>, session: Session, chat: ChatState) {
+    if (list.isEmpty()) return
+    val loaded = remember(list) { androidx.compose.runtime.mutableStateMapOf<String, Float>() }
+    sh.belfry.app.ui.kit.PictureRowView(list.map { sh.belfry.core.model.PictureRow.ratio(it.width, it.height) ?: loaded[it.blobKey] }, Modifier.padding(top = 4.dp)) { i, box ->
+        val a = list[i]
+        val bitmap = rememberLocalImage(a.blobKey) { session.blob(a.blobKey) }
+        LaunchedEffect(bitmap) { bitmap?.let { if (it.width > 0 && it.height > 0) loaded[a.blobKey] = it.width.toFloat() / it.height } }
+        PhotoBox(box, a.name, onClick = { bitmap?.let { chat.viewer = ViewerImage(null, it, a.name) } }) {
+            bitmap?.let { Image(it, contentDescription = a.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
+        }
     }
 }
 
@@ -489,14 +474,13 @@ private fun rememberLocalImage(key: String, bytes: () -> ByteArray?): ImageBitma
 }
 
 @Composable
-private fun PhotoBox(ratio: Float, name: String?, onClick: () -> Unit, content: @Composable () -> Unit) {
+private fun PhotoBox(box: Modifier, name: String?, onClick: () -> Unit, content: @Composable () -> Unit) {
     val c = Belfry.colors
     Box(
-        Modifier.padding(top = 4.dp).widthIn(max = 280.dp).fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(12.dp)).background(c.surface2)
-            .clickable(role = Role.Image, onClickLabel = "Open the photo", onClick = onClick),
+        box.background(c.surface2).clickable(role = Role.Image, onClickLabel = "Open the photo", onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(BelfryIcons.Image, contentDescription = name ?: "Photo", tint = c.faint, modifier = Modifier.size(28.dp))
+        Icon(BelfryIcons.Image, contentDescription = name ?: "Photo", tint = c.faint, modifier = Modifier.size(24.dp))
         content()
     }
 }

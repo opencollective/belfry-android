@@ -106,19 +106,21 @@ private fun Unreadable(modifier: Modifier = Modifier) {
 }
 
 /**
- * Pictures, files and recordings of one message (canvas v109 messages/attach-thread): one picture
- * on its own, rounded, no bubble; several as a 2 × 2 grid ("+N" on the fourth); a file as its
- * name and "PDF · 1.2 MB" (tap: the phone's viewer); a recording with play, a bar that fills and
- * its length. PENDING: dimmed while it is not out.
+ * Pictures, files and recordings of one message (canvas v109 messages/attach-thread; MSG-108): the pictures in ONE row,
+ * each in its own shape, no bubble ([sh.belfry.app.ui.kit.PictureRowView]; one alone is larger); a file as its name and
+ * "PDF · 1.2 MB" (tap: the phone's viewer); a recording with play, a bar that fills and its length. PENDING: dimmed while
+ * it is not out.
  */
 @Composable
 fun DmFileParts(files: List<Dm>, pending: Boolean, modifier: Modifier = Modifier) {
     val pictures = files.filter { it.file?.isPicture == true }
     val others = files.filter { it.file?.isPicture != true }
+    // a picture's shape: its dim, else the decoded picture's once it is here
+    val loaded = remember(pictures.map { it.rid }) { androidx.compose.runtime.mutableStateMapOf<String, Float>() }
     Column(modifier.alpha(if (pending) 0.55f else 1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        when {
-            pictures.size == 1 -> OnePicture(pictures[0])
-            pictures.size > 1 -> PictureGrid(pictures)
+        sh.belfry.app.ui.kit.PictureRowView(pictures.map { d -> d.file?.dim?.let { (w, h) -> sh.belfry.core.model.PictureRow.ratio(w, h) } ?: loaded[d.rid] }) { i, box ->
+            val d = pictures[i]
+            RowCell(d, if (pictures.size == 1) 1080 else 540, box) { loaded[d.rid] = it }
         }
         for (d in others) {
             if (d.file?.isAudio == true) Recording(d) else FileRow(d)
@@ -127,51 +129,16 @@ fun DmFileParts(files: List<Dm>, pending: Boolean, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun OnePicture(d: Dm) {
+private fun RowCell(d: Dm, side: Int, box: Modifier, onRatio: (Float) -> Unit) {
     val c = Belfry.colors
-    val (failed, bmp) = rememberPicture(d, 1080)
+    val (failed, bmp) = rememberPicture(d, side)
     var open by remember { mutableStateOf(false) }
-    val ratio = d.file?.dim?.let { (w, h) -> if (w > 0 && h > 0) (w.toFloat() / h).coerceIn(0.5f, 2f) else null } ?: (4f / 3f)
-    val m = Modifier.widthIn(max = 260.dp).fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(14.dp))
-    when {
-        failed -> Unreadable(m)
-        bmp == null -> Box(m.background(c.surface), contentAlignment = Alignment.Center) { Spinner(size = 18.dp) }
-        else -> Image(bmp, contentDescription = "Picture", contentScale = ContentScale.Crop, modifier = m.clickable(role = Role.Button, onClickLabel = "Open the picture") { open = true }.testTag("dm-picture"))
-    }
-    if (open && bmp != null) ImageViewer(ViewerImage(null, bmp, null)) { open = false }
-}
-
-@Composable
-private fun PictureGrid(pictures: List<Dm>) {
-    val shown = pictures.take(4)
-    val more = pictures.size - 4
-    Column(Modifier.widthIn(max = 260.dp).testTag("dm-picture-grid"), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        for (row in shown.chunked(2)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                for ((i, d) in row.withIndex()) {
-                    val last = d === shown.last() && more > 0
-                    GridCell(d, if (last) more else 0, Modifier.weight(1f))
-                    if (row.size == 1 && i == 0) Spacer(Modifier.weight(1f))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GridCell(d: Dm, more: Int, modifier: Modifier) {
-    val c = Belfry.colors
-    val (failed, bmp) = rememberPicture(d, 540)
-    var open by remember { mutableStateOf(false) }
-    val m = modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp))
-    Box(m) {
+    LaunchedEffect(bmp) { bmp?.let { if (it.width > 0 && it.height > 0) onRatio(it.width.toFloat() / it.height) } }
+    Box(box) {
         when {
             failed -> Unreadable(Modifier.fillMaxSize())
             bmp == null -> Box(Modifier.fillMaxSize().background(c.surface), contentAlignment = Alignment.Center) { Spinner(size = 16.dp) }
-            else -> Image(bmp, contentDescription = "Picture", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clickable(role = Role.Button, onClickLabel = "Open the picture") { open = true })
-        }
-        if (more > 0) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
-            Text("+$more", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = androidx.compose.ui.graphics.Color.White)
+            else -> Image(bmp, contentDescription = "Picture", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().background(c.surface).clickable(role = Role.Button, onClickLabel = "Open the picture") { open = true }.testTag("dm-picture"))
         }
     }
     if (open && bmp != null) ImageViewer(ViewerImage(null, bmp, null)) { open = false }

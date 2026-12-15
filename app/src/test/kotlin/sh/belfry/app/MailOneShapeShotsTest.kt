@@ -41,7 +41,7 @@ class MailOneShapeShotsTest : DemoShots() {
         compose.onNodeWithText("Comment for the team").assertExists()
         assertTrue(compose.onAllNodesWithText("Cc Dev Patel, park@example.org").fetchSemanticsNodes().isNotEmpty())
         // canvas v179: the e-mail's two pictures as the grid, its PDF as a row after them (the bridge's imeta)
-        compose.onNodeWithTag("media-grid").assertExists()
+        compose.onNodeWithTag("picture-row").assertExists()
         compose.onNodeWithText("Route.pdf").assertExists()
     }
 

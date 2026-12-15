@@ -714,6 +714,13 @@ minSdk 26, JDK 17.
   `EventShape.joinWord` / `JOIN_EARLY`); `QrSheet` = the code, the address on one line, `kit/CopyIconButton`.
   Pictures `WebParityShotsTest` (by hand).
 
+- Pictures in one row (MSG-108, Xavier 2026-12-15; server docs/requirements/messages.md at 1a7f45c): every place a message
+  has pictures (channels, threads, e-mail threads, to-do comments, a request's message, DMs and Notes, older DM attachments,
+  a channel message still in the outbox) draws them with `ui/kit/PictureRowView` (sizes in core `model/PictureRow`): ONE row,
+  each picture in its own shape, the same height (`ROW_H`), drawn whole (`ContentScale.Fit`, never a crop), the row scrolls
+  sideways; one alone fits `ONE_W` × `ONE_H`. The imeta's `dim` sizes a picture before it loads, else the loaded picture's
+  own size (4:3 meanwhile). No grid and no "+N" anywhere; a tap opens it full size. A picture that can't be loaded leaves
+  the row for its file row. Tests `PictureRowTest` (core and app).
 - Who reacted (MSG-23; Channels canvas channels/react-chip, react-sheet, react-dm-single): a tap on a reaction chip adds or
   takes back mine; a HOLD opens `ui/chat/WhoReactedSheet.kt` at once (no menu; `onLongClickLabel` "See who reacted"), in a
   channel (`MessageRow` `Reactions`) and a DM (`DmReactionChips`). Tabs per emoji ("👍 · 4") on the one held; one emoji =

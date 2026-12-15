@@ -53,12 +53,10 @@ fun decodePicture(bytes: ByteArray, side: Int): ImageBitmap? = try {
 } catch (e: Throwable) { null }
 
 /**
- * Pictures attached to a message, shown in it (Xavier, 2026-11-22; the DM files' layout, canvas v109
- * messages/attach-thread; canvas v179 messages/email-pictures, one-shape/email-pictures): one on its
- * own, large and rounded; two side by side; three as two + one wide; four or more as a 2 × 2 grid with
- * "+N" on the fourth; a tap opens the zoom viewer. [load] gives every picture's bytes at once (null for one
- * that can't be loaded or decrypted): those, and any that don't decode, are drawn by [fallback]
- * (the file row) under the pictures. [key] says when to load again. [names] label the viewer.
+ * Pictures attached to a message, shown in it (Xavier, 2026-11-22; MSG-108, 2026-12-15): in ONE row, each in its own
+ * shape ([PictureRowView]; one alone is larger); a tap opens the zoom viewer. [load] gives every picture's bytes at once
+ * (null for one that can't be loaded or decrypted): those, and any that don't decode, are drawn by [fallback] (the file
+ * row) under the pictures. [key] says when to load again. [names] label the viewer.
  */
 @Composable
 fun InlinePictures(key: Any, count: Int, names: List<String?>, load: suspend () -> List<ByteArray?>, fallback: @Composable (Int) -> Unit) {
@@ -75,59 +73,24 @@ fun InlinePictures(key: Any, count: Int, names: List<String?>, load: suspend () 
     val list = got
     Column(Modifier.testTag("inline-pictures"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (list == null) {
-            Box(Modifier.widthIn(max = 260.dp).fillMaxWidth().aspectRatio(4f / 3f).clip(RoundedCornerShape(14.dp)).background(c.surface), contentAlignment = Alignment.Center) { Spinner(size = 18.dp) }
+            // their shapes aren't known before they are read: one placeholder of the row's height
+            PictureRowView(listOf(null)) { _, box -> Box(box.background(c.surface), contentAlignment = Alignment.Center) { Spinner(size = 18.dp) } }
             return@Column
         }
         val shown = list.indices.filter { list[it] != null }
-        when {
-            shown.size == 1 -> OneInline(list[shown[0]]!!, names.getOrNull(shown[0]))
-            shown.size > 1 -> InlineGrid(shown.map { list[it]!! to names.getOrNull(it) })
+        PictureRowView(shown.map { val b = list[it]!!; sh.belfry.core.model.PictureRow.ratio(b.width, b.height) }) { i, box ->
+            InlineCell(list[shown[i]]!!, names.getOrNull(shown[i]), box)
         }
         for (i in list.indices) if (list[i] == null) fallback(i)
     }
 }
 
 @Composable
-private fun OneInline(bmp: ImageBitmap, name: String?) {
+private fun InlineCell(bmp: ImageBitmap, name: String?, box: Modifier) {
     var open by remember { mutableStateOf(false) }
-    val ratio = (bmp.width.toFloat() / bmp.height.coerceAtLeast(1)).coerceIn(0.5f, 2f)
     Image(
-        bmp, contentDescription = name ?: "Picture", contentScale = ContentScale.Crop,
-        modifier = Modifier.widthIn(max = 260.dp).fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(14.dp))
-            .clickable(role = Role.Button, onClickLabel = "Open the picture") { open = true }.testTag("inline-picture"),
+        bmp, contentDescription = name ?: "Picture", contentScale = ContentScale.Fit,
+        modifier = box.background(Belfry.colors.surface).clickable(role = Role.Button, onClickLabel = "Open the picture") { open = true }.testTag("inline-picture"),
     )
-    if (open) ImageViewer(ViewerImage(null, bmp, name)) { open = false }
-}
-
-@Composable
-private fun InlineGrid(pictures: List<Pair<ImageBitmap, String?>>) {
-    val shown = pictures.take(4)
-    val more = pictures.size - 4
-    Column(Modifier.widthIn(max = 260.dp).testTag("inline-picture-grid"), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        for ((r, row) in shown.chunked(2).withIndex()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                for ((i, p) in row.withIndex()) {
-                    val last = r * 2 + i == shown.size - 1 && more > 0
-                    // the odd one out of three runs the whole width (canvas v179: 2 + 1 wide)
-                    if (row.size == 1) InlineCell(p.first, p.second, 0, Modifier.fillMaxWidth(), ratio = 2f)
-                    else InlineCell(p.first, p.second, if (last) more else 0, Modifier.weight(1f))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun InlineCell(bmp: ImageBitmap, name: String?, more: Int, modifier: Modifier, ratio: Float = 1f) {
-    var open by remember { mutableStateOf(false) }
-    Box(modifier.aspectRatio(ratio).clip(RoundedCornerShape(10.dp))) {
-        Image(
-            bmp, contentDescription = name ?: "Picture", contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().clickable(role = Role.Button, onClickLabel = "Open the picture") { open = true },
-        )
-        if (more > 0) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
-            Text("+$more", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-        }
-    }
     if (open) ImageViewer(ViewerImage(null, bmp, name)) { open = false }
 }
