@@ -1320,7 +1320,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
      */
     suspend fun sendTodo(kind: Int, tags: List<List<String>>, content: String): String {
         val me = host.me
-        val conv = notesConv
+        val conv = sh.belfry.core.model.Notes.conv(me)
         val rumor = GiftWrap.rumor(kind, me, tags, content, nextAt())
         synchronized(lock) { todoRumors[rumor.id] = rumor }
         publish()
