@@ -32,20 +32,27 @@ fun MyTodosScreen() {
     val world = LocalWorld.current
     val nav = LocalNav.current
     val (onMe, open) = world.myTodos()
+    // CH-102: my personal to-dos not done yet, first under "On you" ("Just me" where the channel goes)
+    val personal = sh.belfry.app.ui.nav.LocalDms.current.personalTodos.filter { !it.done }
     Column(Modifier.fillMaxSize().background(Belfry.colors.bg).testTag("my-todos")) {
         TopBar("To-dos", navigation = { BackButton { nav.back() } })
-        if (onMe.isEmpty() && open.isEmpty()) {
+        if (onMe.isEmpty() && open.isEmpty() && personal.isEmpty()) {
             EmptyState("Nothing to do", text = "To-dos on you and the ones nobody took show here.", icon = MoreIcons.Todo)
             return@Column
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             for ((title, part) in listOf("On you" to onMe, "Nobody took them yet" to open)) {
-                if (part.isEmpty()) continue
+                val mine = if (title == "On you") personal else emptyList()
+                if (part.isEmpty() && mine.isEmpty()) continue
                 item(key = "<$title>") { PlaceSection(title) }
                 item(key = "<$title-list>") {
                     PlaceCard {
-                        part.forEachIndexed { i, r ->
+                        mine.forEachIndexed { i, t ->
                             if (i > 0) RowDivider()
+                            PersonalTodoRow(t)
+                        }
+                        part.forEachIndexed { i, r ->
+                            if (i > 0 || mine.isNotEmpty()) RowDivider()
                             val g = world.group(r.group)
                             sh.belfry.app.ui.info.TodoListRow(r.group, r.task, sub = g?.name)
                         }

@@ -167,11 +167,15 @@ fun ConversationScreen(conv: String) {
     val until = if (lockedHere) seal?.since ?: Long.MIN_VALUE else Long.MAX_VALUE
     // format 3 (SPEC 19.86): version 1's "Shared by" history lines never show on a format-3 belfry (format 1 keeps them)
     val v1Shared = if (format3 || !v1Ui) emptyList() else seal?.shared.orEmpty()
-    val rows: List<Any> = remember(inline, seal, until, firstEnc, format3, v1Shared) {
-        val shown = DmGroups.collapse(inline.filter { it.at < until })
+    // CH-102: my personal to-dos are cards in Notes to myself, at their 2100's time (never message lines)
+    val todos = if (toSelf) dms.personalTodos else emptyList()
+    val rows: List<Any> = remember(inline, seal, until, firstEnc, format3, v1Shared, todos) {
+        val bubbles = DmGroups.collapse(inline.filter { it.at < until })
+        val shown = if (todos.isEmpty()) bubbles
+        else (bubbles.map { r -> (if (r is DmGroup) r.at else (r as Dm).at) to r } + todos.filter { it.at < until }.map { it.at to it }).sortedBy { it.first }.map { it.second }
         // format 3: version 1's device lines never show (other people's devices are a count in Who can read this)
         val merged = if (seal == null || seal.notices.isEmpty() || format3) shown
-        else (shown.map { r -> (if (r is DmGroup) r.at else (r as Dm).at) to r } + seal.notices.filter { it.at < until && (peers.size > 1 || it.who == world.me) }.map { it.at to it }).sortedBy { it.first }.map { it.second }
+        else (shown.map { r -> (when (r) { is DmGroup -> r.at; is sh.belfry.core.model.PersonalTodo -> r.at; else -> (r as Dm).at }) to r } + seal.notices.filter { it.at < until && (peers.size > 1 || it.who == world.me) }.map { it.at to it }).sortedBy { it.first }.map { it.second }
         // history someone shared with this device (canvas v86): a "Shared by" line above each block
         val out = ArrayList<Any>()
         var open: SharedBlock? = null
@@ -190,6 +194,7 @@ fun ConversationScreen(conv: String) {
         is DmGroup -> r.at
         is DeviceNotice -> r.at
         is SharedBlock -> r.from
+        is sh.belfry.core.model.PersonalTodo -> r.at
         else -> null
     }
     var notEncryptedOpen by remember(conv) { mutableStateOf(false) }
@@ -274,6 +279,7 @@ fun ConversationScreen(conv: String) {
                         is DeviceNotice -> "notice:" + r.id
                         is SharedBlock -> "shared:" + r.by + ":" + r.from
                         NotBefore -> "not-before"
+                        is sh.belfry.core.model.PersonalTodo -> "todo:" + r.id
                         else -> "locked"
                     }
                 }) { i, r ->
@@ -299,6 +305,7 @@ fun ConversationScreen(conv: String) {
                         is DeviceNotice -> DeviceNoticeRow(r, world) { openNotice(r) }
                         is SharedBlock -> SharedByRow(r, world)
                         NotBefore -> NotBeforeLine()
+                        is sh.belfry.core.model.PersonalTodo -> sh.belfry.app.ui.places.PersonalTodoCard(r)
                         else -> LockedBlock(sealState) { nav.go(Routes.UNLOCK_STEPS) }
                     }
                 }

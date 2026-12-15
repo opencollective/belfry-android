@@ -735,6 +735,20 @@ minSdk 26, JDK 17.
   2100 or none), and a deletion of that reaction (read as un-ticked at its own time) decides. `GroupFilters.CHARTER_KINDS` asks
   7 and 5 in `charter` too. Tests `CharterKeepsTest.reactionsTickAndTheNewestDecides`, `ParityTest.charterVector` and `charterReactionCases`
   (vectors/charter.json = belfry-ios branch ios-onb102 = server 5b6549a tests/data/charter.json, sha256 aba5c6b8…, copied as is).
+- Personal to-dos (CH-102, Xavier 2026-12-15 "yes for personal todos"; open-belfry/server docs/encrypted.md §30; boards
+  todos/my-todos-justme, branding/wide-today-justme, -notes-justme; the web at chat 0b0c290): a "Just me" to-do is the usual
+  2100 / 2101 / 2103 carried as a RUMOR in Notes to myself (the same copy as a note: sealed or format 3, silent), only `p` = me,
+  no `h`, no `t`. Every rule and word in `core/model/PersonalTodos.kt` (`keeps`: mine, no `h`, no other `p`, else dropped;
+  `of`: the newest action decides; writers `create` / `action` / `comment`). `DirectMessages.takeTodo` takes them on every
+  read path (format 3, sealed, plain), kept in `dm-personal-todos`, `DmSnapshot.personalTodos`; never a message, never unread.
+  Writing: `Session.addPersonalTodo` / `setPersonalTodoDone` / `deletePersonalTodo` / `commentPersonalTodo` →
+  `DirectMessages.sendTodo` (through `deliver`, so the outbox and every hold). Builds before this one dropped those copies and
+  marked them seen: `Session.rereadNotesOnce` (from `enc3CatchUp`, flag `dm-personal-todos-reread`, set only after a whole read)
+  asks every 8572 / 1059 to my account again once. App `ui/places/PersonalTodos.kt`: `PersonalTodoRow` first under "On you" in
+  To-dos ("Just me", opens Notes), `PersonalTodoCard` in Notes at the 2100's time (ring, title, "Just me · To-do", comments),
+  `TodoPlacePicker` in the Create sheet's New to-do (Just me first and chosen; not for a guest); `NewTodoContent(null)` = Just
+  me. The channel's own + keeps its channel. Not built: moving one into a channel. `vectors/personal-todos.json` = open-belfry/chat
+  main's file as is (sha256 0a583a86…, pinned in `PersonalTodosTest`). Tests `PersonalTodosTest` (core and app).
 - Who reacted (MSG-23; Channels canvas channels/react-chip, react-sheet, react-dm-single): a tap on a reaction chip adds or
   takes back mine; a HOLD opens `ui/chat/WhoReactedSheet.kt` at once (no menu; `onLongClickLabel` "See who reacted"), in a
   channel (`MessageRow` `Reactions`) and a DM (`DmReactionChips`). Tabs per emoji ("👍 · 4") on the one held; one emoji =

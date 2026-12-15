@@ -731,13 +731,13 @@ fun FilesPlusSheet(composer: ComposerState, onClose: () -> Unit, send: suspend (
 /** A snippet without Markdown marks (bold, italics, links stay as their text). */
 private fun unmarked(text: String): String = Markdown.text(Markdown.inline(text))
 
-/** "New to-do": something to get done, on the channel's list. */
+/** "New to-do": something to get done, on the channel's list; GROUP_ID null = Just me (CH-102, a personal to-do). */
 @Composable
-fun NewTodoContent(groupId: String, onDone: () -> Unit, initial: String = "", from: String? = null) {
+fun NewTodoContent(groupId: String?, onDone: () -> Unit, initial: String = "", from: String? = null) {
     val session = LocalSession.current
     var title by remember { mutableStateOf(initial) }
     // kept on this device until it is added (web 2026-11-11); a message turned into a to-do starts from its text
-    val draft = rememberFormDraft(FormDrafts.todo(groupId)) { kept -> if (initial.isEmpty()) title = kept["title"] ?: title }
+    val draft = rememberFormDraft(FormDrafts.todo(groupId ?: "just-me")) { kept -> if (initial.isEmpty()) title = kept["title"] ?: title }
     draft.Keep("title" to title)
     // never cut: past 300 the extra is tinted and Add is off (canvas todos/new-todo-limit)
     TodoTextField(title, { title = it }, label = "What needs doing?", placeholder = "e.g. Book the room for Friday", minLines = 3, autoFocus = true, modifier = Modifier.fillMaxWidth().testTag("todo-title"))
@@ -745,14 +745,17 @@ fun NewTodoContent(groupId: String, onDone: () -> Unit, initial: String = "", fr
     BusyButton(
         "Add to the list",
         onClick = {
-            session.send(Actions.addTask(groupId, title.trim(), from))
+            if (groupId == null) session.addPersonalTodo(title) else session.send(Actions.addTask(groupId, title.trim(), from))
             draft.clear()
             onDone()
         },
         modifier = Modifier.fillMaxWidth().testTag("todo-add-button"), enabled = TodoLimit.fits(title),
     )
     Spacer(Modifier.height(10.dp))
-    Text("Everyone in the channel sees it under the channel's name. Anyone can take it or tick it off.", fontSize = 13.sp, color = Belfry.colors.muted)
+    Text(
+        if (groupId == null) sh.belfry.core.model.PersonalTodos.HINT else "Everyone in the channel sees it under the channel's name. Anyone can take it or tick it off.",
+        fontSize = 13.sp, color = Belfry.colors.muted, modifier = Modifier.testTag("todo-hint"),
+    )
 }
 
 private const val K_HIDDEN_PINS = "pins-hidden"

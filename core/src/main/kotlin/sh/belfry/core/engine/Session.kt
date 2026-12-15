@@ -831,12 +831,30 @@ class Session(
         val got = Paging.all { f -> r.queryKnown(listOf(f), 8_000) }(Filters.of(kinds = kinds, since = since, tags = mapOf("p" to listOf(me))))
         addToLog(got.events)
         dm.process()
+        rereadNotesOnce()
         // SPEC 19.85: asks and answers of my account and packs for me, whole (few, and an answer settles a card for good)
         if (enc3Devices != null) {
             val dev = Paging.all { f -> r.queryKnown(listOf(f), 8_000) }(Filters.of(kinds = listOf(sh.belfry.core.enc.Enc.PACK, sh.belfry.core.enc.Enc.ASK, sh.belfry.core.enc.Enc.ANSWER), tags = mapOf("p" to listOf(me))))
             addToLog(dev.events)
             enc3Devices?.offer(dev.events)
         }
+    }
+
+    /**
+     * Personal to-dos (CH-102; encrypted.md §30): builds before this one dropped a to-do's rumor in Notes to myself and
+     * marked its copy seen (`dm-seen`). The first build that reads them asks every copy to my account again, whole and
+     * paged (8572 and 1059), forgets that they were seen and reads them once more; set for good once the read was whole.
+     */
+    private suspend fun rereadNotesOnce() {
+        if (localOnly || store.get(sh.belfry.core.dm.DirectMessages.K_TODOS_REREAD) != null) return
+        val r = mainRelay ?: return
+        val got = Paging.all { f -> r.queryKnown(listOf(f), 8_000) }(Filters.of(kinds = listOf(sh.belfry.core.enc.Enc.MSG, 1059), tags = mapOf("p" to listOf(me))))
+        val mine = got.events.filter { it.tag("h") == null }
+        dm.forgetSeen(mine.map { it.id })
+        addToLog(mine)
+        dm.offer(mine)
+        dm.process()
+        if (got.complete) store.set(sh.belfry.core.dm.DirectMessages.K_TODOS_REREAD, "1")
     }
 
     /** Starts (or retries, after a late AUTH) the sealed side; then the upkeep. Never throws. */
@@ -3061,6 +3079,36 @@ class Session(
     fun sealedRumors(conv: String): List<sh.belfry.core.nostr.Event> = dm.sealedRumorsOf(conv)
 
     suspend fun sendDm(conv: String, text: String, subject: String? = null, root: String? = null, preview: List<Tag> = emptyList()): String { lastDmSentMs = System.currentTimeMillis(); return dmCall { dm.send(conv, text, subject, root = root, preview = LinkPreviewService.onSend(preview)) } }
+
+    // ---- personal to-dos (CH-102; encrypted.md §30): rumors in Notes to myself, never on a channel ----
+
+    /** A new personal to-do TITLE (a 2100 in Notes to myself). Returns its id. */
+    suspend fun addPersonalTodo(title: String): String {
+        guard()
+        val (k, t, c) = sh.belfry.core.model.PersonalTodos.create(me, title.trim())
+        return dmCall { dm.sendTodo(k, t, c) }
+    }
+
+    /** Ticks personal to-do ID off (DONE) or back on: a 2101 done / undone. */
+    suspend fun setPersonalTodoDone(id: String, done: Boolean) {
+        guard()
+        val (k, t, c) = sh.belfry.core.model.PersonalTodos.action(me, id, if (done) "done" else "undone")
+        dmCall { dm.sendTodo(k, t, c) }
+    }
+
+    /** Deletes personal to-do ID: a 2101 delete. */
+    suspend fun deletePersonalTodo(id: String) {
+        guard()
+        val (k, t, c) = sh.belfry.core.model.PersonalTodos.action(me, id, "delete")
+        dmCall { dm.sendTodo(k, t, c) }
+    }
+
+    /** A comment TEXT on personal to-do ID: a 2103. */
+    suspend fun commentPersonalTodo(id: String, text: String) {
+        guard()
+        val (k, t, c) = sh.belfry.core.model.PersonalTodos.comment(me, id, text.trim())
+        dmCall { dm.sendTodo(k, t, c) }
+    }
 
     /** When this phone last sent a DM or e-mail (ms): a "dm" push right after it is my own copy (SPEC 19.19). */
     @Volatile var lastDmSentMs: Long = 0L

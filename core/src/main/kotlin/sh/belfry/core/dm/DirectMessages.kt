@@ -392,6 +392,8 @@ class DmSnapshot(
     val opened: Map<String, Map<String, Long>> = emptyMap(),
     /** Outside messages (docs/outside-messages.md): on for me here, and what I decided about each person (MSG-99). */
     val outside: Outside.View = Outside.View.OFF,
+    /** Personal to-dos (CH-102; encrypted.md §30): rumors in Notes to myself, oldest first. Never message lines. */
+    val personalTodos: List<sh.belfry.core.model.PersonalTodo> = emptyList(),
 ) {
     /** Where my e-mail EMAIL_ID stands between "out" and the belfry's answer, at NOW_S (null: nothing to say). */
     fun mailState(emailId: String?, nowS: Long): sh.belfry.core.outbox.MailConfirm.State? {
@@ -804,6 +806,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
 
     /** The rumors of sealed conversations (sealed or sent sealed), by id: what Share history sends (§8). */
     private val sealedRumors = LinkedHashMap<String, Event>()
+    /** Personal to-dos (CH-102): the 2100 / 2101 / 2103 rumors of Notes to myself, by id, kept across restarts. */
+    private val todoRumors = LinkedHashMap<String, Event>()
 
     private class Held(val rumor: Event, val to: List<String>, val self: Boolean, val conv: String)
 
@@ -886,6 +890,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             refused[rid] = Held(r, o["to"].arr()?.mapNotNull { it.str() } ?: emptyList(), o["self"].bool() ?: true, o.s("conv") ?: return@forEach)
         }
         parseJsonOrNull(store.get(K_SEALED_RUMORS) ?: "").arr()?.forEach { el -> el.obj()?.let { Event.fromJson(it) }?.let { sealedRumors[it.id] = it } }
+        parseJsonOrNull(store.get(K_TODOS) ?: "").arr()?.forEach { el -> el.obj()?.let { Event.fromJson(it) }?.let { todoRumors[it.id] = it } }
         parseJsonOrNull(store.get(K_LOCKED) ?: "").obj()?.forEach { (id, v) -> v.long()?.let { locked[id] = it } }
         capLocked()
         parseJsonOrNull(store.get(K_KEPT3) ?: "").arr()?.forEach { el -> el.obj()?.let { Event.fromJson(it) }?.let { kept3[it.id] = it } }
@@ -927,6 +932,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 val lockedIds = locked.keys.toList()
                 if (lockedIds != lockedWritten) { putIfChanged(K_LOCKED, buildJsonObject { for ((id, t) in locked) put(id, JsonPrimitive(t)) }.toString()); lockedWritten = lockedIds }
                 putIfChanged(K_SEALED_RUMORS, JsonArray(sealedRumors.values.map { it.toJson() }).toString())
+                putIfChanged(K_TODOS, JsonArray(todoRumors.values.map { it.toJson() }).toString())
                 val kept3Ids = kept3.keys.toList()
                 if (kept3Ids != kept3Written) { putIfChanged(K_KEPT3, JsonArray(kept3.values.map { it.toJson() }).toString()); kept3Written = kept3Ids }
                 putIfChanged(K_ENCOUT, heldJson(encOut))
@@ -949,7 +955,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             }
             DmSnapshot(items.values.toList(), HashMap(reports), readState, host.me, host.now(), reacts.values.toList(), locked.size,
                 openingCount = kept3State.values.count { it == K3_OPENING }, unreadableCount = kept3State.values.count { it == K3_UNREADABLE },
-                mailOut = HashMap(mailOut), opened = opened.mapValues { HashMap(it.value) }, outside = outsideView)
+                mailOut = HashMap(mailOut), opened = opened.mapValues { HashMap(it.value) }, outside = outsideView,
+                personalTodos = sh.belfry.core.model.PersonalTodos.of(todoRumors.values, host.me))
         }
         _snapshot.value = snap
     }
@@ -1088,6 +1095,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     }
 
     private suspend fun takeEnc3Rumor(rumor: Event, device: String? = null) {
+        if (takeTodo(rumor)) return
         if (rumor.kind == Enc.RECEIPT_KIND) { receiptRumor(rumor, device = device); return }
         if (rumor.kind == 7 || rumor.kind == 5) { synchronized(lock) { reactionRumor(rumor) }; return }
         if (rumor.kind != 14 && rumor.kind != DmFiles.KIND && rumor.kind != 1301) return
@@ -1223,6 +1231,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val eng = host.sealed
         // "It was me" (8563, sealed.md §5.2 step 2b) is the engine's and stops there: never a message
         if (rumor.kind == sh.belfry.core.sealed.Sealing.CONFIRM) return
+        if (takeTodo(rumor)) return
         if (rumor.kind == sh.belfry.core.sealed.Sealing.SHARE) {
             if (eng == null || sealPubkey == null) return
             val chain = eng.chainOf(rumor.pubkey) ?: eng.refresh(rumor.pubkey)
@@ -1279,6 +1288,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         // 3; its plain NIP-17 dated from then on is dropped (older history stays readable, §12)
         val since3 = host.format3Since()
         if (since3 != null && rumor.createdAt >= since3 && host.enc3?.devices(rumor.pubkey) is Devices.Listed) return null
+        if (takeTodo(rumor)) return null
         // an old-style rumor in a conversation this device saw sealed (§6, 294c94f (8))
         val since = host.sealed?.sealedSince?.get(conv)
         val late = since != null && rumor.createdAt > since
@@ -1292,6 +1302,37 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         if (synchronized(lock) { rumor.id in items }) return null // never replaces a message held here
         val d = readRumor(rumor) ?: return null
         return d.copy(plain = true, clear = clear, notSealed = late && d.kind == 14)
+    }
+
+    /**
+     * A personal to-do's rumor (CH-102; encrypted.md §30): kept when it is mine, has no `h` and no `p` other than mine
+     * (`PersonalTodos.keeps`), else dropped. True: it was of those kinds (never a message either way).
+     */
+    private fun takeTodo(rumor: Event): Boolean {
+        if (rumor.kind !in sh.belfry.core.model.PersonalTodos.KINDS) return false
+        if (sh.belfry.core.model.PersonalTodos.keeps(rumor, host.me)) synchronized(lock) { todoRumors[rumor.id] = rumor }
+        return true
+    }
+
+    /**
+     * Writes a personal to-do's rumor (KIND, TAGS, CONTENT from `PersonalTodos`) into Notes to myself: shown at once, then
+     * sent as a note there is (sealed / format 3, the copy to my own account, silent), through the outbox.
+     */
+    suspend fun sendTodo(kind: Int, tags: List<List<String>>, content: String): String {
+        val me = host.me
+        val conv = notesConv
+        val rumor = GiftWrap.rumor(kind, me, tags, content, nextAt())
+        synchronized(lock) { todoRumors[rumor.id] = rumor }
+        publish()
+        try {
+            deliver(rumor, MailThreads.peers(conv), conv = conv)
+        } catch (e: Exception) {
+            synchronized(lock) { todoRumors.remove(rumor.id) }
+            publish()
+            throw if (e is DmException) e else DmException(if (e is SignerTimeout) "Your signer did not answer. Check your connection and try again." else "The to-do could not be saved. Try again.")
+        }
+        publish()
+        return rumor.id
     }
 
     private suspend fun readRumor(rumor: Event, bridge: String? = host.bridgeKey(), belfry: String? = null): Dm? {
@@ -2419,6 +2460,10 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         const val K_HELD = "dm-held"
         const val K_SEALQ = "dm-sealed-queue"
         const val K_SEALED_RUMORS = "dm-sealed-rumors"
+        /** Personal to-dos' rumors (CH-102). */
+        const val K_TODOS = "dm-personal-todos"
+        /** Set once the Notes copies an older build dropped (marked seen) were read again for personal to-dos. */
+        const val K_TODOS_REREAD = "dm-personal-todos-reread"
         const val K_REFUSED = "dm-refused"
         const val K_KEPT3 = "dm-enc3-kept"
         const val K_ENCOUT = "dm-enc3-out"

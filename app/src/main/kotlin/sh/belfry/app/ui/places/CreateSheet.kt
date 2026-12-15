@@ -49,7 +49,13 @@ fun CreateSheet(shell: ShellState, onDismiss: () -> Unit) {
     val g = world.group(channel)
     BelfrySheet(onDismiss = onDismiss, title = if (todo) "New to-do" else "Create", modifier = Modifier.testTag("create-sheet")) {
         if (todo) {
-            NewTodoContent(channel, onDone = onDismiss)
+            // CH-102 (Branding v21): "Just me" first and chosen by default; a guest has no Notes to keep it in
+            var place by remember { mutableStateOf(if (world.amGuest) channel else null) }
+            if (!world.amGuest) {
+                TodoPlacePicker(place, choices) { place = it }
+                Spacer(Modifier.height(12.dp))
+            }
+            NewTodoContent(place, onDone = onDismiss)
             return@BelfrySheet
         }
         ActionGroup {
@@ -80,7 +86,7 @@ fun CreateSheet(shell: ShellState, onDismiss: () -> Unit) {
                 ActionRow("Meeting", onClick = { onDismiss(); nav.go(Routes.createMeeting(channel)) }, icon = BelfryIcons.Users, sub = if (noExtras) no else "A topic, people, a time", enabled = !noExtras, modifier = Modifier.testTag("create-meeting"))
             }
             ActionRow("Event", onClick = { onDismiss(); nav.go(Routes.createEvent(channel)) }, icon = BelfryIcons.Calendar, sub = if (noExtras) no else "With tickets, open to members or to all", enabled = !noExtras, modifier = Modifier.testTag("create-event"))
-            ActionRow("To-do", onClick = { todo = true }, icon = MoreIcons.Todo, sub = "Something to get done, on the channel's list", modifier = Modifier.testTag("create-todo"))
+            ActionRow("To-do", onClick = { todo = true }, icon = MoreIcons.Todo, sub = if (world.amGuest) "Something to get done, on the channel's list" else "Just for you, or on a channel's list", modifier = Modifier.testTag("create-todo"))
             ActionRow("Proposal", onClick = { onDismiss(); nav.go(Routes.createProposal(channel)) }, icon = BelfryIcons.Proposal, sub = if (noExtras) no else "Discuss it, then vote", enabled = !noExtras, modifier = Modifier.testTag("create-proposal"))
         }
         Spacer(Modifier.height(8.dp))
