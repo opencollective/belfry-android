@@ -9,8 +9,9 @@ import sh.belfry.core.outbox.Target
 // Names: the default channels read on brand (display only, ids unchanged) while their own name is
 // still the default. Charter: a short list of agreements every person ticks for themselves. It is
 // the NIP-29 group `charter` on the groups relay; each agreement is a to-do (kind 2100) of that
-// group's task list carrying ["each","1"]; a person's agreement is their own 2101 `done` (counted
-// per author); a steward's 2101 `edit` changes the text, explanation or order (latest wins) and,
+// group's task list carrying ["each","1"]; a person's agreement is their own 👍 reaction to it (kind 7, `k` 2100,
+// ONB-102, docs/charter.md at server edfbc79; taken back by a kind 5 deleting it) or, before 2026-12-15, their own
+// 2101 `done` / `undone`: per person the newest of the two decides; a steward's 2101 `edit` changes the text, explanation or order (latest wins) and,
 // when the text changes, asks everyone to agree to that rule again. Only the belfry's admins'
 // agreements, edits and removals count.
 
@@ -85,10 +86,27 @@ object Charter {
     const val EACH = "each"
     val LIST_ID: String get() = World.listIdFor(ID)
 
-    /** The charter's agreements from EVENTS (2100 / 2101 of the `charter` task list). */
+    /** A tick: the content of a reaction that agrees (👍, or NIP-25's "+"). */
+    fun agrees(content: String): Boolean = content == THUMB || content == "+"
+    const val THUMB = "👍"
+
+    /**
+     * The charter's agreements from EVENTS: 2100 / 2101 of the `charter` task list, and the reactions (kind 7) and
+     * deletions (kind 5) in group `charter` (ONB-102).
+     */
     fun parse(events: List<Event>, admins: Set<String>, pending: (String) -> Boolean = { false }): List<Agreement> {
         val listId = LIST_ID
-        val evs = events.filter { (it.kind == 2100 || it.kind == 2101) && it.t("t") == listId && it.t("h") == ID }.sortedWith(World.BY_TIME)
+        // my reactions by id → (author, agreement): a kind 5 by that author naming one takes the tick back at its own time
+        val reactions = HashMap<String, Pair<String, String>>()
+        for (e in events) if (e.kind == 7 && e.t("h") == ID && agrees(e.content)) {
+            val target = e.tags.lastOrNull { it.size >= 2 && it[0] == "e" }?.get(1) ?: continue
+            val k = e.t("k")
+            if (k == null || k == "2100") reactions[e.id] = e.pubkey to target
+        }
+        val evs = events.filter {
+            ((it.kind == 2100 || it.kind == 2101) && it.t("t") == listId && it.t("h") == ID) ||
+                (it.kind == 7 && it.id in reactions) || (it.kind == 5 && it.t("h") == ID)
+        }.sortedWith(World.BY_TIME)
         val rules = LinkedHashMap<String, Agreement>()
         val ticks = HashMap<String, HashMap<String, Pair<Boolean, Long>>>() // rule → person → latest tick
         for (e in evs) {
@@ -101,6 +119,23 @@ object Charter {
                     order = e.t("order")?.toIntOrNull() ?: Int.MAX_VALUE, author = e.pubkey, addedAt = e.createdAt,
                     textAt = e.createdAt, pending = pending(e.id),
                 )
+                continue
+            }
+            if (e.kind == 7) {
+                // NIP-25: the last `e` is the event reacted to; a reaction to anything but an agreement is not a tick
+                val (pk, target) = reactions[e.id] ?: continue
+                if (target in rules) ticks.getOrPut(target) { HashMap() }[pk] = true to e.createdAt
+                continue
+            }
+            if (e.kind == 5) {
+                for (tg in e.tags) {
+                    if (tg.size < 2 || tg[0] != "e") continue
+                    val (pk, target) = reactions[tg[1]] ?: continue
+                    if (pk != e.pubkey || target !in rules) continue
+                    val m = ticks.getOrPut(target) { HashMap() }
+                    // only a deletion newer than what decides now counts (a 2101 `done` after it stays)
+                    if ((m[pk]?.second ?: 0L) <= e.createdAt) m[pk] = false to e.createdAt
+                }
                 continue
             }
             val rid = e.t("e") ?: continue
@@ -149,8 +184,17 @@ object Charter {
 
     fun remove(id: String): Draft = Draft(Target.GROUPS, 2101, tags = listOf(listOf("e", id), listOf("action", "delete")) + tags())
 
-    /** My own tick (or taking it back). */
-    fun agree(id: String, on: Boolean): Draft = Draft(Target.GROUPS, 2101, tags = listOf(listOf("e", id), listOf("action", if (on) "done" else "undone")) + tags())
+    /** My tick (ONB-102): a 👍 reaction to the agreement A, in group `charter`. Writers send only this, never a 2101 `done`. */
+    fun agree(a: Agreement): Draft = agreeTo(a.id, a.author)
+    fun agreeTo(id: String, author: String): Draft = Draft(Target.GROUPS, 7, THUMB, listOf(listOf("e", id), listOf("p", author), listOf("k", "2100"), listOf("h", ID)))
+
+    /** Taking my tick back: a kind 5 deleting each of my live reactions on it (REACTIONS: their ids). */
+    fun unagree(reactions: List<String>): Draft? =
+        if (reactions.isEmpty()) null
+        else Draft(Target.GROUPS, 5, tags = reactions.map { listOf("e", it) } + listOf(listOf("k", "7"), listOf("h", ID)))
+
+    /** Before 2026-12-15: a 2101 `done` / `undone` (still read; the demo's older ticks). */
+    fun legacyTick(id: String, on: Boolean): Draft = Draft(Target.GROUPS, 2101, tags = listOf(listOf("e", id), listOf("action", if (on) "done" else "undone")) + tags())
 
     private fun aboutTag(about: String): List<Tag> {
         val a = about.jsTrim().sliceUnits(200)

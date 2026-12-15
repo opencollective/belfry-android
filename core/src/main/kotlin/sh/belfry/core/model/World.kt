@@ -1515,10 +1515,26 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
     internal fun editEvents(): List<Event> = ofKind(EDIT_KIND)
 
     /** The charter's agreements (SPEC 19.32, Charter.kt): only the belfry's admins' count. */
-    val charterList: List<Agreement> by lazy { Charter.parse(taskEvents[Charter.LIST_ID] ?: emptyList(), ctx.communityAdmins) { isPending(it) } }
+    val charterList: List<Agreement> by lazy { Charter.parse(charterEvents, ctx.communityAdmins) { isPending(it) } }
+
+    /** The charter's list (2100 / 2101) and the reactions and deletions in its group (ticks since ONB-102). */
+    private val charterEvents: List<Event> by lazy {
+        (taskEvents[Charter.LIST_ID] ?: emptyList()) + inGroup(Charter.ID).filter { it.kind == 7 || it.kind == 5 }
+    }
 
     /** I ticked (or un-ticked) an agreement once: a new member's first minutes are over (web welcomeDue). */
-    val charterTicked: Boolean by lazy { (taskEvents[Charter.LIST_ID] ?: emptyList()).any { it.kind == 2101 && it.pubkey == me && it.t("h") == Charter.ID } }
+    val charterTicked: Boolean by lazy {
+        charterEvents.any { it.pubkey == me && it.t("h") == Charter.ID && (it.kind == 2101 && it.t("action").let { a -> a == "done" || a == "undone" } || it.kind == 7 || it.kind == 5) }
+    }
+
+    /** My reactions to agreement ID that still tick it (not taken back): what an un-tick deletes. */
+    fun myCharterReactions(id: String): List<String> {
+        val gone = charterEvents.filter { it.kind == 5 && it.pubkey == me }.flatMap { e -> e.tags.filter { it.size >= 2 && it[0] == "e" }.map { it[1] } }.toSet()
+        return charterEvents.filter {
+            it.kind == 7 && it.pubkey == me && it.id !in gone && Charter.agrees(it.content) &&
+                it.tags.lastOrNull { t -> t.size >= 2 && t[0] == "e" }?.get(1) == id
+        }.map { it.id }
+    }
 
     private fun readTasks(groupId: String): List<Task> {
         val listId = listIdFor(groupId)

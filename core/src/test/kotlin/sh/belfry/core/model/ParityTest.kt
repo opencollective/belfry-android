@@ -83,8 +83,16 @@ class ParityTest {
         assertTrue(listOf("h", "charter") in add.tags)
         assertTrue(listOf("order", "3") in add.tags)
         assertFalse(add.tags.any { it.firstOrNull() == "about" })
-        assertTrue(listOf("action", "done") in Charter.agree("x", true).tags)
-        assertTrue(listOf("action", "undone") in Charter.agree("x", false).tags)
+        // ONB-102: a tick is a 👍 reaction to the agreement; taking it back deletes the reaction
+        val tick = Charter.agreeTo("x", "author")
+        assertEquals(7, tick.kind)
+        assertEquals("👍", tick.content)
+        assertEquals(listOf(listOf("e", "x"), listOf("p", "author"), listOf("k", "2100"), listOf("h", "charter")), tick.tags)
+        val untick = Charter.unagree(listOf("r1"))!!
+        assertEquals(5, untick.kind)
+        assertEquals(listOf(listOf("e", "r1"), listOf("k", "7"), listOf("h", "charter")), untick.tags)
+        assertNull(Charter.unagree(emptyList()))
+        assertTrue(listOf("action", "done") in Charter.legacyTick("x", true).tags)
         val edit = Charter.edit("x", "Be kind", "Always", 1)
         assertTrue(listOf("action", "edit") in edit.tags)
         assertTrue(listOf("about", "Always") in edit.tags)

@@ -537,10 +537,11 @@ object Demo {
             val a1 = post(me, t0 + 10, Charter.add("We look after each other", "Kind words, good faith.", 1))
             val a2 = post(me, t0 + 20, Charter.add("Shared things come back clean", "", 2))
             val a3 = post(me, t0 + 30, Charter.add("Quiet hours after 22:00", "In the hall and the garden.", 3))
-            post(me, t0 + 100, Charter.agree(a1.id, true))
-            post(me, t0 + 110, Charter.agree(a3.id, true))
-            post(maya, t0 + 120, Charter.agree(a1.id, true))
-            post(maya, t0 + 130, Charter.agree(a2.id, true))
+            // my ticks are reactions (ONB-102); Maya's are from before, 2101 `done` (still read)
+            post(me, t0 + 100, Charter.agreeTo(a1.id, a1.pubkey))
+            post(me, t0 + 110, Charter.agreeTo(a3.id, a3.pubkey))
+            post(maya, t0 + 120, Charter.legacyTick(a1.id, true))
+            post(maya, t0 + 130, Charter.legacyTick(a2.id, true))
             // a steward reworded the third: my tick is stale, it asks me again
             post(me, now - 2 * day, Charter.edit(a3.id, "Quiet hours after 22:00, every day", "In the hall, the garden and the street.", 3))
         }

@@ -15,7 +15,7 @@ import sh.belfry.core.net.Filters
  * - Everything else catches up from the newest event this device has, less an hour, except when
  *   [full]: this device never had the relay's whole view as a member (a guest until now: the relay
  *   showed them only their own channels), so the history is asked from the start, once.
- * - The charter's agreements and their changes (2100 / 2101 in group `charter`) are always asked
+ * - The charter's agreements, their changes and the ticks (2100 / 2101 / 7 / 5 in group `charter`) are always asked
  *   for whole, apart: every agreement ever added and not deleted must be listed (Xavier,
  *   2026-11-18), and on a busy belfry an old one fell outside the newest [LIMIT] events.
  */
@@ -35,7 +35,8 @@ object GroupFilters {
         Filters.of(kinds = JOINING_KINDS, limit = JOINING_LIMIT, tags = mapOf("h" to listOf(sh.belfry.core.model.Joining.ID))),
     )
 
-    val CHARTER_KINDS = listOf(2100, 2101)
+    /** Agreements and their changes, and the ticks: reactions and their deletions (ONB-102; 2101 `done` before). */
+    val CHARTER_KINDS = listOf(2100, 2101, 7, 5)
     const val CHARTER_LIMIT = 5000
     val JOINING_KINDS = listOf(9, 7, 1111, 5, 9005, 1985)
     const val JOINING_LIMIT = 2000

@@ -726,6 +726,14 @@ minSdk 26, JDK 17.
   "Picture i of N" (a cell draws no words of its own; the box carries the label and the tap). No grid and no "+N" anywhere;
   a tap opens it full size; a picture that can't be loaded leaves the row for its file row. Tests `PictureRowTest` (core
   and app).
+- A charter tick is a reaction (ONB-102, Xavier 2026-12-15: "always reuse as much as possible existing kinds / nips";
+  open-belfry/server docs/charter.md at edfbc79): ticking = a NIP-25 kind 7 `👍` with `e` = the agreement's 2100, `p` = its
+  author, `k` 2100, `h` charter (`Charter.agree`); un-ticking = a kind 5 deleting my live reactions on it (`Charter.unagree`,
+  `World.myCharterReactions`; one counted only through an old 2101 `done` gets a reaction and its deletion). Writers never send a
+  2101 `done` again; `Charter.parse` still reads them: per person the newest of 2101 `done` / `undone`, a 👍 or `+` reaction (`k`
+  2100 or none), and a deletion of that reaction (read as un-ticked at its own time) decides. `GroupFilters.CHARTER_KINDS` asks
+  7 and 5 in `charter` too. Tests `CharterKeepsTest.reactionsTickAndTheNewestDecides`, `ParityTest.charterVector` (the iPhone's
+  vectors/charter.json: copy the new one as is when it lands).
 - Who reacted (MSG-23; Channels canvas channels/react-chip, react-sheet, react-dm-single): a tap on a reaction chip adds or
   takes back mine; a HOLD opens `ui/chat/WhoReactedSheet.kt` at once (no menu; `onLongClickLabel` "See who reacted"), in a
   channel (`MessageRow` `Reactions`) and a DM (`DmReactionChips`). Tabs per emoji ("👍 · 4") on the one held; one emoji =

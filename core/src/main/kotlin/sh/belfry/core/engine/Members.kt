@@ -696,7 +696,19 @@ class MembersService internal constructor(private val s: Session) {
 
     suspend fun removeAgreement(a: Agreement) { s.send(Charter.remove(a.id)) }
 
-    suspend fun agree(a: Agreement, on: Boolean) { s.send(Charter.agree(a.id, on)) }
+    /**
+     * My tick on A (ONB-102): a 👍 reaction; taking it back deletes my live reactions on it. Only a person still counted
+     * through an older 2101 `done` and no reaction gets nothing to delete: a new reaction, then its deletion.
+     */
+    suspend fun agree(a: Agreement, on: Boolean) {
+        if (on) { s.send(Charter.agree(a)); return }
+        var mine = world.myCharterReactions(a.id)
+        if (mine.isEmpty()) {
+            // agreed through a 2101 `done` only: a reaction to delete, so the newest of mine says "not agreed"
+            mine = listOf(s.send(Charter.agree(a)))
+        }
+        Charter.unagree(mine)?.let { s.send(it) }
+    }
 
     /** Moves agreement A up (-1) or down (+1): edits with the new orders of the two that swap. */
     suspend fun moveAgreement(a: Agreement, by: Int) {
