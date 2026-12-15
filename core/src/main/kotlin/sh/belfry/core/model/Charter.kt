@@ -73,6 +73,8 @@ data class Agreement(
     /** People who had agreed before the text changed (they are asked again). */
     val stale: Set<String> = emptySet(),
     val pending: Boolean = false,
+    /** Each person's 👍 reactions on it not taken back (ONB-102), oldest first: what un-ticking deletes. */
+    val reactions: Map<String, List<String>> = emptyMap(),
 ) {
     fun hasAgreed(pubkey: String): Boolean = pubkey in agreed
     /** Asked again of PUBKEY because the words changed after their tick. */
@@ -109,6 +111,8 @@ object Charter {
         }.sortedWith(World.BY_TIME)
         val rules = LinkedHashMap<String, Agreement>()
         val ticks = HashMap<String, HashMap<String, Pair<Boolean, Long>>>() // rule → person → latest tick
+        val live = HashMap<String, LinkedHashMap<String, MutableList<String>>>() // rule → person → reactions not taken back
+        val takenBack = HashSet<String>()
         for (e in evs) {
             if (e.kind == 2100) {
                 if (e.t(EACH) != "1" || e.pubkey !in admins || e.id in rules) continue
@@ -124,7 +128,9 @@ object Charter {
             if (e.kind == 7) {
                 // NIP-25: the last `e` is the event reacted to; a reaction to anything but an agreement is not a tick
                 val (pk, target) = reactions[e.id] ?: continue
-                if (target in rules) ticks.getOrPut(target) { HashMap() }[pk] = true to e.createdAt
+                if (target !in rules) continue
+                ticks.getOrPut(target) { HashMap() }[pk] = true to e.createdAt
+                live.getOrPut(target) { LinkedHashMap() }.getOrPut(pk) { ArrayList() }.add(e.id)
                 continue
             }
             if (e.kind == 5) {
@@ -132,6 +138,8 @@ object Charter {
                     if (tg.size < 2 || tg[0] != "e") continue
                     val (pk, target) = reactions[tg[1]] ?: continue
                     if (pk != e.pubkey || target !in rules) continue
+                    takenBack.add(tg[1])
+                    live[target]?.get(pk)?.remove(tg[1])
                     val m = ticks.getOrPut(target) { HashMap() }
                     // only a deletion newer than what decides now counts (a 2101 `done` after it stays)
                     if ((m[pk]?.second ?: 0L) <= e.createdAt) m[pk] = false to e.createdAt
@@ -162,7 +170,8 @@ object Charter {
                 if (!t.first) continue
                 if (t.second >= r.textAt) agreed[pk] = t.second else stale.add(pk)
             }
-            r.copy(agreed = agreed, stale = stale)
+            val mine = (live[r.id] ?: emptyMap<String, List<String>>()).mapValues { (_, l) -> l.filter { it !in takenBack } }.filterValues { it.isNotEmpty() }
+            r.copy(agreed = agreed, stale = stale, reactions = mine)
         }
         return out.sortedWith(compareBy<Agreement> { it.order }.thenBy { it.addedAt }.thenBy { it.id })
     }
@@ -193,7 +202,7 @@ object Charter {
         if (reactions.isEmpty()) null
         else Draft(Target.GROUPS, 5, tags = reactions.map { listOf("e", it) } + listOf(listOf("k", "7"), listOf("h", ID)))
 
-    /** Before 2026-12-15: a 2101 `done` / `undone` (still read; the demo's older ticks). */
+    /** A 2101 `done` / `undone`: the tick before 2026-12-15 (still read; the demo's older ticks). Written now only as the `undone` that takes back a tick that is only a 2101 `done`. */
     fun legacyTick(id: String, on: Boolean): Draft = Draft(Target.GROUPS, 2101, tags = listOf(listOf("e", id), listOf("action", if (on) "done" else "undone")) + tags())
 
     private fun aboutTag(about: String): List<Tag> {

@@ -74,6 +74,26 @@ class ParityTest {
         assertEquals(v["me_agreed_at"].long(), world.charterAgreedAt())
     }
 
+    /** ONB-102: belfry-ios's reaction_cases (branch ios-onb102 = server 5b6549a tests/data/charter.json), copied as is. */
+    @Test
+    fun charterReactionCases() {
+        val v = Vectors.load("charter.json")
+        val admins = v["admins"].strs().toSet()
+        val cases = v["reaction_cases"].list()
+        assertEquals(8, cases.size)
+        for (c in cases) {
+            val name = c["name"].s()!!
+            val got = Charter.parse(c["events"].events(), admins)
+            val want = c["expected"].list()
+            assertEquals(want.map { it["id"].s() }, got.map { it.id }, name)
+            for ((g, x) in got.zip(want)) {
+                assertEquals(x["agreed"].o().mapValues { (it.value as JsonPrimitive).longOrNull ?: 0L }, g.agreed, name)
+                assertEquals(x["stale"].strs().toSet(), g.stale, name)
+                assertEquals(x["reactions"].o().mapValues { (_, l) -> (l as kotlinx.serialization.json.JsonArray).map { (it as JsonPrimitive).content } }, g.reactions, name)
+            }
+        }
+    }
+
     @Test
     fun charterActionsAndNames() {
         val add = Charter.add("  Be kind ", "", 3)

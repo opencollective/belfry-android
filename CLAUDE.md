@@ -729,11 +729,12 @@ minSdk 26, JDK 17.
 - A charter tick is a reaction (ONB-102, Xavier 2026-12-15: "always reuse as much as possible existing kinds / nips";
   open-belfry/server docs/charter.md at edfbc79): ticking = a NIP-25 kind 7 `👍` with `e` = the agreement's 2100, `p` = its
   author, `k` 2100, `h` charter (`Charter.agree`); un-ticking = a kind 5 deleting my live reactions on it (`Charter.unagree`,
-  `World.myCharterReactions`; one counted only through an old 2101 `done` gets a reaction and its deletion). Writers never send a
+  `World.myCharterReactions` = `Agreement.reactions[me]`, my reactions not taken back; one counted only through an old 2101 `done`
+  takes it back with a 2101 `undone`, as iOS and the server). The reaction's target is its LAST `e` tag. Writers never send a
   2101 `done` again; `Charter.parse` still reads them: per person the newest of 2101 `done` / `undone`, a 👍 or `+` reaction (`k`
   2100 or none), and a deletion of that reaction (read as un-ticked at its own time) decides. `GroupFilters.CHARTER_KINDS` asks
-  7 and 5 in `charter` too. Tests `CharterKeepsTest.reactionsTickAndTheNewestDecides`, `ParityTest.charterVector` (the iPhone's
-  vectors/charter.json: copy the new one as is when it lands).
+  7 and 5 in `charter` too. Tests `CharterKeepsTest.reactionsTickAndTheNewestDecides`, `ParityTest.charterVector` and `charterReactionCases`
+  (vectors/charter.json = belfry-ios branch ios-onb102 = server 5b6549a tests/data/charter.json, sha256 aba5c6b8…, copied as is).
 - Who reacted (MSG-23; Channels canvas channels/react-chip, react-sheet, react-dm-single): a tap on a reaction chip adds or
   takes back mine; a HOLD opens `ui/chat/WhoReactedSheet.kt` at once (no menu; `onLongClickLabel` "See who reacted"), in a
   channel (`MessageRow` `Reactions`) and a DM (`DmReactionChips`). Tabs per emoji ("👍 · 4") on the one held; one emoji =

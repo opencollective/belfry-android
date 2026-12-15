@@ -1528,13 +1528,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
     }
 
     /** My reactions to agreement ID that still tick it (not taken back): what an un-tick deletes. */
-    fun myCharterReactions(id: String): List<String> {
-        val gone = charterEvents.filter { it.kind == 5 && it.pubkey == me }.flatMap { e -> e.tags.filter { it.size >= 2 && it[0] == "e" }.map { it[1] } }.toSet()
-        return charterEvents.filter {
-            it.kind == 7 && it.pubkey == me && it.id !in gone && Charter.agrees(it.content) &&
-                it.tags.lastOrNull { t -> t.size >= 2 && t[0] == "e" }?.get(1) == id
-        }.map { it.id }
-    }
+    fun myCharterReactions(id: String): List<String> = charterList.firstOrNull { it.id == id }?.reactions?.get(me) ?: emptyList()
 
     private fun readTasks(groupId: String): List<Task> {
         val listId = listIdFor(groupId)

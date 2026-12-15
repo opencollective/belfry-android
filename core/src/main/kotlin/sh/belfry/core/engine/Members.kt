@@ -697,17 +697,13 @@ class MembersService internal constructor(private val s: Session) {
     suspend fun removeAgreement(a: Agreement) { s.send(Charter.remove(a.id)) }
 
     /**
-     * My tick on A (ONB-102): a 👍 reaction; taking it back deletes my live reactions on it. Only a person still counted
-     * through an older 2101 `done` and no reaction gets nothing to delete: a new reaction, then its deletion.
+     * My tick on A (ONB-102): a 👍 reaction; taking it back deletes my live reactions on it. When my only tick is an older
+     * 2101 `done` (no live reaction), taking it back is a 2101 `undone` (the lead, 2026-12-15, as iOS and the server).
      */
     suspend fun agree(a: Agreement, on: Boolean) {
         if (on) { s.send(Charter.agree(a)); return }
-        var mine = world.myCharterReactions(a.id)
-        if (mine.isEmpty()) {
-            // agreed through a 2101 `done` only: a reaction to delete, so the newest of mine says "not agreed"
-            mine = listOf(s.send(Charter.agree(a)))
-        }
-        Charter.unagree(mine)?.let { s.send(it) }
+        val mine = world.myCharterReactions(a.id)
+        s.send(Charter.unagree(mine) ?: Charter.legacyTick(a.id, false))
     }
 
     /** Moves agreement A up (-1) or down (+1): edits with the new orders of the two that swap. */
