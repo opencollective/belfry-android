@@ -3,7 +3,11 @@ package sh.belfry.app
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -38,6 +42,9 @@ class PictureRowTest : DemoShots() {
             assertTrue("after the one before", boxes[i].left >= boxes[i - 1].right)
         }
         assertTrue("past a phone's width: it scrolls sideways", widths.sum() > 400f)
+        // for screen readers: the row says what it is, each picture where it stands
+        compose.onNodeWithContentDescription("4 pictures, scroll sideways for more").assertExists()
+        compose.onNodeWithContentDescription("Picture 3 of 4").assertExists()
         assertTrue("no +N tile", compose.onAllNodesWithText("+1").fetchSemanticsNodes().isEmpty())
         compose.onNodeWithTag("picture-row").assertExists()
         assertTrue("the PDF stays a file row", compose.onAllNodesWithText("Route.pdf").fetchSemanticsNodes().isNotEmpty())
@@ -47,8 +54,29 @@ class PictureRowTest : DemoShots() {
         compose.setContent { BelfryTheme { InDemo { MediaList(listOf(pic("tall", 600, 1200)), remember { ChatState(Demo.GARDEN) }) } } }
         compose.waitForIdle()
         val b = compose.onNodeWithTag("picture-row-0", useUnmergedTree = true).getUnclippedBoundsInRoot()
-        assertEquals("1:2 fits 280 high", PictureRow.ONE_H, (b.bottom - b.top).value, 0.6f)
+        assertEquals("1:2 fits 250 high", PictureRow.ONE_H, (b.bottom - b.top).value, 0.6f)
         assertEquals(PictureRow.ONE_H / 2, (b.right - b.left).value, 0.6f)
         assertTrue(b.bottom - b.top > 0.dp)
+        compose.onNodeWithContentDescription("Picture").assertExists()
+    }
+
+    @Test fun theRowRunsToTheScreensEdge() {
+        // a column 16 dp short of the screen's edge, as a channel message's
+        compose.setContent {
+            BelfryTheme {
+                InDemo {
+                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxWidth().padding(end = 16.dp).testTag("column")) {
+                        MediaList(listOf(pic("a", 1600, 900), pic("b", 1600, 900), pic("c", 1600, 900)), remember { ChatState(Demo.GARDEN) })
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        val column = compose.onNodeWithTag("column").getUnclippedBoundsInRoot()
+        val shown = compose.onNodeWithTag("picture-row-viewport", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertEquals("starts with the column", column.left.value, shown.left.value, 0.6f)
+        assertEquals("runs past the column to the screen's edge", (column.right + 16.dp).value, shown.right.value, 0.6f)
+        val second = compose.onNodeWithTag("picture-row-1", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue("the second picture is cut by that edge", second.left < shown.right && second.right > shown.right)
     }
 }

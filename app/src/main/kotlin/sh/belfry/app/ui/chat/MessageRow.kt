@@ -348,11 +348,11 @@ private fun Media.inRow(): Boolean =
  * for its file row. Also under an e-mail in its thread, a to-do comment, a request's message.
  */
 @Composable
-fun MessageMedia(m: Message, chat: ChatState) = MediaList(m.media, chat)
+fun MessageMedia(m: Message, chat: ChatState, edge: androidx.compose.ui.unit.Dp = 16.dp) = MediaList(m.media, chat, edge)
 
-/** [MessageMedia] for media that isn't a message's (a to-do comment's picture links). */
+/** [MessageMedia] for media that isn't a message's (a to-do comment's picture links). [edge]: the room between this column and the screen's edge (or the card's), where the row runs on. */
 @Composable
-fun MediaList(media: List<Media>, chat: ChatState) {
+fun MediaList(media: List<Media>, chat: ChatState, edge: androidx.compose.ui.unit.Dp = 16.dp) {
     if (media.isEmpty()) return
     val session = LocalSession.current
     val failed = remember(media) { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
@@ -360,7 +360,7 @@ fun MediaList(media: List<Media>, chat: ChatState) {
     val pics = media.filter { it.inRow() && failed[it.url] != true }
     // the viewer pages through the pictures it can fetch again by their address
     val urls = pics.filter { it.sealed == null && it.url.startsWith("https://") && !it.url.startsWith(Session.LOCAL_BLOB) }.map { it.url }
-    sh.belfry.app.ui.kit.PictureRowView(pics.map { sh.belfry.core.model.PictureRow.ratio(it.w, it.h) ?: loaded[it.url] }, Modifier.padding(top = 4.dp)) { i, box ->
+    sh.belfry.app.ui.kit.PictureRowView(pics.map { sh.belfry.core.model.PictureRow.ratio(it.w, it.h) ?: loaded[it.url] }, Modifier.padding(top = 4.dp), edge = edge) { i, box ->
         val p = pics[i]
         RowPicture(p, session, chat, urls, box, onRatio = { loaded[p.url] = it }, onFailed = { failed[p.url] = true })
     }
@@ -380,10 +380,10 @@ private fun RowPicture(media: Media, session: Session, chat: ChatState, urls: Li
         if (v != null) chat.viewer = v
     }) {
         if (image != null) {
-            Image(image, contentDescription = media.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+            Image(image, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
         } else if (network) {
             AsyncImage(
-                model = media.url, contentDescription = media.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize(),
+                model = media.url, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize(),
                 onSuccess = { s -> val sz = s.painter.intrinsicSize; if (sz.width > 0f && sz.height > 0f && sz.width.isFinite() && sz.height.isFinite()) onRatio(sz.width / sz.height) },
                 onError = { onFailed() },
             )
@@ -455,7 +455,7 @@ private fun PendingAttachments(list: List<Attachment>, session: Session, chat: C
         val bitmap = rememberLocalImage(a.blobKey) { session.blob(a.blobKey) }
         LaunchedEffect(bitmap) { bitmap?.let { if (it.width > 0 && it.height > 0) loaded[a.blobKey] = it.width.toFloat() / it.height } }
         PhotoBox(box, a.name, onClick = { bitmap?.let { chat.viewer = ViewerImage(null, it, a.name) } }) {
-            bitmap?.let { Image(it, contentDescription = a.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
+            bitmap?.let { Image(it, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
         }
     }
 }
@@ -480,7 +480,8 @@ private fun PhotoBox(box: Modifier, name: String?, onClick: () -> Unit, content:
         box.background(c.surface2).clickable(role = Role.Image, onClickLabel = "Open the photo", onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(BelfryIcons.Image, contentDescription = name ?: "Photo", tint = c.faint, modifier = Modifier.size(24.dp))
+        // its words are the box's ("Picture 2 of 4", PictureRowView); a tap opens it full size
+        Icon(BelfryIcons.Image, contentDescription = null, tint = c.faint, modifier = Modifier.size(24.dp))
         content()
     }
 }

@@ -561,7 +561,7 @@ private fun MailPreview(m: MailItem, open: Boolean, canMail: Boolean, chat: Chat
                 if (canMail) { Spacer(Modifier.width(8.dp)); ReplyAllIcon(onReply) }
             }
             // its pictures and files after it (canvas v179 one-shape/email-pictures): the bridge's imeta tags
-            Column(Modifier.padding(start = 40.dp, end = 12.dp, bottom = 4.dp)) { sh.belfry.app.ui.chat.MessageMedia(m.m, chat) }
+            Column(Modifier.padding(start = 40.dp, end = 12.dp, bottom = 4.dp)) { sh.belfry.app.ui.chat.MessageMedia(m.m, chat, edge = 12.dp) }
         }
     }
 }

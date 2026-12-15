@@ -118,7 +118,10 @@ fun DmFileParts(files: List<Dm>, pending: Boolean, modifier: Modifier = Modifier
     // a picture's shape: its dim, else the decoded picture's once it is here
     val loaded = remember(pictures.map { it.rid }) { androidx.compose.runtime.mutableStateMapOf<String, Float>() }
     Column(modifier.alpha(if (pending) 0.55f else 1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        sh.belfry.app.ui.kit.PictureRowView(pictures.map { d -> d.file?.dim?.let { (w, h) -> sh.belfry.core.model.PictureRow.ratio(w, h) } ?: loaded[d.rid] }) { i, box ->
+        sh.belfry.app.ui.kit.PictureRowView(
+            pictures.map { d -> d.file?.dim?.let { (w, h) -> sh.belfry.core.model.PictureRow.ratio(w, h) } ?: loaded[d.rid] },
+            rowH = sh.belfry.core.model.PictureRow.ROW_H_DM, edge = 12.dp,
+        ) { i, box ->
             val d = pictures[i]
             RowCell(d, if (pictures.size == 1) 1080 else 540, box) { loaded[d.rid] = it }
         }
@@ -134,11 +137,12 @@ private fun RowCell(d: Dm, side: Int, box: Modifier, onRatio: (Float) -> Unit) {
     val (failed, bmp) = rememberPicture(d, side)
     var open by remember { mutableStateOf(false) }
     LaunchedEffect(bmp) { bmp?.let { if (it.width > 0 && it.height > 0) onRatio(it.width.toFloat() / it.height) } }
-    Box(box) {
+    // the box carries its words ("Picture 2 of 6") and the tap, so a screen reader hears one thing
+    Box(box.clickable(enabled = bmp != null, role = Role.Button, onClickLabel = "Open the picture") { open = true }) {
         when {
             failed -> Unreadable(Modifier.fillMaxSize())
             bmp == null -> Box(Modifier.fillMaxSize().background(c.surface), contentAlignment = Alignment.Center) { Spinner(size = 16.dp) }
-            else -> Image(bmp, contentDescription = "Picture", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().background(c.surface).clickable(role = Role.Button, onClickLabel = "Open the picture") { open = true }.testTag("dm-picture"))
+            else -> Image(bmp, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().background(c.surface).testTag("dm-picture"))
         }
     }
     if (open && bmp != null) ImageViewer(ViewerImage(null, bmp, null)) { open = false }

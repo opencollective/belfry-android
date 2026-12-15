@@ -74,11 +74,11 @@ fun InlinePictures(key: Any, count: Int, names: List<String?>, load: suspend () 
     Column(Modifier.testTag("inline-pictures"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (list == null) {
             // their shapes aren't known before they are read: one placeholder of the row's height
-            PictureRowView(listOf(null)) { _, box -> Box(box.background(c.surface), contentAlignment = Alignment.Center) { Spinner(size = 18.dp) } }
+            PictureRowView(listOf(null), rowH = sh.belfry.core.model.PictureRow.ROW_H_DM, edge = 12.dp) { _, box -> Box(box.background(c.surface), contentAlignment = Alignment.Center) { Spinner(size = 18.dp) } }
             return@Column
         }
         val shown = list.indices.filter { list[it] != null }
-        PictureRowView(shown.map { val b = list[it]!!; sh.belfry.core.model.PictureRow.ratio(b.width, b.height) }) { i, box ->
+        PictureRowView(shown.map { val b = list[it]!!; sh.belfry.core.model.PictureRow.ratio(b.width, b.height) }, rowH = sh.belfry.core.model.PictureRow.ROW_H_DM, edge = 12.dp) { i, box ->
             InlineCell(list[shown[i]]!!, names.getOrNull(shown[i]), box)
         }
         for (i in list.indices) if (list[i] == null) fallback(i)
@@ -89,7 +89,7 @@ fun InlinePictures(key: Any, count: Int, names: List<String?>, load: suspend () 
 private fun InlineCell(bmp: ImageBitmap, name: String?, box: Modifier) {
     var open by remember { mutableStateOf(false) }
     Image(
-        bmp, contentDescription = name ?: "Picture", contentScale = ContentScale.Fit,
+        bmp, contentDescription = null, contentScale = ContentScale.Fit,
         modifier = box.background(Belfry.colors.surface).clickable(role = Role.Button, onClickLabel = "Open the picture") { open = true }.testTag("inline-picture"),
     )
     if (open) ImageViewer(ViewerImage(null, bmp, name)) { open = false }
