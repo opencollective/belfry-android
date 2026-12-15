@@ -1085,7 +1085,8 @@ class Session(
     private val flushWanted = Channel<Unit>(Channel.CONFLATED)
     // (declared before init, which starts its reader)
     private val draftWrites = Channel<Pair<String, String?>>(Channel.UNLIMITED) // store key → what to keep (null: forget)
-    private val jobs = ArrayList<Job>()
+    // nullable: a null element was seen in CI's teardown (stop() → NPE in EngineTest, 2026-12-15, twice); skipped, never cancelled
+    private val jobs = ArrayList<Job?>()
     @Volatile private var started = false
     @Volatile private var stopped = false
 
@@ -1830,7 +1831,7 @@ class Session(
         receipts.stop()
         connections.stop()
         val all = synchronized(jobs) { jobs.toList().also { jobs.clear() } }
-        all.forEach { it.cancel() } // outside the lock: a finished job removes itself
+        all.forEach { it?.cancel() } // outside the lock: a finished job removes itself
         (signer as? BunkerSigner)?.disconnect()
     }
 
