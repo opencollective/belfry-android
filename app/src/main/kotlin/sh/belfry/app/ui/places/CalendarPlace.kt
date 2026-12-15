@@ -77,6 +77,8 @@ fun CalendarPlace(onMenu: (() -> Unit)? = null, menuBadge: Int = 0) {
     // SPEC 19.92: every version of what is listed, by #d (once each per session)
     val listed = events.filter { !it.remote && it.isNew }.map { it.d }
     LaunchedEffect(listed) { session.events.askVersions(listed) }
+    // my pending invitations to co-host (events/cohost-cal-two, -cal-many): asked again each time Calendar opens
+    if (!guest) LaunchedEffect(session) { try { session.events.refreshCohostInvites() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { } }
     Column(Modifier.fillMaxSize().background(c.bg).testTag("calendar")) {
         TopBar(
             "Calendar",
@@ -85,6 +87,8 @@ fun CalendarPlace(onMenu: (() -> Unit)? = null, menuBadge: Int = 0) {
             navigation = if (onMenu != null) ({ IconAction(BelfryIcons.Menu, "Menu", onMenu, badge = menuBadge) }) else null,
             actions = { if (!guest) IconAction(BelfryIcons.Plus, "New", { adding = true }, Modifier.testTag("calendar-add")) },
         )
+        // one line per pending invitation to co-host, or one for three and more, above everything else (events/cohost-cal-*)
+        if (!guest) sh.belfry.app.ui.cards.CohostLines()
         if (lists.size > 1) {
             PrimaryTabRow(selectedTabIndex = tab, containerColor = c.bg, contentColor = c.text) {
                 lists.forEachIndexed { i, l ->

@@ -144,8 +144,74 @@ class EventsService internal constructor(private val s: Session) {
             try { api(write = false) { it.cohostInvites() } } catch (e: Exception) { return cohostInvites.value }
         }
         val answered = _answeredCohost.value
-        _cohostInvites.value = got.filter { it.d !in answered }
+        _cohostInvites.value = got.filter { it.d !in answered && !cohostHolding.containsKey(it.d) }
         return _cohostInvites.value
+    }
+
+    // ---- a swipe on Invitations to co-host: held 8 s for Undo, then answered (events/cohost-list-swipe, -list-undo; as
+    // Members' requests, UI-78) ----
+
+    /** An answer shown at once and held for Undo; only when Undo lapses does it go to the belfry. */
+    data class HeldCohost(val d: String, val line: String, val accept: Boolean, val until: Long)
+    private class CohostHolding(val held: HeldCohost, val p: sh.belfry.core.model.PendingCohost) { var job: kotlinx.coroutines.Job? = null }
+    private val cohostHolding = java.util.concurrent.ConcurrentHashMap<String, CohostHolding>()
+    private val _cohostHeld = MutableStateFlow<List<HeldCohost>>(emptyList())
+    /** The answers held for Undo, oldest first (the Undo bar shows the newest). */
+    val cohostHeld: StateFlow<List<HeldCohost>> = _cohostHeld
+    /** How long Undo lasts (8 s; a test seam). */
+    var cohostUndoMs: Long = sh.belfry.core.model.Requests.UNDO_MS
+    private val _cohostRefused = MutableStateFlow<Map<String, String>>(emptyMap())
+    /** Event d → why the belfry refused a swiped answer (our words); the row is back with it. */
+    val cohostRefused: StateFlow<Map<String, String>> = _cohostRefused
+
+    private fun publishCohostHeld() { _cohostHeld.value = cohostHolding.values.map { it.held }.sortedBy { it.until } }
+
+    /** Accept or decline P from the list: the row leaves at once, Undo for 8 s, then the belfry is asked (never queued). */
+    fun holdCohost(p: sh.belfry.core.model.PendingCohost, accept: Boolean) {
+        s.guardWrite()
+        cohostHolding.remove(p.d)?.job?.cancel()
+        _cohostRefused.update { it - p.d }
+        _cohostInvites.update { l -> l.filter { it.d != p.d } }
+        val h = CohostHolding(HeldCohost(p.d, sh.belfry.core.model.CohostText.undoLine(p.title, accept), accept, System.currentTimeMillis() + cohostUndoMs), p)
+        cohostHolding[p.d] = h
+        publishCohostHeld()
+        h.job = s.launch {
+            kotlinx.coroutines.delay(cohostUndoMs)
+            if (cohostHolding.remove(p.d, h)) { publishCohostHeld(); sendHeldCohost(h) }
+        }
+    }
+
+    private suspend fun sendHeldCohost(h: CohostHolding) {
+        try {
+            answer(h.p.d, h.p.link, "ev-${h.p.d}", h.held.accept)
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+            // refused or no connection: the row is back with the words
+            _cohostRefused.update { it + (h.p.d to (e.message ?: sh.belfry.core.model.CohostText.FAILED)) }
+            putBack(h.p)
+        }
+    }
+
+    private fun putBack(p: sh.belfry.core.model.PendingCohost) {
+        if (_answeredCohost.value.containsKey(p.d)) return
+        _cohostInvites.update { l -> if (l.any { it.d == p.d }) l else (l + p).sortedBy { it.start } }
+    }
+
+    /** Undo: nothing was sent; the invitation is back as it was. */
+    fun undoCohost(d: String) {
+        val h = cohostHolding.remove(d) ?: return
+        h.job?.cancel()
+        putBack(h.p)
+        publishCohostHeld()
+    }
+
+    /** The app goes to the background: what is held goes now (never lost, never sent twice). */
+    fun flushCohostHeld() {
+        for (d in cohostHolding.keys.toList()) {
+            val h = cohostHolding.remove(d) ?: continue
+            h.job?.cancel()
+            s.launch { sendHeldCohost(h) }
+        }
+        publishCohostHeld()
     }
 
     /**
@@ -165,17 +231,23 @@ class EventsService internal constructor(private val s: Session) {
      * The demo writes the groups key's 9000 itself.
      */
     suspend fun answerCohost(e: CalEvent, accept: Boolean) {
+        cohostHolding.remove(e.d)?.let { it.job?.cancel(); publishCohostHeld() } // the banner's answer wins over a held swipe
+        answer(e.d, e.link, e.groupId, accept)
+    }
+
+    private suspend fun answer(d: String, link: String, groupId: String, accept: Boolean) {
         if (s.localOnly) {
             s.checkWrite()
-            demoCohostInvites.remove(e.d)
+            demoCohostInvites.remove(d)
             if (accept) s.demoAddEvents(listOf(Demo.relay.signNow(sh.belfry.core.nostr.EventTemplate(9000, "",
-                listOf(listOf("h", e.groupId), listOf("p", s.me, "admin")), s.now()))))
+                listOf(listOf("h", groupId), listOf("p", s.me, "admin")), s.now()))))
         } else {
-            api { it.answerCohost(e.d, accept) }
+            api { it.answerCohost(d, accept) }
         }
-        _answeredCohost.update { it + (e.d to if (accept) "accepted" else "declined") }
-        _cohostInvites.update { l -> l.filter { it.d != e.d } }
-        if (!s.localOnly) try { fetch(e.link, force = true) } catch (x: Exception) { }
+        _answeredCohost.update { it + (d to if (accept) "accepted" else "declined") }
+        _cohostInvites.update { l -> l.filter { it.d != d } }
+        _cohostRefused.update { it - d }
+        if (!s.localOnly) try { fetch(link, force = true) } catch (x: Exception) { }
     }
 
     // ---- making and changing ------------------------------------------------------------------------

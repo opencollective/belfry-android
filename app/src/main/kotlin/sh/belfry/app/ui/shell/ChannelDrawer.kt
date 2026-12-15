@@ -153,7 +153,7 @@ fun ChannelDrawer(shell: ShellState, actions: DrawerActions, modifier: Modifier 
                     PlaceRow(Icons.Outlined.AlternateEmail, PlaceNames.MENTIONS, badge = counts.mentions, tag = "drawer-mentions", onClick = { actions.go(Routes.MENTIONS) })
                 }
             }
-            item(key = "<calendar>") { PlaceRow(Icons.Outlined.CalendarMonth, PlaceNames.CALENDAR, on = shell.place == ShellState.Place.CALENDAR, tag = "drawer-calendar", onClick = { actions.place(ShellState.Place.CALENDAR) }) }
+            item(key = "<calendar>") { PlaceRow(Icons.Outlined.CalendarMonth, PlaceNames.CALENDAR, on = shell.place == ShellState.Place.CALENDAR, badge = counts.cohost, tag = "drawer-calendar", onClick = { actions.place(ShellState.Place.CALENDAR) }) }
             if (wide && !guest) item(key = "<groups-place>") { PlaceRow(Icons.Outlined.Groups, PlaceNames.GROUPS, on = shell.place == ShellState.Place.GROUPS, onClick = { actions.place(ShellState.Place.GROUPS) }) }
             if (guest) guestRows(world, current, read, now, actions) else memberRows(world, current, read, now, counts, actions, townList)
             if (BuildConfig.DEBUG) {

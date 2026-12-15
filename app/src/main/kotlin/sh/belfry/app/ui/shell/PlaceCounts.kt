@@ -30,6 +30,8 @@ data class PlaceCounts(
     val groups: Int = 0,
     /** New messages in the channels of my Town list (pinned and recent). */
     val channels: Int = 0,
+    /** My pending invitations to co-host shown on Calendar (the menu's Calendar row, events/cohost-cal-laptop). */
+    val cohost: Int = 0,
 ) {
     /** ☰'s badge (nav2/drawer): what is new across the menu's rows (channels, groups, conversations); not Today or Mentions. */
     val menu: Int get() = channels + groups + dmConvs
@@ -51,8 +53,9 @@ fun rememberPlaceCounts(): PlaceCounts {
     val now = session.now()
     val pins by session.pins.collectAsState()
     val nowMin = now / 60
+    val cohost = sh.belfry.app.ui.cards.rememberShownCohost().size
     val list = androidx.compose.runtime.remember(world, pins, now / 3600) { world.townList(pins.c, now) }
-    return androidx.compose.runtime.remember(world, dms, read, people, agents, list, nowMin) {
+    return androidx.compose.runtime.remember(world, dms, read, people, agents, list, nowMin, cohost) {
         val unreadCache = HashMap<String, Int>()
         fun unread(id: String): Int = unreadCache.getOrPut(id) { Unread.channel(world, read, id, now) }
         val town = world.groups.count { it.type == sh.belfry.core.model.ChannelType.CHANNEL && !Charter.hidden(it.id) && unread(it.id) > 0 }
@@ -66,6 +69,7 @@ fun rememberPlaceCounts(): PlaceCounts {
             dmConvs = dms.threads.count { it.unread > 0 },
             groups = world.myPods().sumOf { unread(it.id) },
             channels = list.list.sumOf { unread(it) },
+            cohost = if (world.amGuest) 0 else cohost,
         )
     }
 }

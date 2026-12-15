@@ -124,4 +124,40 @@ class CohostInviteTest {
         s.events.demoCohostInvites[e.d] = CohostInvite("ci_5", "Maya", now - 60)
         assertTrue(runBlocking { s.events.refreshCohostInvites() }.isEmpty())
     }
+
+    /** A swipe on the list (events/cohost-list-swipe, -list-undo): the row leaves at once, Undo sends nothing, leaving the app sends it. */
+    @Test
+    fun aSwipeIsHeldForUndo() {
+        val s = demo()
+        val e = s.world.value.eventByLink(Demo.SWAP_D)!!
+        s.events.demoCohostInvites[e.d] = CohostInvite("ci_6", "Maya", now - 60)
+        val p = runBlocking { s.events.refreshCohostInvites() }.single()
+        s.events.holdCohost(p, false)
+        assertTrue(s.events.cohostInvites.value.isEmpty())
+        assertEquals("Declined ${e.title}", s.events.cohostHeld.value.single().line)
+        // a refresh meanwhile does not bring it back
+        assertTrue(runBlocking { s.events.refreshCohostInvites() }.isEmpty())
+        s.events.undoCohost(e.d)
+        assertTrue(s.events.cohostHeld.value.isEmpty())
+        assertEquals(listOf(e.d), s.events.cohostInvites.value.map { it.d })
+        assertNull(s.events.answeredCohost.value[e.d])
+        // Accept, then the app goes to the background: sent now
+        s.events.holdCohost(p, true)
+        s.background()
+        runBlocking { waitFor { s.events.answeredCohost.value[e.d] == "accepted" } }
+        assertEquals("accepted", s.events.answeredCohost.value[e.d])
+        assertTrue(s.events.cohostHeld.value.isEmpty())
+        runBlocking { waitFor { s.me in s.world.value.group(e.groupId)!!.admins } }
+        assertTrue(s.me in s.world.value.group(e.groupId)!!.admins)
+    }
+
+    /** Ignore is the device's: what the line and the list show leaves those ids out, soonest first. */
+    @Test
+    fun shownLeavesOutTheIgnored() {
+        fun p(id: String, d: String, start: Long) = PendingCohost(id, d, d, "x", start, "Sam", null, null, 1)
+        val list = listOf(p("b", "bbbbbb", 20), p("a", "aaaaaa", 10), p("c", "cccccc", 5))
+        assertEquals(listOf("c", "a"), CohostText.shown(list, setOf("b")).map { it.id })
+        assertEquals("Lina invited you to co-host", CohostText.line("Lina Moreau"))
+        assertEquals("8 invitations to co-host", CohostText.many(8))
+    }
 }

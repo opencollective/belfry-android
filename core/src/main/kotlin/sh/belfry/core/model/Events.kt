@@ -228,6 +228,28 @@ object CohostText {
         "relay" to "The belfry could not finish it. Try again.",
     )
     const val FAILED = "That did not work. Try again."
+
+    // ---- the Calendar's line(s) and Invitations to co-host (Events canvas events/cohost-cal-two, -cal-many, -list, -list-swipe,
+    // -list-undo, -list-open) ----
+    /** One or two pending: a line each; three or more: one line with the count. */
+    const val LINES_MAX = 2
+    const val LIST_TITLE = "Invitations to co-host"
+    fun firstName(byName: String): String = byName.trim().substringBefore(' ').ifBlank { "A host" }
+    /** "Lina invited you to co-host" (a line of its own, the first name only). */
+    fun line(byName: String) = "${firstName(byName)} invited you to co-host"
+    /** "8 invitations to co-host". */
+    fun many(n: Int) = "$n invitations to co-host"
+    fun manyLabel(n: Int) = "${many(n)}. Open them"
+    /** What TalkBack says of a line or a row: "Lina Moreau invited you to co-host Repair café, Thu 17 Dec. Open the event". */
+    fun rowLabel(p: PendingCohost, day: String) = "${p.byName.ifBlank { "A host" }} invited you to co-host ${p.title.ifBlank { "an event" }}, $day. Open the event"
+    /** The Undo bar's line after a swipe: "Co-host of Repair café" / "Declined Repair café". */
+    fun undoLine(title: String, accept: Boolean) = (if (accept) "Co-host of " else "Declined ") + title.ifBlank { "the event" }
+    fun acceptLabel(title: String) = "Accept: co-host ${title.ifBlank { "the event" }}"
+    fun declineLabel(title: String) = "Decline: don't co-host ${title.ifBlank { "the event" }}"
+    const val NONE = "No invitations to co-host"
+
+    /** What the line and the list show: the pending ones, without those ignored on this device, soonest event first. */
+    fun shown(list: List<PendingCohost>, ignored: Set<String>): List<PendingCohost> = list.filter { it.id !in ignored }.sortedBy { it.start }
 }
 
 /** A ticket holder as the check-in list shows them (`POST /events/<d>/attendees`). */

@@ -112,6 +112,8 @@ object Routes {
     /** A request to join on its own (UI-78, board home/members-request-open): [key] is its `Req.key` (`p:<id>`, `a:<id>`, `g:<group>:<pubkey>`). */
     const val REQUEST = "request/{key}"
     const val PENDING_REQUESTS = "pending-requests"
+    /** My pending invitations to co-host (events/cohost-list): from Calendar's line. */
+    const val COHOST_INVITES = "cohost-invites"
     fun request(key: String) = "request/${enc(key)}"
     /** Direct messages and e-mail: the list. */
     const val MESSAGES = "messages"

@@ -39,8 +39,33 @@ import sh.belfry.core.model.CohostText
 /** Ignore hides an invitation on this device only (nothing is sent): kept per invitation id. */
 object CohostIgnored {
     private const val PREFS = "cohost"
-    fun has(c: Context, id: String): Boolean = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("ignored:$id", false)
-    fun add(c: Context, id: String) { c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("ignored:$id", true).apply() }
+    private const val PREFIX = "ignored:"
+    private val ids = kotlinx.coroutines.flow.MutableStateFlow<Set<String>>(emptySet())
+    @Volatile private var loadedFor: Context? = null
+
+    /** The ids ignored here: one state for the banner, the Calendar's line and the list (events/cohost-list-open). */
+    fun ids(c: Context): kotlinx.coroutines.flow.StateFlow<Set<String>> {
+        val app = c.applicationContext
+        if (loadedFor !== app) synchronized(this) {
+            if (loadedFor !== app) {
+                ids.value = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all.keys.filter { it.startsWith(PREFIX) }.map { it.removePrefix(PREFIX) }.toSet()
+                loadedFor = app
+            }
+        }
+        return ids
+    }
+    fun has(c: Context, id: String): Boolean = id in ids(c).value
+    fun add(c: Context, id: String) {
+        ids(c)
+        c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(PREFIX + id, true).apply()
+        ids.value = ids.value + id
+    }
+
+    @Composable
+    fun current(): Set<String> {
+        val context = LocalContext.current
+        return remember(context) { ids(context) }.collectAsState().value
+    }
 }
 
 /**
@@ -68,8 +93,7 @@ fun CohostBanner(e: CalEvent) {
         return
     }
     val invite = remember(remote, answered, listed, e.d) { session.events.cohostInvite(e) } ?: return
-    var ignored by remember(invite.id) { mutableStateOf(CohostIgnored.has(context, invite.id)) }
-    if (ignored) return
+    if (invite.id in CohostIgnored.current()) return
     var error by remember(invite.id) { mutableStateOf<String?>(null) }
     val accepting = rememberBusy()
     val declining = rememberBusy()
@@ -85,7 +109,7 @@ fun CohostBanner(e: CalEvent) {
                 enabled = !working, onError = { error = it.message ?: CohostText.FAILED }, modifier = Modifier.testTag("cohost-accept"))
             BusyButton(CohostText.DECLINE, onClick = { error = null; session.events.answerCohost(e, false) }, kind = ButtonKind.Ghost, small = true,
                 busy = declining, enabled = !working, onError = { error = it.message ?: CohostText.FAILED }, modifier = Modifier.testTag("cohost-decline"))
-            TextButton(onClick = { CohostIgnored.add(context, invite.id); ignored = true }, enabled = !working, modifier = Modifier.testTag("cohost-ignore")) {
+            TextButton(onClick = { CohostIgnored.add(context, invite.id) }, enabled = !working, modifier = Modifier.testTag("cohost-ignore")) {
                 Text(CohostText.IGNORE, color = c.muted)
             }
         }

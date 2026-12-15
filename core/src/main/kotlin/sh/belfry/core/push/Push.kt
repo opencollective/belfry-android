@@ -25,6 +25,8 @@ enum class PushChannel(val id: String, val title: String) {
     MENTIONS("mentions", "Mentions and replies"),
     ANNOUNCEMENTS("announcements", "Announcements"),
     PINS("pins", "Pinned"),
+    /** cohost_invite (docs/push.md §4): its own channel, so it can be kept on while All messages is off (the lead 2026-12-15). */
+    COHOST("cohost", "Invitations to co-host"),
     MESSAGES("messages", "All messages");
 
     companion object {
@@ -34,6 +36,7 @@ enum class PushChannel(val id: String, val title: String) {
             "mention", "reply" -> MENTIONS
             "announcement" -> ANNOUNCEMENTS
             "pin" -> PINS
+            "cohost_invite" -> COHOST
             else -> MESSAGES
         }
     }
