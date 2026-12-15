@@ -867,6 +867,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         parseJsonOrNull(store.get(K_REACTS) ?: "").arr()?.forEach { el -> el.obj()?.let(DmReaction::fromJson)?.let { reacts[it.rid] = it } }
         parseJsonOrNull(store.get(K_GONE) ?: "").obj()?.forEach { (k, v) -> v.str()?.let { gone[k] = it } }
         parseJsonOrNull(store.get(K_WAITING_RECEIPTS) ?: "").arr()?.forEach { el -> el.obj()?.let { Event.fromJson(it) }?.let { waitingReceipts[it.id.ifEmpty { it.computedId() }] = it } }
+        // a waiting Notes receipt keeps the device that sealed it (MSG-106: receipts count per device) across a restart
+        parseJsonOrNull(store.get(K_WAITING_RECEIPT_DEVICES) ?: "").obj()?.forEach { (k, v) -> v.str()?.let { if (k in waitingReceipts && Hex.isKey(it)) waitingReceiptDevices[k] = it } }
         parseJsonOrNull(store.get(K_KEPT) ?: "").arr()?.forEach { el -> el.obj()?.let { Event.fromJson(it) }?.let { kept[it.id] = it } }
         parseJsonOrNull(store.get(K_HELD) ?: "").obj()?.forEach { (rid, v) ->
             val o = v.obj() ?: return@forEach
@@ -919,6 +921,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 putIfChanged(K_REACTS, JsonArray(reacts.values.map { it.toJson() }).toString())
                 putIfChanged(K_GONE, buildJsonObject { for ((k, v) in gone) put(k, JsonPrimitive(v)) }.toString())
                 putIfChanged(K_WAITING_RECEIPTS, JsonArray(waitingReceipts.values.map { it.toJson() }).toString())
+                putIfChanged(K_WAITING_RECEIPT_DEVICES, buildJsonObject { for ((k, v) in waitingReceiptDevices) put(k, JsonPrimitive(v)) }.toString())
                 val keptIds = kept.keys.toList()
                 if (keptIds != keptWritten) { putIfChanged(K_KEPT, JsonArray(kept.values.map { it.toJson() }).toString()); keptWritten = keptIds }
                 val lockedIds = locked.keys.toList()
@@ -2408,6 +2411,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         const val K_REACTS = "dm-reactions"
         const val K_GONE = "dm-reactions-gone"
         const val K_WAITING_RECEIPTS = "dm-waiting-receipts"
+        const val K_WAITING_RECEIPT_DEVICES = "dm-waiting-receipt-devices"
         const val MAX_WAITING_RECEIPTS = 500
         const val K_KEPT = "dm-sealed-kept"
         const val K_LOCKED = "dm-sealed-locked"

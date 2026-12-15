@@ -505,6 +505,67 @@ class RelayTest {
         relay.stop()
     }
 
+    /**
+     * PR #2 review (the lead's 2a): a socket whose AUTH was refused is redialled by [Relay.probe] only when the relay
+     * asks for it ([Relay.redialWhenRefused]: the session's main and groups relays, never the signer's), only after this
+     * relay signed us in earlier in the run (a guest never on the whitelist, a session refused on bunker.belfry.sh: never
+     * dropped), and once per successful sign-in (no reconnect loop, no battery drain).
+     */
+    @Test
+    fun aRefusedSignInIsRedialledOnceAndOnlyAfterAnEarlierOne() = runBlocking<Unit> {
+        val f = fake(auth = true, connections = 6)
+        val member = LocalSigner.random()
+        val refuse = java.util.concurrent.atomic.AtomicBoolean(true)
+        val signer = object : sh.belfry.core.nostr.Signer by member {
+            override suspend fun sign(template: EventTemplate): Event = member.sign(
+                if (!refuse.get()) template
+                else template.copy(tags = template.tags.map { if (it.firstOrNull() == "challenge") listOf("challenge", "wrong") else it }))
+        }
+        // never signed in here (a guest, a session stored under another domain): refused, and kept as it is
+        val guest = Relay(f.url, client, scope).apply { authSigner = signer; redialWhenRefused = true; probeMs = 1000 }
+        val guestRefusals = java.util.concurrent.atomic.AtomicInteger()
+        guest.onAuthRefused = { guestRefusals.incrementAndGet() }
+        guest.keepConnected()
+        until("the guest refused") { guestRefusals.get() == 1 }
+        assertTrue(guest.probe(), "never signed in on this relay: not dropped")
+        assertTrue(guest.probe(), "nor the second time")
+        delay(300)
+        assertEquals(1, f.opens, "no reconnect")
+        guest.stop()
+        // a relay that did not ask for it (the signer's): never dropped, even after an earlier sign-in
+        refuse.set(false)
+        val bunker = Relay(f.url, client, scope).apply { authSigner = signer; probeMs = 1000 }
+        val bunkerRefusals = java.util.concurrent.atomic.AtomicInteger()
+        bunker.onAuthRefused = { bunkerRefusals.incrementAndGet() }
+        bunker.keepConnected()
+        until("the signer's relay signed in") { bunker.isAuthenticated }
+        refuse.set(true)
+        f.sockets.toList().forEach { it.close(1001, "bye") }
+        until("the signer's relay refused on its new socket") { bunkerRefusals.get() == 1 && bunker.isUp }
+        assertTrue(bunker.probe(), "not asked to redial: kept")
+        delay(300)
+        assertEquals(3, f.opens)
+        bunker.stop()
+        // signed in, then refused on a new socket: dropped by the probe and opened again once, then left alone
+        refuse.set(false)
+        val r = Relay(f.url, client, scope).apply { authSigner = signer; redialWhenRefused = true; probeMs = 1000 }
+        val refusals = java.util.concurrent.atomic.AtomicInteger()
+        r.onAuthRefused = { refusals.incrementAndGet() }
+        r.keepConnected()
+        until("signed in") { r.isAuthenticated }
+        refuse.set(true)
+        f.sockets.toList().forEach { it.close(1001, "bye") }
+        until("refused on the new socket") { refusals.get() == 1 && r.isUp }
+        assertEquals(5, f.opens)
+        assertTrue(!r.probe(), "redialled once")
+        until("opened again and refused again", ms = 8000) { refusals.get() == 2 && r.isUp }
+        assertEquals(6, f.opens)
+        assertTrue(r.probe(), "the second refusal is kept: no loop")
+        delay(300)
+        assertEquals(6, f.opens)
+        r.stop()
+    }
+
     @Test
     fun checkAllDropsTheDeadAndKeepsTheLiving() = runBlocking {
         val dead = fake(connections = 2)

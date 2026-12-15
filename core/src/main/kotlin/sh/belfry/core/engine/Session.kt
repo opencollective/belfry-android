@@ -1484,25 +1484,23 @@ class Session(
         for (t in Target.entries) {
             val r = relay(t) ?: continue
             r.authSigner = signer
+            r.redialWhenRefused = true // a refused AUTH after an earlier sign-in this run: redialled once (never the signer's relay)
             r.onEvent = { _, e -> if (!typingEngine.offer(e)) incoming.trySend(Incoming.Ev(e)) } // typing: live only, never stored
             r.known = { id -> synchronized(logLock) { id in logIds } }
             r.onEose = { sub ->
                 if (isLiveSub(sub)) {
-                    val done = synchronized(livePartsLock) {
-                        val pending = livePendingEose[t.ordinal]
-                        pending.remove(sub)
-                        pending.isEmpty()
-                    }
-                    if (done) {
+                    // every chunk must have answered; "authed" only when every chunk's answer came after NIP-42
+                    val authedAll = liveChunks[t.ordinal].eose(sub, r.isAuthenticated || r.authSigner == null || localOnly)
+                    if (authedAll != null) {
                         reopens[t.ordinal] = 0; refusals[t.ordinal] = 0
-                        incoming.trySend(Incoming.Eose(t, r.isAuthenticated || r.authSigner == null || localOnly))
+                        incoming.trySend(Incoming.Eose(t, authedAll))
                     }
                 }
             }
             r.onClosed = { sub, reason ->
                 if (t == Target.GROUPS) noteRefusal(reason)
                 if (reason.startsWith("auth-required") || reason.startsWith("restricted")) lookRemoved() // SPEC 19.85
-                if (isLiveSub(sub)) { liveDiag.closedLive(t.key, reason); reopen(t, reason) }
+                if (isLiveSub(sub)) { liveDiag.closedLive(t.key, reason); reopen(t, reason, sub) }
             }
             r.onAuthRefused = { reason ->
                 if (t == Target.GROUPS) noteRefusal(reason)
@@ -1605,7 +1603,7 @@ class Session(
      * register is asked, [noteRefusal]). `auth-required` is not handled here: the relay asks for
      * NIP-42 and the subscriptions are sent again after it.
      */
-    private fun reopen(t: Target, reason: String) {
+    private fun reopen(t: Target, reason: String, sub: String = SUB) {
         val ms = when (Reopen.how(t == Target.MAIN, reason)) {
             Reopen.How.NEVER -> return
             Reopen.How.SOON -> Reopen.soonMs(reopens[t.ordinal].also { reopens[t.ordinal] = minOf(it + 1, 5) })
@@ -1614,7 +1612,7 @@ class Session(
         scope.launch(Dispatchers.Default) {
             delay(ms)
             val r = relay(t) ?: return@launch
-            if (!stopped && r.isUp && _status.value.access != AccessState.REFUSED) { subscribeLive(t, r); liveDiag.reopened(t.key) }
+            if (!stopped && r.isUp && _status.value.access != AccessState.REFUSED) { reopenLivePart(t, r, sub); liveDiag.reopened(t.key) }
         }
     }
 
@@ -1891,9 +1889,15 @@ class Session(
         at
     }
 
-    private val livePartsLock = Any()
-    private val livePartCount = IntArray(Target.entries.size)
-    private val livePendingEose = Array(Target.entries.size) { HashSet<String>() }
+    /** The live subscription's chunks per target (PR #2 review, the lead's 2b). */
+    private val liveChunks = Array(Target.entries.size) { LiveChunks() }
+
+    /** A CLOSED on one chunk: only that chunk is asked again (the whole subscription when the chunks changed meanwhile). */
+    private fun reopenLivePart(t: Target, r: Relay, sub: String) {
+        val parts = chunkFilters(filters(t))
+        val i = liveChunks[t.ordinal].reopening(sub, parts.size)
+        if (i == null) subscribeLive(t, r) else r.subscribe(sub, parts[i])
+    }
 
     /**
      * Subscribes R to [filters](T) split into chunks of at most [MAX_FILTERS_PER_REQ] filters per REQ
@@ -1902,13 +1906,7 @@ class Session(
     private fun subscribeLive(t: Target, r: Relay) {
         val parts = chunkFilters(filters(t))
         val ids = parts.indices.map { liveSubId(it) }
-        val prev = synchronized(livePartsLock) {
-            val old = livePartCount[t.ordinal]
-            livePartCount[t.ordinal] = parts.size
-            livePendingEose[t.ordinal].clear()
-            livePendingEose[t.ordinal].addAll(ids)
-            old
-        }
+        val prev = liveChunks[t.ordinal].start(ids)
         parts.forEachIndexed { i, part -> r.subscribe(ids[i], part) }
         for (i in parts.size until prev) r.unsubscribe(liveSubId(i))
     }

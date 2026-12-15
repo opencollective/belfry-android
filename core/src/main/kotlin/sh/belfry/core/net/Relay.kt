@@ -170,6 +170,11 @@ class Relay(
     private var authed = false
     /** An AUTH challenge came on the current socket (NIP-42). */
     private var challenged = false
+    /** The relay answered our AUTH on the current socket with a refusal (not merely in flight). */
+    private var refusedHere = false
+    /** Some socket of this relay was signed in during this run; [redialed]: one redial since then. */
+    private var authOkOnce = false
+    private var redialed = false
     /** The socket on which a wait for AUTH ended with no challenge at all: a relay that doesn't ask; never waited on again. */
     private var noChallengeOn: WebSocket? = null
     private val authWaiters = ArrayList<CompletableDeferred<Unit>>()
@@ -179,6 +184,12 @@ class Relay(
     private var probing = false
     /** When something last came on the socket (or it opened), ms on a clock that only goes on. */
     @Volatile private var heardAt = 0L
+
+    /**
+     * A socket whose AUTH this relay refused after it had signed us in before in this run is dropped by the next
+     * [probe] and opened again, once (set by the session for its main and groups relays only).
+     */
+    @Volatile var redialWhenRefused: Boolean = false
 
     /** How long a probe waits for an answer (a seam for tests). */
     @Volatile var probeMs: Long = PROBE_MS
@@ -210,6 +221,7 @@ class Relay(
                 isOpen = false
                 authed = false
                 challenged = false
+                refusedHere = false
                 authEventId = null
                 _state.value = RelayState.CONNECTING
                 socket = client.newWebSocket(Request.Builder().url(url).build(), Listener())
@@ -249,11 +261,20 @@ class Relay(
      */
     suspend fun probe(timeoutMs: Long = probeMs): Boolean {
         val (ws, unauthed) = synchronized(lock) {
-            if (isOpen && !probing) { probing = true; socket to (challenged && !authed) } else null to false
+            if (isOpen && !probing) {
+                probing = true
+                // PR #2 review (the lead's 2a): only a relay that opted in (the session's main and groups relays,
+                // never the signer's), only after the relay actually REFUSED our AUTH on this socket (never while it is
+                // in flight), only when this relay signed us in earlier in this run (a guest never on the whitelist,
+                // a session refused on bunker.belfry.sh: never), and once per successful sign-in (no reconnect loop)
+                val redial = redialWhenRefused && refusedHere && !authed && authOkOnce && !redialed
+                if (redial) redialed = true
+                socket to redial
+            } else null to false
         }
         if (ws == null) return true
         try {
-            // A socket whose NIP-42 AUTH was refused cannot receive live events: drop it so keepConnected() reconnects.
+            // A socket whose NIP-42 AUTH was refused cannot receive live events: drop it so keepConnected() reconnects (once).
             if (unauthed) {
                 ws.cancel()
                 dropped(ws)
@@ -366,6 +387,7 @@ class Relay(
         isOpen = false
         authed = false
         challenged = false
+        refusedHere = false
         authEventId = null
         return Waiters(w, boxes, was)
     }
@@ -622,6 +644,7 @@ class Relay(
                         authAnswer = true
                         authEventId = null
                         authed = ok
+                        if (ok) { authOkOnce = true; redialed = false } else if (socket === ws) refusedHere = true
                         waiters = authWaiters.toList()
                         authWaiters.clear()
                     } else {
