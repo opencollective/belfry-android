@@ -405,8 +405,9 @@ private fun EventView(e: CalEvent, api: ApiEvent?, ticket: String? = null) {
                         When()
                         EventWhere(e, online = online)
                     }
-                    // an invitation to co-host (events/cohost-banner): under when and where
-                    if (!e.remote) CohostBanner(e)
+                    // an invitation to co-host (events/cohost-banner): under when and where, also on an event this device
+                    // only knows from the belfry (an invitee outside the event's group)
+                    CohostBanner(e)
                     EventHostedBy(e, hostsShown, api)
                     Faces()
                     if (e.meeting && !e.remote) MeetingFaces(e) { level = EventLevel.FULL }
@@ -431,7 +432,7 @@ private fun EventView(e: CalEvent, api: ApiEvent?, ticket: String? = null) {
                 When()
                 EventWhere(e, directions = true, online = online)
             }
-            if (!e.remote) CohostBanner(e)
+            CohostBanner(e)
             EventHostedBy(e, hostsShown, api)
             if (e.description.isNotEmpty()) MarkdownText(e.description, rich = false)
             Faces()

@@ -148,6 +148,11 @@ class PeopleBehaviourTest : DemoShots() {
         assertEquals(PushOpen.Dms, AndroidPush.openOf(intent("kind" to "dms")))
         assertEquals(PushOpen.Thread("general", ev), AndroidPush.openOf(intent("kind" to "thread", "channel" to "general", "message" to ev)))
         assertEquals(PushOpen.Channel("general", null), AndroidPush.openOf(intent("kind" to "thread", "channel" to "general")))
+        // an invitation (cohost_invite, event_invite): the event by its link, never anything else
+        assertEquals(PushOpen.Event("garden-day"), AndroidPush.openOf(intent("kind" to "event", "link" to "garden-day")))
+        assertEquals(PushOpen.Event("k3x9qa"), AndroidPush.openOf(intent("kind" to "event", "link" to "k3x9qa")))
+        assertEquals(PushOpen.Home, AndroidPush.openOf(intent("kind" to "event", "link" to "../c/general")))
+        assertEquals(PushOpen.Home, AndroidPush.openOf(intent("kind" to "event")))
         assertEquals(null, AndroidPush.openOf(android.content.Intent(android.content.Intent.ACTION_VIEW)))
     }
 }

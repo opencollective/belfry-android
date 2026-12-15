@@ -102,6 +102,17 @@ class EventsApi(private val api: BelfryApi, private val signer: Signer) {
         return body?.s("state") ?: if (accept) "accepted" else "declined"
     }
 
+    /**
+     * Every pending invitation to co-host of the signed-in person (`GET /me/cohost-invites`, NIP-98, docs/checkin.md,
+     * server 167051e), soonest event first. A belfry without the list (404) has none to give: empty.
+     */
+    suspend fun cohostInvites(): List<sh.belfry.core.model.PendingCohost> {
+        val (status, body) = api.signedFetch(signer, api.community.apiBase + "/me/cohost-invites")
+        if (status == 404) return emptyList()
+        if (status !in 200..299) fail(status, body, sh.belfry.core.model.CohostText.FAILED)
+        return sh.belfry.core.model.PendingCohost.list(body)
+    }
+
     /** A host who can't moderate on the relay (a guest co-host): the belfry approves or declines for them. */
     suspend fun decide(d: String, pubkey: String, approve: Boolean, ticket: String?) {
         val (status, body) = api.signedFetch(signer, "$base/$d/decide", "POST", buildJsonObject {

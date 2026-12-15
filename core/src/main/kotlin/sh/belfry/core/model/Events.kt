@@ -166,6 +166,51 @@ data class CohostInvite(val id: String, val byName: String, val at: Long) {
     }
 }
 
+/**
+ * One of my pending invitations to co-host, as `GET /me/cohost-invites` lists them (docs/checkin.md, server 167051e): the
+ * event (d, link, title, start) and who asked (name, slug, picture). Read field by field; an entry with a bad id, d or
+ * link is dropped. The `url` is not kept: the app opens the event by its link.
+ */
+data class PendingCohost(
+    val id: String,
+    val d: String,
+    val link: String,
+    val title: String,
+    val start: Long,
+    val byName: String,
+    val bySlug: String?,
+    val byPicture: String?,
+    val at: Long,
+) {
+    /** What the event's banner shows. */
+    val invite: CohostInvite get() = CohostInvite(id, byName, at)
+
+    companion object {
+        private val SLUG = Regex("^[a-z0-9][a-z0-9_-]{0,63}$")
+
+        fun parse(o: JsonObject?): PendingCohost? {
+            val id = o?.s("id")?.takeIf { it.isNotEmpty() && it.length <= 100 } ?: return null
+            val d = o.s("d")?.takeIf { EventLinks.D.matches(it) } ?: return null
+            val link = o.s("link")?.takeIf(EventLinks::isLink) ?: d
+            val by = o["by"].obj()
+            return PendingCohost(
+                id = id, d = d, link = link,
+                title = o.s("title")?.trim()?.take(200).orEmpty(),
+                start = o["start"].long() ?: 0L,
+                byName = by?.s("name")?.trim()?.take(100).orEmpty(),
+                bySlug = by?.s("slug")?.takeIf { SLUG.matches(it) },
+                byPicture = by?.s("picture")?.takeIf { it.startsWith("https://") && it.length <= 2000 },
+                at = o["at"].long() ?: 0L,
+            )
+        }
+
+        /** The answer's `invites`, soonest event first as the belfry sends them; one per event. */
+        fun list(body: JsonObject?): List<PendingCohost> =
+            (body?.get("invites") as? kotlinx.serialization.json.JsonArray).orEmpty()
+                .mapNotNull { parse(it as? JsonObject) }.distinctBy { it.d }.take(500)
+    }
+}
+
 /** Every word of the invitee's side (Events canvas events/cohost-banner, -accepted). */
 object CohostText {
     fun banner(byName: String) = "${byName.ifBlank { "A host" }} invited you to co-host this event"
@@ -334,6 +379,9 @@ object EventLinks {
     fun cleanSlug(s: String): String = s.lowercase().replace(SLUG_BAD, "").take(40)
 
     fun url(domain: String, link: String): String = "https://$domain/events/$link"
+
+    /** An event's link as the belfry gives it: its own id or a custom URL name (never anything else). */
+    fun isLink(s: String): Boolean = D.matches(s) || SLUG.matches(s)
 
     /** https://<own domain>/events/<link> in a text: the links, at most three, in order. */
     fun linksIn(text: String, domain: String): List<String> {

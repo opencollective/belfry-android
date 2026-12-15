@@ -302,7 +302,7 @@ private fun ProfileLinkOpener(state: AppState) {
     }
 }
 
-/** A notification was tapped: the channel at the message, the conversation list, or home. */
+/** A notification was tapped: the channel at the message, a thread, a to-do, an event, the conversation list, or home. */
 @Composable
 private fun PushOpener(state: AppState, shell: ShellState) {
     val open = state.pushOpen.collectAsState().value ?: return
@@ -317,6 +317,8 @@ private fun PushOpener(state: AppState, shell: ShellState) {
             is PushOpen.Channel -> nav.openChannel(open.channel, open.message?.let { session.messageIdFor(it) })
             is PushOpen.Thread -> { nav.openChannel(open.channel); nav.go(Routes.thread(open.channel, session.messageIdFor(open.root))) }
             is PushOpen.Todo -> { nav.openChannel(open.channel); nav.go(Routes.todo(open.channel, open.task)) }
+            // an invitation (cohost_invite, event_invite): the event, with Accept / Decline when I'm asked to co-host
+            is PushOpen.Event -> nav.go(Routes.event(open.link))
             PushOpen.Dms -> { shell.place = ShellState.Place.MESSAGES; nav.openChannelRoot() }
             PushOpen.Home -> { shell.place = ShellState.Place.HOME; nav.openChannelRoot() }
         }

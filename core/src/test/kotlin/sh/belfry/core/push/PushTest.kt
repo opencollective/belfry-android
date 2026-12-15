@@ -71,6 +71,20 @@ class PushTest {
         assertEquals(PushOpen.Home, Push.target(note.copy(url = "https://chat.$domain/#/c/garden/todo/nope"), domain))
     }
 
+    /** cohost_invite and event_invite (docs/push.md §4): `#/events/<link>` opens the event; the link is an event id or a custom URL name. */
+    @Test
+    fun anInvitationOpensTheEvent() {
+        val note = PushNote("cohost_invite", domain, "Sam invited you to co-host", "Garden day", "ev-k3x9qa", null, "https://chat.$domain/#/events/garden-day")
+        assertEquals(PushOpen.Event("garden-day"), Push.target(note, domain))
+        assertEquals(PushOpen.Event("k3x9qa"), Push.target(note.copy(type = "event_invite", url = "https://chat.$domain/#/events/k3x9qa"), domain))
+        assertEquals(PushOpen.Event("2025-k3x9qa"), Push.target(note.copy(url = "https://chat.$domain/#/events/2025-k3x9qa/"), domain))
+        for (bad in listOf("#/events/Garden-Day", "#/events/ab", "#/events/-garden", "#/events/garden-day/t/abc", "#/events/..", "#/events/"))
+            assertEquals(PushOpen.Home, Push.target(note.copy(url = "https://chat.$domain/$bad"), domain), bad)
+        // never another host's
+        assertEquals(PushOpen.Home, Push.target(note.copy(url = "https://evil.example/#/events/garden-day"), domain))
+        assertEquals(PushOpen.Home, Push.target(note.copy(url = "https://$domain/#/events/garden-day"), domain))
+    }
+
     @Test
     fun myOwnDmCopyAndAnOpenConversationStayQuiet() {
         val cases = (v["quiet"] as JsonArray).map { it as JsonObject }

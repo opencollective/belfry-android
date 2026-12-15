@@ -120,11 +120,44 @@ class EventsService internal constructor(private val s: Session) {
     /** The demo's belfry: event d → a pending invitation (tests and the demo set it). */
     val demoCohostInvites = java.util.concurrent.ConcurrentHashMap<String, sh.belfry.core.model.CohostInvite>()
 
-    /** My pending invitation to co-host E, from the belfry's `me.cohost_invite`; none once I answered it here. */
+    private val _cohostInvites = MutableStateFlow<List<sh.belfry.core.model.PendingCohost>>(emptyList())
+    /**
+     * Every invitation to co-host I haven't answered (`GET /me/cohost-invites`), soonest event first: shown where people
+     * look, not only on the event's page, which an invitee outside the event's group may never open. Those answered here
+     * are left out at once. Read by [refreshCohostInvites].
+     */
+    val cohostInvites: StateFlow<List<sh.belfry.core.model.PendingCohost>> = _cohostInvites
+
+    /**
+     * Asks the belfry for my pending invitations to co-host (the demo: its own, for the events it holds). Not asked by a
+     * guest, nor offline; a refusal or no connection keeps the list I had. Returns the list.
+     */
+    suspend fun refreshCohostInvites(): List<sh.belfry.core.model.PendingCohost> {
+        val got = if (s.localOnly) {
+            val w = world
+            demoCohostInvites.entries.mapNotNull { (d, i) ->
+                val e = w.calendar.firstOrNull { it.d == d } ?: return@mapNotNull null
+                sh.belfry.core.model.PendingCohost(i.id, d, e.link, e.title, e.start, i.byName, null, null, i.at)
+            }.sortedBy { it.start }
+        } else {
+            if (amGuest || s.guest.value != null || !s.status.value.online) return cohostInvites.value
+            try { api(write = false) { it.cohostInvites() } } catch (e: Exception) { return cohostInvites.value }
+        }
+        val answered = _answeredCohost.value
+        _cohostInvites.value = got.filter { it.d !in answered }
+        return _cohostInvites.value
+    }
+
+    /**
+     * My pending invitation to co-host E, from the belfry's `me.cohost_invite` (else from the list); none once I answered it
+     * here. The event's own answer wins: it is newer than the list.
+     */
     fun cohostInvite(e: CalEvent): sh.belfry.core.model.CohostInvite? {
         if (_answeredCohost.value.containsKey(e.d)) return null
         if (s.localOnly) return demoCohostInvites[e.d]
-        return (_remote.value[e.link]?.api?.me ?: _remote.value[e.d]?.api?.me)?.cohostInvite
+        val read = _remote.value[e.link] ?: _remote.value[e.d]
+        if (read?.api != null) return read.api.me?.cohostInvite
+        return _cohostInvites.value.firstOrNull { it.d == e.d }?.invite
     }
 
     /**
@@ -141,6 +174,7 @@ class EventsService internal constructor(private val s: Session) {
             api { it.answerCohost(e.d, accept) }
         }
         _answeredCohost.update { it + (e.d to if (accept) "accepted" else "declined") }
+        _cohostInvites.update { l -> l.filter { it.d != e.d } }
         if (!s.localOnly) try { fetch(e.link, force = true) } catch (x: Exception) { }
     }
 

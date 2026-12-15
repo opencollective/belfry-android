@@ -11,6 +11,7 @@ import kotlinx.serialization.json.jsonObject
 import okhttp3.OkHttpClient
 import sh.belfry.core.model.CohostInvite
 import sh.belfry.core.model.CohostText
+import sh.belfry.core.model.PendingCohost
 import sh.belfry.core.model.eventByLink
 import sh.belfry.core.net.EventsApi
 import sh.belfry.core.store.MemoryStore
@@ -81,5 +82,46 @@ class CohostInviteTest {
         assertNull(s.events.cohostInvite(e))
         assertEquals("declined", s.events.answeredCohost.value[e.d])
         assertEquals(before, s.world.value.ofKind(9000).size)
+    }
+
+    /** `GET /me/cohost-invites` (server 167051e): every field checked; a bad id or d drops the entry, a bad link reads as the d. */
+    @Test
+    fun theListIsReadFieldByField() {
+        val body = Json.parseToJsonElement("""{"invites":[
+            {"id":"ci_1","d":"k3x9qa","link":"garden-day","title":" Garden day ","start":1800100000,"url":"https://chat.example/#/events/garden-day",
+             "by":{"name":"Sam Rivera","slug":"sam","picture":"https://example.com/sam.jpg"},"at":1799990000},
+            {"id":"ci_2","d":"p4m2zz","link":"../../x","title":"Swap","start":1800200000,"by":{"name":"Maya","slug":"Not A Slug","picture":"http://x/y.jpg"},"at":1799990100},
+            {"id":"ci_3","d":"NOPE!!","link":"bad","title":"x","start":1,"by":{"name":"x"},"at":1},
+            {"id":"","d":"q1w2e3","title":"x","start":1,"by":{"name":"x"},"at":1},
+            {"id":"ci_4","d":"k3x9qa","link":"garden-day","title":"again","start":1,"by":{"name":"x"},"at":1},
+            "not an object"
+        ]}""").jsonObject
+        val got = PendingCohost.list(body)
+        assertEquals(listOf("ci_1", "ci_2"), got.map { it.id })
+        assertEquals(PendingCohost("ci_1", "k3x9qa", "garden-day", "Garden day", 1800100000L, "Sam Rivera", "sam", "https://example.com/sam.jpg", 1799990000L), got[0])
+        assertEquals("p4m2zz", got[1].link)
+        assertNull(got[1].bySlug)
+        assertNull(got[1].byPicture)
+        assertEquals(CohostInvite("ci_1", "Sam Rivera", 1799990000L), got[0].invite)
+        assertTrue(PendingCohost.list(Json.parseToJsonElement("""{"invites":null}""").jsonObject).isEmpty())
+        assertTrue(PendingCohost.list(null).isEmpty())
+    }
+
+    /** The list holds every pending invitation of mine (the demo: its own); one answered here leaves it at once. */
+    @Test
+    fun theListLeavesWhatIAnswered() {
+        val s = demo()
+        val e = s.world.value.eventByLink(Demo.SWAP_D)!!
+        s.events.demoCohostInvites[e.d] = CohostInvite("ci_5", "Maya", now - 60)
+        val listed = runBlocking { s.events.refreshCohostInvites() }
+        assertEquals(listOf(e.d), listed.map { it.d })
+        assertEquals("Maya", listed[0].byName)
+        assertEquals(e.title, listed[0].title)
+        assertEquals(listed, s.events.cohostInvites.value)
+        runBlocking { s.events.answerCohost(e, false) }
+        assertTrue(s.events.cohostInvites.value.isEmpty())
+        // asked again before the belfry forgot it: still not listed
+        s.events.demoCohostInvites[e.d] = CohostInvite("ci_5", "Maya", now - 60)
+        assertTrue(runBlocking { s.events.refreshCohostInvites() }.isEmpty())
     }
 }

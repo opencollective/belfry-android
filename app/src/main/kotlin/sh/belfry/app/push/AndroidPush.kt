@@ -58,6 +58,7 @@ object AndroidPush {
     const val EXTRA_KIND = "kind"
     const val EXTRA_CHANNEL = "channel"
     const val EXTRA_MESSAGE = "message"
+    const val EXTRA_LINK = "link"
     /** Whose notification it is: an account id (`<pubkey>@<domain>`), SPEC 19.24. */
     const val EXTRA_ACCOUNT = "account"
     // Per account (Slots.key): the first account keeps the names from before accounts.
@@ -275,6 +276,7 @@ object AndroidPush {
                 is PushOpen.Channel -> { putExtra(EXTRA_KIND, "channel"); putExtra(EXTRA_CHANNEL, open.channel); open.message?.let { putExtra(EXTRA_MESSAGE, it) } }
                 is PushOpen.Thread -> { putExtra(EXTRA_KIND, "thread"); putExtra(EXTRA_CHANNEL, open.channel); putExtra(EXTRA_MESSAGE, open.root) }
                 is PushOpen.Todo -> { putExtra(EXTRA_KIND, "todo"); putExtra(EXTRA_CHANNEL, open.channel); putExtra(EXTRA_MESSAGE, open.task) }
+                is PushOpen.Event -> { putExtra(EXTRA_KIND, "event"); putExtra(EXTRA_LINK, open.link) }
                 PushOpen.Dms -> putExtra(EXTRA_KIND, "dms")
                 PushOpen.Home -> putExtra(EXTRA_KIND, "home")
             }
@@ -339,6 +341,7 @@ object AndroidPush {
                 val task = intent.getStringExtra(EXTRA_MESSAGE)?.takeIf { Regex("^[0-9a-f]{64}$").matches(it) } ?: return PushOpen.Channel(ch, null)
                 PushOpen.Todo(ch, task)
             }
+            "event" -> intent.getStringExtra(EXTRA_LINK)?.takeIf(sh.belfry.core.model.EventLinks::isLink)?.let { PushOpen.Event(it) } ?: PushOpen.Home
             "dms" -> PushOpen.Dms
             else -> PushOpen.Home
         }

@@ -1461,6 +1461,7 @@ class Session(
         if (!localOnly) launchSafely { _format3Here.value = encFormat.state().format == 3 } // the vault: off the main thread
         // SPEC 19.94: the groups relay's key from its NIP-11 document, now and whenever due (never blocks a screen)
         if (!localOnly) launchSafely { while (!stopped) { refreshRelayKey(); delay(RELAY_KEY_LOOK_MS) } }
+        if (!localOnly) launchSafely { events.refreshCohostInvites() } // my pending invitations to co-host (docs/checkin.md)
         // format 3: wire enc3 and offer stored lists/keys BEFORE the first dm.process() so stored
         // 8572s open immediately without firing spurious missing-key queries on startup
         enc3?.let { e ->
@@ -1642,6 +1643,7 @@ class Session(
         launchSafely { dm.process() }
         lookRemoved() // back in the foreground (SPEC 19.85)
         requestFlush()
+        if (_status.value.online) launchSafely { events.refreshCohostInvites() }
         // belfry.json again, at most every 5 minutes (SRV-78: a moved relay is seen without a restart)
         if (_status.value.online && clock() - belfryJsonAskedAt >= BELFRY_JSON_EVERY_S) launchSafely { if (readBelfryJson()) markDirty() }
     }
@@ -1690,6 +1692,7 @@ class Session(
         if (!was) {
             for (t in Target.entries) { val r = relay(t) ?: continue; subscribeLive(t, r); r.keepConnected() }
             (signer as? BunkerSigner)?.relay?.keepConnected()
+            launchSafely { events.refreshCohostInvites() }
         } else if (networkChanged) {
             // Wi-Fi <-> cellular handoff: drop stale sockets immediately instead of waiting for probe timeouts
             for (e in connections.all) if (e.relay.isUp) e.relay.drop()

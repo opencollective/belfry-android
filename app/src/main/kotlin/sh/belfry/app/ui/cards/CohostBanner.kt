@@ -57,6 +57,7 @@ fun CohostBanner(e: CalEvent) {
     val c = Belfry.colors
     val remote by session.events.remote.collectAsState()
     val answered by session.events.answeredCohost.collectAsState()
+    val listed by session.events.cohostInvites.collectAsState()
     // the invitation is in the belfry's `me`: asked once here (an event this device holds is not read from the belfry otherwise)
     LaunchedEffect(e.d, online) { if (!e.remote && !session.localOnly) try { session.events.fetch(e.link) } catch (x: Exception) { } }
     if (answered[e.d] == "accepted") {
@@ -66,7 +67,7 @@ fun CohostBanner(e: CalEvent) {
         }
         return
     }
-    val invite = remember(remote, answered, e.d) { session.events.cohostInvite(e) } ?: return
+    val invite = remember(remote, answered, listed, e.d) { session.events.cohostInvite(e) } ?: return
     var ignored by remember(invite.id) { mutableStateOf(CohostIgnored.has(context, invite.id)) }
     if (ignored) return
     var error by remember(invite.id) { mutableStateOf<String?>(null) }
