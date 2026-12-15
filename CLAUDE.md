@@ -290,16 +290,19 @@ minSdk 26, JDK 17.
   `EventsService.cohostInvites`, asked by `refreshCohostInvites()` at start, on wake and back online (not a guest, not offline; a
   refusal keeps the list); one answered here leaves it at once; the banner falls back to it while the event's own read is missing.
   A push with `#/events/<link>` (cohost_invite, event_invite) opens the event (`PushOpen.Event`, the link checked by
-  `EventLinks.isLink`); `cohost_invite` has its own notification channel (`PushChannel.COHOST`). On screen (Events canvas v20
-  events/cohost-cal-two, -cal-many, -list, -list-swipe, -list-undo, -list-open; `ui/cards/CohostInvites.kt`): `CohostLines` on top
-  of Calendar (one or two = a line each opening the event; three and more = one line with the count opening
-  `Routes.COHOST_INVITES` = `CohostInvitesScreen`), rows with no buttons (UI-78): a tap opens the event, swipe right Accept / left
-  Decline = `EventsService.holdCohost` (held 8 s, `cohostHeld`, `undoCohost`, `flushCohostHeld` on `Session.background()`, then
-  the same answer as the banner; a refusal puts the row back with `cohostRefused`), `CohostUndoBar`. **Ignore is the device's**:
-  `CohostIgnored` (one StateFlow per app, prefs `cohost`) is read by the banner, the line, the list and the drawer's Calendar
-  count (`PlaceCounts.cohost`); `CohostText.shown` filters. Words in `CohostText`. Not built: -list-byperson,
-  home/today-cohost (wait for Xavier), events/cohost-dm, invite-page, invite-cohost*. Tests `CohostInviteTest` (core),
-  `CohostBannerTest`, `CohostInvitesTest` (app), `PushTest.anInvitationOpensTheEvent`.
+  `EventLinks.isLink`); `cohost_invite` has its own notification channel (`PushChannel.COHOST`). On screen (Events canvas v24, redrawn
+  on Xavier's comment 2026-12-15: events/cohost-cal-many, -list, -list-swipe, -list-undo, -list-open; `ui/cards/CohostInvites.kt`):
+  **no line on top of Calendar**; Calendar's Invited filter = `InvitedList`: "To co-host · N" (`CohostRow`s) then "Invited · N" (EV-4
+  event invitations, `World.invitedBy` = who and when), each soonest first, no week strip. Invited's tab carries the number of
+  invitations not shown yet (`InvitedNew`, co-host `c:<id>` + event `e:<coord>` keys; `EventsService.invitedSeen` /
+  `markInvitedSeen`, store `invited-seen`, per account; opening Invited marks what it shows), the bar's Calendar a dot
+  (`PlaceItem(dot =)`), the menu's Calendar row the number (`PlaceCounts.invitedNew`). Rows with no buttons (UI-78): a tap opens
+  the event; a co-host row swipes right Accept / left Decline = `EventsService.holdCohost` (held 8 s, `cohostHeld`, `undoCohost`,
+  `flushCohostHeld` on `Session.background()`, then the same answer as the banner; a refusal puts the row back with
+  `cohostRefused`), `CohostUndoBar`. **Ignore is the device's**: `CohostIgnored` (one StateFlow per app, prefs `cohost`) is read by
+  the banner and Invited; `CohostText.shown` filters. Words in `CohostText`. Not built: -list-byperson, home/today-cohost* (wait for
+  Xavier), events/cohost-dm, invite-page, invite-cohost*. Tests `CohostInviteTest` (core), `CohostBannerTest`, `CohostInvitesTest`
+  (app), `PushTest.anInvitationOpensTheEvent`, pictures `CohostShotsTest` (by hand).
 - The person asking's side (docs/join-requests.md §2, §4; the web's direct.ts / Join.tsx at chat 14e6efc): `/apply/status`'s
   `thread` → `WayIn.ApplyThread` (`threadOf` / `commentOf`, field by field, names only) on `Outcome.thread`; `WayInPending` shows
   it with `ApplyThreadView` (emoji counts, "N replies", "You" for mine, a reply box). A reply = `WayInApi.applyComment(text,

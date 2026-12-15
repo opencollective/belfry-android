@@ -12,17 +12,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.belfry.app.ui.cards.CohostIgnored
-import sh.belfry.app.ui.cards.CohostInvitesScreen
-import sh.belfry.app.ui.cards.CohostLines
 import sh.belfry.app.ui.nav.Routes
+import sh.belfry.app.ui.places.CalendarPlace
 import sh.belfry.app.ui.theme.BelfryTheme
 import sh.belfry.core.engine.Demo
 import sh.belfry.core.model.CohostInvite
 import sh.belfry.core.model.eventByLink
 
 /**
- * My pending invitations to co-host where people look (Events canvas v20 events/cohost-cal-two, -cal-many, -list, -list-swipe,
- * -list-undo, -list-open), in demo mode: the demo's belfry lists `demoCohostInvites`.
+ * Calendar's Invited (Events canvas v24 on Xavier's comment, 2026-12-15: events/cohost-cal-many, -list, -list-swipe, -list-undo,
+ * -list-open), in demo mode: the demo's belfry lists `demoCohostInvites`.
  */
 class CohostInvitesTest : DemoShots() {
     private val swap get() = world.eventByLink(Demo.SWAP_D)!!
@@ -35,52 +34,58 @@ class CohostInvitesTest : DemoShots() {
         runBlocking { session.events.refreshCohostInvites() }
     }
 
-    private fun show(content: @androidx.compose.runtime.Composable () -> Unit) {
-        compose.setContent { BelfryTheme { InDemo(content) } }
+    private fun calendar() {
+        compose.setContent { BelfryTheme { InDemo { CalendarPlace() } } }
         compose.waitForIdle()
     }
 
-    @Test fun oneOrTwoAreALineEachThatOpensTheEvent() {
+    private fun openInvited() {
+        compose.onNodeWithTag("calendar-tab-1").performClick()
+        compose.waitUntil(10_000) { !none("invited-list") }
+    }
+
+    @Test fun invitedShowsTheNumberUntilOpened() {
         invite(swap.d, repair.d)
-        show { CohostLines() }
-        compose.waitUntil(10_000) { !none("cohost-line-${swap.d}") }
-        assertTrue(!none("cohost-line-${repair.d}"))
-        assertTrue(none("cohost-many"))
-        assertTrue(compose.onAllNodesWithText("Sam invited you to co-host", useUnmergedTree = true).fetchSemanticsNodes().size == 2)
-        compose.onNodeWithTag("cohost-line-${swap.d}").performClick()
+        calendar()
+        // no line on top of Calendar any more: the number is on Invited
+        compose.waitUntil(10_000) { !none("calendar-invited-new") }
+        assertTrue(none("cohost-row-${swap.d}"))
+        openInvited()
+        compose.waitUntil(10_000) { none("calendar-invited-new") }
+        assertTrue(session.events.invitedSeen.value.contains("c:ci_0"))
+    }
+
+    @Test fun toCohostComesFirstAndARowOpensTheEvent() {
+        invite(swap.d, repair.d, plan.d)
+        calendar()
+        openInvited()
+        compose.onNodeWithText("To co-host · 3", useUnmergedTree = true).assertExists()
+        compose.onNode(hasTestTag("cohost-row-${swap.d}"), useUnmergedTree = true).performClick()
         assertEquals(Routes.event(swap.link), nav.went.last())
     }
 
-    @Test fun threeOrMoreAreOneLineOpeningTheList() {
-        invite(swap.d, repair.d, plan.d)
-        show { CohostLines() }
-        compose.waitUntil(10_000) { !none("cohost-many") }
-        compose.onNodeWithText("3 invitations to co-host", useUnmergedTree = true).assertExists()
-        assertTrue(none("cohost-line-${swap.d}"))
-        compose.onNodeWithTag("cohost-many").performClick()
-        assertEquals(Routes.COHOST_INVITES, nav.went.last())
-    }
-
-    @Test fun ignoredHereLeavesTheLineAndTheList() {
+    @Test fun ignoredHereLeavesInvited() {
         invite(swap.d, repair.d)
-        show { CohostLines() }
-        compose.waitUntil(10_000) { !none("cohost-line-${swap.d}") }
+        calendar()
+        openInvited()
+        compose.waitUntil(10_000) { !none("cohost-row-${swap.d}") }
         CohostIgnored.add(androidx.test.core.app.ApplicationProvider.getApplicationContext(), "ci_0")
-        compose.waitUntil(10_000) { none("cohost-line-${swap.d}") }
-        assertTrue(!none("cohost-line-${repair.d}"))
+        compose.waitUntil(10_000) { none("cohost-row-${swap.d}") }
+        assertTrue(!none("cohost-row-${repair.d}"))
         // nothing was answered: still the belfry's
         assertTrue(session.events.cohostInvites.value.any { it.d == swap.d })
     }
 
     @Test fun aSwipeRightAcceptsWithUndo() {
         invite(swap.d, repair.d, plan.d)
-        show { CohostInvitesScreen() }
+        calendar()
+        openInvited()
         compose.waitUntil(10_000) { !none("cohost-row-${swap.d}") }
-        val row = compose.onNode(hasTestTag("cohost-row-${swap.d}"), useUnmergedTree = true)
-        row.performTouchInput { swipeRight(startX = left + 10f, endX = right - 10f) }
+        compose.onNode(hasTestTag("cohost-row-${swap.d}"), useUnmergedTree = true).performTouchInput { swipeRight(startX = left + 10f, endX = right - 10f) }
         compose.waitUntil(5_000) { session.events.cohostHeld.value.any { it.d == swap.d } }
-        // at once: the row is gone, the Undo bar says what was chosen; nothing was sent
+        // at once: the row is gone, the section reads one less, the Undo bar says what was chosen; nothing was sent
         compose.waitUntil(5_000) { none("cohost-row-${swap.d}") }
+        compose.onNodeWithText("To co-host · 2", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("cohost-undo-bar").assertExists()
         compose.onNodeWithText("Co-host of ${swap.title}", useUnmergedTree = true).assertExists()
         assertTrue(session.me !in world.group(swap.groupId)!!.admins)
@@ -95,11 +100,5 @@ class CohostInvitesTest : DemoShots() {
         compose.waitUntil(10_000) { session.events.answeredCohost.value[swap.d] == "accepted" }
         compose.waitUntil(10_000) { session.me in world.group(swap.groupId)!!.admins }
         assertTrue(session.events.cohostInvites.value.none { it.d == swap.d })
-    }
-
-    @Test fun nothingWaitingSaysSo() {
-        show { CohostInvitesScreen() }
-        compose.waitUntil(10_000) { !none("cohost-none") }
-        compose.onNodeWithText("No invitations to co-host").assertExists()
     }
 }

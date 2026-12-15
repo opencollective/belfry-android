@@ -148,6 +148,26 @@ class EventsService internal constructor(private val s: Session) {
         return _cohostInvites.value
     }
 
+    // ---- what Invited showed me (its number counts the rest; the lead / Xavier 2026-12-15, events/cohost-cal-many) ----
+
+    private val _invitedSeen = MutableStateFlow(readInvitedSeen())
+    /** Invited's keys ([sh.belfry.core.model.InvitedNew]) already shown here: kept in this account's store. */
+    val invitedSeen: StateFlow<Set<String>> = _invitedSeen
+
+    private fun readInvitedSeen(): Set<String> = try {
+        (s.store.get(K_INVITED_SEEN)?.let { kotlinx.serialization.json.Json.parseToJsonElement(it) } as? kotlinx.serialization.json.JsonArray)
+            ?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { p -> p.isString }?.content }?.toSet() ?: emptySet()
+    } catch (e: Exception) { emptySet() }
+
+    /** Invited was opened showing KEYS: they no longer count as new. */
+    fun markInvitedSeen(keys: Collection<String>) {
+        val now = _invitedSeen.value
+        if (now.containsAll(keys)) return
+        val next = (now + keys).toList().takeLast(2000).toSet()
+        _invitedSeen.value = next
+        try { s.store.set(K_INVITED_SEEN, kotlinx.serialization.json.JsonArray(next.map { kotlinx.serialization.json.JsonPrimitive(it) }).toString()) } catch (e: Exception) { }
+    }
+
     // ---- a swipe on Invitations to co-host: held 8 s for Undo, then answered (events/cohost-list-swipe, -list-undo; as
     // Members' requests, UI-78) ----
 
@@ -525,5 +545,6 @@ class EventsService internal constructor(private val s: Session) {
     companion object {
         /** A ticket id for a new ticket type. */
         fun newTicketId(): String = Random.hex(3)
+        private const val K_INVITED_SEEN = "invited-seen"
     }
 }

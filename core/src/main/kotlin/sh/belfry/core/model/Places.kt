@@ -37,6 +37,23 @@ fun World.isMine(e: CalEvent): Boolean {
 /** A meeting I was asked to and haven't answered. */
 fun World.isInvited(e: CalEvent): Boolean = me in e.invited && myRsvp(e) == null && !isMine(e)
 
+/**
+ * Who invited me to E and when (Invited's rows, events/cohost-list): the oldest version of it that names me `invited`, by its
+ * signer; else the event's own (its maker, its created_at).
+ */
+fun World.invitedBy(e: CalEvent): Pair<String, Long> {
+    val v = e.versions.sortedBy { it.createdAt }.firstOrNull { ev -> ev.tags.any { it.size >= 4 && it[0] == "p" && it[1] == me && it[3] == "invited" } }
+    return if (v != null) v.pubkey to v.createdAt else e.creator to e.ev.createdAt
+}
+
+/** Calendar's Invited filter: what counts as new until Invited is opened (co-host invitations and event invitations together). */
+object InvitedNew {
+    fun cohostKey(p: PendingCohost) = "c:" + p.id
+    fun eventKey(e: CalEvent) = "e:" + e.coord
+    fun keys(cohost: List<PendingCohost>, events: List<CalEvent>): List<String> = cohost.map(::cohostKey) + events.map(::eventKey)
+    fun count(cohost: List<PendingCohost>, events: List<CalEvent>, seen: Set<String>): Int = keys(cohost, events).count { it !in seen }
+}
+
 /** Events I'm part of (or invited to) in the next 7 days. */
 fun World.comingUp(now: Long): List<CalEvent> {
     val until = dayOf(now).atStartOfDay(ctx.zone).toEpochSecond() + 8 * 86400

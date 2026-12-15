@@ -229,24 +229,23 @@ object CohostText {
     )
     const val FAILED = "That did not work. Try again."
 
-    // ---- the Calendar's line(s) and Invitations to co-host (Events canvas events/cohost-cal-two, -cal-many, -list, -list-swipe,
-    // -list-undo, -list-open) ----
-    /** One or two pending: a line each; three or more: one line with the count. */
-    const val LINES_MAX = 2
-    const val LIST_TITLE = "Invitations to co-host"
-    fun firstName(byName: String): String = byName.trim().substringBefore(' ').ifBlank { "A host" }
-    /** "Lina invited you to co-host" (a line of its own, the first name only). */
-    fun line(byName: String) = "${firstName(byName)} invited you to co-host"
-    /** "8 invitations to co-host". */
-    fun many(n: Int) = "$n invitations to co-host"
-    fun manyLabel(n: Int) = "${many(n)}. Open them"
-    /** What TalkBack says of a line or a row: "Lina Moreau invited you to co-host Repair café, Thu 17 Dec. Open the event". */
-    fun rowLabel(p: PendingCohost, day: String) = "${p.byName.ifBlank { "A host" }} invited you to co-host ${p.title.ifBlank { "an event" }}, $day. Open the event"
+    // ---- Calendar's Invited (Events canvas v24, Xavier 2026-12-15: events/cohost-cal-many, -list, -list-swipe, -list-undo,
+    // -list-open): "To co-host" first, then the event invitations, each soonest first ----
+    const val TO_COHOST = "To co-host"
+    const val INVITED = "Invited"
+    /** A section's head: "To co-host · 8". */
+    fun section(word: String, n: Int) = "$word · $n"
+    /** What TalkBack says of a row: "Repair café, Thu 17 Dec: Lina Moreau invited you to co-host. Open the event". */
+    fun rowLabel(p: PendingCohost, day: String) = "${listOf(p.title.ifBlank { "An event" }, day).filter { it.isNotBlank() }.joinToString(", ")}: ${p.byName.ifBlank { "A host" }} invited you to co-host. Open the event"
+    /** An event invitation's row: "Solstice walk, Mon 21 Dec: Emma Lind invited you. Open the event". */
+    fun invitedLabel(title: String, day: String, byName: String) = "${listOf(title.ifBlank { "An event" }, day).filter { it.isNotBlank() }.joinToString(", ")}: ${byName.ifBlank { "Someone" }} invited you. Open the event"
+    /** The Invited filter's number (new since Invited was last opened). */
+    fun newLabel(n: Int) = "$n new"
     /** The Undo bar's line after a swipe: "Co-host of Repair café" / "Declined Repair café". */
     fun undoLine(title: String, accept: Boolean) = (if (accept) "Co-host of " else "Declined ") + title.ifBlank { "the event" }
     fun acceptLabel(title: String) = "Accept: co-host ${title.ifBlank { "the event" }}"
     fun declineLabel(title: String) = "Decline: don't co-host ${title.ifBlank { "the event" }}"
-    const val NONE = "No invitations to co-host"
+    const val NONE = "No invitations waiting"
 
     /** What the line and the list show: the pending ones, without those ignored on this device, soonest event first. */
     fun shown(list: List<PendingCohost>, ignored: Set<String>): List<PendingCohost> = list.filter { it.id !in ignored }.sortedBy { it.start }

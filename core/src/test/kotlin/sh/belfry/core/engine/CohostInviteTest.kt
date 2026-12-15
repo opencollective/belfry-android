@@ -157,7 +157,23 @@ class CohostInviteTest {
         fun p(id: String, d: String, start: Long) = PendingCohost(id, d, d, "x", start, "Sam", null, null, 1)
         val list = listOf(p("b", "bbbbbb", 20), p("a", "aaaaaa", 10), p("c", "cccccc", 5))
         assertEquals(listOf("c", "a"), CohostText.shown(list, setOf("b")).map { it.id })
-        assertEquals("Lina invited you to co-host", CohostText.line("Lina Moreau"))
-        assertEquals("8 invitations to co-host", CohostText.many(8))
+        assertEquals("To co-host · 8", CohostText.section(CohostText.TO_COHOST, 8))
+        assertEquals("Repair café, Thu 17 Dec: Lina Moreau invited you to co-host. Open the event",
+            CohostText.rowLabel(PendingCohost("x", "aaaaaa", "aaaaaa", "Repair café", 1, "Lina Moreau", null, null, 1), "Thu 17 Dec"))
+    }
+
+    /** Invited's number (events/cohost-cal-many): co-host and event invitations not shown yet; opening Invited marks them, kept in the store. */
+    @Test
+    fun invitedCountsWhatWasNotShown() {
+        val s = demo()
+        val e = s.world.value.eventByLink(Demo.SWAP_D)!!
+        val p = PendingCohost("ci_9", "k3x9qa", "k3x9qa", "Garden day", 1, "Sam", null, null, 1)
+        assertEquals(2, sh.belfry.core.model.InvitedNew.count(listOf(p), listOf(e), s.events.invitedSeen.value))
+        s.events.markInvitedSeen(sh.belfry.core.model.InvitedNew.keys(listOf(p), listOf(e)))
+        assertEquals(0, sh.belfry.core.model.InvitedNew.count(listOf(p), listOf(e), s.events.invitedSeen.value))
+        // a new one counts again
+        val q = p.copy(id = "ci_10", d = "q1w2e3")
+        assertEquals(1, sh.belfry.core.model.InvitedNew.count(listOf(p, q), listOf(e), s.events.invitedSeen.value))
+        assertTrue(s.store.get("invited-seen")!!.contains("c:ci_9"))
     }
 }

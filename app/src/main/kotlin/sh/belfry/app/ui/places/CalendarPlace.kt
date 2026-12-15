@@ -73,11 +73,12 @@ fun CalendarPlace(onMenu: (() -> Unit)? = null, menuBadge: Int = 0) {
     val remote by session.members.publicEvents.collectAsState()
     if (guest) LaunchedEffect(session) { try { session.members.refreshPublicEvents() } catch (e: Exception) { } }
     val list = lists[tab.coerceIn(0, lists.size - 1)]
+    val invitedNew = sh.belfry.app.ui.cards.rememberInvitedNew()
     val events = world.calendarList(list, now, remote.map { it.toCalEvent(world.ctx.zone, world.me) })
     // SPEC 19.92: every version of what is listed, by #d (once each per session)
     val listed = events.filter { !it.remote && it.isNew }.map { it.d }
     LaunchedEffect(listed) { session.events.askVersions(listed) }
-    // my pending invitations to co-host (events/cohost-cal-two, -cal-many): asked again each time Calendar opens
+    // my pending invitations to co-host (Invited, events/cohost-list): asked again each time Calendar opens
     if (!guest) LaunchedEffect(session) { try { session.events.refreshCohostInvites() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { } }
     Column(Modifier.fillMaxSize().background(c.bg).testTag("calendar")) {
         TopBar(
@@ -87,15 +88,28 @@ fun CalendarPlace(onMenu: (() -> Unit)? = null, menuBadge: Int = 0) {
             navigation = if (onMenu != null) ({ IconAction(BelfryIcons.Menu, "Menu", onMenu, badge = menuBadge) }) else null,
             actions = { if (!guest) IconAction(BelfryIcons.Plus, "New", { adding = true }, Modifier.testTag("calendar-add")) },
         )
-        // one line per pending invitation to co-host, or one for three and more, above everything else (events/cohost-cal-*)
-        if (!guest) sh.belfry.app.ui.cards.CohostLines()
         if (lists.size > 1) {
             PrimaryTabRow(selectedTabIndex = tab, containerColor = c.bg, contentColor = c.text) {
                 lists.forEachIndexed { i, l ->
-                    Tab(selected = tab == i, onClick = { tab = i }, text = { Text(l.title, fontSize = 15.sp) }, selectedContentColor = c.text, unselectedContentColor = c.muted, modifier = Modifier.testTag("calendar-tab-$i"))
+                    // Invited's number: invitations not shown yet, co-host and event ones together (events/cohost-cal-many)
+                    val fresh = if (l == CalendarList.INVITED) invitedNew else 0
+                    Tab(
+                        selected = tab == i, onClick = { tab = i }, selectedContentColor = c.text, unselectedContentColor = c.muted, modifier = Modifier.testTag("calendar-tab-$i"),
+                        text = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(l.title, fontSize = 15.sp)
+                                if (fresh > 0) {
+                                    Spacer(Modifier.width(6.dp))
+                                    sh.belfry.app.ui.kit.CountBadge(fresh, Modifier.testTag("calendar-invited-new"))
+                                }
+                            }
+                        },
+                    )
                 }
             }
         }
+        // Invited (events/cohost-list): "To co-host", then the event invitations; no week
+        if (list == CalendarList.INVITED) sh.belfry.app.ui.cards.InvitedList(events, Modifier.weight(1f)) else {
         // events/calendar: the week, a day picked (today first), then that day and what comes later
         val today = world.dayOf(now)
         var picked by rememberSaveable { mutableStateOf(today.toEpochDay()) }
@@ -141,6 +155,7 @@ fun CalendarPlace(onMenu: (() -> Unit)? = null, menuBadge: Int = 0) {
                     Spacer(Modifier.height(24.dp))
                 }
             }
+        }
         }
     }
     if (accounts) AccountsSheet(onDismiss = { accounts = false }, go = nav::go)

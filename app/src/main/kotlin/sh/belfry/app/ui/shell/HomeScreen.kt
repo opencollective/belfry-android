@@ -218,7 +218,8 @@ private fun PlacesBar(shell: ShellState, guest: Boolean, counts: PlaceCounts) {
     )
     NavigationBar(containerColor = c.bg, contentColor = c.text, tonalElevation = 0.dp, modifier = Modifier.testTag("places-bar")) {
         PlaceItem(shell, ShellState.Place.HOME, PlaceNames.TODAY, Icons.Outlined.WbSunny, Icons.Filled.WbSunny, 0, colors)
-        PlaceItem(shell, ShellState.Place.CALENDAR, PlaceNames.CALENDAR, Icons.Outlined.CalendarMonth, Icons.Filled.CalendarMonth, 0, colors)
+        // a dot while Invited has something not seen yet (events/cohost-cal-many)
+        PlaceItem(shell, ShellState.Place.CALENDAR, PlaceNames.CALENDAR, Icons.Outlined.CalendarMonth, Icons.Filled.CalendarMonth, 0, colors, dot = counts.invitedNew > 0)
         if (!guest) {
             PlaceItem(shell, ShellState.Place.MESSAGES, PlaceNames.MESSAGES, Icons.Outlined.ChatBubbleOutline, Icons.Filled.ChatBubble, counts.dmConvs, colors)
             PlaceItem(shell, ShellState.Place.GROUPS, PlaceNames.GROUPS, Icons.Outlined.Groups, Icons.Filled.Groups, counts.groups, colors)
@@ -230,7 +231,7 @@ private fun PlacesBar(shell: ShellState, guest: Boolean, counts: PlaceCounts) {
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.PlaceItem(
     shell: ShellState, place: ShellState.Place, label: String, icon: ImageVector, selectedIcon: ImageVector, badge: Int,
-    colors: androidx.compose.material3.NavigationBarItemColors,
+    colors: androidx.compose.material3.NavigationBarItemColors, dot: Boolean = false,
 ) {
     val on = shell.place == place
     NavigationBarItem(
@@ -238,7 +239,11 @@ private fun androidx.compose.foundation.layout.RowScope.PlaceItem(
         onClick = { if (place == ShellState.Place.TOWN) shell.townTapped() else shell.place = place },
         icon = {
             // a count, not a dot: colour alone says nothing on an e-ink screen
-            BadgedBox(badge = { if (badge > 0) Badge(containerColor = Belfry.colors.badge, contentColor = Belfry.colors.onBadge) { Text(if (badge > 99) "99+" else badge.toString()) } }) {
+            // Calendar's dot (Xavier 2026-12-15): a filled shape, visible on e-ink too
+            BadgedBox(badge = {
+                if (badge > 0) Badge(containerColor = Belfry.colors.badge, contentColor = Belfry.colors.onBadge) { Text(if (badge > 99) "99+" else badge.toString()) }
+                else if (dot) Badge(containerColor = Belfry.colors.badge, modifier = Modifier.testTag("place-dot-" + place.name.lowercase()))
+            }) {
                 Icon(if (on) selectedIcon else icon, contentDescription = null)
             }
         },

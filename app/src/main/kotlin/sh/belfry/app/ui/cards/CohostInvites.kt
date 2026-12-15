@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -43,21 +42,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import sh.belfry.app.ui.kit.Avatar
-import sh.belfry.app.ui.kit.AvatarStack
-import sh.belfry.app.ui.kit.BackButton
 import sh.belfry.app.ui.kit.BelfryIcons
-import sh.belfry.app.ui.kit.CountBadge
 import sh.belfry.app.ui.kit.Face
 import sh.belfry.app.ui.kit.Hairline
 import sh.belfry.app.ui.kit.SwipeAct
 import sh.belfry.app.ui.kit.SwipeRow
-import sh.belfry.app.ui.kit.TopBar
 import sh.belfry.app.ui.nav.LocalNav
 import sh.belfry.app.ui.nav.LocalSession
 import sh.belfry.app.ui.nav.LocalWorld
 import sh.belfry.app.ui.nav.Routes
 import sh.belfry.app.ui.theme.Belfry
+import sh.belfry.app.ui.chat.face
+import sh.belfry.core.model.CalEvent
+import sh.belfry.core.model.CalendarList
 import sh.belfry.core.model.CohostText
+import sh.belfry.core.model.InvitedNew
+import sh.belfry.core.model.calendarList
+import sh.belfry.core.model.invitedBy
 import sh.belfry.core.model.PendingCohost
 import sh.belfry.core.model.RequestText
 import sh.belfry.core.model.Requests
@@ -67,8 +68,8 @@ import java.time.Instant
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-// My pending invitations to co-host where people look (Events canvas v20: events/cohost-cal-two, -cal-many, -list,
-// -list-swipe, -list-undo, -list-open; the lead's go 2026-12-15). The list is core's `EventsService.cohostInvites`
+// My pending invitations where people look: Calendar's Invited (Events canvas v24 on Xavier's comment, 2026-12-15:
+// events/cohost-cal-many, -list, -list-swipe, -list-undo, -list-open). The list is core's `EventsService.cohostInvites`
 // (GET /me/cohost-invites); Ignore is this device's (`CohostIgnored`, one state with the event's banner).
 
 private val ACCEPT_GREEN = Color(0xFF2E9E4F)
@@ -91,85 +92,87 @@ internal fun cohostDay(world: World, p: PendingCohost): String =
 
 private fun PendingCohost.face(): Face = Face(bySlug ?: byName.ifBlank { d }, byName.ifBlank { "?" }, byPicture)
 
-/**
- * The top of Calendar (events/cohost-cal-two, -cal-many): one or two pending invitations are a line each (the inviter's
- * picture, "Lina invited you to co-host", the event and its day; a tap opens the event with its banner); three or more are
- * one line "8 invitations to co-host" with the inviters' pictures and the count, opening Invitations to co-host. Nothing at
- * zero. The same row as Members' "N pending requests".
- */
+/** The number on Invited (and Calendar's dot): co-host and event invitations not shown here yet (events/cohost-cal-many). */
 @Composable
-fun CohostLines() {
-    val list = rememberShownCohost()
-    if (list.isEmpty()) return
-    val c = Belfry.colors
-    val nav = LocalNav.current
+fun rememberInvitedNew(): Int {
     val world = LocalWorld.current
-    Column(Modifier.fillMaxWidth().testTag("cohost-lines")) {
-        if (list.size <= CohostText.LINES_MAX) {
-            for (p in list) {
-                val day = cohostDay(world, p)
-                val label = CohostText.rowLabel(p, day)
-                Row(
-                    Modifier.fillMaxWidth().clickable(role = Role.Button) { nav.go(Routes.event(p.link)) }
-                        .semantics(mergeDescendants = true) { contentDescription = label }
-                        .padding(horizontal = 16.dp, vertical = 10.dp).testTag("cohost-line-${p.d}"),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Avatar(p.face(), size = 36.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(CohostText.line(p.byName), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(listOf(p.title, day).filter { it.isNotBlank() }.joinToString(" · "), fontSize = 14.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Icon(BelfryIcons.Chevron, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
-                }
-                Hairline()
-            }
-        } else {
-            val n = list.size
-            val label = CohostText.manyLabel(n)
-            Row(
-                Modifier.fillMaxWidth().clickable(role = Role.Button) { nav.go(Routes.COHOST_INVITES) }
-                    .semantics(mergeDescendants = true) { contentDescription = label }
-                    .padding(horizontal = 16.dp, vertical = 14.dp).testTag("cohost-many"),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AvatarStack(list.distinctBy { it.byName }.map { it.face() }, size = 24.dp, max = 3)
-                Spacer(Modifier.width(10.dp))
-                Text(CohostText.many(n), fontSize = 16.sp, color = c.text, modifier = Modifier.weight(1f))
-                CountBadge(n)
-                Spacer(Modifier.width(6.dp))
-                Icon(BelfryIcons.Chevron, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
-            }
-            Hairline()
-        }
+    val session = LocalSession.current
+    val cohost = rememberShownCohost()
+    val seen by session.events.invitedSeen.collectAsState()
+    val nowH = session.now() / 3600
+    return remember(world, cohost, seen, nowH) {
+        if (world.amGuest) 0 else InvitedNew.count(cohost, world.calendarList(CalendarList.INVITED, session.now()), seen)
     }
 }
 
 /**
- * Invitations to co-host (events/cohost-list; route [Routes.COHOST_INVITES]): soonest first, one row per event (date chip,
- * title, who invited and when). No buttons (UI-78): a tap opens the event with its banner; swipe right = Accept (green), left
- * = Decline (red), the row leaves at once and Undo stays 8 s before anything is sent; a long press gives both.
+ * Calendar's Invited (Events canvas v24, Xavier 2026-12-15: events/cohost-list, -list-swipe, -list-undo, -list-open): "To co-host"
+ * first, then the event invitations, each soonest first; one row per event (date chip, title, who invited, when), no buttons
+ * (UI-78): a tap opens the event (a co-host one with its banner). A co-host row swipes: right = Accept, left = Decline, the row
+ * leaves at once and Undo stays 8 s before anything is sent; a long press gives both. Shown = no longer new.
  */
 @Composable
-fun CohostInvitesScreen() {
+fun InvitedList(events: List<CalEvent>, modifier: Modifier = Modifier) {
     val c = Belfry.colors
     val session = LocalSession.current
-    val nav = LocalNav.current
     val world = LocalWorld.current
-    val list = rememberShownCohost()
-    LaunchedEffect(Unit) {
-        try { session.events.refreshCohostInvites() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { }
-    }
-    Column(Modifier.fillMaxSize().background(c.bg).testTag("cohost-list")) {
-        TopBar(CohostText.LIST_TITLE, subtitle = world.ctx.communityName.ifEmpty { session.community.name }, navigation = { BackButton { nav.back() } })
+    val nav = LocalNav.current
+    val cohost = rememberShownCohost()
+    val keys = remember(cohost, events) { InvitedNew.keys(cohost, events) }
+    LaunchedEffect(keys) { session.events.markInvitedSeen(keys) }
+    Column(modifier.fillMaxWidth().testTag("invited-list")) {
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-            if (list.isEmpty()) item(key = "<none>") {
-                Text(CohostText.NONE, fontSize = 15.sp, color = c.muted, modifier = Modifier.padding(16.dp).testTag("cohost-none"))
+            if (cohost.isEmpty() && events.isEmpty()) item(key = "<none>") {
+                Text(CohostText.NONE, fontSize = 15.sp, color = c.muted, modifier = Modifier.padding(16.dp).testTag("invited-none"))
             }
-            items(list, key = { it.d }) { p -> CohostRow(p) }
+            if (cohost.isNotEmpty()) {
+                item(key = "<cohost>") { SectionHead(CohostText.section(CohostText.TO_COHOST, cohost.size), "invited-cohost-head") }
+                items(cohost, key = { "c:" + it.d }) { p -> CohostRow(p) }
+            }
+            if (events.isNotEmpty()) {
+                item(key = "<events>") { SectionHead(CohostText.section(CohostText.INVITED, events.size), "invited-events-head") }
+                items(events.sortedBy { it.start }, key = { "e:" + it.coord }) { e -> InvitedEventRow(world, e) { nav.go(Routes.event(if (e.remote) e.link else e.coord)) } }
+            }
         }
         CohostUndoBar(Modifier.navigationBarsPadding())
+    }
+}
+
+@Composable
+private fun SectionHead(text: String, tag: String) {
+    val c = Belfry.colors
+    Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.muted, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp).testTag(tag))
+}
+
+/** An event invitation (EV-4): the same row as a co-host one, no swipe (answering is the event's). */
+@Composable
+private fun InvitedEventRow(world: World, e: CalEvent, onOpen: () -> Unit) {
+    val c = Belfry.colors
+    val session = LocalSession.current
+    val (by, at) = remember(world, e) { world.invitedBy(e) }
+    val face = world.face(by)
+    val day = if (e.start <= 0) "" else DAY.format(Instant.ofEpochSecond(e.start).atZone(world.ctx.zone))
+    val label = CohostText.invitedLabel(e.title, day, face.name)
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen).semantics(mergeDescendants = true) { contentDescription = label }
+                .padding(horizontal = 16.dp, vertical = 10.dp).testTag("invited-row-${e.d}"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            DateChip(world, e.start)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(e.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                    Avatar(face, size = 20.dp)
+                    Spacer(Modifier.width(6.dp))
+                    val ago = if (at > 0) " · " + WhoReacted.ago(at, session.now(), world.ctx.zone) else ""
+                    Text(face.name + ago, fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Icon(BelfryIcons.Chevron, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
+        }
+        Hairline(Modifier.padding(start = 16.dp))
     }
 }
 
@@ -191,7 +194,7 @@ private fun CohostRow(p: PendingCohost) {
         ) { _ ->
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    DateChip(world, p)
+                    DateChip(world, p.start)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(p.title.ifBlank { "Event" }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -213,14 +216,14 @@ private fun CohostRow(p: PendingCohost) {
 
 /** "Dec / 17": the event's month and day (none when the belfry gave no start). */
 @Composable
-private fun DateChip(world: World, p: PendingCohost) {
+private fun DateChip(world: World, start: Long) {
     val c = Belfry.colors
     Column(
         Modifier.width(44.dp).clip(RoundedCornerShape(10.dp)).background(c.surface2).padding(vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        if (p.start > 0) {
-            val at = Instant.ofEpochSecond(p.start).atZone(world.ctx.zone)
+        if (start > 0) {
+            val at = Instant.ofEpochSecond(start).atZone(world.ctx.zone)
             Text(MONTH.format(at), fontSize = 12.sp, color = c.muted, textAlign = TextAlign.Center)
             Text(at.dayOfMonth.toString(), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.text, textAlign = TextAlign.Center)
         } else Text("–", fontSize = 18.sp, color = c.muted)
