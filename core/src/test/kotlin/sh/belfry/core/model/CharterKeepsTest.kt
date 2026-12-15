@@ -42,7 +42,7 @@ class CharterKeepsTest {
         val benR = react(ben, 200)
         val cleoPlus = react(cleo, 201, "+", k = null) // NIP-25's "+" agrees too; `k` may be missing
         val list = Charter.parse(listOf(rule, benR, cleoPlus, react(admin, 202, "❤️")), setOf(admin))
-        assertEquals("👍 and + tick; another emoji doesn't", setOf(ben, cleo), list[0].agreed.keys)
+        assertEquals(setOf(ben, cleo), list[0].agreed.keys, "👍 and + tick; another emoji doesn't")
         assertEquals(200L, list[0].agreed[ben])
 
         // taken back by its author: not agreed; a deletion by someone else changes nothing
