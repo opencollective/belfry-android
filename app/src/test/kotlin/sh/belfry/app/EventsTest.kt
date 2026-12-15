@@ -166,16 +166,21 @@ class EventsTest : DemoShots() {
         val e = repair
         val t = world.tickets(e).single()
         val before = mine(9021)
+        val apps = session.events.applications
         compose.setContent { BelfryTheme { InDemo { TakeSheet(e, listOf(t), world.eventPeople(e), t, {}, {}) } } }
         field("take-answer").performTextInput("I can fix lamps.")
         tap("take-submit")
         tap("take-submit")
         tap("take-submit")
-        compose.waitUntil(10_000) { mine(9021) > before }
+        compose.waitUntil(10_000) { apps.demo.values.any { it.pubkey == session.me && it.eventD == e.d } }
         settle()
-        assertEquals("one tap, one application", before + 1, mine(9021))
-        val sent = world.all.last { it.kind == 9021 && it.pubkey == session.me }
-        assertTrue(sent.tags.contains(listOf("ticket", t.d)) && sent.tags.contains(listOf("h", e.groupId)))
+        // EV-77 (the lead 2026-12-15): the application goes to the belfry with its answer; nothing in the event's chat
+        val mineAt = apps.demo.values.filter { it.pubkey == session.me && it.eventD == e.d }
+        assertEquals("one tap, one application", 1, mineAt.size)
+        assertEquals("I can fix lamps.", mineAt[0].answer)
+        assertEquals(t.d, mineAt[0].ticketD)
+        assertEquals("no 9021 of mine", before, mine(9021))
+        assertEquals(sh.belfry.core.model.AppState.PENDING, apps.mineFor(e.d)?.state)
     }
 
     @Test
@@ -183,8 +188,10 @@ class EventsTest : DemoShots() {
         started()
         val e = repair
         val sam = Demo.sam.pubkey
-        fun decisions() = mine(9000) { it.tags.any { t -> t.size >= 2 && t[0] == "p" && t[1] == sam } } + mine(9001) { it.tags.any { t -> t.size >= 2 && t[0] == "p" && t[1] == sam } }
+        fun forSam(k: Int) = world.all.count { it.kind == k && it.tags.any { t -> t.size >= 2 && t[0] == "p" && t[1] == sam } }
+        fun decisions() = forSam(9000) + forSam(9001)
         val before = decisions()
+        val mine9000 = mine(9000)
         compose.setContent { BelfryTheme { InDemo { GuestListSheet(repair) {} } } }
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("approve-" + sam.take(8)).fetchSemanticsNodes().isNotEmpty() }
         tap("approve-" + sam.take(8))
@@ -193,7 +200,9 @@ class EventsTest : DemoShots() {
         compose.waitUntil(10_000) { world.eventPeople(world.calendar.first { it.d == Demo.REPAIR_D }).holders.containsKey(sam) }
         settle()
         assertEquals("one tap, one decision", before + 1, decisions())
-        val admitted = world.all.last { it.kind == 9000 && it.pubkey == session.me }
+        // through the belfry (POST /decide; the demo's belfry signs it), never my own 9000
+        assertEquals("no 9000 of mine", mine9000, mine(9000))
+        val admitted = world.all.last { it.kind == 9000 && it.tags.any { t -> t.size >= 2 && t[0] == "p" && t[1] == sam } }
         assertTrue(admitted.tags.contains(listOf("ticket", "${Demo.REPAIR_D}:app")))
     }
 

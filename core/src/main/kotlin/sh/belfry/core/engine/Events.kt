@@ -383,27 +383,20 @@ class EventsService internal constructor(private val s: Session) {
         fetch(e.link, force = true)
     }
 
+    /** Applications kept at the belfry: mine, the hosts' lists, the threads (docs/event-applications.md). */
+    val applications: EventApplicationsService by lazy { EventApplicationsService(s) }
+
     /**
-     * Apply (or join the waitlist): a member sends the 9021 to the group; a guest signs it and the
-     * belfry hands it in (the relay takes it from people who are not members, zooid patch 0004).
+     * Apply (or join the waitlist: the belfry decides it when the ticket is full) with the answer itself, through the
+     * belfry for everyone (EV-77; the lead 2026-12-15: no more self-published 9021s). The belfry records it for the hosts
+     * only; the event's chat sees nothing. WAITLIST is what the screen offered; the belfry says which it was.
      */
+    @Suppress("UNUSED_PARAMETER")
     suspend fun apply(e: CalEvent, t: Ticket, answer: String, waitlist: Boolean) {
-        // asked already (a second tap): nothing to send again
-        val now = world.calendar.firstOrNull { it.coord == e.coord } ?: e
-        if (world.eventPeople(now).applications.any { it.pubkey == s.me && it.ticket == t.d }) return
-        val draft = EventActions.apply(e, t, answer.trim(), waitlist)
-        if (!amGuest && !e.remote) {
-            s.send(draft)
-            return
-        }
-        val request = try {
-            s.signer.sign(EventTemplate(draft.kind, draft.content, draft.tags, s.now()))
-        } catch (x: Exception) {
-            throw ActionException("signer", "Your signer did not answer. Check your connection and try again.")
-        }
-        if (!s.localOnly) api { it.apply(e.d, t.d, request) }
-        s.addLocal(listOf(request))
+        if (s.localOnly) { applications.apply(e, t.d, answer.trim()); return }
+        applications.apply(e, t.d, answer.trim())
         forget(e)
+        try { fetch(e.link, force = true) } catch (x: Exception) { }
     }
 
     suspend fun withdraw(e: CalEvent) {
@@ -411,16 +404,21 @@ class EventsService internal constructor(private val s: Session) {
     }
 
     /**
-     * A host approves an application (the ticket: a 9000 with `ticket`) or declines it. A guest
-     * co-host can't moderate on the relay: the belfry does it for them (POST /events/<d>/decide).
+     * A host approves or declines an application of the older kind (a 9021 in the event's group, `earlier`): through the
+     * belfry like every decision (`POST /events/<d>/decide {pubkey}`; the lead 2026-12-15), never the host's own 9000 /
+     * 9001, so a priced ticket goes through its checkout and the belfry's record moves. The demo's belfry writes the
+     * groups key's 9000 / 9001.
      */
+    @Suppress("UNUSED_PARAMETER")
     suspend fun decide(e: CalEvent, pubkey: String, approve: Boolean, ticketD: String? = null, application: Event? = null) {
-        if (amGuest && !s.localOnly) {
-            api { it.decide(e.d, pubkey, approve, ticketD) }
+        if (s.localOnly) {
+            s.checkWrite()
+            val paid = world.tickets(e).firstOrNull { it.d == ticketD }?.cost?.priced == true
+            val d = EventActions.decide(e, pubkey, approve, ticketD, application, paid)
+            s.demoAddEvents(listOf(Demo.relay.signNow(EventTemplate(d.kind, d.content, d.tags + listOf(listOf("by", s.me)), s.now()))))
             return
         }
-        val paid = world.tickets(e).firstOrNull { it.d == ticketD }?.cost?.priced == true
-        s.send(EventActions.decide(e, pubkey, approve, ticketD, application, paid))
+        api { it.decide(e.d, pubkey, approve, ticketD) }
     }
 
     suspend fun addCoHost(e: CalEvent, pubkey: String) {

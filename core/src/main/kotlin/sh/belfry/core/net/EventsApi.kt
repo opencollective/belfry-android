@@ -113,6 +113,93 @@ class EventsApi(private val api: BelfryApi, private val signer: Signer) {
         return sh.belfry.core.model.PendingCohost.list(body)
     }
 
+    /**
+     * Apply with the answer itself (docs/event-applications.md §3, EV-77): the belfry records the application for the
+     * hosts; nothing is published in the event's group. Returns the application's id (null from an older belfry).
+     * An older belfry answers a member 409 `publish_yourself`: the caller sends the 9021 as before.
+     */
+    suspend fun applyAnswer(d: String, ticket: String, answer: String, clientId: String): String? {
+        val (status, body) = api.signedFetch(signer, "$base/$d/apply", "POST", buildJsonObject {
+            put("ticket", JsonPrimitive(ticket))
+            put("answer", JsonPrimitive(answer.take(sh.belfry.core.model.EventApps.MAX_ANSWER)))
+            put("client_id", JsonPrimitive(clientId))
+            DeviceModel.into(this)
+        })
+        if (status !in 200..299) fail(status, body, "Your application did not go through. Try again.")
+        return body?.s("application")?.takeIf(sh.belfry.core.model.EventApps::isId)
+    }
+
+    private fun appFail(status: Int, body: JsonObject?): Nothing =
+        fail(status, body, sh.belfry.core.model.EventApps.FAILED, sh.belfry.core.model.EventApps.ERRORS)
+
+    /** Every application of mine (`GET /me/applications`), newest activity first. An older belfry (404): none. */
+    suspend fun myApplications(): List<sh.belfry.core.model.EventApplicationRecord> {
+        val (status, body) = api.signedFetch(signer, api.community.apiBase + "/me/applications")
+        if (status == 404) return emptyList()
+        if (status !in 200..299) appFail(status, body)
+        return sh.belfry.core.model.EventApps.list(body)
+    }
+
+    /** My application to the event at LINK with its thread; null when I have none (404 `none`). */
+    suspend fun myApplication(link: String): sh.belfry.core.model.EventApplicationRecord? {
+        val (status, body) = api.signedFetch(signer, "$base/${encodeURIComponent(link)}/application")
+        if (status == 404 && body?.s("error") == "none") return null
+        if (status !in 200..299) appFail(status, body)
+        return sh.belfry.core.model.EventApps.parse(body)
+    }
+
+    /** The hosts' list of the event at LINK (records only; the old 9021s are read on the relay). */
+    suspend fun applications(link: String): List<sh.belfry.core.model.EventApplicationRecord> {
+        val (status, body) = api.signedFetch(signer, "$base/${encodeURIComponent(link)}/applications")
+        if (status !in 200..299) appFail(status, body)
+        return sh.belfry.core.model.EventApps.list(body)
+    }
+
+    /** One application with its thread, as a host reads it (with the applicant's key). */
+    suspend fun application(link: String, id: String): sh.belfry.core.model.EventApplicationRecord? {
+        val (status, body) = api.signedFetch(signer, "$base/${encodeURIComponent(link)}/applications/${encodeURIComponent(id)}")
+        if (status !in 200..299) appFail(status, body)
+        return sh.belfry.core.model.EventApps.parse(body)
+    }
+
+    /** ID null: as the applicant (my own application); else as a host. */
+    private fun appPath(link: String, id: String?): String =
+        "$base/${encodeURIComponent(link)}/" + if (id == null) "application" else "applications/${encodeURIComponent(id)}"
+
+    /** A comment on an application's thread. Returns the comment as the belfry recorded it. */
+    suspend fun comment(link: String, id: String?, text: String, clientId: String): sh.belfry.core.model.AppComment? {
+        val (status, body) = api.signedFetch(signer, appPath(link, id) + "/comments", "POST", buildJsonObject {
+            put("text", JsonPrimitive(text))
+            put("client_id", JsonPrimitive(clientId))
+        })
+        if (status !in 200..299) appFail(status, body)
+        return sh.belfry.core.model.EventApps.comment(body?.get("comment").obj())
+    }
+
+    /** A reaction on the application (COMMENT null) or one of its comments; REMOVE takes mine back. Returns the new counts. */
+    suspend fun react(link: String, id: String?, emoji: String, comment: String?, remove: Boolean, clientId: String): List<sh.belfry.core.model.AppReaction> {
+        val (status, body) = api.signedFetch(signer, appPath(link, id) + "/react", "POST", buildJsonObject {
+            put("emoji", JsonPrimitive(emoji))
+            if (comment != null) put("comment", JsonPrimitive(comment))
+            if (remove) put("remove", JsonPrimitive(true))
+            put("client_id", JsonPrimitive(clientId))
+        })
+        if (status !in 200..299) appFail(status, body)
+        return sh.belfry.core.model.EventApps.reactions(body?.get("reactions"))
+    }
+
+    /** A host decides an application by its id (the account's own key). PAID: admitted at once, paid elsewhere. Returns the new state. */
+    suspend fun decideApplication(d: String, id: String, approve: Boolean, paid: Boolean, clientId: String): sh.belfry.core.model.AppState? {
+        val (status, body) = api.signedFetch(signer, "$base/$d/decide", "POST", buildJsonObject {
+            put("application", JsonPrimitive(id))
+            put("action", JsonPrimitive(if (approve) "approve" else "decline"))
+            if (paid) put("paid", JsonPrimitive(true))
+            put("client_id", JsonPrimitive(clientId))
+        })
+        if (status !in 200..299) appFail(status, body)
+        return sh.belfry.core.model.AppState.of(body?.s("state")) ?: if (approve) null else sh.belfry.core.model.AppState.DECLINED
+    }
+
     /** A host who can't moderate on the relay (a guest co-host): the belfry approves or declines for them. */
     suspend fun decide(d: String, pubkey: String, approve: Boolean, ticket: String?) {
         val (status, body) = api.signedFetch(signer, "$base/$d/decide", "POST", buildJsonObject {

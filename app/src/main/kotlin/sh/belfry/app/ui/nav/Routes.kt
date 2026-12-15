@@ -140,6 +140,13 @@ object Routes {
     /** Checking people in at an event (hosts, co-hosts, Door). */
     const val CHECK_IN = "check-in/{coord}"
     fun checkIn(coord: String) = "check-in/${enc(coord)}"
+    /** An event's applications, for its hosts (docs/event-applications.md). */
+    const val EVENT_APPLICATIONS = "event-applications/{coord}"
+    fun eventApplications(coord: String) = "event-applications/${enc(coord)}"
+    /** One application's thread; id "mine" = my own application to the event. */
+    const val EVENT_APPLICATION = "event-application/{coord}/{id}"
+    fun eventApplication(coord: String, id: String) = "event-application/${enc(coord)}/${enc(id)}"
+    fun myApplication(coord: String) = eventApplication(coord, "mine")
     const val EDIT_EVENT = "edit-event/{coord}"
     fun editEvent(coord: String) = "edit-event/${enc(coord)}"
     /** [createEvent] from All events: no channel (from a channel's ＋, the event's URL goes into its composer). */
