@@ -73,7 +73,7 @@ class PictureRowTest : DemoShots() {
         }
         compose.waitForIdle()
         val column = compose.onNodeWithTag("column").getUnclippedBoundsInRoot()
-        val shown = compose.onNodeWithTag("picture-row-viewport", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val shown = compose.onNodeWithTag("picture-row", useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertEquals("starts with the column", column.left.value, shown.left.value, 0.6f)
         assertEquals("runs past the column to the screen's edge", (column.right + 16.dp).value, shown.right.value, 0.6f)
         val second = compose.onNodeWithTag("picture-row-1", useUnmergedTree = true).getUnclippedBoundsInRoot()

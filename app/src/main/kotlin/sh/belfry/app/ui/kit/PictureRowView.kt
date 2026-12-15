@@ -54,11 +54,11 @@ fun PictureRowView(
     Row(
         modifier
             .runPast(edge)
-            .testTag("picture-row-viewport") // what shows of the row: from the column's start to the edge
+            // one node: its bounds are what shows of the row, from the column's start to the edge
+            .testTag("picture-row")
             .semantics { contentDescription = PictureRow.rowLabel(n) }
             .horizontalScroll(rememberScrollState())
-            .padding(end = edge)
-            .testTag("picture-row"),
+            .padding(end = edge),
         horizontalArrangement = Arrangement.spacedBy(PictureRow.GAP.dp),
     ) {
         boxes.forEachIndexed { i, (w, h) ->
