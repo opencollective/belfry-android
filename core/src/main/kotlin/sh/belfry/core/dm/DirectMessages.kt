@@ -1315,6 +1315,37 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     }
 
     /**
+     * CH-102 (the lead's condition, 2026-12-15): the copies an older build already read and marked seen (`dm-seen`) are
+     * opened once more ONLY for personal to-dos. Nothing but a 2100 / 2101 / 2103 that [PersonalTodos.keeps] comes out:
+     * no message, reaction or receipt is taken, `seen`, the read state, the items, counts and the sealed engine's state
+     * are never touched, so no count rises, nothing reads as new and no notification can follow. A copy not seen yet is
+     * left to the ordinary path. Returns how many to-do rumors were new here.
+     */
+    suspend fun rereadForTodos(events: Collection<Event>): Int = busy.withLock {
+        val me = host.me
+        var got = 0
+        for (e in events) {
+            if (synchronized(lock) { e.id !in seen }) continue
+            val r: Event? = try {
+                when {
+                    e.kind == Enc.MSG -> (host.enc3?.open(e) as? sh.belfry.core.engine.Enc3.Opened3.Ok)?.rumor
+                    e.kind == 1059 && sh.belfry.core.sealed.Sealing.isSealed(e) -> host.sealed?.openMineQuietly(e)
+                    e.kind == 1059 -> GiftWrap.unwrap(e, host.signer)?.rumor?.takeIf { r ->
+                        // §12: plain NIP-17 from an account with a device list, dated from format 3 on, is not read
+                        val since3 = host.format3Since()
+                        !(since3 != null && r.createdAt >= since3 && host.enc3?.devices(r.pubkey) is Devices.Listed)
+                    }
+                    else -> null
+                }
+            } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { null }
+            if (r == null || r.kind !in sh.belfry.core.model.PersonalTodos.KINDS || !sh.belfry.core.model.PersonalTodos.keeps(r, me)) continue
+            synchronized(lock) { if (todoRumors.put(r.id, r) == null) got++ }
+        }
+        if (got > 0) publish()
+        got
+    }
+
+    /**
      * Writes a personal to-do's rumor (KIND, TAGS, CONTENT from `PersonalTodos`) into Notes to myself: shown at once, then
      * sent as a note there is (sealed / format 3, the copy to my own account, silent), through the outbox.
      */
@@ -1650,6 +1681,11 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
      * itself, which a build that did not follow joins took as "not for me" and marked seen). Only ever called for
      * a letterbox this device has just learnt of, so none of them was accepted before.
      */
+    /** Tests: copies an older build read (or dropped) and marked seen. */
+    internal fun markSeenForTest(ids: Collection<String>) { synchronized(lock) { seen.addAll(ids) } }
+
+    internal fun seenForTest(): Set<String> = synchronized(lock) { HashSet(seen) }
+
     fun forgetSeen(ids: Collection<String>) {
         synchronized(lock) { seen.removeAll(ids.toSet()) }
     }

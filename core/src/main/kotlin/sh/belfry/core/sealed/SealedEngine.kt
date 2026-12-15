@@ -1296,6 +1296,18 @@ class SealedEngine(
         return Received(v)
     }
 
+    /**
+     * CH-102's one re-read (personal to-dos): WRAP opened with NOTHING of the engine's state touched (no pending, no
+     * first-seen, no chain read, no sealed-since). Its rumor only when it is mine, sealed by a device of my own chain at
+     * its date; else null.
+     */
+    suspend fun openMineQuietly(wrap: Event): Event? = kotlinx.coroutines.withContext(confined) {
+        val o = Sealing.open(wrap, keys) as? Opening.Opened ?: return@withContext null
+        if (o.rumor.pubkey != account) return@withContext null
+        if (chainOf(account)?.accepts(o.sealPubkey, o.rumor.createdAt) != true) return@withContext null
+        o.rumor
+    }
+
     /** Accepted later (a new roster of the author, or keys arrived). */
     val later = java.util.concurrent.CopyOnWriteArrayList<Pair<Event, String>>()
 

@@ -744,7 +744,9 @@ minSdk 26, JDK 17.
   Writing: `Session.addPersonalTodo` / `setPersonalTodoDone` / `deletePersonalTodo` / `commentPersonalTodo` →
   `DirectMessages.sendTodo` (through `deliver`, so the outbox and every hold). Builds before this one dropped those copies and
   marked them seen: `Session.rereadNotesOnce` (from `enc3CatchUp`, flag `dm-personal-todos-reread`, set only after a whole read)
-  asks every 8572 / 1059 to my account again once. App `ui/places/PersonalTodos.kt`: `PersonalTodoRow` first under "On you" in
+  asks every 8572 / 1059 to my account again once and hands them to `DirectMessages.rereadForTodos`, which opens the SEEN ones
+  for to-dos ONLY (the lead's condition: no message, reaction, count, "new" mark or notification may come of it; `seen`, items,
+  the read state and the sealed engine's state untouched; `SealedEngine.openMineQuietly`). Test `PersonalTodosRereadTest`. App `ui/places/PersonalTodos.kt`: `PersonalTodoRow` first under "On you" in
   To-dos ("Just me", opens Notes), `PersonalTodoCard` in Notes at the 2100's time (ring, title, "Just me · To-do", comments),
   `TodoPlacePicker` in the Create sheet's New to-do (Just me first and chosen; not for a guest); `NewTodoContent(null)` = Just
   me. The channel's own + keeps its channel. Not built: moving one into a channel. `vectors/personal-todos.json` = open-belfry/chat

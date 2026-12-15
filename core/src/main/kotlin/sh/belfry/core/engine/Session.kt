@@ -843,17 +843,14 @@ class Session(
     /**
      * Personal to-dos (CH-102; encrypted.md §30): builds before this one dropped a to-do's rumor in Notes to myself and
      * marked its copy seen (`dm-seen`). The first build that reads them asks every copy to my account again, whole and
-     * paged (8572 and 1059), forgets that they were seen and reads them once more; set for good once the read was whole.
+     * paged (8572 and 1059), and opens the seen ones once more for to-dos ONLY (`DirectMessages.rereadForTodos`: no
+     * message, count, mark or notification can come of it); set for good once the read was whole.
      */
     private suspend fun rereadNotesOnce() {
         if (localOnly || store.get(sh.belfry.core.dm.DirectMessages.K_TODOS_REREAD) != null) return
         val r = mainRelay ?: return
         val got = Paging.all { f -> r.queryKnown(listOf(f), 8_000) }(Filters.of(kinds = listOf(sh.belfry.core.enc.Enc.MSG, 1059), tags = mapOf("p" to listOf(me))))
-        val mine = got.events.filter { it.tag("h") == null }
-        dm.forgetSeen(mine.map { it.id })
-        addToLog(mine)
-        dm.offer(mine)
-        dm.process()
+        dm.rereadForTodos(got.events.filter { it.tag("h") == null })
         if (got.complete) store.set(sh.belfry.core.dm.DirectMessages.K_TODOS_REREAD, "1")
     }
 
