@@ -6,7 +6,8 @@ import sh.belfry.core.outbox.Recipient
 
 /**
  * Who counts for the mark of one message of mine, with what the receipts say (receipts.md §1, §2): the other members
- * of the group (or people of the conversation), never agents or reading guests; a group of more than 100 has none.
+ * of the group (or people of the conversation), never reading guests, agents only in a conversation with nobody else
+ * ([Receipts.counted], MSG-109); a group of more than 100 has none.
  * BOOK is [sh.belfry.core.engine.ReceiptBook]'s state.
  */
 object ReceiptPeople {

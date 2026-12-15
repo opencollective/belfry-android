@@ -436,7 +436,9 @@ minSdk 26, JDK 17.
   comes through the log; a people conversation's 8576 rumor through `DirectMessages.receiptRumor` (NIP-17, sealed, 8572; its p
   set + author must be an existing conversation, never Notes; never a message) → `Session.receiptBook` (`engine/ReceiptBook.kt`,
   store `receipts-seen`, places `g:<group>` / `d:<conv>`, the highest values ever seen; who counts is decided where it is read:
-  `receipts/ReceiptPeople.kt` — members only, never agents or reading guests, more than 100 = none). E-mail: 8577 opened reports
+  `receipts/ReceiptPeople.kt` — members only, never reading guests, more than 100 = none; agents never in a group or channel,
+  but in a people conversation whose other participants are all agents they count like people: MSG-109, `Receipts.counted`,
+  `AgentReceiptsTest`). E-mail: 8577 opened reports
   in `DirectMessages.checkOpened` (with every `checkReports`; `DmSnapshot.opened`), a 7679's "Not delivered to a@b: …" lines =
   per-recipient refusals (`ReceiptPeople.email` / `reasonsIn` → `Recipient.reason`, `MailMarks.facts`); a refusal reads in
   plain words first, the server's in parentheses (`outbox/SmtpWords`: full / address doesn't exist / refused; on the step and

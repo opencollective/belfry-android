@@ -82,8 +82,16 @@ object Receipts {
         return if (read == everyone.size) TickMark.BLUE else if (read > 0) TickMark.HALF else TickMark.TWO
     }
 
-    /** The others who count: never agents or reading guests. */
-    fun counted(m: MarkInput): List<String> = m.others.filter { it !in m.agents && it !in m.reading }.distinct()
+    /**
+     * The others who count: never reading guests; agents never in a group or channel, but in a people conversation whose
+     * other participants are ALL agents (a DM with an agent) the agents count like people (MSG-109, receipts.md §1 at
+     * server da0ab86).
+     */
+    fun counted(m: MarkInput): List<String> {
+        val others = m.others.filter { it !in m.reading }.distinct()
+        if (m.where == Where.PEOPLE && others.isNotEmpty() && others.all { it in m.agents }) return others
+        return others.filter { it !in m.agents }
+    }
 
     /** How far R has read: the thread's entry for a reply under ROOT, else `read`; off or never seen = 0. */
     fun readUpTo(r: Receipt?, root: String?): Long {
@@ -171,7 +179,7 @@ object Receipts {
             r.threads.entries.sortedByDescending { it.value }.take(MAX_THREADS).map { listOf("thread", it.key, it.value.toString()) }
 
     /**
-     * The step-1 sheet's people from receipts (receipts.md §1): one [Recipient] per counted person (agents and reading
+     * The step-1 sheet's people from receipts (receipts.md §1): one [Recipient] per counted person (agents as [counted] says, reading
      * guests left out), delivered / read when their receipt covers AT (a reply: its thread's entry), at the time this
      * device first saw it ([Seen.deliveredBy] / [Seen.readBy]); off = left out of "everyone".
      */
