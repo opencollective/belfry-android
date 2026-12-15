@@ -1,0 +1,40 @@
+package sh.belfry.app
+
+import androidx.compose.ui.test.hasTestTag
+import kotlinx.coroutines.runBlocking
+import org.junit.Test
+import sh.belfry.app.ui.cards.CohostInvitesScreen
+import sh.belfry.app.ui.places.CalendarPlace
+import sh.belfry.core.engine.Demo
+import sh.belfry.core.model.CohostInvite
+
+/** Pictures of the co-host invitation boards (Events canvas v20 events/cohost-cal-*, -list*; by hand: `-f shots='*CohostShots*'`). */
+class CohostShotsTest : DemoShots() {
+    private val names = listOf("Lina Moreau", "Ben Okafor", "Ana Silva", "Dev Patel")
+
+    private fun invite(vararg ds: String) {
+        ds.forEachIndexed { i, d -> session.events.demoCohostInvites[d] = CohostInvite("ci_$i", names[i % names.size], session.now() - 3600L * (i + 2)) }
+        runBlocking { session.events.refreshCohostInvites() }
+    }
+
+    private fun waitFor(tag: String) = compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+
+    /** events/cohost-cal-two: a line each, above the week. */
+    @Test fun calTwo() { invite(Demo.SWAP_D, Demo.REPAIR_D); demoShot("cohost-cal-two", act = { waitFor("cohost-lines") }) { CalendarPlace() } }
+
+    /** events/cohost-cal-many: one line with the count. */
+    @Test fun calMany() { invite(Demo.SWAP_D, Demo.REPAIR_D, Demo.PLAN_D, Demo.CALL_D); demoShot("cohost-cal-many", act = { waitFor("cohost-many") }) { CalendarPlace() } }
+
+    /** events/cohost-list. */
+    @Test fun list() { invite(Demo.SWAP_D, Demo.REPAIR_D, Demo.PLAN_D, Demo.CALL_D); demoShot("cohost-list", act = { waitFor("cohost-row-${Demo.SWAP_D}") }) { CohostInvitesScreen() } }
+
+    /** events/cohost-list-undo: after a swipe, the row gone and the Undo bar. */
+    @Test fun undo() {
+        invite(Demo.SWAP_D, Demo.REPAIR_D, Demo.PLAN_D, Demo.CALL_D)
+        demoShot("cohost-list-undo", act = {
+            waitFor("cohost-row-${Demo.SWAP_D}")
+            session.events.holdCohost(session.events.cohostInvites.value.first { it.d == Demo.SWAP_D }, true)
+            waitFor("cohost-undo-bar")
+        }) { CohostInvitesScreen() }
+    }
+}
