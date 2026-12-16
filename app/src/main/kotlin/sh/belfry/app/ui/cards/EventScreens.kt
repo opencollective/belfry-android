@@ -265,7 +265,7 @@ fun EventScreen(key: String, ticket: String? = null) {
 }
 
 /** The sheets of an event's screen. */
-internal enum class EventSheet { None, Menu, Take, Tickets, Guests, Qr, CoHost, Invite, Cancel, Delete }
+internal enum class EventSheet { None, Menu, Take, Tickets, Guests, Qr, CoHost, Invite, Cancel, Delete, Order }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -279,7 +279,18 @@ private fun EventView(e: CalEvent, api: ApiEvent?, ticket: String? = null) {
     var sheet by remember(e.coord) { mutableStateOf(EventSheet.None) }
     var ticketFor by remember(e.coord) { mutableStateOf<Ticket?>(null) }
     val p = world.eventPeople(e)
-    val tks = world.tickets(e, api)
+    // Buy for members too (EV-73): the belfry's own read of an event this device has says can_pay / checkout_url / codes
+    val remoteEvents by session.events.remote.collectAsState()
+    val netUp = sh.belfry.app.ui.nav.LocalStatus.current.online
+    LaunchedEffect(e.link, netUp) { if (api == null && !e.remote && !world.amGuest) try { session.events.fetch(e.link) } catch (x: Exception) { } }
+    val shop = api ?: remoteEvents[e.link]?.api
+    val tks = world.tickets(e, api).let { l ->
+        if (api != null || shop == null) l
+        else l.map { t -> shop.tickets.firstOrNull { it.d == t.d }?.checkoutUrl?.let { u -> t.copy(checkoutUrl = u) } ?: t }
+    }
+    val codes = shop?.codes == true
+    var orderFor by remember(e.coord) { mutableStateOf<Ticket?>(null) }
+    val buy = { t: Ticket -> orderFor = t; sheet = EventSheet.Order }
     val st = world.myState(e, p, api)
     val host = world.isHost(e)
     val g = world.group(e.groupId)
@@ -356,7 +367,7 @@ private fun EventView(e: CalEvent, api: ApiEvent?, ticket: String? = null) {
         if (open && !plain && st == MyState.NONE) Column(Modifier.testTag("event-tickets")) {
             // no ticket yet: the tickets themselves, each with its button (not one "Pick a ticket")
             SectionTitle("Tickets")
-            for (t in tks) TicketRow(t, p, onPick = { pick(t) })
+            for (t in tks) TicketRow(t, p, onPick = { pick(t) }, onBuy = buy)
         }
         else if (open) RsvpRow(e, p, tks, st, guest, busy, onPick = pick, onTake = take)
         else (if (st == MyState.APPLIED && world.waitingForPayment(e, p)) "Waiting for the host to confirm your payment" else st.line)?.let { line ->
@@ -532,7 +543,8 @@ private fun EventView(e: CalEvent, api: ApiEvent?, ticket: String? = null) {
     when (sheet) {
         EventSheet.None -> Unit
         EventSheet.Menu -> EventMenuSheet(e, host, onDismiss = close, open = { sheet = it })
-        EventSheet.Take -> TakeSheet(e, tks, p, ticketFor, onPick = { ticketFor = it }, onDismiss = close)
+        EventSheet.Take -> TakeSheet(e, tks, p, ticketFor, onPick = { ticketFor = it }, onDismiss = close, onBuy = buy)
+        EventSheet.Order -> orderFor?.let { OrderSheet(e, it, p.placesLeft(it), codes, onDismiss = { close(); orderFor = null }) }
         EventSheet.Tickets -> TicketsSheet(e, onDismiss = close)
         EventSheet.Guests -> GuestListSheet(e, onDismiss = close)
         EventSheet.Qr -> QrSheet(url, "Our page", onDismiss = close)
@@ -625,7 +637,7 @@ private fun RsvpRow(e: CalEvent, p: EventPeople, tks: List<Ticket>, st: MyState,
 }
 
 @Composable
-internal fun TicketRow(t: Ticket, p: EventPeople, onPick: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) {
+internal fun TicketRow(t: Ticket, p: EventPeople, onPick: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null, onBuy: ((Ticket) -> Unit)? = null) {
     val c = Belfry.colors
     val left = p.placesLeft(t)
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("ticket-" + t.id), verticalAlignment = Alignment.CenterVertically) {
@@ -641,9 +653,10 @@ internal fun TicketRow(t: Ticket, p: EventPeople, onPick: (() -> Unit)? = null, 
         val uri = androidx.compose.ui.platform.LocalUriHandler.current
         if (onPick != null && checkout != null && left != 0) {
             GapW(8)
-            // bought on the community's checkout page, in the browser (canvas events/get-tickets v38)
+            // bought on the community's checkout page, in the browser (canvas events/get-tickets v38), after "Your order"
+            // (EV-73, events/code-checkout) where the screen has one
             BusyButton(
-                "Buy", onClick = { try { uri.openUri(checkout) } catch (e: Exception) { } }, small = true,
+                "Buy", onClick = { if (onBuy != null) onBuy(t) else try { uri.openUri(checkout) } catch (e: Exception) { } }, small = true,
                 icon = Icons.AutoMirrored.Outlined.OpenInNew, modifier = Modifier.testTag("ticket-buy-" + t.id),
             )
         } else if (onPick != null) {

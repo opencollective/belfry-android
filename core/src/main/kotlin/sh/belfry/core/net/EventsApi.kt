@@ -82,6 +82,23 @@ class EventsApi(private val api: BelfryApi, private val signer: Signer) {
         if (status !in 200..299) fail(status, body, "That did not work. Try again.")
     }
 
+    /**
+     * `POST <api>/codes/check` (open-belfry/server docs/sales.md §18.5): what CODE does to COUNT of the ticket D (its full d
+     * tag). Never queued: it only reads. A refusal comes back in the board's words (events/code-refusals), never the belfry's.
+     */
+    suspend fun checkCode(d: String, title: String, code: String, count: Int, zone: java.time.ZoneId): sh.belfry.core.model.CodeAnswer {
+        val (status, body) = try {
+            api.signedFetch(signer, api.community.apiBase + "/codes/check", "POST", buildJsonObject {
+                put("ticket", JsonPrimitive(d)); put("code", JsonPrimitive(code.trim())); put("count", JsonPrimitive(count))
+            })
+        } catch (e: java.io.IOException) { 0 to null }
+        val ok = if (status in 200..299 && body != null) sh.belfry.core.model.EventCodes.parse(code, body) else null
+        if (ok != null) return sh.belfry.core.model.CodeAnswer.Ok(ok)
+        val error = body?.s("error")?.ifEmpty { null } ?: when (status) { 0 -> "network"; 429 -> "too_many"; else -> null }
+        val ends = (body?.get("expires_at") as? JsonPrimitive)?.content?.toDoubleOrNull()?.toLong()
+        return sh.belfry.core.model.CodeAnswer.Refused(error ?: "http", sh.belfry.core.model.EventCodes.refusal(error, title, ends, zone, ERRORS))
+    }
+
     /** A guest's application: their own signed 9021, which the belfry hands to the group. */
     suspend fun apply(d: String, ticket: String, request: Event) {
         val (status, body) = api.signedFetch(signer, "$base/$d/apply", "POST", buildJsonObject {
@@ -336,6 +353,7 @@ class EventsApi(private val api: BelfryApi, private val signer: Signer) {
                     }
                 } ?: emptyList(),
                 going = o["going"].int() ?: 0, community = (o.s("community") ?: "").take(100), me = me,
+                codes = o["codes"].bool() ?: false,
             )
         }
 

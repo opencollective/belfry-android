@@ -851,6 +851,18 @@ minSdk 26, JDK 17.
   `MailPasswordsSection` in Devices); a sent group e-mail with `["via","mail-client"]` says "Sent from a mail client · as …"
   (`MailCard`). Tests `MailClientsTest` (core), `MailClientTest` (app).
 
+- Discount codes, the buyer's side (EV-73; open-belfry/server docs/sales.md §18.5 / §18.8; Events canvas events/code-checkout,
+  -checking, -applied, -combine, -refusals, approved 16 Dec): Buy on a ticket opens "Your order" (`ui/cards/OrderSheet.kt`:
+  how many, 1–20 and never more than are left; a Discount code field only when the event's read says `codes: true`; the total
+  before and after; Pay = the checkout page with `count` and `code`, `EventCodes.checkoutUrl`). Every rule and word in
+  `core/model/EventCodes.kt` (`parse`, `refusal` = the board's words by `error`, the ticket's own refusals in the events'
+  words; `total`, `does`, `label`); `EventsApi.checkCode` (`POST <api>/codes/check`, a read, never queued) →
+  `EventsService.checkCode` (offline: refused at once; the demo knows the board's codes, `EventCodes.demo`). A member's event
+  read from the relay asks the belfry for its read too (`fetch(e.link)` in `EventView`) and takes each ticket's
+  `checkout_url` and `codes` from it. Not built: the host's screens (web chat first, §18.9), the approved offer's line on
+  -combine (only its refusal words), a day pass held at 1. Tests `EventCodesTest` (core and app), pictures
+  `EventCodesShotsTest` (by hand).
+
 ## UI rules (the owner's, not negotiable)
 
 - Every button disables itself the moment it is tapped and shows progress until its work is done.

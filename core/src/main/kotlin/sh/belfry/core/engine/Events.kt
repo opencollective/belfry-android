@@ -109,6 +109,21 @@ class EventsService internal constructor(private val s: Session) {
         return got
     }
 
+    /**
+     * What a discount code does to COUNT of ticket T (EV-73; sales.md §18.5): a read, never queued, allowed for a guest.
+     * Offline: refused at once with our words. The demo's belfry knows the board's codes (`EventCodes.demo`).
+     */
+    suspend fun checkCode(t: sh.belfry.core.model.Ticket, code: String, count: Int): sh.belfry.core.model.CodeAnswer {
+        val zone = world.ctx.zone
+        fun refused(error: String) = sh.belfry.core.model.CodeAnswer.Refused(error, sh.belfry.core.model.EventCodes.refusal(error, t.title, null, zone))
+        if (s.localOnly) {
+            val (error, ok) = sh.belfry.core.model.EventCodes.demo(code, t, count)
+            return ok?.let { sh.belfry.core.model.CodeAnswer.Ok(it) } ?: refused(error ?: "unknown_code")
+        }
+        if (!s.status.value.online) return refused("network")
+        return try { api(write = false) { it.checkCode(t.d, t.title, code, count, zone) } } catch (e: ActionException) { refused(e.code) }
+    }
+
     private fun forget(e: CalEvent) = _remote.update { it - e.d - e.link }
 
     // ---- an invitation to co-host, the invitee's side (docs/checkin.md "Inviting a member to co-host") ----------------------

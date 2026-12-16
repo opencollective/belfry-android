@@ -296,6 +296,8 @@ data class ApiEvent(
     val going: Int,
     val community: String,
     val me: ApiMe?,
+    /** The event has an active discount code (sales.md §18.8): the order shows a code field only then. */
+    val codes: Boolean = false,
 ) {
     /** The event in the app's own shape (for guests, and cards they get). */
     fun toCalEvent(zone: ZoneId, me: String): CalEvent {

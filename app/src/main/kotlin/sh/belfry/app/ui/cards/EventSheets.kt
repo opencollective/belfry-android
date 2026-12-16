@@ -121,7 +121,7 @@ internal fun EventMenuSheet(e: CalEvent, host: Boolean, onDismiss: () -> Unit, o
 
 /** Take a ticket in one tap, or answer its question, or join its waitlist. T null: pick one first. */
 @Composable
-internal fun TakeSheet(e: CalEvent, tks: List<Ticket>, p: EventPeople, t: Ticket?, onPick: (Ticket) -> Unit, onDismiss: () -> Unit) {
+internal fun TakeSheet(e: CalEvent, tks: List<Ticket>, p: EventPeople, t: Ticket?, onPick: (Ticket) -> Unit, onDismiss: () -> Unit, onBuy: ((Ticket) -> Unit)? = null) {
     val world = LocalWorld.current
     val session = LocalSession.current
     var answer by remember(t?.d) { mutableStateOf("") }
@@ -131,7 +131,7 @@ internal fun TakeSheet(e: CalEvent, tks: List<Ticket>, p: EventPeople, t: Ticket
     if (t == null) {
         BelfrySheet(onDismiss = onDismiss, title = "Pick a ticket") {
             Column(Modifier.padding(bottom = 16.dp)) {
-                for (x in tks) TicketRow(x, p, onPick = { onPick(x) })
+                for (x in tks) TicketRow(x, p, onPick = { onPick(x) }, onBuy = onBuy)
                 if (tks.any { it.cost.priced }) PaymentNote(Modifier.padding(top = 10.dp))
             }
         }
