@@ -115,13 +115,19 @@ internal fun HeaderButton(icon: ImageVector, label: String, tag: String, onClick
     }
 }
 
-/** UI-64: Working on now, On it, Done lately; absent when there are none. A row opens its to-do. */
+/**
+ * UI-64: Working on now, On it, Done lately; absent when there are none. A row opens its to-do. CH-105 (todo-column/phone-profile,
+ * the canvas's answer (a) 2026-12-16): at most 3 rows, then "All to-dos · 1 of 3 done today ›" = their whole column
+ * ([PersonTodosScreen]).
+ */
 @Composable
-internal fun ProfileTodos(todos: PersonTodos) {
-    if (todos.isEmpty) return
+internal fun ProfileTodos(pk: String, todos: PersonTodos) {
     val world = LocalWorld.current
     val nav = LocalNav.current
     val now by rememberNow()
+    val all = rememberPersonTodos(pk)
+    val shown = remember(all, now / 60) { sh.belfry.core.model.ConvTodoText.shown(all.map { it.todo }, now, world.ctx.zone) }
+    if (todos.isEmpty && shown.isEmpty()) return
     SectionTitle(Profiles.TODOS)
     Column(Modifier.testTag("profile-todos")) {
         @Composable
@@ -138,10 +144,33 @@ internal fun ProfileTodos(todos: PersonTodos) {
                 }
             }
         }
-        part(Profiles.WORKING_NOW, todos.working)
-        part(Profiles.ON_IT, todos.onIt)
-        part(Profiles.DONE_LATELY, todos.done)
+        val working = todos.working.take(SUMMARY)
+        val onIt = todos.onIt.take(SUMMARY - working.size)
+        val done = todos.done.take(SUMMARY - working.size - onIt.size)
+        part(Profiles.WORKING_NOW, working)
+        part(Profiles.ON_IT, onIt)
+        part(Profiles.DONE_LATELY, done)
+        Spacer(Modifier.height(8.dp))
+        ActionGroup {
+            ActionRow(
+                sh.belfry.core.model.TodoColumn.ALL, onClick = { nav.go(Routes.personTodos(pk)) },
+                value = sh.belfry.core.model.ConvTodoText.doneToday(sh.belfry.core.model.ConvTodoText.progress(shown)), chevron = true,
+                modifier = Modifier.testTag("profile-todos-all"),
+            )
+        }
     }
+}
+
+/** The profile's to-do summary: at most this many rows (todo-column/phone-profile). */
+private const val SUMMARY = 3
+
+/** Every to-do on PK this account can see: channels and groups I can read, and my DM with them (never Notes). */
+@Composable
+internal fun rememberPersonTodos(pk: String): List<sh.belfry.core.model.ColumnTodo> {
+    val world = LocalWorld.current
+    val dms = sh.belfry.app.ui.nav.LocalDms.current
+    val conv = if (pk == world.me) emptyList() else dms.convTodos[sh.belfry.core.model.TodoColumn.dmWith(pk)].orEmpty()
+    return remember(world, conv, pk) { sh.belfry.core.model.TodoColumn.personRows(world, pk, conv) }
 }
 
 /** The to-do's mark: a filled box with a tick (done), the work ring (working now), a dark box (on it). */

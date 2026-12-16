@@ -31,6 +31,7 @@ import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.model.Actions
 import sh.belfry.core.model.Task
 import sh.belfry.core.model.todoWho
+import sh.belfry.core.model.isLocked
 import androidx.compose.runtime.getValue
 
 /** The channel's to-dos (tasklist.sh protocol, kinds 2100-2103): add and tick off here; a row opens the to-do. */
@@ -77,4 +78,28 @@ fun TasksTab(groupId: String) {
         }
     }
     Spacer(Modifier.height(24.dp))
+}
+
+/**
+ * A channel's To-dos (CH-105, todo-column/many; the one To-dos component): its to-dos as the column (faces of everyone with
+ * to-dos, sections, done today), "#garden · 8 people with to-dos" under the title; Add opens New to-do; a row opens the to-do.
+ */
+@Composable
+fun ChannelTodos(groupId: String, modifier: Modifier = Modifier) {
+    val world = LocalWorld.current
+    val nav = sh.belfry.app.ui.nav.LocalNav.current
+    val now by rememberNow(60_000)
+    val all = remember(world, groupId) { world.tasks(groupId).map(sh.belfry.core.model.TodoColumn::of) }
+    val shown = remember(all, now / 60) { sh.belfry.core.model.ConvTodoText.shown(all, now, world.ctx.zone) }
+    val people = remember(shown) { listOf(world.me) + shown.mapNotNull { it.assignee }.distinct().filter { it != world.me } }
+    var adding by remember(groupId) { mutableStateOf(false) }
+    sh.belfry.app.ui.people.ConvTodosColumn(
+        shown, people, agent = false, canAdd = !world.isLocked(groupId) && !world.amGuest,
+        onAdd = { adding = true }, onOpen = { nav.go(sh.belfry.app.ui.nav.Routes.todo(groupId, it.id)) },
+        modifier = modifier, sub = sh.belfry.core.model.TodoColumn.channelSub(sh.belfry.core.model.Profiles.where(world, groupId), shown),
+        title = false, addFor = false, emptySub = sh.belfry.core.model.TodoColumn.EMPTY_CHANNEL,
+    )
+    if (adding) BelfrySheet(onDismiss = { adding = false }, title = "New to-do") {
+        sh.belfry.app.ui.chat.NewTodoContent(groupId, onDone = { adding = false })
+    }
 }

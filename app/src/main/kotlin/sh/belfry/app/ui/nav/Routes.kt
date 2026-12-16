@@ -109,6 +109,9 @@ object Routes {
     /** My agent's prompt (docs/belfry-agents.md §12). */
     const val AGENT_PROMPT = "agent-prompt/{pubkey}"
     fun agentPrompt(pubkey: String) = "agent-prompt/${enc(pubkey)}"
+    /** One person's To-dos column (CH-105, todo-column/phone-one-person), from their profile's "All to-dos". */
+    const val PERSON_TODOS = "person-todos/{pubkey}"
+    fun personTodos(pubkey: String) = "person-todos/${enc(pubkey)}"
     /** Me → Notifications (push). */
     const val NOTIFICATIONS = "notifications"
     /** Me → Privacy: "Show others when I'm typing" (canvas v110 messages/typing-setting). */

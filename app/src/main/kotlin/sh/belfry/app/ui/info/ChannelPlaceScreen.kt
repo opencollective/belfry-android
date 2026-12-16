@@ -97,11 +97,15 @@ fun ChannelPlaceScreen(id: String, key: String) {
             LogTab(g, Modifier.weight(1f).fillMaxWidth().navigationBarsPadding())
             return@Column
         }
+        // CH-105: the one To-dos component, which scrolls by itself
+        if (key == ChannelPlaceKey.TODOS) {
+            ChannelTodos(id, Modifier.weight(1f).navigationBarsPadding())
+            return@Column
+        }
         Column(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
             when (key) {
                 ChannelPlaceKey.PINNED -> PinnedList(id)
                 ChannelPlaceKey.DECIDE -> DecideList(id)
-                ChannelPlaceKey.TODOS -> TasksTab(id)
                 ChannelPlaceKey.PHOTOS -> FilesTab(id)
                 ChannelPlaceKey.GROUPS -> GroupsList(id)
                 ChannelPlaceKey.MEMBERS -> MembersTab(g)

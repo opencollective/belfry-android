@@ -82,7 +82,7 @@ private val DONE = Color(0xFF2E9E5B)
 /** Every other person is an agent (the boards' agent conversation). */
 fun World.agentsOnly(people: List<String>): Boolean = people.filter { it != me }.let { o -> o.isNotEmpty() && o.all { isAgent(it) } }
 
-private fun World.shortName(k: String): String = Typing.firstName(displayName(k))
+internal fun World.shortName(k: String): String = Typing.firstName(displayName(k))
 
 /** The ring (boards): on it = orange arc, up next = dashed grey, open = grey, done = green with a check (never colour alone). */
 @Composable
@@ -151,11 +151,11 @@ fun ConvTodoFaces(people: List<String>, shown: List<ConvTodo>) {
 
 /** One to-do in the list: ring, title, who · state, ›. */
 @Composable
-private fun ConvTodoRow(t: ConvTodo, agent: Boolean, face: Boolean = false, onOpen: () -> Unit) {
+private fun ConvTodoRow(t: ConvTodo, agent: Boolean, face: Boolean = false, lineText: String? = null, onOpen: () -> Unit) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val session = LocalSession.current
-    val line = ConvTodoText.lineWithDue(t, ConvTodoText.line(t, world.me, agent, { world.shortName(it) }) { ChatFormat.time(world, it) }, world.ctx.zone, session.now())
+    val line = ConvTodoText.lineWithDue(t, lineText ?: ConvTodoText.line(t, world.me, agent, { world.shortName(it) }) { ChatFormat.time(world, it) }, world.ctx.zone, session.now())
     val accent = ConvTodoText.accent(t, world.me, agent)
     val ring = ConvTodoText.ring(t)
     Row(
@@ -205,20 +205,31 @@ private fun DashedFace(size: Dp) {
  * done today of today's with its ring; the faces (me first, the others with to-dos, Nobody dashed and last), each with its
  * ring and done/all, a tap showing only theirs; for an agent its face and "2 of 5 done today" instead; Add a to-do (for
  * the person shown); then Working on now · Up next · Open · Done today.
+ *
+ * The same column serves a channel (todo-column/many: SUB = "#garden · 8 people with to-dos", Add never for a face: ADD_FOR
+ * false) and one person (todo-column/one-person, -agent: ONE = their key: their face and ring on top with "1 of 3 done today ·
+ * only what you can see", no faces row, each row's LINE says where it lives; ADD_LABEL / ADD_HINT for their DM).
  */
 @Composable
-fun ConvTodosColumn(shown: List<ConvTodo>, people: List<String>, agent: Boolean, canAdd: Boolean, onAdd: (String?) -> Unit, onOpen: (ConvTodo) -> Unit) {
+fun ConvTodosColumn(
+    shown: List<ConvTodo>, people: List<String>, agent: Boolean, canAdd: Boolean, onAdd: (String?) -> Unit, onOpen: (ConvTodo) -> Unit,
+    modifier: Modifier = Modifier, sub: String? = null, one: String? = null, line: ((ConvTodo) -> String)? = null,
+    addLabel: String? = null, addHint: String? = null, addFor: Boolean = true, emptySub: String = ConvTodoText.EMPTY_SUB,
+    /** False on a pushed screen whose top bar already says "To-dos". */
+    title: Boolean = true,
+) {
     val c = Belfry.colors
     val world = LocalWorld.current
     var only by remember { mutableStateOf<String?>(null) }
     val list = ConvTodoText.only(shown, only)
     val total = ConvTodoText.progress(shown)
     val green = DONE
-    Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(top = 12.dp).testTag("conv-todos-sheet")) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(top = 12.dp).testTag("conv-todos-sheet")) {
+        // one person on a pushed screen: their face below carries the ring and the count (todo-column/phone-one-person)
+        if (title || one == null) Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(ConvTodoText.TITLE, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.text, modifier = Modifier.semantics { heading() })
-                Text(ConvTodoText.columnSub(people, world.me, agent, { world.shortName(it) }) { world.displayName(it) }, fontSize = 12.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (title) Text(ConvTodoText.TITLE, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.text, modifier = Modifier.semantics { heading() })
+                Text(sub ?: ConvTodoText.columnSub(people, world.me, agent, { world.shortName(it) }) { world.displayName(it) }, fontSize = 12.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (total.all > 0) Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -229,14 +240,14 @@ fun ConvTodosColumn(shown: List<ConvTodo>, people: List<String>, agent: Boolean,
                 Text("${total.done}/${total.all}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text)
             }
         }
-        if (agent) {
-            val bot = people.firstOrNull { it != world.me }
-            if (bot != null) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                FaceRing(bot, total.fraction, c.orange, 44.dp)
+        if (agent || one != null) {
+            val bot = one ?: people.firstOrNull { it != world.me }
+            if (bot != null) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp).testTag("conv-todos-one"), verticalAlignment = Alignment.CenterVertically) {
+                FaceRing(bot, total.fraction, if (agent) c.orange else green, 44.dp)
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(world.displayName(bot), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text)
-                    Text(ConvTodoText.doneToday(total), fontSize = 13.sp, color = c.muted)
+                    Text(if (one != null) sh.belfry.core.model.TodoColumn.oneLine(total) else ConvTodoText.doneToday(total), fontSize = 13.sp, color = c.muted)
                 }
             }
         } else if (shown.isNotEmpty()) {
@@ -283,17 +294,18 @@ fun ConvTodosColumn(shown: List<ConvTodo>, people: List<String>, agent: Boolean,
         }
         if (canAdd) Row(
             Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, c.line, RoundedCornerShape(14.dp))
-                .clickable(role = androidx.compose.ui.semantics.Role.Button) { onAdd(o?.takeIf { it != ConvTodoText.NOBODY_KEY }) }
+                .clickable(role = androidx.compose.ui.semantics.Role.Button) { onAdd(if (addFor) o?.takeIf { it != ConvTodoText.NOBODY_KEY } else null) }
                 .padding(horizontal = 14.dp, vertical = 12.dp).testTag("conv-todos-add"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(BelfryIcons.Plus, null, tint = c.muted, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
-            Text(ConvTodoText.addFor(o, world.me) { world.shortName(it) }, color = c.muted, fontSize = 15.sp)
+            Text(addLabel ?: if (addFor) ConvTodoText.addFor(o, world.me) { world.shortName(it) } else ConvTodoText.ADD_ROW, color = c.muted, fontSize = 15.sp)
         }
+        if (canAdd && addHint != null) Text(addHint, fontSize = 12.sp, color = c.muted, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp).testTag("conv-todos-add-hint"))
         if (shown.isEmpty()) Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(ConvTodoText.EMPTY, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text)
-            Text(ConvTodoText.EMPTY_SUB, fontSize = 13.sp, color = c.muted)
+            Text(emptySub, fontSize = 13.sp, color = c.muted)
         }
         // one grouped card per section, its title inside (board todo-column/phone-group)
         for ((sec, rows) in ConvTodoText.sections(list)) {
@@ -303,7 +315,7 @@ fun ConvTodosColumn(shown: List<ConvTodo>, people: List<String>, agent: Boolean,
                     modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 2.dp).semantics { heading() }
                         .testTag(if (sec == ConvTodoText.Section.DONE) "conv-todos-done-today" else "conv-todos-sec-" + sec.name.lowercase()),
                 )
-                for (t in rows) ConvTodoRow(t, agent, face = !agent && only == null) { onOpen(t) }
+                for (t in rows) ConvTodoRow(t, agent, face = !agent && one == null && only == null, lineText = line?.invoke(t)) { onOpen(t) }
             }
         }
         Spacer(Modifier.size(16.dp))
