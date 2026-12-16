@@ -405,7 +405,7 @@ fun ConvTodoScreen(conv: String, id: String) {
     val world = LocalWorld.current
     val dms = sh.belfry.app.ui.nav.LocalDms.current
     val nav = sh.belfry.app.ui.nav.LocalNav.current
-    val people = sh.belfry.core.model.ConvTodos.people(conv, world.me)
+    val people = sh.belfry.core.model.ConvTodos.people(conv, world.me).orEmpty()
     val t = dms.convTodos[conv].orEmpty().firstOrNull { it.id == id }
     Page(ConvTodoText.TODO_TITLE) {
         if (t == null) Hint(ConvTodoText.GONE) else ConvTodoBody(conv, t, people, world.agentsOnly(people), onDeleted = { nav.back() })
