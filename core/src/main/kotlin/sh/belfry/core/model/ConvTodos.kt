@@ -161,3 +161,112 @@ object ConvTodos {
         return (others + me).sorted()
     }
 }
+
+/** The ring a conversation to-do shows (Messages canvas messages/dm-todos-*): on it, up next (someone has it), open, done. */
+enum class ConvTodoRing { ON_IT, UP_NEXT, OPEN, DONE }
+
+/**
+ * Every word and order of the to-dos in a conversation (Messages canvas messages/dm-todos-*, note n-dm-todos; the lead's
+ * go 2026-12-16). NAME gives a person's short name; TIME a time of day ("10:12"); AGENT = every other person is an agent.
+ */
+object ConvTodoText {
+    const val TITLE = "To-dos"
+    const val ADD = "Add a to-do"
+    const val NEW = "New to-do"
+    const val ADDING = "Adding…"
+    const val WHO = "Who's on it"
+    const val ME = "Me"
+    const val NOBODY = "Nobody"
+    const val NOBODY_SUB = "Anyone of you can take it"
+    const val ASSIGN = "Assign to"
+    const val ASSIGNING = "Assigning…"
+    const val PLUS_SUB = "Something one of you will do"
+    const val TITLE_HINT = "What needs doing?"
+    const val MARK_DONE = "Mark done"
+    const val REOPEN = "Reopen"
+    const val DELETE = "Delete"
+    const val COMMENT_HINT = "Add a comment"
+    const val NOW = "NOW"
+    /** The ＋ sheet's to-do row and the segments: up to 4 choices (Nobody included), else the Assign to list. */
+    const val MAX_SEGMENTS = 4
+
+    fun ring(t: ConvTodo): ConvTodoRing = when {
+        t.done -> ConvTodoRing.DONE
+        t.onItSince != null -> ConvTodoRing.ON_IT
+        t.assignee != null -> ConvTodoRing.UP_NEXT
+        else -> ConvTodoRing.OPEN
+    }
+
+    /** The list's order: on it, up next, open (oldest first in each), then done (newest first). */
+    fun ordered(todos: List<ConvTodo>): List<ConvTodo> {
+        val open = todos.filter { !it.done }.sortedWith(compareBy<ConvTodo> { ring(it).ordinal }.thenBy { it.at })
+        return open + todos.filter { it.done }.sortedByDescending { it.doneAt ?: it.at }
+    }
+
+    /** The header line: the lead part (blue when something is on me; an agent's in orange) and the rest, or null without to-dos. */
+    data class Header(val lead: String, val onMe: Boolean, val agent: Boolean, val rest: String?)
+
+    fun header(todos: List<ConvTodo>, me: String, agent: Boolean, name: (String) -> String): Header? {
+        if (todos.isEmpty()) return null
+        val s = ConvTodos.state(todos)
+        val open = todos.filter { !it.done }
+        if (agent) {
+            val now = open.count { it.onItSince != null }
+            val lead = if (now > 0) "Working on $now of ${todos.size}" else "${s.open} open"
+            return Header(lead, false, now > 0, if (s.done > 0) "${s.done} done" else null)
+        }
+        val onMe = open.count { it.assignee == me }
+        val lead = "${s.open} open" + if (onMe > 0) " · $onMe on you" else ""
+        val others = open.mapNotNull { it.assignee }.filter { it != me }.groupingBy { it }.eachCount()
+            .entries.sortedBy { name(it.key) }.map { "${name(it.key)} on ${it.value}" }
+        val rest = (others + (if (s.done > 0) listOf("${s.done} done") else emptyList())).joinToString(" · ").ifEmpty { null }
+        return Header(lead, onMe > 0, false, rest)
+    }
+
+    /** A row's second line: who · state ("Lina · on it since 10:12", "You · up next", "Nobody yet", "Lina · done 9:30"). */
+    fun line(t: ConvTodo, me: String, agent: Boolean, name: (String) -> String, time: (Long) -> String): String {
+        val who = t.assignee?.let { if (it == me) "You" else name(it) }
+        return when (ring(t)) {
+            ConvTodoRing.DONE -> {
+                val doneBy = t.history.lastOrNull { it.what == "done" }?.who
+                val at = t.doneAt?.let { " " + time(it) } ?: ""
+                if (agent || doneBy == null) "Done$at" else "${if (doneBy == me) "You" else name(doneBy)} · done$at"
+            }
+            ConvTodoRing.ON_IT -> if (agent && t.assignee != me) "Working on it now · since ${time(t.onItSince!!)}" else "$who · on it since ${time(t.onItSince!!)}"
+            ConvTodoRing.UP_NEXT -> "$who · up next"
+            ConvTodoRing.OPEN -> "Nobody yet"
+        }
+    }
+
+    /** The bold part of a row's line that is coloured (the boards' orange "on it"), or null. */
+    fun accent(t: ConvTodo, me: String, agent: Boolean): String? = if (ring(t) != ConvTodoRing.ON_IT) null else if (agent && t.assignee != me) "Working on it now" else "on it"
+
+    /** "On 1 to-do here" under a person in the Assign to list. */
+    fun onHere(n: Int): String = if (n == 1) "On 1 to-do here" else "On $n to-dos here"
+
+    /** One feed line per step worth a line (made: a card; then "is on", "marked … done"), oldest first. */
+    data class FeedLine(val todo: String, val who: String, val at: Long, val kind: Kind) { enum class Kind { MADE, ON, DONE } }
+
+    fun feed(todos: List<ConvTodo>): List<FeedLine> {
+        val out = ArrayList<FeedLine>()
+        for (t in todos) {
+            out += FeedLine(t.id, t.author, t.at, FeedLine.Kind.MADE)
+            var onBy: String? = null
+            for (s in t.history) when (s.what) {
+                "claim", "working" -> if (onBy != s.who) { onBy = s.who; out += FeedLine(t.id, s.who, s.at, FeedLine.Kind.ON) }
+                "assign", "unassign", "unclaim", "idle" -> onBy = null
+                "done" -> { onBy = null; out += FeedLine(t.id, s.who, s.at, FeedLine.Kind.DONE) }
+            }
+        }
+        return out.sortedBy { it.at }
+    }
+
+    fun words(l: FeedLine, title: String, me: String, name: (String) -> String): String {
+        val who = if (l.who == me) "You" else name(l.who)
+        return when (l.kind) {
+            FeedLine.Kind.MADE -> "$who made a to-do: $title"
+            FeedLine.Kind.ON -> "$who ${if (l.who == me) "are" else "is"} on $title"
+            FeedLine.Kind.DONE -> "$who marked $title done"
+        }
+    }
+}
