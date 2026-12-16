@@ -35,6 +35,6 @@ class DoneTodayTest {
             ConvTodo("3", "Done yesterday", lina, 100, true, null, doneAt = at(brussels, 15, 20)),
         )
         assertEquals(listOf("1", "2"), ConvTodoText.shown(todos, now, brussels).map { it.id }, "yesterday's done one leaves the list")
-        assertEquals(null, ConvTodoText.header(ConvTodoText.shown(todos.drop(2), now, brussels), "a".repeat(64), false) { it }, "no header line when only old done ones are left")
+        assertEquals(null, ConvTodoText.header(ConvTodoText.shown(todos.drop(2), now, brussels), "a".repeat(64), false), "no header line when only old done ones are left")
     }
 }

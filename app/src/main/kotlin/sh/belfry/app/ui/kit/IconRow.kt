@@ -42,6 +42,8 @@ data class RowItem(
     val tint: Color? = null,
     /** A link (a public channel's address, CH-100): opens in the browser, not the header; cut with "…", never dropped. */
     val href: String? = null,
+    /** A ring filling with it (0..1) in place of the icon: an agent's to-dos done today of today's (CH-105). */
+    val progress: Float? = null,
 )
 
 /** The lead item's colour: blue on both themes, also set in semi-bold (e-ink: weight carries it, not hue). */
@@ -70,7 +72,11 @@ fun IconRow(items: List<RowItem>, modifier: Modifier = Modifier, color: Color = 
                         .then(if (link != null) Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Open the public page") { uri.openUri(link) } else Modifier)
                         .then(if (link != null) Modifier.semantics(mergeDescendants = true) { contentDescription = it.spoken } else Modifier.clearAndSetSemantics { contentDescription = it.spoken }),
                 ) {
-                    if (it.icon != null) {
+                    val p = it.progress
+                    if (p != null) {
+                        ProgressRing(p, tint, 14.dp)
+                        if (it.text.isNotEmpty()) Spacer(Modifier.width(4.dp))
+                    } else if (it.icon != null) {
                         Icon(it.icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
                         if (it.text.isNotEmpty()) Spacer(Modifier.width(3.dp))
                     }
@@ -110,5 +116,17 @@ fun IconRow(items: List<RowItem>, modifier: Modifier = Modifier, color: Color = 
                 x += p.width + gap
             }
         }
+    }
+}
+
+/** A ring filling clockwise from the top with [fraction] over a faint track (to-do progress, CH-105). */
+@Composable
+fun ProgressRing(fraction: Float, color: Color, size: androidx.compose.ui.unit.Dp, track: Color = Belfry.colors.line, stroke: androidx.compose.ui.unit.Dp = 2.dp) {
+    androidx.compose.foundation.Canvas(Modifier.size(size)) {
+        val w = stroke.toPx()
+        val box = androidx.compose.ui.geometry.Size(this.size.width - w, this.size.height - w)
+        val at = androidx.compose.ui.geometry.Offset(w / 2, w / 2)
+        drawArc(track, 0f, 360f, false, at, box, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+        if (fraction > 0f) drawArc(color, -90f, 360f * fraction.coerceIn(0f, 1f), false, at, box, style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
     }
 }

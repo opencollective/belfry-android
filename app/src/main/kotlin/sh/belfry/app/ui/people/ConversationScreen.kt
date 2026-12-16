@@ -180,6 +180,7 @@ fun ConversationScreen(conv: String) {
     androidx.compose.runtime.LaunchedEffect(conv, todoPeople) { todosHere = todoPeople != null && session.convTodosHere(conv) }
     var todosOpen by remember(conv) { mutableStateOf(false) }
     var newTodoOpen by remember(conv) { mutableStateOf(false) }
+    var newTodoFor by remember(conv) { mutableStateOf<String?>(null) }
     var openTodo by remember(conv) { mutableStateOf<String?>(null) }
     val todoLines = remember(convTodos) {
         val byId = convTodos.associateBy { it.id }
@@ -257,7 +258,10 @@ fun ConversationScreen(conv: String) {
             // while this device waits to be allowed, every conversation shows the lock (the lead, 2026-11-22):
             // it can't know which are sealed until it can read them
             // MSG-103: everything through the belfry (an outside person, an e-mail thread) carries the one belfry lock
-            leading = if (outside) ({ OutsideFace(outsideKey, 34.dp) }) else null,
+            // CH-103 (dm-todos-group): a group conversation's faces, each with a blue badge of its open to-dos
+            leading = if (outside) ({ OutsideFace(outsideKey, 34.dp) })
+            else if (writingLine == null && todoPeople != null && !agentConv && todoPeople.count { it != world.me } >= 2 && shownTodos.isNotEmpty()) ({ ConvTodoFaces(todoPeople, shownTodos) })
+            else null,
             titleMark = if (outside || mail) ({ BelfryLockButton { lockOpen = true } })
             else if (enc3Lock) ({ Enc3Lock { if (whoOpen) whoOpen = false else e2eOpen = true } })
             else if (!format3 && (seal != null || (!newMail && (sealState.earlierLocked || sealState.waitingKeys)))) ({ SealLock { nav.go(Routes.encryption(conv)) } }) else null,
@@ -412,8 +416,8 @@ fun ConversationScreen(conv: String) {
             if (outside) OutsideLockSheet { lockOpen = false } else MailLockSheet { lockOpen = false }
         }
         if (plusOpen) DmPlusSheet(conv, composer, onClose = { plusOpen = false }, onRecord = { recording = true }, onTodo = if (todosHere) ({ newTodoOpen = true }) else null)
-        if (todosOpen) ConvTodosSheet(shownTodos, agentConv, canAdd = todosHere, onAdd = { todosOpen = false; newTodoOpen = true }, onOpen = { openTodo = it.id }, onClose = { todosOpen = false })
-        if (newTodoOpen && todoPeople != null) NewConvTodoSheet(conv, todoPeople) { newTodoOpen = false }
+        if (todosOpen) ConvTodosSheet(shownTodos, todoPeople.orEmpty(), agentConv, canAdd = todosHere, onAdd = { todosOpen = false; newTodoFor = it; newTodoOpen = true }, onOpen = { openTodo = it.id }, onClose = { todosOpen = false })
+        if (newTodoOpen && todoPeople != null) NewConvTodoSheet(conv, todoPeople, newTodoFor) { newTodoOpen = false; newTodoFor = null }
         openTodo?.let { id -> convTodos.firstOrNull { it.id == id } }?.let { t -> ConvTodoSheet(conv, t, todoPeople.orEmpty(), agentConv) { openTodo = null } }
         if (recording) DmRecorderSheet(conv) { recording = false }
         if (e2eOpen) E2ELockSheet(onClose = { e2eOpen = false }, onWho = { e2eOpen = false; whoOpen = true })

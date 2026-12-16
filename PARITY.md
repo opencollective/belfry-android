@@ -17,6 +17,8 @@ in the real world.
 |---|---|---|
 | Rules, vectors dm-todos.json (chat bc6d58d), per-copy silent, format 3 only | done | `ConvTodos`, `DirectMessages`, `EncMessages.peopleMessage`. |
 | Header line, rings, list rows, ＋ sheet's To-do, New to-do, Assign to | done | `ui/people/ConvTodos.kt`. |
+| Final boards (Xavier 2026-12-16): header = to-do icon + open count (blue when one is on you); an agent's ring + "2/5" (CH-105, done today of today's); To-do last in ＋; a group's faces before the name with blue open-count badges | done | `convTodoHeaderItems`, `ConvTodoFaces`, `RowItem.progress`. |
+| The pulled list is the To-dos column (canvas 3DUa3HLk9vBbtKpE5WPT9k, todo-column/phone-group, -phone-person): total ring + done/all, faces with rings (me first, Nobody dashed last), tap to filter ("Showing … · Show all", Add a to-do for them), Working on now · Up next · Open · Done today | done in conversations | `ConvTodosSheet`. Not yet the column for a channel's To-dos or a person's profile (CH-105 says one component everywhere). |
 | **Difference from the boards:** the header's pull-down panel is a bottom sheet (`ConvTodosSheet`); a row opens a to-do sheet (`ConvTodoSheet`) instead of todos/todo-screen | for canvas to check | The lead 2026-12-16: fine for now, marked here so canvas can compare. |
 | Due date | partial | Read and shown ("· due Sat 28 Nov, 9 AM"); not written: the picker waits for a board. |
 | Folding runs of to-do lines | not this round | The lead: CH-85 folding is for channels. |

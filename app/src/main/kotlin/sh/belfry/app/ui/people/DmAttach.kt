@@ -148,12 +148,12 @@ internal fun DmPlusSheet(conv: String, composer: ComposerState, onClose: () -> U
     }
     BelfrySheet(onDismiss = onClose) {
         ActionGroup {
-            // CH-103 (board messages/dm-todos-add-menu): To-do first, in a people conversation on format 3
-            if (onTodo != null) ActionRow("To-do", onClick = { onClose(); onTodo() }, icon = sh.belfry.app.ui.kit.MoreIcons.Todo, sub = sh.belfry.core.model.ConvTodoText.PLUS_SUB, modifier = Modifier.testTag("dm-plus-todo"))
             ActionRow("Photos", onClick = { onClose(); composer.pickPhotos?.invoke() }, icon = BelfryIcons.Image, sub = "Pictures from this device", modifier = Modifier.testTag("dm-plus-photos"))
             // a video goes as a file (canvas v109)
             ActionRow("File", onClick = { onClose(); pick.launch(arrayOf("*/*")) }, icon = MoreIcons.File, sub = "A document or a video", modifier = Modifier.testTag("dm-plus-file"))
             ActionRow("Audio recording", onClick = { onClose(); onRecord() }, icon = MoreIcons.Mic, sub = "Record here; kept on this device until sent", modifier = Modifier.testTag("dm-plus-record"))
+            // CH-103 (board messages/dm-todos-add-menu, Xavier 2026-12-16): To-do last, in a people conversation on format 3
+            if (onTodo != null) ActionRow("To-do", onClick = { onClose(); onTodo() }, icon = sh.belfry.app.ui.kit.MoreIcons.Todo, sub = sh.belfry.core.model.ConvTodoText.PLUS_SUB, modifier = Modifier.testTag("dm-plus-todo"))
         }
     }
 }

@@ -209,25 +209,91 @@ object ConvTodoText {
     fun shown(todos: List<ConvTodo>, now: Long, zone: java.time.ZoneId): List<ConvTodo> =
         todos.filter { !it.done || DoneToday.keeps(it.doneAt, now, zone) }
 
-    /** The header line: the lead part (blue when something is on me; an agent's in orange) and the rest, or null without to-dos. */
-    data class Header(val lead: String, val onMe: Boolean, val agent: Boolean, val rest: String?)
+    /**
+     * The header's item (Messages canvas, Xavier 2026-12-16: "just the todo icon and number of open ones"): the to-do icon and
+     * the open count, blue when one is on me; an agent's conversation: its live ring and "2/5", done today of all today
+     * (CH-105), orange while it is on one. Null without to-dos in the list ([shown]).
+     */
+    data class Header(val text: String, val onMe: Boolean, val agent: Boolean, val working: Boolean, val progress: Float?, val spoken: String)
 
-    fun header(todos: List<ConvTodo>, me: String, agent: Boolean, name: (String) -> String): Header? {
-        if (todos.isEmpty()) return null
-        val s = ConvTodos.state(todos)
-        val open = todos.filter { !it.done }
+    fun header(shown: List<ConvTodo>, me: String, agent: Boolean): Header? {
+        if (shown.isEmpty()) return null
+        val open = shown.filter { !it.done }
         if (agent) {
-            val now = open.count { it.onItSince != null }
-            val lead = if (now > 0) "Working on $now of ${todos.size}" else "${s.open} open"
-            return Header(lead, false, now > 0, if (s.done > 0) "${s.done} done" else null)
+            val p = progress(shown)
+            return Header("${p.done}/${p.all}", false, true, open.any { it.onItSince != null }, p.fraction, "To-dos: ${p.done} of ${p.all} done today")
         }
         val onMe = open.count { it.assignee == me }
-        val lead = "${s.open} open" + if (onMe > 0) " · $onMe on you" else ""
-        val others = open.mapNotNull { it.assignee }.filter { it != me }.groupingBy { it }.eachCount()
-            .entries.sortedBy { name(it.key) }.map { "${name(it.key)} on ${it.value}" }
-        val rest = (others + (if (s.done > 0) listOf("${s.done} done") else emptyList())).joinToString(" · ").ifEmpty { null }
-        return Header(lead, onMe > 0, false, rest)
+        return Header("${open.size}", onMe > 0, false, false, null, "To-dos: ${open.size} open" + if (onMe > 0) ", $onMe on you" else "")
     }
+
+    /** CH-105: "3/11" = done today out of all of today's (the open ones and the ones done today); the ring fills with it. */
+    data class Progress(val done: Int, val all: Int) { val fraction: Float get() = if (all == 0) 0f else done.toFloat() / all }
+
+    fun progress(shown: List<ConvTodo>): Progress = Progress(shown.count { it.done }, shown.size)
+
+    /** Open to-dos on [who] (a group header's blue badge on their face; none for 0). */
+    fun openOn(shown: List<ConvTodo>, who: String): Int = shown.count { !it.done && it.assignee == who }
+
+    /** The column's faces (To-dos column canvas): me first, then the others with to-dos (most open first); Nobody pinned last. */
+    data class Face(val who: String?, val progress: Progress, val open: Int)
+
+    /** The key of Nobody's face in a filter. */
+    const val NOBODY_KEY = ""
+
+    fun faces(shown: List<ConvTodo>, people: List<String>, me: String): List<Face> {
+        fun face(k: String) = shown.filter { it.assignee == k }.let { Face(k, progress(it), it.count { t -> !t.done }) }
+        val others = people.filter { it != me }.map(::face).filter { it.progress.all > 0 }
+            .sortedWith(compareByDescending<Face> { it.open }.thenByDescending { it.progress.all })
+        val nobody = shown.count { !it.done && it.assignee == null }
+        return listOf(face(me)) + others + (if (nobody > 0) listOf(Face(null, Progress(0, nobody), nobody)) else emptyList())
+    }
+
+    /** A face tapped: only that person's to-dos ([NOBODY_KEY]: the open ones nobody took). */
+    fun only(shown: List<ConvTodo>, key: String?): List<ConvTodo> = when (key) {
+        null -> shown
+        NOBODY_KEY -> shown.filter { !it.done && it.assignee == null }
+        else -> shown.filter { it.assignee == key }
+    }
+
+    /** The column's sections, in order, each only when it has rows. */
+    enum class Section(val title: String) { NOW("Working on now"), NEXT("Up next"), OPEN("Open"), DONE("Done today") }
+
+    fun sections(list: List<ConvTodo>): List<Pair<Section, List<ConvTodo>>> = ordered(list).groupBy {
+        when (ring(it)) { ConvTodoRing.ON_IT -> Section.NOW; ConvTodoRing.UP_NEXT -> Section.NEXT; ConvTodoRing.OPEN -> Section.OPEN; ConvTodoRing.DONE -> Section.DONE }
+    }.toList().sortedBy { it.first.ordinal }
+
+    fun sectionTitle(s: Section, n: Int): String = if (s == Section.NOW) s.title else "${s.title} · $n"
+
+    /** Under "To-dos": "With Lina Moreau", "Lina, Ben and you", an agent's name. */
+    fun columnSub(people: List<String>, me: String, agent: Boolean, name: (String) -> String, fullName: (String) -> String): String {
+        val others = people.filter { it != me }
+        return when {
+            agent -> others.joinToString(", ") { fullName(it) }
+            others.size == 1 -> "With " + fullName(others[0])
+            else -> others.joinToString(", ") { name(it) } + " and you"
+        }
+    }
+
+    const val SHOW_ALL = "Show all"
+    const val ADD_ROW = "Add a to-do…"
+    const val EMPTY = "No to-dos yet"
+    const val EMPTY_SUB = "Add one here, or from + in the conversation."
+
+    fun addFor(key: String?, me: String, name: (String) -> String): String =
+        if (key == null || key == NOBODY_KEY || key == me) ADD_ROW else "Add a to-do for ${name(key)}…"
+
+    /** The line above a filtered list: "Showing Ben's to-dos · 1 of 3 done", "Showing your to-dos · …", "Showing Nobody yet · 2 open". */
+    fun showing(key: String, list: List<ConvTodo>, me: String, name: (String) -> String): String = when (key) {
+        NOBODY_KEY -> "Showing Nobody yet · ${list.size} open"
+        else -> "Showing " + (if (key == me) "your" else name(key) + "'s") + " to-dos · ${list.count { it.done }} of ${list.size} done"
+    }
+
+    /** An agent's line under its face in the column: "2 of 5 done today". */
+    fun doneToday(p: Progress): String = "${p.done} of ${p.all} done today"
+
+    /** Under a face: "1/3"; Nobody: its open count. */
+    fun faceCount(f: Face): String = if (f.who == null) "${f.open}" else "${f.progress.done}/${f.progress.all}"
 
     /** A row's second line: who · state ("Lina · on it since 10:12", "You · up next", "Nobody yet", "Lina · done 9:30"). */
     fun line(t: ConvTodo, me: String, agent: Boolean, name: (String) -> String, time: (Long) -> String): String {

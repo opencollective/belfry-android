@@ -30,7 +30,7 @@ class ConvTodosShotsTest : DemoShots() {
 
     @Test fun pulled() {
         seed()
-        demoScreenShot("conv-todos-pulled", act = { compose.onNodeWithContentDescription("To-dos: 2 open · 1 on you").performClick() }) { ConversationScreen(conv) }
+        demoScreenShot("conv-todos-pulled", act = { compose.onNodeWithContentDescription("To-dos: 2 open, 1 on you").performClick() }) { ConversationScreen(conv) }
     }
 
     @Test fun plusMenu() {

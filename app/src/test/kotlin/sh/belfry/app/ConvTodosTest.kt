@@ -35,12 +35,19 @@ class ConvTodosTest : DemoShots() {
         runBlocking { session.addConvTodo(conv, "Buy tea lights") }
         settle()
         compose.setContent { BelfryTheme { InDemo { ConversationScreen(conv) } } }
-        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("To-dos: 2 open · 1 on you").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithContentDescription("To-dos: 2 open · 1 on you").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("To-dos: 2 open, 1 on you").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("To-dos: 2 open, 1 on you").performClick()
         compose.onNodeWithTag("conv-todos-sheet").assertExists()
         compose.onNodeWithTag("conv-todo-row-$id").assertExists()
         shows("Nobody yet")
         shows(ConvTodoText.ADD)
+        // CH-105: the faces; Nobody tapped shows only the ones nobody took, Show all brings the rest back
+        shows("0/1")
+        compose.onNodeWithTag("conv-todos-face-nobody").performClick()
+        shows("Showing Nobody yet · 1 open")
+        assertTrue("mine is hidden", compose.onAllNodesWithTag("conv-todo-row-$id").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithTag("conv-todos-show-all").performClick()
+        compose.onNodeWithTag("conv-todo-row-$id").assertExists()
     }
 
     @Test fun aNewOneFromThePlusSheet() {

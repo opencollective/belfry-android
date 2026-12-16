@@ -21,18 +21,34 @@ class ConvTodoTextTest {
             todo("1", 100, lina, history = listOf(ConvTodoStep(lina, "claim", 36_720))),
             todo("2", 200, me, history = listOf(ConvTodoStep(lina, "assign", 300, me))),
             todo("3", 300),
-            todo("4", 50, done = true, doneAt = 34_200, history = listOf(ConvTodoStep(lina, "done", 34_200))),
+            todo("4", 50, lina, done = true, doneAt = 34_200, history = listOf(ConvTodoStep(lina, "done", 34_200))),
         )
-        val h = ConvTodoText.header(todos, me, false, name)!!
-        assertEquals("3 open · 1 on you", h.lead)
-        assertEquals(true, h.onMe)
-        assertEquals("Lina on 1 · 1 done", h.rest)
+        val h = ConvTodoText.header(todos, me, false)!!
+        assertEquals("3", h.text, "the icon and the open count only (Xavier 2026-12-16)")
+        assertEquals(true, h.onMe, "blue when one is on me")
+        assertEquals("To-dos: 3 open, 1 on you", h.spoken)
         assertEquals(listOf("1", "2", "3", "4"), ConvTodoText.ordered(todos).map { it.id }, "on it, up next, open, done")
         assertEquals("Lina · on it since 10:12", ConvTodoText.line(todos[0], me, false, name, time))
         assertEquals("You · up next", ConvTodoText.line(todos[1], me, false, name, time))
         assertEquals("Nobody yet", ConvTodoText.line(todos[2], me, false, name, time))
         assertEquals("Lina · done 9:30", ConvTodoText.line(todos[3], me, false, name, time))
-        assertNull(ConvTodoText.header(emptyList(), me, false, name), "no line without to-dos")
+        assertNull(ConvTodoText.header(emptyList(), me, false), "no line without to-dos")
+        assertEquals(false, ConvTodoText.header(todos.filter { it.assignee != me }, me, false)!!.onMe)
+
+        // the column: sections, faces (me first, Nobody last), a face tapped
+        assertEquals(listOf("Working on now", "Up next · 1", "Open · 1", "Done today · 1"), ConvTodoText.sections(todos).map { ConvTodoText.sectionTitle(it.first, it.second.size) })
+        val faces = ConvTodoText.faces(todos, listOf(me, lina), me)
+        assertEquals(listOf(me, lina, null), faces.map { it.who })
+        assertEquals(listOf("0/1", "1/2", "1"), faces.map { ConvTodoText.faceCount(it) }, "done today / all today; Nobody: open")
+        assertEquals(listOf("1", "4"), ConvTodoText.only(todos, lina).map { it.id })
+        assertEquals(listOf("3"), ConvTodoText.only(todos, ConvTodoText.NOBODY_KEY).map { it.id })
+        assertEquals("Showing Lina's to-dos · 1 of 2 done", ConvTodoText.showing(lina, ConvTodoText.only(todos, lina), me, name))
+        assertEquals("Showing Nobody yet · 1 open", ConvTodoText.showing(ConvTodoText.NOBODY_KEY, ConvTodoText.only(todos, ConvTodoText.NOBODY_KEY), me, name))
+        assertEquals("Add a to-do for Lina…", ConvTodoText.addFor(lina, me, name))
+        assertEquals("Add a to-do…", ConvTodoText.addFor(null, me, name))
+        assertEquals(1, ConvTodoText.openOn(todos, lina))
+        assertEquals("With Lina", ConvTodoText.columnSub(listOf(me, lina), me, false, name, name))
+        assertEquals("Lina, Ben and you", ConvTodoText.columnSub(listOf(me, lina, ben), me, false, name, name))
     }
 
     @Test
@@ -41,11 +57,16 @@ class ConvTodoTextTest {
         val todos = listOf(
             todo("1", 100, bot, history = listOf(ConvTodoStep(bot, "working", 34_800))),
             todo("2", 101, bot, history = listOf(ConvTodoStep(bot, "assign", 101, bot))),
-            todo("3", 102, done = true, doneAt = 34_740, history = listOf(ConvTodoStep(bot, "done", 34_740))),
+            todo("3", 102, bot, done = true, doneAt = 34_740, history = listOf(ConvTodoStep(bot, "done", 34_740))),
+            todo("4", 103, bot),
+            todo("5", 104, bot, done = true, doneAt = 34_000, history = listOf(ConvTodoStep(bot, "done", 34_000))),
         )
-        val h = ConvTodoText.header(todos, me, true, name)!!
-        assertEquals("Working on 1 of 3", h.lead)
-        assertEquals("1 done", h.rest)
+        val h = ConvTodoText.header(todos, me, true)!!
+        assertEquals("2/5", h.text, "CH-105: done today out of today's")
+        assertEquals(0.4f, h.progress)
+        assertEquals(true, h.working, "orange while it is on one")
+        assertEquals("To-dos: 2 of 5 done today", h.spoken)
+        assertEquals("2 of 5 done today", ConvTodoText.doneToday(ConvTodoText.progress(todos)))
         assertEquals("Working on it now · since 9:40", ConvTodoText.line(todos[0], me, true, name, time))
         assertEquals("Done 9:39", ConvTodoText.line(todos[2], me, true, name, time))
     }
