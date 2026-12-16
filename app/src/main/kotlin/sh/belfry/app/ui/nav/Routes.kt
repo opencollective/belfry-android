@@ -106,6 +106,9 @@ object Routes {
     fun convTodo(conv: String, id: String) = "conv-todo/${enc(conv)}/${enc(id)}"
     /** Me › Mail client (docs/imap.md). */
     const val MAIL_CLIENT = "mail-client"
+    /** My agent's prompt (docs/belfry-agents.md §12). */
+    const val AGENT_PROMPT = "agent-prompt/{pubkey}"
+    fun agentPrompt(pubkey: String) = "agent-prompt/${enc(pubkey)}"
     /** Me → Notifications (push). */
     const val NOTIFICATIONS = "notifications"
     /** Me → Privacy: "Show others when I'm typing" (canvas v110 messages/typing-setting). */

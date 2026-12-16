@@ -19,6 +19,7 @@ fun NavGraphBuilder.peopleRoutes() {
     composable(Routes.SESSIONS) { SessionsScreen() }
     composable(Routes.DEVICES) { DevicesScreen() }
     composable(Routes.MAIL_CLIENT) { MailClientScreen() }
+    composable(Routes.AGENT_PROMPT) { entry -> AgentPromptScreen(entry.arg("pubkey")) }
     composable(Routes.NOTIFICATIONS) { NotificationsScreen() }
     composable(Routes.PRIVACY) { PrivacyScreen() }
     composable(Routes.BRANDING) { BrandingScreen() }

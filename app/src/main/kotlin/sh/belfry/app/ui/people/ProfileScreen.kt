@@ -94,6 +94,10 @@ fun ProfileScreen(pubkey: String, startEditing: Boolean = false, group: String? 
     val guestAgent = owner == null && joins.any { it.agent }
     val canOwn = guestAgent && !world.isGuest(world.me) && world.agentOwner(world.me) == null && (world.isCommunityAdmin || joins.any { it.by == world.me })
     val canDrop = owner != null && (owner == world.me || world.isCommunityAdmin)
+    // my agent (docs/belfry-agents.md §12; boards home/agent-prompt-*): its prompt, asked on each view; null = not run here
+    val myAgent = owner != null && owner == world.me && pubkey != world.me
+    val prompt = if (myAgent) rememberAgentPrompt(pubkey) else null
+    val runHere = prompt?.value is AgentPromptView.Ready
     val admin = world.isBelfryAdmin(pubkey)
     val name = world.realName(pubkey).ifEmpty { world.displayName(pubkey) }
     var confirming by rememberSaveable { mutableStateOf(false) }
@@ -162,13 +166,15 @@ fun ProfileScreen(pubkey: String, startEditing: Boolean = false, group: String? 
             val context = androidx.compose.ui.platform.LocalContext.current
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 // a guest can't get direct messages, and a reading guest can't send one
-                if (!mine && guest == null && !world.amGuest) HeaderButton(BelfryIcons.Thread, "Message", "profile-message") { nav.go(Routes.conversation("n:$pubkey")) }
+                // a direct conversation with an agent the belfry runs isn't built (docs/belfry-agents.md §12): no Message
+                if (!mine && guest == null && !world.amGuest && !runHere) HeaderButton(BelfryIcons.Thread, "Message", "profile-message") { nav.go(Routes.conversation("n:$pubkey")) }
                 if (!mine && guest == null && owner == null && nip05 != null) HeaderButton(BelfryIcons.Mail, "E-mail", "profile-email") {
                     try { context.startActivity(android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:" + nip05)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { }
                 }
                 if (link != null || nip05 != null) HeaderButton(BelfryIcons.Qr, sh.belfry.core.model.Profiles.QR_CODE, "profile-qr") { qr = true }
             }
         }
+        if (myAgent && prompt != null) AgentOwnerCard(pubkey, prompt.value, onRename = { renaming = true })
         // UI-64: the to-dos first; then Recent activity (without those to-dos) and Active in (UI-62, UI-68)
         ProfileTodos(todos)
         // a member's own agents (canvas v93); on my own profile "Add an agent" comes last
@@ -200,7 +206,7 @@ fun ProfileScreen(pubkey: String, startEditing: Boolean = false, group: String? 
             if (enc3On.on) AgentAccess(pubkey)
         }
         // UI-65: an agent is renamed (its member) and removed (its member, or an admin) here only
-        if (canDrop) AgentActions(rename = owner == world.me, onRename = { renaming = true }, onRemove = { agentError = null; dropping = true })
+        if (canDrop) AgentActions(rename = false, onRename = { renaming = true }, onRemove = { agentError = null; dropping = true })
         ErrorLine(agentError)
     }
     if (qr) ProfileQrSheet(name, link, nip05, onDismiss = { qr = false })

@@ -3487,6 +3487,8 @@ class Session(
 
     /** Sign in to another app with this account through the belfry (engine/RemoteApps.kt, SPEC 19.47). */
     val remoteApps: RemoteAppsService by lazy { RemoteAppsService(this) }
+    /** My agent's prompt (docs/belfry-agents.md §12). */
+    val agentPrompt: AgentPromptService by lazy { AgentPromptService(this) }
     /** Mail client (docs/imap.md): IMAP / SMTP passwords for this member. */
     val mailClients: MailClientsService by lazy { MailClientsService(this) }
 
