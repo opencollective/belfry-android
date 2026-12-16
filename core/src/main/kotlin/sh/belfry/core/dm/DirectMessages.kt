@@ -394,6 +394,8 @@ class DmSnapshot(
     val outside: Outside.View = Outside.View.OFF,
     /** Personal to-dos (CH-102; encrypted.md §30): rumors in Notes to myself, oldest first. Never message lines. */
     val personalTodos: List<sh.belfry.core.model.PersonalTodo> = emptyList(),
+    /** To-dos in people conversations (CH-103; encrypted.md §30b), by conversation (`n:…`), oldest first. Never messages. */
+    val convTodos: Map<String, List<sh.belfry.core.model.ConvTodo>> = emptyMap(),
 ) {
     /** Where my e-mail EMAIL_ID stands between "out" and the belfry's answer, at NOW_S (null: nothing to say). */
     fun mailState(emailId: String?, nowS: Long): sh.belfry.core.outbox.MailConfirm.State? {
@@ -956,7 +958,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             DmSnapshot(items.values.toList(), HashMap(reports), readState, host.me, host.now(), reacts.values.toList(), locked.size,
                 openingCount = kept3State.values.count { it == K3_OPENING }, unreadableCount = kept3State.values.count { it == K3_UNREADABLE },
                 mailOut = HashMap(mailOut), opened = opened.mapValues { HashMap(it.value) }, outside = outsideView,
-                personalTodos = sh.belfry.core.model.PersonalTodos.of(todoRumors.values, host.me))
+                personalTodos = sh.belfry.core.model.PersonalTodos.of(todoRumors.values, host.me),
+                convTodos = convTodosNow())
         }
         _snapshot.value = snap
     }
@@ -1095,7 +1098,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     }
 
     private suspend fun takeEnc3Rumor(rumor: Event, device: String? = null) {
-        if (takeTodo(rumor)) return
+        if (takeTodo(rumor, format3 = true)) return
         if (rumor.kind == Enc.RECEIPT_KIND) { receiptRumor(rumor, device = device); return }
         if (rumor.kind == 7 || rumor.kind == 5) { synchronized(lock) { reactionRumor(rumor) }; return }
         if (rumor.kind != 14 && rumor.kind != DmFiles.KIND && rumor.kind != 1301) return
@@ -1308,10 +1311,34 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
      * A personal to-do's rumor (CH-102; encrypted.md §30): kept when it is mine, has no `h` and no `p` other than mine
      * (`PersonalTodos.keeps`), else dropped. True: it was of those kinds (never a message either way).
      */
-    private fun takeTodo(rumor: Event): Boolean {
+    private fun takeTodo(rumor: Event, format3: Boolean = false): Boolean {
         if (rumor.kind !in sh.belfry.core.model.PersonalTodos.KINDS) return false
-        if (sh.belfry.core.model.PersonalTodos.keeps(rumor, host.me)) synchronized(lock) { todoRumors[rumor.id] = rumor }
+        if (keepsTodo(rumor, format3)) synchronized(lock) { todoRumors[rumor.id] = rumor }
         return true
+    }
+
+    /**
+     * A to-do rumor kept here: a personal one (CH-102, any path), or one of a people conversation (CH-103; §30b), read
+     * ONLY from format 3 (the lead, 2026-12-16): its conversation is its `p` set, and [ConvTodos.dropWhy] must keep it.
+     */
+    private fun keepsTodo(rumor: Event, format3: Boolean): Boolean {
+        val me = host.me
+        if (sh.belfry.core.model.PersonalTodos.keeps(rumor, me)) return true
+        if (!format3) return false
+        val people = sh.belfry.core.model.ConvTodos.people(todoConv(rumor), me) ?: return false
+        return sh.belfry.core.model.ConvTodos.dropWhy(rumor, people) == null
+    }
+
+    private fun todoConv(rumor: Event): String = MailThreads.nostrConv(rumor.pubkey, rumor.tagValues("p"), host.me)
+
+    /** The kept conversation to-dos, by conversation (lock held). */
+    private fun convTodosNow(): Map<String, List<sh.belfry.core.model.ConvTodo>> {
+        val me = host.me
+        val by = todoRumors.values.filter { !sh.belfry.core.model.PersonalTodos.keeps(it, me) }.groupBy { todoConv(it) }
+        return by.mapNotNull { (conv, rs) ->
+            val people = sh.belfry.core.model.ConvTodos.people(conv, me) ?: return@mapNotNull null
+            sh.belfry.core.model.ConvTodos.of(rs, people).takeIf { it.isNotEmpty() }?.let { conv to it }
+        }.toMap()
     }
 
     /**
@@ -1338,7 +1365,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                     else -> null
                 }
             } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { null }
-            if (r == null || r.kind !in sh.belfry.core.model.PersonalTodos.KINDS || !sh.belfry.core.model.PersonalTodos.keeps(r, me)) continue
+            if (r == null || r.kind !in sh.belfry.core.model.PersonalTodos.KINDS || !keepsTodo(r, format3 = e.kind == Enc.MSG)) continue
             synchronized(lock) { if (todoRumors.put(r.id, r) == null) got++ }
         }
         if (got > 0) publish()
@@ -1364,6 +1391,38 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         }
         publish()
         return rumor.id
+    }
+
+    /**
+     * CH-103: writes a to-do rumor (KIND, TAGS, CONTENT from `ConvTodos`, `p` = every participant) into people conversation
+     * CONV, shown at once, then sent the way its messages go, ONLY in format 3 (never v1 or in the clear: refused at once).
+     * Every copy is silent but the one to the person an assignment gives it to (`ConvTodos.silentCopy`, in `EncMessages`).
+     */
+    suspend fun sendConvTodo(conv: String, kind: Int, tags: List<List<String>>, content: String): String {
+        val me = host.me
+        sh.belfry.core.model.ConvTodos.people(conv, me) ?: throw DmException("To-dos are for conversations with other people.")
+        val rumor = GiftWrap.rumor(kind, me, tags, content, nextAt())
+        if (!host.localOnly && host.encWrite(conv) !is sh.belfry.core.enc.EncWrite.V3 && host.encWrite(conv) !is sh.belfry.core.enc.EncWrite.Hold)
+            throw DmException(TODOS_NEED_ENC)
+        synchronized(lock) { todoRumors[rumor.id] = rumor }
+        publish()
+        try {
+            deliver(rumor, MailThreads.peers(conv), conv = conv)
+        } catch (e: Exception) {
+            synchronized(lock) { todoRumors.remove(rumor.id) }
+            publish()
+            throw if (e is DmException) e else DmException(if (e is SignerTimeout) "Your signer did not answer. Check your connection and try again." else "The to-do could not be saved. Try again.")
+        }
+        publish()
+        return rumor.id
+    }
+
+    /** Whether to-dos can be written in CONV here (CH-103: a people conversation on format 3; the demo too). */
+    suspend fun todosHere(conv: String): Boolean {
+        sh.belfry.core.model.ConvTodos.people(conv, host.me) ?: return false
+        if (host.localOnly) return true
+        val w = host.encWrite(conv)
+        return w is sh.belfry.core.enc.EncWrite.V3 || w is sh.belfry.core.enc.EncWrite.Hold
     }
 
     private suspend fun readRumor(rumor: Event, bridge: String? = host.bridgeKey(), belfry: String? = null): Dm? {
@@ -2500,6 +2559,9 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         const val K_TODOS = "dm-personal-todos"
         /** Set once the Notes copies an older build dropped (marked seen) were read again for personal to-dos. */
         const val K_TODOS_REREAD = "dm-personal-todos-reread"
+        /** CH-103: the once re-read again, now also for conversation to-dos (format 3 only). */
+        const val K_CONV_TODOS_REREAD = "dm-conv-todos-reread"
+        const val TODOS_NEED_ENC = "To-dos need an encrypted conversation."
         const val K_REFUSED = "dm-refused"
         const val K_KEPT3 = "dm-enc3-kept"
         const val K_ENCOUT = "dm-enc3-out"

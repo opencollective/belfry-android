@@ -847,11 +847,12 @@ class Session(
      * message, count, mark or notification can come of it); set for good once the read was whole.
      */
     private suspend fun rereadNotesOnce() {
-        if (localOnly || store.get(sh.belfry.core.dm.DirectMessages.K_TODOS_REREAD) != null) return
+        // CH-103 asks once more (a new flag): conversation to-dos sent before this build were dropped and seen too
+        if (localOnly || store.get(sh.belfry.core.dm.DirectMessages.K_CONV_TODOS_REREAD) != null) return
         val r = mainRelay ?: return
         val got = Paging.all { f -> r.queryKnown(listOf(f), 8_000) }(Filters.of(kinds = listOf(sh.belfry.core.enc.Enc.MSG, 1059), tags = mapOf("p" to listOf(me))))
         dm.rereadForTodos(got.events.filter { it.tag("h") == null })
-        if (got.complete) store.set(sh.belfry.core.dm.DirectMessages.K_TODOS_REREAD, "1")
+        if (got.complete) { store.set(sh.belfry.core.dm.DirectMessages.K_TODOS_REREAD, "1"); store.set(sh.belfry.core.dm.DirectMessages.K_CONV_TODOS_REREAD, "1") }
     }
 
     /** Starts (or retries, after a late AUTH) the sealed side; then the upkeep. Never throws. */
@@ -3106,6 +3107,58 @@ class Session(
         guard()
         val (k, t, c) = sh.belfry.core.model.PersonalTodos.comment(me, id, text.trim())
         dmCall { dm.sendTodo(k, t, c) }
+    }
+
+    // ---- to-dos in a people conversation (CH-103; encrypted.md §30b): format 3 only ----
+
+    /** Whether to-dos can be written in people conversation CONV here. */
+    suspend fun convTodosHere(conv: String): Boolean = dm.todosHere(conv)
+
+    private fun convPeople(conv: String): List<String> =
+        sh.belfry.core.model.ConvTodos.people(conv, me) ?: throw sh.belfry.core.dm.DmException("To-dos are for conversations with other people.")
+
+    /** A new to-do TITLE in CONV (due DUE, unix seconds), then given to TO (null = nobody): a 2100, and a 2101 assign. */
+    suspend fun addConvTodo(conv: String, title: String, to: String? = null, due: Long? = null): String {
+        guard()
+        val people = convPeople(conv)
+        val (k, t, c) = sh.belfry.core.model.ConvTodos.create(people, title.trim(), due)
+        val id = dmCall { dm.sendConvTodo(conv, k, t, c) }
+        if (to != null) assignConvTodo(conv, id, to)
+        return id
+    }
+
+    /** Gives to-do ID of CONV to TO (me: a claim), or takes it off its assignee FROM (TO null: an unassign). */
+    suspend fun assignConvTodo(conv: String, id: String, to: String?, from: String? = null) {
+        guard()
+        val people = convPeople(conv)
+        val (k, t, c) = when {
+            to == me -> sh.belfry.core.model.ConvTodos.action(people, id, "claim")
+            to != null -> sh.belfry.core.model.ConvTodos.action(people, id, "assign", to)
+            from != null -> sh.belfry.core.model.ConvTodos.action(people, id, if (from == me) "unclaim" else "unassign", if (from == me) null else from)
+            else -> return
+        }
+        dmCall { dm.sendConvTodo(conv, k, t, c) }
+    }
+
+    /** Marks to-do ID of CONV done or open again. */
+    suspend fun setConvTodoDone(conv: String, id: String, done: Boolean) {
+        guard()
+        val (k, t, c) = sh.belfry.core.model.ConvTodos.action(convPeople(conv), id, if (done) "done" else "undone")
+        dmCall { dm.sendConvTodo(conv, k, t, c) }
+    }
+
+    /** Deletes to-do ID of CONV (only its author's delete counts). */
+    suspend fun deleteConvTodo(conv: String, id: String) {
+        guard()
+        val (k, t, c) = sh.belfry.core.model.ConvTodos.action(convPeople(conv), id, "delete")
+        dmCall { dm.sendConvTodo(conv, k, t, c) }
+    }
+
+    /** A comment TEXT on to-do ID of CONV. */
+    suspend fun commentConvTodo(conv: String, id: String, text: String) {
+        guard()
+        val (k, t, c) = sh.belfry.core.model.ConvTodos.comment(convPeople(conv), id, text.trim())
+        dmCall { dm.sendConvTodo(conv, k, t, c) }
     }
 
     /** When this phone last sent a DM or e-mail (ms): a "dm" push right after it is my own copy (SPEC 19.19). */

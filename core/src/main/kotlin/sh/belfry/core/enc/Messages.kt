@@ -14,17 +14,21 @@ object EncMessages {
         return Enc.signWith(device, Enc.SEAL, f?.sealAt ?: f?.at ?: Enc.now(), emptyList(), Nip44.encrypt(json, Enc.conv(device, K), f.nonceOf(i)), f?.aux)
     }
 
-    /** §6 people: one 8572 per person (ME's own copy silent), each under its own one-time key, `["d", alias of K for that account]`. */
+    /** §6 people: one 8572 per person (ME's own copy silent; a to-do's too, [silentTodo]), each under its own one-time key, `["d", alias of K for that account]`. */
     fun peopleMessage(device: ByteArray, rumor: Event, K: String, people: List<String>, me: String, f: Fixed? = null): List<Event> {
         val seal = EncJson.signedJson(sealFor(device, Enc.withId(rumor), K, f, 0))
         return people.mapIndexed { i, a ->
             val once = f?.oneTime ?: Keys.generateSecret()
             val receipt = rumor.kind == Enc.RECEIPT_KIND // receipts.md §3: every copy silent and marked
             val tags = listOf(listOf("p", a), listOf("d", EncKeys.alias(K, a))) +
-                (if (receipt) listOf(Enc.SILENT, Enc.RECEIPT) else if (a == me) listOf(Enc.SILENT) else emptyList())
+                (if (receipt) listOf(Enc.SILENT, Enc.RECEIPT) else if (a == me || silentTodo(rumor, a)) listOf(Enc.SILENT) else emptyList())
             Enc.signWith(once, Enc.MSG, f?.at ?: Enc.now(), tags, Nip44.encrypt(seal, Enc.conv(once, K), f.nonceOf(100 + i)), f?.aux)
         }
     }
+
+    /** §30 / §30b: a to-do's copies are silent, but the one to the person an assignment gives it to (ConvTodos.silentCopy). */
+    private fun silentTodo(rumor: Event, a: String): Boolean =
+        rumor.kind in sh.belfry.core.model.ConvTodos.KINDS && sh.belfry.core.model.ConvTodos.silentCopy(rumor, a)
 
     /** §6 group: one 8572 by the sender's account (unsigned: the signer signs it), tags h, d = K, and p per mention (§17.14). */
     fun groupMessage(device: ByteArray, rumor: Event, K: String, group: String, f: Fixed? = null, mentions: List<String> = emptyList()): EventTemplate {
