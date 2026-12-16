@@ -124,7 +124,8 @@ fun convTodoHeaderItems(todos: List<ConvTodo>, agent: Boolean): List<RowItem> {
 private fun ConvTodoRow(t: ConvTodo, agent: Boolean, onOpen: () -> Unit) {
     val c = Belfry.colors
     val world = LocalWorld.current
-    val line = ConvTodoText.line(t, world.me, agent, { world.shortName(it) }) { ChatFormat.time(world, it) }
+    val session = LocalSession.current
+    val line = ConvTodoText.lineWithDue(t, ConvTodoText.line(t, world.me, agent, { world.shortName(it) }) { ChatFormat.time(world, it) }, world.ctx.zone, session.now())
     val accent = ConvTodoText.accent(t, world.me, agent)
     val ring = ConvTodoText.ring(t)
     Row(
@@ -271,7 +272,7 @@ fun ConvTodoSheet(conv: String, t: ConvTodo, people: List<String>, agent: Boolea
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(t.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.text)
-                Text(ConvTodoText.line(t, world.me, agent, { world.shortName(it) }) { ChatFormat.time(world, it) }, fontSize = 13.sp, color = c.muted)
+                Text(ConvTodoText.lineWithDue(t, ConvTodoText.line(t, world.me, agent, { world.shortName(it) }) { ChatFormat.time(world, it) }, world.ctx.zone, session.now()), fontSize = 13.sp, color = c.muted)
             }
         }
         error?.let { Text(it, color = c.danger, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp)) }

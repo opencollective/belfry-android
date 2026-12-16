@@ -11,6 +11,17 @@ demo community under Robolectric. Sign-in against a live belfry, the signer (NIP
 relays, uploads, the photo picker, the keyboard, the share sheet and back gestures are untested
 in the real world.
 
+## To-dos in any private conversation (CH-103; Android branch `conv-todos`, 2026-12-16; encrypted.md §30b; Messages canvas messages/dm-todos-*)
+
+| Part | Status | Notes |
+|---|---|---|
+| Rules, vectors dm-todos.json (chat bc6d58d), per-copy silent, format 3 only | done | `ConvTodos`, `DirectMessages`, `EncMessages.peopleMessage`. |
+| Header line, rings, list rows, ＋ sheet's To-do, New to-do, Assign to | done | `ui/people/ConvTodos.kt`. |
+| **Difference from the boards:** the header's pull-down panel is a bottom sheet (`ConvTodosSheet`); a row opens a to-do sheet (`ConvTodoSheet`) instead of todos/todo-screen | for canvas to check | The lead 2026-12-16: fine for now, marked here so canvas can compare. |
+| Due date | partial | Read and shown ("· due Sat 28 Nov, 9 AM"); not written: the picker waits for a board. |
+| Folding runs of to-do lines | not this round | The lead: CH-85 folding is for channels. |
+| Photos / Files / Notifications rows inside the panel; the laptop column | not yet | |
+
 ## The web chat after 6497883, up to c8703b4 (Android branch `web-parity`, 2026-11-26; SPEC 19.91–19.93)
 
 | Web commit | Status | Notes |

@@ -66,4 +66,12 @@ class ConvTodoTextTest {
         val later = t.copy(history = listOf(ConvTodoStep(me, "claim", 400)))
         assertEquals(2, ConvTodoText.feed(listOf(later)).size, "taken later is its own line")
     }
+
+    @Test
+    fun aDueDateIsShown() {
+        val t = ConvTodo("8", "Book the hall", lina, 100, false, null, due = 1_796_461_200L)
+        val z = java.time.ZoneOffset.UTC
+        assertEquals("Nobody yet · due Sat 5 Dec 2026, 9 AM", ConvTodoText.lineWithDue(t, "Nobody yet", z, 1_700_000_000L))
+        assertEquals("Done", ConvTodoText.lineWithDue(t.copy(done = true), "Done", z, 1_700_000_000L), "not once done")
+    }
 }

@@ -240,6 +240,10 @@ object ConvTodoText {
         }
     }
 
+    /** The line with an open to-do's due date read from its 2100 ("… · due Sat 28 Nov, 9 AM"); never written here yet (the lead 2026-12-16). */
+    fun lineWithDue(t: ConvTodo, line: String, zone: java.time.ZoneId, now: Long): String =
+        if (t.due == null || t.done) line else line + " · due " + TodoShape.dueLabel(t.due, zone, now)
+
     /** The bold part of a row's line that is coloured (the boards' orange "on it"), or null. */
     fun accent(t: ConvTodo, me: String, agent: Boolean): String? = if (ring(t) != ConvTodoRing.ON_IT) null else if (agent && t.assignee != me) "Working on it now" else "on it"
 
