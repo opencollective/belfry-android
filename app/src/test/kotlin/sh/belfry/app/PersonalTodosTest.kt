@@ -40,10 +40,11 @@ class PersonalTodosTest : DemoShots() {
         compose.onNodeWithTag("personal-row-$id").assertExists()
         shows("Renew the passport")
         shows(PersonalTodos.JUST_ME)
-        // the ring ticks it off: gone from To-dos, kept as done
+        // the ring ticks it off: kept as done, and (CH-104) under "Done today" until midnight
         compose.onNodeWithTag("personal-tick-$id").performClick()
         compose.waitUntil(10_000) { settle(); dms().personalTodos.single { it.id == id }.done }
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("personal-row-$id").fetchSemanticsNodes().isEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText(sh.belfry.core.model.DoneToday.TITLE).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("personal-row-$id").assertExists()
     }
 
     @Test fun aCardInNotes() {
