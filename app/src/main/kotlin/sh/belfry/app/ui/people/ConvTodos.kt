@@ -245,10 +245,11 @@ fun ConvTodosSheet(shown: List<ConvTodo>, people: List<String>, agent: Boolean, 
                 val faces = ConvTodoText.faces(shown, people, world.me)
                 items(faces.size) { i ->
                     val f = faces[i]
-                    val key = f.who ?: ConvTodoText.NOBODY_KEY
+                    val who = f.who
+                    val key = who ?: ConvTodoText.NOBODY_KEY
                     val picked = only == key
                     val faded = only != null && !picked
-                    val label = if (f.who == null) "Nobody" else if (f.who == world.me) "You" else world.shortName(f.who)
+                    val label = if (who == null) "Nobody" else if (who == world.me) "You" else world.shortName(who)
                     Column(
                         Modifier.width(64.dp).clip(RoundedCornerShape(12.dp))
                             .clickable(role = androidx.compose.ui.semantics.Role.Tab, onClickLabel = if (picked) ConvTodoText.SHOW_ALL else "Show only these") { only = if (picked) null else key }
@@ -260,8 +261,8 @@ fun ConvTodosSheet(shown: List<ConvTodo>, people: List<String>, agent: Boolean, 
                             }.testTag("conv-todos-face-" + (f.who?.take(8) ?: "nobody")),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        if (f.who == null) Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { DashedFace(38.dp) }
-                        else FaceRing(f.who, f.progress.fraction, green, 44.dp)
+                        if (who == null) Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { DashedFace(38.dp) }
+                        else FaceRing(who, f.progress.fraction, green, 44.dp)
                         Spacer(Modifier.size(4.dp))
                         Text(label, fontSize = 12.sp, fontWeight = if (picked) FontWeight.Bold else FontWeight.Medium, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(ConvTodoText.faceCount(f), fontSize = 12.sp, color = c.muted)
