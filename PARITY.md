@@ -11,6 +11,17 @@ demo community under Robolectric. Sign-in against a live belfry, the signer (NIP
 relays, uploads, the photo picker, the keyboard, the share sheet and back gestures are untested
 in the real world.
 
+## My agent's prompt (server docs/belfry-agents.md §12; Home canvas home/agent-prompt-*; the web's AgentPrompt.tsx; Android branch `agent-prompt`, 2026-12-16)
+
+| What | Status | Notes |
+|---|---|---|
+| "Only you see this" on my agent's profile, right under the header: Name (opens Rename) and, when this belfry runs it, Prompt (first 4 lines, or "Write a prompt") | done | `AgentOwnerCard`; Rename left the actions at the bottom (Remove stays there). |
+| The Prompt screen: one big field, Save top right once changed and within 4,000, the count, Back with changes asks "Discard your changes?" | done | `AgentPromptScreen` (`Routes.agentPrompt`); `GET/POST <api>/agents/<pubkey>/prompt`, never the outbox, kept in memory only (`Session.agentPrompt`). |
+| An agent run elsewhere (404 `not_run_here`) or not mine as the belfry sees it (403): no Prompt part | done | |
+| No Message on the profile of an agent the belfry runs | done | As the web and §12 (a direct conversation with one isn't built). The board still shows Message, marked as a question for Xavier. |
+| **Difference from the boards:** no "Edited <date>" under the prompt | for canvas to check | The belfry's answer has no date. |
+| The laptop layout (edit in place) | not built | Phones only for now. |
+
 ## Mail client (docs/imap.md; Home canvas home/mail-client-*; the web's MailClient.tsx; Android branch `mail-client`, 2026-12-16)
 
 | Part | Status | Notes |
@@ -29,8 +40,8 @@ in the real world.
 | Rules, vectors dm-todos.json (chat bc6d58d), per-copy silent, format 3 only | done | `ConvTodos`, `DirectMessages`, `EncMessages.peopleMessage`. |
 | Header line, rings, list rows, ＋ sheet's To-do, New to-do, Assign to | done | `ui/people/ConvTodos.kt`. |
 | Final boards (Xavier 2026-12-16): header = to-do icon + open count (blue when one is on you); an agent's ring + "2/5" (CH-105, done today of today's); To-do last in ＋; a group's faces before the name with blue open-count badges | done | `convTodoHeaderItems`, `ConvTodoFaces`, `RowItem.progress`. |
-| The pulled list is the To-dos column (canvas 3DUa3HLk9vBbtKpE5WPT9k, todo-column/phone-group, -phone-person): total ring + done/all, faces with rings (me first, Nobody dashed last), tap to filter ("Showing … · Show all", Add a to-do for them), Working on now · Up next · Open · Done today | done in conversations | `ConvTodosSheet`. Not yet the column for a channel's To-dos or a person's profile (CH-105 says one component everywhere). |
-| **Difference from the boards:** the header's pull-down panel is a bottom sheet (`ConvTodosSheet`); a row opens a to-do sheet (`ConvTodoSheet`) instead of todos/todo-screen | for canvas to check | The lead 2026-12-16: fine for now, marked here so canvas can compare. |
+| The pulled list is the To-dos column (canvas 3DUa3HLk9vBbtKpE5WPT9k, todo-column/phone-group, -phone-person): total ring + done/all, faces with rings (me first, Nobody dashed last), tap to filter ("Showing … · Show all", Add a to-do for them), Working on now · Up next · Open · Done today | done in conversations | `ConvTodosColumn`. Not yet the column for a channel's To-dos or a person's profile (CH-105 says one component everywhere). |
+| The header's pull-down opens the list in place under the header, over the feed (`OnePulled`); a row, a feed line or a feed card opens the to-do as its own screen (`ConvTodoScreen`, `Routes.convTodo`) | done | Was a bottom sheet and a to-do sheet; canvas closed the difference 2026-12-16 (main 79432b96). |
 | Due date | partial | Read and shown ("· due Sat 28 Nov, 9 AM"); not written: the picker waits for a board. |
 | Folding runs of to-do lines | not this round | The lead: CH-85 folding is for channels. |
 | Photos / Files / Notifications rows inside the panel; the laptop column | not yet | |

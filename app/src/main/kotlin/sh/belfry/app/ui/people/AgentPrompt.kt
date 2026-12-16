@@ -1,6 +1,7 @@
 package sh.belfry.app.ui.people
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -104,7 +105,7 @@ fun AgentOwnerCard(pk: String, view: AgentPromptView, onRename: () -> Unit) {
 private fun OwnerRow(label: String?, onClick: () -> Unit, tag: String, content: @Composable () -> Unit) {
     val c = Belfry.colors
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp).testTag(tag),
+        Modifier.fillMaxWidth().background(c.surface).heightIn(min = 56.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp).testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {

@@ -807,7 +807,7 @@ minSdk 26, JDK 17.
   `Profiles`), **only from groups the viewer can read** (`readableForActivity`: never a closed or private group I'm not in, never a
   DM). `ProfileScreen` = header chips without labels (place, `RoleChip` — the steward's picker —, tags), Message · E-mail · QR code;
   To-dos, Agents, Recent activity (5 + `Routes.profileActivity`), Active in (5 + `Routes.profileChannels`), About; an agent's
-  Rename / Remove at the end only (`AgentActions`, `RenameAgentSheet` → `Session.renameAgent`, `POST /agents {pubkey, name}`;
+  Remove at the end only (`AgentActions`; Rename is in my agent's "Only you see this" card, below; `RenameAgentSheet` → `Session.renameAgent`, `POST /agents {pubkey, name}`;
   the name shows from `Community.agentNames` = belfry.json `agent_names`, first in `World.realName`). Parts in
   `ui/people/ProfileParts.kt` (`ProfileQrSheet`: Profile link | E-mail). Profile links `https://chat.<domain>/u/<username>`
   (`core/model/ProfileLink.kt`, also `#/u/…`; `Links.InApp.Profile / Person`) open `Routes.user` → `ProfileByNameScreen`
@@ -834,6 +834,13 @@ minSdk 26, JDK 17.
   message's "On Nostr" row (`OutsideFound`). Not built: the bunker-link side. Demo: `Session.demoOutsideOn / demoOutside /
   demoOutsideReport`. Tests `OutsideTest` (core and app), `OutsideRequestsVectorsTest`, pictures `OutsideShotsTest`.
 
+- My agent's prompt (server docs/belfry-agents.md §12; Home canvas home/agent-prompt-*; the web's src/ui/AgentPrompt.tsx): only on the
+  profile of MY agent (`World.agentOwner(pk) == me`). `core/net/AgentPrompt.kt` (`AgentPromptApi`: NIP-98 `GET` / `POST
+  <api>/agents/<pubkey>/prompt` by the owner; 404 / 403 on the read = no Prompt part; `AgentPromptText` every word, the count and the
+  Save rule), `core/engine/AgentPromptService.kt` (`Session.agentPrompt`: kept in memory for the session only, never the store or the
+  outbox; Save waits for the answer; the demo runs every agent of mine). App `ui/people/AgentPrompt.kt`: `AgentOwnerCard` ("Only you see
+  this": Name → `RenameAgentSheet`, Prompt → `AgentPromptScreen` = `Routes.agentPrompt`), `rememberAgentPrompt`; no Message on the profile
+  of an agent the belfry runs. Tests `AgentPromptTest` (core and app), pictures `AgentPromptShotsTest` (by hand).
 - Mail client (docs/imap.md; Home canvas home/mail-client-*; the web's src/core/imap.ts + src/ui/MailClient.tsx): only where
   belfry.json has `imap` (`Community.mailClients`) and I'm a member, not a guest or an agent (`MailClientsService.here`).
   `core/net/MailClients.kt` (`MailClientsApi`: one NIP-98 POST `<api>/imap` with `action` status / on / off / create {name,
