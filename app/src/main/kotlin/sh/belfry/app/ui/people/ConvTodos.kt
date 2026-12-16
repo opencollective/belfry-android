@@ -53,6 +53,7 @@ import sh.belfry.app.ui.kit.ActionGroup
 import sh.belfry.app.ui.kit.ActionRow
 import sh.belfry.app.ui.kit.Avatar
 import sh.belfry.app.ui.kit.BelfryIcons
+import androidx.compose.foundation.verticalScroll
 import sh.belfry.app.ui.kit.BelfrySheet
 import sh.belfry.app.ui.kit.BelfryTextField
 import sh.belfry.app.ui.kit.BusyButton
@@ -199,20 +200,21 @@ private fun DashedFace(size: Dp) {
 }
 
 /**
- * The To-dos column (To-dos column canvas, the one component; CH-105) as the pulled-down sheet: "To-dos", whose, and
+ * The To-dos column (To-dos column canvas, the one component; CH-105), pulled down in place under the conversation's header
+ * (boards messages/dm-todos-pulled, todo-column/phone-group; drawn inside [sh.belfry.app.ui.kit.OnePulled]): "To-dos", whose, and
  * done today of today's with its ring; the faces (me first, the others with to-dos, Nobody dashed and last), each with its
  * ring and done/all, a tap showing only theirs; for an agent its face and "2 of 5 done today" instead; Add a to-do (for
  * the person shown); then Working on now · Up next · Open · Done today.
  */
 @Composable
-fun ConvTodosSheet(shown: List<ConvTodo>, people: List<String>, agent: Boolean, canAdd: Boolean, onAdd: (String?) -> Unit, onOpen: (ConvTodo) -> Unit, onClose: () -> Unit) {
+fun ConvTodosColumn(shown: List<ConvTodo>, people: List<String>, agent: Boolean, canAdd: Boolean, onAdd: (String?) -> Unit, onOpen: (ConvTodo) -> Unit) {
     val c = Belfry.colors
     val world = LocalWorld.current
     var only by remember { mutableStateOf<String?>(null) }
     val list = ConvTodoText.only(shown, only)
     val total = ConvTodoText.progress(shown)
     val green = DONE
-    BelfrySheet(onDismiss = onClose, modifier = Modifier.testTag("conv-todos-sheet")) {
+    Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(top = 12.dp).testTag("conv-todos-sheet")) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(ConvTodoText.TITLE, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.text, modifier = Modifier.semantics { heading() })
@@ -394,11 +396,24 @@ private fun PickWho(people: List<String>, current: String?, onPick: (String?) ->
 }
 
 /**
- * One to-do (Android's sheet in place of todos/todo-screen): its ring, title and line, then Mark done / Reopen, Assign to…,
- * Delete (its author only: anyone else's delete changes nothing), its comments and a comment field.
+ * One to-do of a conversation as a screen (todos/todo-screen; Xavier's rule: list rows open screens): its ring, title and
+ * line, then Mark done / Reopen, Assign to…, Delete (its author only: anyone else's delete changes nothing), its comments and
+ * a comment field. `Routes.convTodo(conv, id)`.
  */
 @Composable
-fun ConvTodoSheet(conv: String, t: ConvTodo, people: List<String>, agent: Boolean, onClose: () -> Unit) {
+fun ConvTodoScreen(conv: String, id: String) {
+    val world = LocalWorld.current
+    val dms = sh.belfry.app.ui.nav.LocalDms.current
+    val nav = sh.belfry.app.ui.nav.LocalNav.current
+    val people = sh.belfry.core.model.ConvTodos.people(conv, world.me)
+    val t = dms.convTodos[conv].orEmpty().firstOrNull { it.id == id }
+    Page(ConvTodoText.TODO_TITLE) {
+        if (t == null) Hint(ConvTodoText.GONE) else ConvTodoBody(conv, t, people, world.agentsOnly(people), onDeleted = { nav.back() })
+    }
+}
+
+@Composable
+private fun ConvTodoBody(conv: String, t: ConvTodo, people: List<String>, agent: Boolean, onDeleted: () -> Unit) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val session = LocalSession.current
@@ -408,8 +423,8 @@ fun ConvTodoSheet(conv: String, t: ConvTodo, people: List<String>, agent: Boolea
     val doneBusy = rememberBusy()
     val delBusy = rememberBusy()
     val sendBusy = rememberBusy()
-    BelfrySheet(onDismiss = onClose, modifier = Modifier.testTag("conv-todo-sheet")) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth().testTag("conv-todo-screen")) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             ConvTodoRingView(ConvTodoText.ring(t), 26.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -422,14 +437,14 @@ fun ConvTodoSheet(conv: String, t: ConvTodo, people: List<String>, agent: Boolea
             ActionRow(
                 if (t.done) ConvTodoText.REOPEN else ConvTodoText.MARK_DONE, icon = BelfryIcons.Check, enabled = !doneBusy.busy,
                 trailing = if (doneBusy.busy) ({ Spinner(size = 16.dp) }) else null,
-                onClick = { doneBusy.run({ error = it.message }) { session.setConvTodoDone(conv, t.id, !t.done); onClose() } },
+                onClick = { doneBusy.run({ error = it.message }) { session.setConvTodoDone(conv, t.id, !t.done) } },
                 modifier = Modifier.testTag("conv-todo-done"),
             )
             if (!t.done) ActionRow(ConvTodoText.ASSIGN + "…", icon = BelfryIcons.Users, chevron = true, onClick = { assigning = true }, modifier = Modifier.testTag("conv-todo-assign"))
             if (t.author == world.me) ActionRow(
                 ConvTodoText.DELETE, icon = BelfryIcons.Trash, danger = true, enabled = !delBusy.busy,
                 trailing = if (delBusy.busy) ({ Spinner(size = 16.dp) }) else null,
-                onClick = { delBusy.run({ error = it.message }) { session.deleteConvTodo(conv, t.id); onClose() } },
+                onClick = { delBusy.run({ error = it.message }) { session.deleteConvTodo(conv, t.id); onDeleted() } },
                 modifier = Modifier.testTag("conv-todo-delete"),
             )
         }

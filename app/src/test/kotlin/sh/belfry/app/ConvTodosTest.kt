@@ -15,6 +15,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import sh.belfry.app.ui.people.ConvTodoScreen
 import sh.belfry.app.ui.people.ConversationScreen
 import sh.belfry.app.ui.theme.BelfryTheme
 import sh.belfry.core.engine.Demo
@@ -48,6 +49,9 @@ class ConvTodosTest : DemoShots() {
         assertTrue("mine is hidden", compose.onAllNodesWithTag("conv-todo-row-$id").fetchSemanticsNodes().isEmpty())
         compose.onNodeWithTag("conv-todos-show-all").performClick()
         compose.onNodeWithTag("conv-todo-row-$id").assertExists()
+        // a row opens the to-do screen (todos/todo-screen), not a sheet
+        compose.onNodeWithTag("conv-todo-row-$id").performClick()
+        assertEquals(sh.belfry.app.ui.nav.Routes.convTodo(conv, id), nav.went.last())
     }
 
     @Test fun aNewOneFromThePlusSheet() {
@@ -67,9 +71,8 @@ class ConvTodosTest : DemoShots() {
     @Test fun assignAndMarkDone() {
         val id = runBlocking { session.addConvTodo(conv, "Print the poster") }
         settle()
-        compose.setContent { BelfryTheme { InDemo { ConversationScreen(conv) } } }
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("conv-todo-line-" + id.take(8) + "-made").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("conv-todo-line-" + id.take(8) + "-made").performClick()
+        compose.setContent { BelfryTheme { InDemo { ConvTodoScreen(conv, id) } } }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("conv-todo-assign").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("conv-todo-assign").performClick()
         compose.onNodeWithTag("conv-assign-" + session.me.take(8)).performClick()
         compose.waitUntil(10_000) { settle(); dms().convTodos[conv]!!.single().assignee == session.me }

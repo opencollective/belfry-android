@@ -170,6 +170,9 @@ enum class ConvTodoRing { ON_IT, UP_NEXT, OPEN, DONE }
  * go 2026-12-16). NAME gives a person's short name; TIME a time of day ("10:12"); AGENT = every other person is an agent.
  */
 object ConvTodoText {
+    /** The to-do screen's title (todos/todo-screen) and what it says once the to-do is gone. */
+    const val TODO_TITLE = "To-do"
+    const val GONE = "This to-do was deleted."
     const val TITLE = "To-dos"
     const val ADD = "Add a to-do"
     const val NEW = "New to-do"

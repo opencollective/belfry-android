@@ -101,6 +101,9 @@ object Routes {
     const val SESSIONS = "sessions"
     /** Me → Devices: the devices that read my sealed conversations (canvas messages/encryption-remove-device, v87). */
     const val DEVICES = "devices"
+    /** One to-do of a people conversation (CH-103; todos/todo-screen). */
+    const val CONV_TODO = "conv-todo/{conv}/{id}"
+    fun convTodo(conv: String, id: String) = "conv-todo/${enc(conv)}/${enc(id)}"
     /** Me › Mail client (docs/imap.md). */
     const val MAIL_CLIENT = "mail-client"
     /** Me → Notifications (push). */
