@@ -3487,6 +3487,8 @@ class Session(
 
     /** Sign in to another app with this account through the belfry (engine/RemoteApps.kt, SPEC 19.47). */
     val remoteApps: RemoteAppsService by lazy { RemoteAppsService(this) }
+    /** Mail client (docs/imap.md): IMAP / SMTP passwords for this member. */
+    val mailClients: MailClientsService by lazy { MailClientsService(this) }
 
     // ---- outside messages (docs/outside-messages.md; MSG-95…103) ----
     /** Outside messages: on for me here, profiles, the lookup, the switch, the decisions. */

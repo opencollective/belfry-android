@@ -377,6 +377,12 @@ internal fun MailCard(m: MailItem, whole: Boolean, canMail: Boolean, onReply: ()
                     }
                     ccLine(m)?.let { Text(it, fontSize = 13.sp, color = c.muted, maxLines = if (whole) 3 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("mail-cc")) }
                     if (m.incoming && !m.verified) Text("Unverified sender", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = c.danger)
+                    // sent from a mail app (docs/imap.md §11, ["via", "mail-client"]; board home/mail-client-group-reply)
+                    if (!m.incoming && sh.belfry.core.net.MailClientText.fromMailClient(m.m.ev.tags)) {
+                        val h = m.m.ev.tags.firstOrNull { it.size >= 2 && it[0] == "h" }?.get(1)
+                        Text(sh.belfry.core.net.MailClientText.via(if (h != null) world.mailAddress(h) else m.address), fontSize = 13.sp, color = c.muted,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("mail-via"))
+                    }
                 }
                 if (canMail) { Spacer(Modifier.width(8.dp)); ReplyAllIcon(onReply) }
             }

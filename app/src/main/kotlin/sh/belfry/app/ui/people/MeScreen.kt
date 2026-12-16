@@ -130,6 +130,10 @@ fun MeScreen() {
             if (session.localOnly || session.sealed != null || enc3On.on) {
                 ActionRow("Devices", onClick = { nav.go(Routes.DEVICES) }, icon = BelfryIcons.Phone, sub = "Where you're signed in", chevron = true, modifier = Modifier.testTag("me-devices"))
             }
+            // docs/imap.md: only where belfry.json has "imap", members only (board home/mail-client-account)
+            if (session.mailClients.here()) {
+                ActionRow("Mail client", onClick = { nav.go(Routes.MAIL_CLIENT) }, icon = BelfryIcons.Inbox, sub = "Thunderbird, Apple Mail, Outlook", chevron = true, modifier = Modifier.testTag("me-mail-client"))
+            }
             ActionRow("Signed-in devices", onClick = { nav.go(Routes.SESSIONS) }, icon = BelfryIcons.Lock, sub = "The apps and devices signed in as you", chevron = true)
             if (world.isCommunityAdmin) {
                 ActionRow("Branding", onClick = { nav.go(Routes.BRANDING) }, icon = BelfryIcons.Image, sub = "Logo, cover image and colours of ${session.community.name}", chevron = true, modifier = Modifier.testTag("me-branding"))

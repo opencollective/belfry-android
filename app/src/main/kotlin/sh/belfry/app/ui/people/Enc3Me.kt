@@ -145,6 +145,7 @@ fun Enc3DevicesScreen() {
                 modifier = Modifier.padding(top = 10.dp).testTag("enc3-devices-done").semantics { liveRegion = LiveRegionMode.Polite })
         }
         ErrorLine(error)
+        MailPasswordsSection()
     }
     removing?.let { r ->
         Enc3RemoveSheet(r, onConfirm = {

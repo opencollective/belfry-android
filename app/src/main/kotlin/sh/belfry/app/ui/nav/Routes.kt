@@ -101,6 +101,8 @@ object Routes {
     const val SESSIONS = "sessions"
     /** Me → Devices: the devices that read my sealed conversations (canvas messages/encryption-remove-device, v87). */
     const val DEVICES = "devices"
+    /** Me › Mail client (docs/imap.md). */
+    const val MAIL_CLIENT = "mail-client"
     /** Me → Notifications (push). */
     const val NOTIFICATIONS = "notifications"
     /** Me → Privacy: "Show others when I'm typing" (canvas v110 messages/typing-setting). */

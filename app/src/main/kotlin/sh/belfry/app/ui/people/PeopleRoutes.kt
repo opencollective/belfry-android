@@ -18,6 +18,7 @@ fun NavGraphBuilder.peopleRoutes() {
     composable(Routes.ME) { MeScreen() }
     composable(Routes.SESSIONS) { SessionsScreen() }
     composable(Routes.DEVICES) { DevicesScreen() }
+    composable(Routes.MAIL_CLIENT) { MailClientScreen() }
     composable(Routes.NOTIFICATIONS) { NotificationsScreen() }
     composable(Routes.PRIVACY) { PrivacyScreen() }
     composable(Routes.BRANDING) { BrandingScreen() }

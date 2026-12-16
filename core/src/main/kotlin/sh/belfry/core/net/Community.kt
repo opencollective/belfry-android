@@ -88,6 +88,8 @@ data class Community(
      * app. False: nothing of it shows (no requests, no outside conversation, no switch).
      */
     val outsideMessages: Boolean = false,
+    /** belfry.json `"imap": {…}` (docs/imap.md §4): this belfry offers mail clients (IMAP and SMTP). Absent: no Mail client row. */
+    val mailClients: Boolean = false,
 ) {
     /** The name shown and written: `domains.primary`, else the stored domain. */
     val shownDomain: String get() = primaryDomain ?: domain
@@ -163,6 +165,7 @@ data class Community(
         if (primaryDomain != null) put("primaryDomain", JsonPrimitive(primaryDomain))
         if (otherDomains.isNotEmpty()) put("otherDomains", buildJsonArray { otherDomains.forEach { add(JsonPrimitive(it)) } })
         if (outsideMessages) put("outsideMessages", JsonPrimitive(true))
+        if (mailClients) put("mailClients", JsonPrimitive(true))
         // kept so the colours and the logo are there before the belfry answers (and offline)
         val b = branding
         if (b != Branding()) put("branding", b.toJson(withColors = true))
@@ -279,6 +282,7 @@ data class Community(
             // outside messages: only an explicit true (a relays list is the server's own business: never asked from here)
             val om = (doc["outside"] as? JsonObject)?.get("messages") as? JsonPrimitive
             c = c.copy(outsideMessages = om != null && !om.isString && om.content == "true")
+            c = c.copy(mailClients = doc["imap"] is JsonObject)
             return c
         }
 
@@ -316,6 +320,7 @@ data class Community(
                 primaryDomain = o.s("primaryDomain")?.let(::cleanDomain)?.takeIf(::isDomain),
                 otherDomains = list("otherDomains")?.map(::cleanDomain)?.filter(::isDomain)?.distinct()?.take(MAX_DOMAINS) ?: emptyList(),
                 outsideMessages = o["outsideMessages"].bool() == true,
+                mailClients = o["mailClients"].bool() == true,
             ).withBranding(Branding.clean(o["branding"].obj()))
         }
 
