@@ -182,7 +182,8 @@ private fun ConvTodoRow(t: ConvTodo, agent: Boolean, face: Boolean = false, onOp
             Spacer(Modifier.width(8.dp))
             val who = t.assignee
             if (who != null) Avatar(who, world.displayName(who), size = 24.dp)
-            else DashedFace(24.dp)
+            else if (!t.done) DashedFace(24.dp) // a done one nobody held: no face (To-dos column canvas)
+            else Spacer(Modifier.size(24.dp))
         } else Icon(BelfryIcons.Chevron, null, tint = c.muted, modifier = Modifier.size(16.dp))
     }
 }
@@ -292,14 +293,15 @@ fun ConvTodosSheet(shown: List<ConvTodo>, people: List<String>, agent: Boolean, 
             Text(ConvTodoText.EMPTY, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text)
             Text(ConvTodoText.EMPTY_SUB, fontSize = 13.sp, color = c.muted)
         }
+        // one grouped card per section, its title inside (board todo-column/phone-group)
         for ((sec, rows) in ConvTodoText.sections(list)) {
-            Text(
-                ConvTodoText.sectionTitle(sec, rows.size).uppercase(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.muted,
-                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 4.dp).semantics { heading() }
-                    .testTag(if (sec == ConvTodoText.Section.DONE) "conv-todos-done-today" else "conv-todos-sec-" + sec.name.lowercase()),
-            )
-            Column(Modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surface)) {
-                for (t in rows) ConvTodoRow(t, agent, face = !agent) { onOpen(t) }
+            Column(Modifier.padding(horizontal = 12.dp).padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surface)) {
+                Text(
+                    ConvTodoText.sectionTitle(sec, rows.size).uppercase(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.muted,
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 2.dp).semantics { heading() }
+                        .testTag(if (sec == ConvTodoText.Section.DONE) "conv-todos-done-today" else "conv-todos-sec-" + sec.name.lowercase()),
+                )
+                for (t in rows) ConvTodoRow(t, agent, face = !agent && only == null) { onOpen(t) }
             }
         }
         Spacer(Modifier.size(16.dp))
