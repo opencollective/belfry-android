@@ -2,7 +2,6 @@ package sh.belfry.app
 
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
@@ -31,7 +30,7 @@ class ConvTodosShotsTest : DemoShots() {
 
     @Test fun pulled() {
         seed()
-        demoScreenShot("conv-todos-pulled", act = { compose.onNodeWithText("2 open · 1 on you", substring = true).performClick() }) { ConversationScreen(conv) }
+        demoScreenShot("conv-todos-pulled", act = { compose.onNodeWithContentDescription("To-dos: 2 open · 1 on you").performClick() }) { ConversationScreen(conv) }
     }
 
     @Test fun plusMenu() {

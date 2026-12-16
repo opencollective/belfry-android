@@ -1,6 +1,7 @@
 package sh.belfry.app
 
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -34,8 +35,8 @@ class ConvTodosTest : DemoShots() {
         runBlocking { session.addConvTodo(conv, "Buy tea lights") }
         settle()
         compose.setContent { BelfryTheme { InDemo { ConversationScreen(conv) } } }
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("2 open · 1 on you", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("2 open · 1 on you", substring = true).performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("To-dos: 2 open · 1 on you").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("To-dos: 2 open · 1 on you").performClick()
         compose.onNodeWithTag("conv-todos-sheet").assertExists()
         compose.onNodeWithTag("conv-todo-row-$id").assertExists()
         shows("Nobody yet")
