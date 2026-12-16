@@ -11,6 +11,17 @@ demo community under Robolectric. Sign-in against a live belfry, the signer (NIP
 relays, uploads, the photo picker, the keyboard, the share sheet and back gestures are untested
 in the real world.
 
+## Mail client (docs/imap.md; Home canvas home/mail-client-*; the web's MailClient.tsx; Android branch `mail-client`, 2026-12-16)
+
+| Part | Status | Notes |
+|---|---|---|
+| belfry.json `imap` → the row; members only (not guests, not agents) | done | `Community.mailClients`, `MailClientsService.here`. |
+| Off → Turn on → name → password once → setup details; on: switch, folders, passwords, Make a password (needs one in use), remove (last one can't), turn off asks first | done | `ui/people/MailClient.kt`; words and error codes as the web (`MailClientsApi.WORDS`, `MailClientText`). |
+| Me › Devices: "Mail client passwords" | done | `MailPasswordsSection`. |
+| "Sent from a mail client · as <address>" on a sent group e-mail with `["via","mail-client"]` | done | `MailCard`. |
+| **Difference from the boards:** the Mail client row sits under Me's Community section (Me has no Apps section) | for canvas to check | |
+| The laptop layout (setup details beside) | not built | Phones only for now. |
+
 ## To-dos in any private conversation (CH-103; Android branch `conv-todos`, 2026-12-16; encrypted.md §30b; Messages canvas messages/dm-todos-*)
 
 | Part | Status | Notes |

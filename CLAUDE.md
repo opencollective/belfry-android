@@ -834,6 +834,16 @@ minSdk 26, JDK 17.
   message's "On Nostr" row (`OutsideFound`). Not built: the bunker-link side. Demo: `Session.demoOutsideOn / demoOutside /
   demoOutsideReport`. Tests `OutsideTest` (core and app), `OutsideRequestsVectorsTest`, pictures `OutsideShotsTest`.
 
+- Mail client (docs/imap.md; Home canvas home/mail-client-*; the web's src/core/imap.ts + src/ui/MailClient.tsx): only where
+  belfry.json has `imap` (`Community.mailClients`) and I'm a member, not a guest or an agent (`MailClientsService.here`).
+  `core/net/MailClients.kt` (`MailClientsApi`: one NIP-98 POST `<api>/imap` with `action` status / on / off / create {name,
+  unlock} / delete; the web's words by error code; `MailClientText` every word), `core/engine/MailClientsService.kt`
+  (`Session.mailClients`; the demo answers on the device). **An app password is shown once from the screen's state: never in the
+  store, the outbox or a log** (`MailNewPassword.toString` hides it; copied with the clipboard's sensitive flag); these calls never
+  go through the outbox. App `ui/people/MailClient.kt` (`MailClientScreen` = `Routes.MAIL_CLIENT`, Me's row under Community;
+  `MailPasswordsSection` in Devices); a sent group e-mail with `["via","mail-client"]` says "Sent from a mail client · as …"
+  (`MailCard`). Tests `MailClientsTest` (core), `MailClientTest` (app).
+
 ## UI rules (the owner's, not negotiable)
 
 - Every button disables itself the moment it is tapped and shows progress until its work is done.
