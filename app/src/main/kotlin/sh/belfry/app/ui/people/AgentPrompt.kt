@@ -36,6 +36,7 @@ import sh.belfry.app.ui.kit.ActionGroup
 import sh.belfry.app.ui.kit.BelfryIcons
 import sh.belfry.app.ui.kit.BelfryTextField
 import sh.belfry.app.ui.kit.BusyButton
+import sh.belfry.app.ui.kit.rememberBusy
 import sh.belfry.app.ui.kit.ConfirmSheet
 import sh.belfry.app.ui.nav.LocalNav
 import sh.belfry.app.ui.nav.LocalSession
@@ -133,12 +134,15 @@ fun AgentPromptScreen(pk: String) {
     val cur = text.orEmpty()
     val changed = saved != null && cur.trim() != saved.prompt.trim()
     val leave: () -> Unit = { if (changed) { asking = true } else { nav.back() } }
+    // home/agent-prompt-saving: Save says Saving… and the text can't change until the belfry answers
+    val saving = rememberBusy()
     BackHandler(enabled = changed) { asking = true }
     Page(
         T.PROMPT, onBack = leave,
         actions = {
             if (saved != null) BusyButton(
-                T.SAVE, small = true, enabled = T.canSave(cur, saved.prompt, saved.max), modifier = Modifier.padding(end = 8.dp).testTag("agent-prompt-save"),
+                if (saving.busy) T.SAVING else T.SAVE, small = true, enabled = T.canSave(cur, saved.prompt, saved.max), busy = saving,
+                modifier = Modifier.padding(end = 8.dp).testTag("agent-prompt-save"),
                 onClick = { err = null; try { session.agentPrompt.save(pk, cur); nav.back() } catch (e: Exception) { err = (e as? sh.belfry.core.net.ApiException)?.message ?: T.SAVE_FAILED } },
             )
         },
@@ -150,7 +154,7 @@ fun AgentPromptScreen(pk: String) {
             is AgentPromptView.Ready -> {
                 BelfryTextField(
                     cur, { text = it }, Modifier.fillMaxWidth().testTag("agent-prompt-text"), placeholder = T.placeholder(name),
-                    singleLine = false, minLines = 10, maxLines = 30, autoFocus = true,
+                    singleLine = false, minLines = 10, maxLines = 30, autoFocus = true, enabled = !saving.busy,
                 )
                 ErrorLine(err, Modifier.testTag("agent-prompt-error"))
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
