@@ -1,0 +1,47 @@
+package sh.belfry.app
+
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import kotlinx.coroutines.runBlocking
+import org.junit.Test
+import sh.belfry.app.ui.people.ConversationScreen
+import sh.belfry.core.engine.Demo
+
+/**
+ * Pictures of to-dos in a conversation (CH-103; by hand, `-f shots='*ConvTodosShots*'`), against Messages canvas
+ * messages/dm-todos-header, -pulled, -add-menu, -add.
+ */
+class ConvTodosShotsTest : DemoShots() {
+    private val conv get() = "n:" + Demo.lena.pubkey
+
+    private fun seed() {
+        runBlocking {
+            session.sendDm(conv, "Yes. I'll add the tea lights too.")
+            session.addConvTodo(conv, "Bring the long ladder", to = session.me)
+            session.addConvTodo(conv, "Buy tea lights")
+            val p = session.addConvTodo(conv, "Print the poster")
+            session.setConvTodoDone(conv, p, true)
+        }
+        settle()
+    }
+
+    @Test fun header() { seed(); demoShot("conv-todos-header") { ConversationScreen(conv) } }
+
+    @Test fun pulled() {
+        seed()
+        demoScreenShot("conv-todos-pulled", act = { compose.onNodeWithText("2 open · 1 on you", substring = true).performClick() }) { ConversationScreen(conv) }
+    }
+
+    @Test fun plusMenu() {
+        demoScreenShot("conv-todos-add-menu", act = { compose.onNodeWithContentDescription("Add to the conversation").performClick() }) { ConversationScreen(conv) }
+    }
+
+    @Test fun newTodo() {
+        demoScreenShot("conv-todos-add", act = {
+            compose.onNodeWithContentDescription("Add to the conversation").performClick()
+            compose.onNodeWithTag("dm-plus-todo").performClick()
+        }) { ConversationScreen(conv) }
+    }
+}

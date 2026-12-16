@@ -1,0 +1,72 @@
+package sh.belfry.app
+
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import sh.belfry.app.ui.people.ConversationScreen
+import sh.belfry.app.ui.theme.BelfryTheme
+import sh.belfry.core.engine.Demo
+import sh.belfry.core.model.ConvTodoText
+
+/**
+ * To-dos in a people conversation (CH-103; Messages canvas messages/dm-todos-*): the header's line, the list it opens, a
+ * new one from the ＋ sheet (assigned with the segments), assigning, done, and the feed's card and lines.
+ */
+class ConvTodosTest : DemoShots() {
+    private val conv get() = "n:" + Demo.lena.pubkey
+    private fun dms() = session.dms.value
+    private fun shows(text: String) =
+        assertTrue("\"$text\" is not shown", compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty())
+
+    @Test fun theHeaderLineOpensTheList() {
+        val id = runBlocking { session.addConvTodo(conv, "Bring the long ladder", to = session.me) }
+        runBlocking { session.addConvTodo(conv, "Buy tea lights") }
+        settle()
+        compose.setContent { BelfryTheme { InDemo { ConversationScreen(conv) } } }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("2 open · 1 on you", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("2 open · 1 on you", substring = true).performClick()
+        compose.onNodeWithTag("conv-todos-sheet").assertExists()
+        compose.onNodeWithTag("conv-todo-row-$id").assertExists()
+        shows("Nobody yet")
+        shows(ConvTodoText.ADD)
+    }
+
+    @Test fun aNewOneFromThePlusSheet() {
+        compose.setContent { BelfryTheme { InDemo { ConversationScreen(conv) } } }
+        compose.onNodeWithContentDescription("Add to the conversation").performClick()
+        compose.onNodeWithTag("dm-plus-todo").performClick()
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("conv-todo-title"))).performTextInput("Book the hall")
+        compose.onNodeWithTag("conv-todo-who-" + Demo.lena.pubkey.take(8)).performClick()
+        compose.onNodeWithTag("conv-todo-add").performClick()
+        compose.waitUntil(10_000) { settle(); dms().convTodos[conv].orEmpty().any { it.title == "Book the hall" && it.assignee == Demo.lena.pubkey } }
+        val t = dms().convTodos[conv]!!.single()
+        assertEquals("never a message", 0, dms().thread(conv).count { it.text.contains("Book the hall") })
+        // my own new to-do is a line in the feed
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("conv-todo-line-" + t.id.take(8) + "-made").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun assignAndMarkDone() {
+        val id = runBlocking { session.addConvTodo(conv, "Print the poster") }
+        settle()
+        compose.setContent { BelfryTheme { InDemo { ConversationScreen(conv) } } }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("conv-todo-line-" + id.take(8) + "-made").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("conv-todo-line-" + id.take(8) + "-made").performClick()
+        compose.onNodeWithTag("conv-todo-assign").performClick()
+        compose.onNodeWithTag("conv-assign-" + session.me.take(8)).performClick()
+        compose.waitUntil(10_000) { settle(); dms().convTodos[conv]!!.single().assignee == session.me }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("conv-assign-sheet").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithTag("conv-todo-done").performClick()
+        compose.waitUntil(10_000) { settle(); dms().convTodos[conv]!!.single().done }
+    }
+}

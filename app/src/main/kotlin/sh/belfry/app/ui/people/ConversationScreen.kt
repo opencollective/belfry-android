@@ -169,13 +169,26 @@ fun ConversationScreen(conv: String) {
     val v1Shared = if (format3 || !v1Ui) emptyList() else seal?.shared.orEmpty()
     // CH-102: my personal to-dos are cards in Notes to myself, at their 2100's time (never message lines)
     val todos = if (toSelf) dms.personalTodos else emptyList()
-    val rows: List<Any> = remember(inline, seal, until, firstEnc, format3, v1Shared, todos) {
+    // CH-103: to-dos of a people conversation (format 3): the header's line, the list, and lines in the feed
+    val todoPeople = if (mail || outside || toSelf) null else sh.belfry.core.model.ConvTodos.people(conv, world.me)
+    val convTodos = todoPeople?.let { dms.convTodos[conv] }.orEmpty()
+    val agentConv = todoPeople != null && world.agentsOnly(todoPeople)
+    val todosHere by androidx.compose.runtime.produceState(false, conv, todoPeople) { value = todoPeople != null && session.convTodosHere(conv) }
+    var todosOpen by remember(conv) { mutableStateOf(false) }
+    var newTodoOpen by remember(conv) { mutableStateOf(false) }
+    var openTodo by remember(conv) { mutableStateOf<String?>(null) }
+    val todoLines = remember(convTodos) {
+        val byId = convTodos.associateBy { it.id }
+        sh.belfry.core.model.ConvTodoText.feed(convTodos).mapNotNull { l -> byId[l.todo]?.let { ConvTodoFeed(l, it) } }
+    }
+    val rows: List<Any> = remember(inline, seal, until, firstEnc, format3, v1Shared, todos, todoLines) {
         val bubbles = DmGroups.collapse(inline.filter { it.at < until })
-        val shown = if (todos.isEmpty()) bubbles
-        else (bubbles.map { r -> (if (r is DmGroup) r.at else (r as Dm).at) to r } + todos.filter { it.at < until }.map { it.at to it }).sortedBy { it.first }.map { it.second }
+        val shown = if (todos.isEmpty() && todoLines.isEmpty()) bubbles
+        else (bubbles.map { r -> (if (r is DmGroup) r.at else (r as Dm).at) to r } + todos.filter { it.at < until }.map { it.at to it } +
+            todoLines.filter { it.line.at < until }.map { it.line.at to it }).sortedBy { it.first }.map { it.second }
         // format 3: version 1's device lines never show (other people's devices are a count in Who can read this)
         val merged = if (seal == null || seal.notices.isEmpty() || format3) shown
-        else (shown.map { r -> (when (r) { is DmGroup -> r.at; is sh.belfry.core.model.PersonalTodo -> r.at; else -> (r as Dm).at }) to r } + seal.notices.filter { it.at < until && (peers.size > 1 || it.who == world.me) }.map { it.at to it }).sortedBy { it.first }.map { it.second }
+        else (shown.map { r -> (when (r) { is DmGroup -> r.at; is sh.belfry.core.model.PersonalTodo -> r.at; is ConvTodoFeed -> r.line.at; else -> (r as Dm).at }) to r } + seal.notices.filter { it.at < until && (peers.size > 1 || it.who == world.me) }.map { it.at to it }).sortedBy { it.first }.map { it.second }
         // history someone shared with this device (canvas v86): a "Shared by" line above each block
         val out = ArrayList<Any>()
         var open: SharedBlock? = null
@@ -195,6 +208,7 @@ fun ConversationScreen(conv: String) {
         is DeviceNotice -> r.at
         is SharedBlock -> r.from
         is sh.belfry.core.model.PersonalTodo -> r.at
+        is ConvTodoFeed -> r.line.at
         else -> null
     }
     var notEncryptedOpen by remember(conv) { mutableStateOf(false) }
@@ -230,11 +244,12 @@ fun ConversationScreen(conv: String) {
             else if (mail) listOf(sh.belfry.app.ui.kit.RowItem("lead", BelfryIcons.Mail, sub, "E-mail with $sub", lead = true))
             else if (outside) (if (sub.isNotEmpty()) listOf(sh.belfry.app.ui.kit.RowItem("outside-address", null, sub, sub)) else emptyList())
             else if (notesDevices != null) listOf(sh.belfry.app.ui.kit.RowItem("notes-devices", null, sh.belfry.core.enc.EncText.notesDevices(notesDevices), sh.belfry.core.enc.EncText.notesDevices(notesDevices)))
-            else sh.belfry.app.ui.chat.dmRowItems(0, dmFiles.size - dmPhotos + list.sumOf { it.attachments.size }, dmPhotos),
+            else convTodoHeaderItems(convTodos, agentConv) + sh.belfry.app.ui.chat.dmRowItems(0, dmFiles.size - dmPhotos + list.sumOf { it.attachments.size }, dmPhotos),
             navigation = { BackButton { nav.back() } },
             // Notes to myself on format 3 (encrypted/notes-self): a tap on the header opens Who can read this
-            onPull = if (notesDevices != null) ({ whoOpen = true }) else peer?.let { p -> { nav.go(Routes.profile(p)) } },
-            pullLabel = if (notesDevices != null) "Who can read this" else peer?.let { "Open ${world.displayName(it)}'s profile" },
+            // CH-103: with to-dos, pulling the header (or a tap) opens their list (the boards' pull-down, as a sheet)
+            onPull = if (notesDevices != null) ({ whoOpen = true }) else if (convTodos.isNotEmpty()) ({ todosOpen = true }) else peer?.let { p -> { nav.go(Routes.profile(p)) } },
+            pullLabel = if (notesDevices != null) "Who can read this" else if (convTodos.isNotEmpty()) "Open the to-dos" else peer?.let { "Open ${world.displayName(it)}'s profile" },
             // while this device waits to be allowed, every conversation shows the lock (the lead, 2026-11-22):
             // it can't know which are sealed until it can read them
             // MSG-103: everything through the belfry (an outside person, an e-mail thread) carries the one belfry lock
@@ -280,6 +295,7 @@ fun ConversationScreen(conv: String) {
                         is SharedBlock -> "shared:" + r.by + ":" + r.from
                         NotBefore -> "not-before"
                         is sh.belfry.core.model.PersonalTodo -> "todo:" + r.id
+                        is ConvTodoFeed -> "conv-todo:" + r.line.todo + ":" + r.line.kind + ":" + r.line.at
                         else -> "locked"
                     }
                 }) { i, r ->
@@ -306,6 +322,17 @@ fun ConversationScreen(conv: String) {
                         is SharedBlock -> SharedByRow(r, world)
                         NotBefore -> NotBeforeLine()
                         is sh.belfry.core.model.PersonalTodo -> sh.belfry.app.ui.places.PersonalTodoCard(r)
+                        is ConvTodoFeed -> {
+                            val l = r.line
+                            // someone else's new to-do is a card; the rest are one-line activity rows (boards)
+                            if (l.kind == sh.belfry.core.model.ConvTodoText.FeedLine.Kind.MADE && l.who != world.me) ConvTodoCard(r.todo, agentConv) { openTodo = r.todo.id }
+                            else ConvTodoLine(
+                                sh.belfry.core.model.ConvTodoText.words(l, r.todo.title, world.me) { sh.belfry.core.typing.Typing.firstName(world.displayName(it)) },
+                                r.todo.title, sh.belfry.core.model.ConvTodoText.ring(r.todo), l.at,
+                                now = agentConv && l.kind == sh.belfry.core.model.ConvTodoText.FeedLine.Kind.ON && r.todo.onItSince != null && todoLines.lastOrNull { it.todo.id == r.todo.id } === r,
+                                onOpen = { openTodo = r.todo.id }, tag = "conv-todo-line-" + l.todo.take(8) + "-" + l.kind.name.lowercase(),
+                            )
+                        }
                         else -> LockedBlock(sealState) { nav.go(Routes.UNLOCK_STEPS) }
                     }
                 }
@@ -380,7 +407,10 @@ fun ConversationScreen(conv: String) {
         if (lockOpen) {
             if (outside) OutsideLockSheet { lockOpen = false } else MailLockSheet { lockOpen = false }
         }
-        if (plusOpen) DmPlusSheet(conv, composer, onClose = { plusOpen = false }, onRecord = { recording = true })
+        if (plusOpen) DmPlusSheet(conv, composer, onClose = { plusOpen = false }, onRecord = { recording = true }, onTodo = if (todosHere) ({ newTodoOpen = true }) else null)
+        if (todosOpen) ConvTodosSheet(convTodos, agentConv, canAdd = todosHere, onAdd = { todosOpen = false; newTodoOpen = true }, onOpen = { openTodo = it.id }, onClose = { todosOpen = false })
+        if (newTodoOpen && todoPeople != null) NewConvTodoSheet(conv, todoPeople) { newTodoOpen = false }
+        openTodo?.let { id -> convTodos.firstOrNull { it.id == id } }?.let { t -> ConvTodoSheet(conv, t, todoPeople.orEmpty(), agentConv) { openTodo = null } }
         if (recording) DmRecorderSheet(conv) { recording = false }
         if (e2eOpen) E2ELockSheet(onClose = { e2eOpen = false }, onWho = { e2eOpen = false; whoOpen = true })
         if (whoOpen && enc3Lock && !beside) WhoCanReadSheet(conv) { whoOpen = false }
@@ -622,3 +652,6 @@ private fun HeldLine(d: Dm, dms: DmSnapshot, world: World, onCancel: (suspend ()
         }
     }
 }
+
+/** CH-103: one feed line of a conversation's to-do, with the to-do as it is now. */
+internal class ConvTodoFeed(val line: sh.belfry.core.model.ConvTodoText.FeedLine, val todo: sh.belfry.core.model.ConvTodo)
