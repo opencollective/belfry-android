@@ -173,10 +173,8 @@ fun ConversationScreen(conv: String) {
     val todoPeople = if (mail || outside || toSelf) null else sh.belfry.core.model.ConvTodos.people(conv, world.me)
     val convTodos = todoPeople?.let { dms.convTodos[conv] }.orEmpty()
     val agentConv = todoPeople != null && world.agentsOnly(todoPeople)
-    val todosHere by androidx.compose.runtime.produceState(initialValue = false, conv, todoPeople) {
-        val here = todoPeople != null && session.convTodosHere(conv)
-        value = here
-    }
+    var todosHere by remember(conv) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(conv, todoPeople) { todosHere = todoPeople != null && session.convTodosHere(conv) }
     var todosOpen by remember(conv) { mutableStateOf(false) }
     var newTodoOpen by remember(conv) { mutableStateOf(false) }
     var openTodo by remember(conv) { mutableStateOf<String?>(null) }
