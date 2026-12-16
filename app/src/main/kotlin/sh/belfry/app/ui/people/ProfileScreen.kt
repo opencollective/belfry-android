@@ -176,7 +176,7 @@ fun ProfileScreen(pubkey: String, startEditing: Boolean = false, group: String? 
         }
         if (myAgent && prompt != null) AgentOwnerCard(pubkey, prompt.value, onRename = { renaming = true })
         // UI-64: the to-dos first; then Recent activity (without those to-dos) and Active in (UI-62, UI-68)
-        ProfileTodos(pubkey, todos)
+        ProfileTodos(todos)
         // a member's own agents (canvas v93); on my own profile "Add an agent" comes last
         if (owner == null) AgentsSection(pubkey, mine)
         ProfileRecent(pubkey, mine, recent)
