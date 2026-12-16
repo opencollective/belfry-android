@@ -1,5 +1,6 @@
 package sh.belfry.app.ui.kit
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -95,5 +96,45 @@ fun CopyIconButton(text: String, title: String, modifier: Modifier = Modifier, l
     ) {
         if (copied) Text("Copied", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Belfry.colors.text, modifier = Modifier.padding(horizontal = 8.dp))
         else Icon(BelfryIcons.Copy, contentDescription = null, tint = Belfry.colors.text, modifier = Modifier.size(22.dp))
+    }
+}
+
+/**
+ * An address on one line in a grey rounded field (no "https://", cut with … at its end), and at its end three small
+ * round icon buttons, 38 dp: Copy, Share, QR (Xavier 2026-12-16, "make those small icons to copy and share"; Events
+ * canvas events/event-full-top, meeting-full, meeting-full-started). Copy turns into a green tick with "Copied" beside it
+ * for 2 s (the word says it too: e-ink).
+ */
+@Composable
+fun LinkFieldWithIcons(url: String, title: String, onQr: () -> Unit, modifier: Modifier = Modifier, tag: String = "link") {
+    val c = Belfry.colors
+    val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) { if (copied) { delay(2_000); copied = false } }
+    val green = androidx.compose.ui.graphics.Color(0xFF16A34A)
+    @Composable
+    fun Round(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, t: String, tint: androidx.compose.ui.graphics.Color = c.text, onClick: () -> Unit) {
+        Box(
+            Modifier.size(38.dp).clip(androidx.compose.foundation.shape.CircleShape).background(c.surface2)
+                .clickable(role = Role.Button, onClickLabel = label, onClick = onClick).semantics { contentDescription = label }.testTag(t),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp)) }
+    }
+    Row(modifier.fillMaxWidth().testTag("$tag-url"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.weight(1f).heightIn(min = 38.dp).clip(RoundedCornerShape(10.dp)).background(c.surface).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
+            Text(
+                url.removePrefix("https://").removePrefix("http://"), fontSize = 14.sp, color = c.text, maxLines = 1, softWrap = false,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.testTag("$tag-address"),
+            )
+        }
+        if (copied) Text("Copied", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = green, modifier = Modifier.testTag("$tag-copied"))
+        Round(if (copied) BelfryIcons.Check else BelfryIcons.Copy, if (copied) "Copied" else "Copy link", "$tag-copy", if (copied) green else c.text) {
+            copyText(context, url, title)
+            try { haptics.performHapticFeedback(HapticFeedbackType.LongPress) } catch (e: Exception) { }
+            copied = true
+        }
+        Round(BelfryIcons.Share, "Share", "$tag-share") { shareText(context, url, title) }
+        Round(BelfryIcons.Qr, "QR code", "$tag-qr", onClick = onQr)
     }
 }

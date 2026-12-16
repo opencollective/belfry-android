@@ -587,10 +587,8 @@ internal fun EventLinkRows(e: CalEvent, online: Boolean, holds: Boolean, url: St
                 { sh.belfry.app.ui.signin.openInBrowser(context, site) }, Modifier.testTag("event-website-open"),
             )
         }
-        if (url != null) LinkRow("Our page", url.removePrefix("https://"), "event-url") {
-            sh.belfry.app.ui.kit.CopyIconButton(url, e.title, Modifier.testTag("event-copy"))
-            IconAction(BelfryIcons.Qr, "Show the link as a QR code", onQr, Modifier.testTag("event-qr"))
-        }
+        // the event's address: one line in a grey field, then Copy · Share · QR as small round icons (Xavier 2026-12-16)
+        if (url != null) sh.belfry.app.ui.kit.LinkFieldWithIcons(url, e.title, onQr, Modifier.padding(vertical = 6.dp), tag = "event")
     }
 }
 
