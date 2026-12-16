@@ -21,6 +21,7 @@ in the real world.
 | Due date | partial | Read and shown ("· due Sat 28 Nov, 9 AM"); not written: the picker waits for a board. |
 | Folding runs of to-do lines | not this round | The lead: CH-85 folding is for channels. |
 | Photos / Files / Notifications rows inside the panel; the laptop column | not yet | |
+| CH-104 "Done today": a done to-do stays in the lists until the viewer's midnight (here, a channel's To-dos, To-dos for you) | done on this branch | `DoneToday`, `ConvTodoText.shown`, `World.myDoneToday` (what was on me or what I ticked, plus Just me ones). Header counts count what the list shows. To-dos canvas todos/channel-todos, todos/my-todos(-justme). |
 
 ## The web chat after 6497883, up to c8703b4 (Android branch `web-parity`, 2026-11-26; SPEC 19.91–19.93)
 

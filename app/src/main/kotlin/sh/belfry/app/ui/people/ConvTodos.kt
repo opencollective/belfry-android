@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -163,7 +164,15 @@ fun ConvTodosSheet(todos: List<ConvTodo>, agent: Boolean, canAdd: Boolean, onAdd
             Text(ConvTodoText.TITLE.uppercase(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.muted, modifier = Modifier.weight(1f))
             Text("${s.open} open" + if (s.done > 0) " · ${s.done} done" else "", fontSize = 12.sp, color = c.muted)
         }
-        for (t in ConvTodoText.ordered(todos)) ConvTodoRow(t, agent) { onOpen(t) }
+        val ordered = ConvTodoText.ordered(todos)
+        ordered.forEachIndexed { i, t ->
+            // CH-104: the done ones (all done today: the list gets only those) under "Done today"
+            if (t.done && (i == 0 || !ordered[i - 1].done)) Text(
+                sh.belfry.core.model.DoneToday.TITLE.uppercase(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.muted,
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp).semantics { heading() }.testTag("conv-todos-done-today"),
+            )
+            ConvTodoRow(t, agent) { onOpen(t) }
+        }
         if (canAdd) Row(
             Modifier.fillMaxWidth().clickable(onClick = onAdd).padding(horizontal = 16.dp, vertical = 14.dp).testTag("conv-todos-add"),
             verticalAlignment = Alignment.CenterVertically,

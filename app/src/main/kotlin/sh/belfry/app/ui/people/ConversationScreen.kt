@@ -173,6 +173,9 @@ fun ConversationScreen(conv: String) {
     val todoPeople = if (mail || outside || toSelf) null else sh.belfry.core.model.ConvTodos.people(conv, world.me)
     val convTodos = todoPeople?.let { dms.convTodos[conv] }.orEmpty()
     val agentConv = todoPeople != null && world.agentsOnly(todoPeople)
+    // CH-104: the header and the list keep a done one until the viewer's midnight; the feed and its own sheet keep it after
+    val todoNow = sh.belfry.app.ui.kit.rememberNow(60_000).value
+    val shownTodos = remember(convTodos, todoNow / 60) { sh.belfry.core.model.ConvTodoText.shown(convTodos, todoNow, world.ctx.zone) }
     var todosHere by remember(conv) { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(conv, todoPeople) { todosHere = todoPeople != null && session.convTodosHere(conv) }
     var todosOpen by remember(conv) { mutableStateOf(false) }
@@ -245,12 +248,12 @@ fun ConversationScreen(conv: String) {
             else if (mail) listOf(sh.belfry.app.ui.kit.RowItem("lead", BelfryIcons.Mail, sub, "E-mail with $sub", lead = true))
             else if (outside) (if (sub.isNotEmpty()) listOf(sh.belfry.app.ui.kit.RowItem("outside-address", null, sub, sub)) else emptyList())
             else if (notesDevices != null) listOf(sh.belfry.app.ui.kit.RowItem("notes-devices", null, sh.belfry.core.enc.EncText.notesDevices(notesDevices), sh.belfry.core.enc.EncText.notesDevices(notesDevices)))
-            else convTodoHeaderItems(convTodos, agentConv) + sh.belfry.app.ui.chat.dmRowItems(0, dmFiles.size - dmPhotos + list.sumOf { it.attachments.size }, dmPhotos),
+            else convTodoHeaderItems(shownTodos, agentConv) + sh.belfry.app.ui.chat.dmRowItems(0, dmFiles.size - dmPhotos + list.sumOf { it.attachments.size }, dmPhotos),
             navigation = { BackButton { nav.back() } },
             // Notes to myself on format 3 (encrypted/notes-self): a tap on the header opens Who can read this
             // CH-103: with to-dos, pulling the header (or a tap) opens their list (the boards' pull-down, as a sheet)
-            onPull = if (notesDevices != null) ({ whoOpen = true }) else if (convTodos.isNotEmpty()) ({ todosOpen = true }) else peer?.let { p -> { nav.go(Routes.profile(p)) } },
-            pullLabel = if (notesDevices != null) "Who can read this" else if (convTodos.isNotEmpty()) "Open the to-dos" else peer?.let { "Open ${world.displayName(it)}'s profile" },
+            onPull = if (notesDevices != null) ({ whoOpen = true }) else if (shownTodos.isNotEmpty()) ({ todosOpen = true }) else peer?.let { p -> { nav.go(Routes.profile(p)) } },
+            pullLabel = if (notesDevices != null) "Who can read this" else if (shownTodos.isNotEmpty()) "Open the to-dos" else peer?.let { "Open ${world.displayName(it)}'s profile" },
             // while this device waits to be allowed, every conversation shows the lock (the lead, 2026-11-22):
             // it can't know which are sealed until it can read them
             // MSG-103: everything through the belfry (an outside person, an e-mail thread) carries the one belfry lock
@@ -409,7 +412,7 @@ fun ConversationScreen(conv: String) {
             if (outside) OutsideLockSheet { lockOpen = false } else MailLockSheet { lockOpen = false }
         }
         if (plusOpen) DmPlusSheet(conv, composer, onClose = { plusOpen = false }, onRecord = { recording = true }, onTodo = if (todosHere) ({ newTodoOpen = true }) else null)
-        if (todosOpen) ConvTodosSheet(convTodos, agentConv, canAdd = todosHere, onAdd = { todosOpen = false; newTodoOpen = true }, onOpen = { openTodo = it.id }, onClose = { todosOpen = false })
+        if (todosOpen) ConvTodosSheet(shownTodos, agentConv, canAdd = todosHere, onAdd = { todosOpen = false; newTodoOpen = true }, onOpen = { openTodo = it.id }, onClose = { todosOpen = false })
         if (newTodoOpen && todoPeople != null) NewConvTodoSheet(conv, todoPeople) { newTodoOpen = false }
         openTodo?.let { id -> convTodos.firstOrNull { it.id == id } }?.let { t -> ConvTodoSheet(conv, t, todoPeople.orEmpty(), agentConv) { openTodo = null } }
         if (recording) DmRecorderSheet(conv) { recording = false }

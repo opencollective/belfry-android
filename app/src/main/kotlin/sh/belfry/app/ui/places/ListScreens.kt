@@ -25,6 +25,7 @@ import sh.belfry.app.ui.nav.Routes
 import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.model.myArchived
 import sh.belfry.core.model.myTodos
+import sh.belfry.core.model.myDoneToday
 
 /** My to-dos (Home's tile): on me, then open ones nobody took, across the channels and groups I'm in. */
 @Composable
@@ -33,16 +34,21 @@ fun MyTodosScreen() {
     val nav = LocalNav.current
     val (onMe, open) = world.myTodos()
     // CH-102: my personal to-dos not done yet, first under "On you" ("Just me" where the channel goes)
-    val personal = sh.belfry.app.ui.nav.LocalDms.current.personalTodos.filter { !it.done }
+    val allPersonal = sh.belfry.app.ui.nav.LocalDms.current.personalTodos
+    val personal = allPersonal.filter { !it.done }
+    // CH-104: what I did or what was on me, done since my midnight, under "Done today" (Just me ones first)
+    val now = sh.belfry.app.ui.kit.rememberNow(60_000).value
+    val doneToday = world.myDoneToday(now)
+    val personalDone = allPersonal.filter { it.done && sh.belfry.core.model.DoneToday.keeps(it.doneAt, now, world.ctx.zone) }.sortedByDescending { it.doneAt }
     Column(Modifier.fillMaxSize().background(Belfry.colors.bg).testTag("my-todos")) {
         TopBar("To-dos", navigation = { BackButton { nav.back() } })
-        if (onMe.isEmpty() && open.isEmpty() && personal.isEmpty()) {
+        if (onMe.isEmpty() && open.isEmpty() && personal.isEmpty() && doneToday.isEmpty() && personalDone.isEmpty()) {
             EmptyState("Nothing to do", text = "To-dos on you and the ones nobody took show here.", icon = MoreIcons.Todo)
             return@Column
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-            for ((title, part) in listOf("On you" to onMe, "Nobody took them yet" to open)) {
-                val mine = if (title == "On you") personal else emptyList()
+            for ((title, part) in listOf("On you" to onMe, "Nobody took them yet" to open, sh.belfry.core.model.DoneToday.TITLE to doneToday)) {
+                val mine = if (title == "On you") personal else if (title == sh.belfry.core.model.DoneToday.TITLE) personalDone else emptyList()
                 if (part.isEmpty() && mine.isEmpty()) continue
                 item(key = "<$title>") { PlaceSection(title) }
                 item(key = "<$title-list>") {

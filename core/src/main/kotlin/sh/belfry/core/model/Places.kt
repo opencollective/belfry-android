@@ -26,6 +26,19 @@ fun World.myTodos(): Pair<List<TodoRef>, List<TodoRef>> {
     return onMe to open
 }
 
+/** To-dos for you's "Done today" (CH-104): the ones on me or ticked off by me, done since my midnight, newest first. */
+fun World.myDoneToday(now: Long): List<TodoRef> {
+    val out = ArrayList<TodoRef>()
+    for (g in groups) {
+        if (Charter.hidden(g.id) || !inChannel(g, me)) continue
+        for (t in tasks(g.id)) {
+            if (!t.done || !DoneToday.keeps(t.doneAt, now, ctx.zone)) continue
+            if (t.assignee == me || t.history.lastOrNull { it.what == "done" }?.who == me) out.add(TodoRef(g.id, t))
+        }
+    }
+    return out.sortedByDescending { it.task.doneAt }
+}
+
 fun World.isMine(e: CalEvent): Boolean {
     if (me in e.hosts) return true
     return when (myState(e)) {

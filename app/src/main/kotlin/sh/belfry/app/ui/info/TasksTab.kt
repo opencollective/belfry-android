@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -57,15 +58,22 @@ fun TasksTab(groupId: String) {
     }
     Spacer(Modifier.height(8.dp))
     val todo = tasks.filter { !it.done }
-    val done = tasks.filter { it.done }
+    // CH-104: a done one stays under "Done today" until the viewer's midnight; after that only its activity line and its own screen keep it
+    val now by rememberNow(60_000)
+    val done = tasks.filter { it.done && sh.belfry.core.model.DoneToday.keeps(it.doneAt, now, world.ctx.zone) }.sortedByDescending { it.doneAt }
     Hint("${todo.size} open · ${done.size} done")
     Spacer(Modifier.height(8.dp))
     if (tasks.isEmpty()) {
         EmptyState("No to-dos yet.", icon = BelfryIcons.Check)
     } else {
-        ActionGroup {
-            // tick box · title · ›: the row opens the to-do (assign, discuss: TodoScreen); swiped right it is assigned (TodoListRow)
-            (todo + done).forEach { t -> TodoListRow(groupId, t) }
+        // tick box · title · ›: the row opens the to-do (assign, discuss: TodoScreen); swiped right it is assigned (TodoListRow)
+        if (todo.isNotEmpty()) ActionGroup { todo.forEach { t -> TodoListRow(groupId, t) } }
+        if (done.isNotEmpty()) {
+            Text(
+                sh.belfry.core.model.DoneToday.TITLE, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Belfry.colors.muted,
+                modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).semantics { heading() }.testTag("todos-done-today"),
+            )
+            ActionGroup { done.forEach { t -> TodoListRow(groupId, t) } }
         }
     }
     Spacer(Modifier.height(24.dp))

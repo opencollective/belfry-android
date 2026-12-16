@@ -205,6 +205,10 @@ object ConvTodoText {
         return open + todos.filter { it.done }.sortedByDescending { it.doneAt ?: it.at }
     }
 
+    /** What the lists show (CH-104): the open ones and the ones done since the viewer's midnight; the feed and a to-do's own sheet keep the rest. */
+    fun shown(todos: List<ConvTodo>, now: Long, zone: java.time.ZoneId): List<ConvTodo> =
+        todos.filter { !it.done || DoneToday.keeps(it.doneAt, now, zone) }
+
     /** The header line: the lead part (blue when something is on me; an agent's in orange) and the rest, or null without to-dos. */
     data class Header(val lead: String, val onMe: Boolean, val agent: Boolean, val rest: String?)
 
