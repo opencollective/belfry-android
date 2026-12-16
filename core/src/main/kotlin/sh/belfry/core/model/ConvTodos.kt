@@ -189,6 +189,8 @@ object ConvTodoText {
     const val NOW = "NOW"
     /** The ＋ sheet's to-do row and the segments: up to 4 choices (Nobody included), else the Assign to list. */
     const val MAX_SEGMENTS = 4
+    /** Seconds after making it within which the maker's own claim makes no second feed line. */
+    const val TAKEN_AS_MADE = 60L
 
     fun ring(t: ConvTodo): ConvTodoRing = when {
         t.done -> ConvTodoRing.DONE
@@ -253,7 +255,11 @@ object ConvTodoText {
             out += FeedLine(t.id, t.author, t.at, FeedLine.Kind.MADE)
             var onBy: String? = null
             for (s in t.history) when (s.what) {
-                "claim", "working" -> if (onBy != s.who) { onBy = s.who; out += FeedLine(t.id, s.who, s.at, FeedLine.Kind.ON) }
+                "claim", "working" -> if (onBy != s.who) {
+                    onBy = s.who
+                    // the maker taking it as they make it ("Who's on it: Me") is the one "made a to-do" line
+                    if (!(s.who == t.author && s.at - t.at <= TAKEN_AS_MADE)) out += FeedLine(t.id, s.who, s.at, FeedLine.Kind.ON)
+                }
                 "assign", "unassign", "unclaim", "idle" -> onBy = null
                 "done" -> { onBy = null; out += FeedLine(t.id, s.who, s.at, FeedLine.Kind.DONE) }
             }

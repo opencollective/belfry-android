@@ -58,4 +58,12 @@ class ConvTodoTextTest {
         assertEquals("Lina is on Book the hall", ConvTodoText.words(lines[1], "Book the hall", me, name))
         assertEquals("Lina marked Print the poster done", ConvTodoText.words(lines[2], "Print the poster", me, name))
     }
+
+    @Test
+    fun takingItAsYouMakeItIsOneLine() {
+        val t = ConvTodo("9", "Bring the ladder", me, 100, false, me, history = listOf(ConvTodoStep(me, "claim", 101)))
+        assertEquals(listOf(ConvTodoText.FeedLine.Kind.MADE), ConvTodoText.feed(listOf(t)).map { it.kind }, "made and taken at once")
+        val later = t.copy(history = listOf(ConvTodoStep(me, "claim", 400)))
+        assertEquals(2, ConvTodoText.feed(listOf(later)).size, "taken later is its own line")
+    }
 }
