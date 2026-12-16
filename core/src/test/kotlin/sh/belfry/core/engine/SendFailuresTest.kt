@@ -101,7 +101,7 @@ class SendFailuresTest {
         val s = session(community(g, m), store, bob) { now }
         s.start()
         val conv = s.sendDm("m:lou@example.org", "Yes: 12 rakes", subject = "Rakes")
-        until("the wraps are out") { m.published.count { it.kind == 1059 } == 2 }
+        until("the wraps are out") { m.published.filter { it.kind == 1059 }.map { it.id }.toSet().size == 2 }
         val toBridge = m.published.first { it.kind == 1059 && it.tag("p") == bridge.pubkey }
         val emailId = GiftWrap.unwrap(toBridge, bridge)!!.rumor.tag("email-id")!!
         until("waiting for the belfry") { s.dms.value.mailState(emailId, now) == MailConfirm.State.WAITING }
@@ -110,10 +110,13 @@ class SendFailuresTest {
         // no answer within 2 minutes
         now += 121
         assertEquals(MailConfirm.State.UNCONFIRMED, s.dms.value.mailState(emailId, now))
+        // (the fake relay records every EVENT, a socket's own resend too: count from here, compare ids)
         val firstIds = m.published.filter { it.kind == 1059 }.map { it.id }.toSet()
+        assertEquals(2, firstIds.size, "two wraps: Lou's way and mine")
+        val before = m.published.size
         s.retryMail(emailId)
-        until("published again") { m.published.count { it.kind == 1059 } == 4 }
-        assertEquals(firstIds, m.published.filter { it.kind == 1059 }.drop(2).map { it.id }.toSet(), "the same events, never new ones")
+        until("published again") { m.published.drop(before).filter { it.kind == 1059 }.map { it.id }.toSet() == firstIds }
+        assertTrue(m.published.filter { it.kind == 1059 }.all { it.id in firstIds }, "the same events, never new ones")
         until("waiting again") { s.dms.value.mailState(emailId, now) == MailConfirm.State.WAITING }
         assertEquals(2, s.dms.value.mailOut[emailId]?.tries)
         // Discard: only here
