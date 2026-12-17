@@ -270,6 +270,22 @@ class BelfryApi(val community: Community, private val http: OkHttpClient) {
         return sh.belfry.core.model.Backdrop.parse(a.body["backdrop"])
     }
 
+    /** The belfry's homepage for me (`GET <api>/belfry-home`, docs/branding.md §3.1): the answer as is, read by `BelfryHome.parse`. */
+    suspend fun belfryHome(signer: Signer): JsonObject {
+        val a = signed(signer, "$base/belfry-home")
+        if (!a.ok || a.body == null) fail(a, sh.belfry.core.model.HomeText.ERRORS, sh.belfry.core.model.HomeText.FAILED)
+        return a.body
+    }
+
+    /** Me in "Most active lately" (`GET` / `POST <api>/privacy {most_active}`, §3.2). */
+    suspend fun privacy(signer: Signer, mostActive: Boolean? = null): Boolean {
+        val a = if (mostActive == null) signed(signer, "$base/privacy")
+        else signed(signer, "$base/privacy", "POST", JsonObject(mapOf("most_active" to JsonPrimitive(mostActive))))
+        val v = (a.body?.get("most_active") as? JsonPrimitive)?.content?.toBooleanStrictOrNull()
+        if (!a.ok || v == null) fail(a, sh.belfry.core.model.HomeText.ERRORS, "This setting could not be changed just now.")
+        return v
+    }
+
     // ---- guest links (guests.py) ------------------------------------------------------------------
 
     /**

@@ -195,7 +195,13 @@ private fun DrawerHeader(world: World, guest: Boolean, actions: DrawerActions, o
             }
             Spacer(Modifier.width(10.dp))
         }
-        Column(Modifier.weight(1f)) {
+        // the community's name opens its homepage (UI-88, branding/belfry-home-phone); a guest has none
+        Column(
+            Modifier.weight(1f).then(
+                if (guest) Modifier
+                else Modifier.clickable(role = Role.Button, onClickLabel = "Open the community's page") { actions.go(Routes.BELFRY_HOME) }.testTag("drawer-home"),
+            ),
+        ) {
             Text(name, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val n = world.memberKeys().size
             val line = if (guest) listOfNotNull(PlaceNames.GUEST, world.guestDaysLeft(session.now())).joinToString(" · ") else "$n ${if (n == 1) "member" else "members"}"

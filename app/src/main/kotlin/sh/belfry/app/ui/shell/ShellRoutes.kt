@@ -35,6 +35,7 @@ fun NavGraphBuilder.shellRoutes(shell: ShellState) {
     composable(Routes.APPLY) { sh.belfry.app.ui.belfry.ApplyScreen() }
     composable(Routes.WELCOME) { sh.belfry.app.ui.belfry.WelcomeScreen() }
     composable(Routes.BELFRY_SETTINGS) { sh.belfry.app.ui.belfry.BelfrySettingsScreen() }
+    composable(Routes.BELFRY_HOME) { sh.belfry.app.ui.belfry.BelfryHomeScreen() }
     composable(Routes.SETTINGS_ROLES) { sh.belfry.app.ui.belfry.RolesSettingsScreen() }
     composable(Routes.SETTINGS_MEMBERSHIP) { sh.belfry.app.ui.belfry.MembershipSettingsScreen() }
     composable(Routes.SETTINGS_CHANNELS) { sh.belfry.app.ui.belfry.ChannelsSettingsScreen() }

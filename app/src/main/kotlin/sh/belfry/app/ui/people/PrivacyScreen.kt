@@ -39,6 +39,11 @@ fun PrivacyScreen() {
     val receipts by session.readReceipts.collectAsState()
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
+    val guest = sh.belfry.app.ui.nav.LocalWorld.current.amGuest
+    // docs/branding.md §3.2: me in the homepage's "Most active lately" (the account's, on the belfry)
+    var mostActive by remember { mutableStateOf(session.keptMostActive()) }
+    var savingActive by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(guest) { if (!guest) try { mostActive = session.mostActive() } catch (e: Exception) { } }
     Page("Privacy") {
         // receipts.md §5 (canvas messages/ticks-setting): the account's, on all my devices; off works both ways
         ActionGroup {
@@ -47,6 +52,15 @@ fun PrivacyScreen() {
                 { v -> saving = true; scope.launch { try { session.setReadReceipts(v) } catch (e: Exception) { } finally { saving = false } } },
                 sub = sh.belfry.core.receipts.ReceiptsText.SUB, busy = saving,
                 modifier = Modifier.testTag("privacy-receipts"),
+            )
+            if (!guest) SwitchRow(
+                sh.belfry.core.model.HomeText.PRIVACY_TITLE, mostActive,
+                { v ->
+                    savingActive = true
+                    scope.launch { try { mostActive = session.mostActive(v) } catch (e: Exception) { } finally { savingActive = false } }
+                },
+                sub = sh.belfry.core.model.HomeText.PRIVACY_LINE, busy = savingActive,
+                modifier = Modifier.testTag("privacy-most-active"),
             )
         }
         SectionTitle("This phone")

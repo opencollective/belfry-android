@@ -878,6 +878,27 @@ minSdk 26, JDK 17.
   (`HostCodes.demoCodes`; `TAKENCODE` is taken). Tests `HostCodesTest` (core), `EventCodesHostTest` (app), pictures
   `EventCodesHostShotsTest` (by hand).
 
+- The backdrop (UI-87; open-belfry/server docs/branding.md §2; Branding canvas branding/backdrop-*, approved 16 Dec): belfry.json
+  `branding.backdrop` → `Community.brandBackdrop` (kept with the community; a branding answer without it keeps it). Every rule and
+  word in `core/model/Backdrop.kt` (`Backdrop.parse`: half a backdrop = `DRAWING`; `filled`: the server's order for a missing form,
+  a light file in dark mode at veil 0.45; `BackdropDraft.body` = `POST /api/v1/backdrop`, files by sha256, null = auto; `BackdropText`
+  every word, the limits, `sniff`). **Android draws no pencil town**: with `DRAWING` nothing changes; with any other kind an EMPTY
+  channel (not embedded, not a proposal) draws `ui/kit/BackdropView` edge to edge (cut to cover from the bottom middle, the veil on
+  top), the header at .82 (`barColour`, `LocalOverBackdrop`) and the empty words on glass (`glassColour`). A video plays muted and
+  looping (`VideoView`, no audio focus), its still with animations off or the battery saver (`lessMotion`); a live page is only its
+  picture on phones (never a WebView); SVG through coil-svg, as a picture. Stewards: Branding › Backdrop (`brand-backdrop`) →
+  `BackdropScreen` (six kinds; drawing / none saved at once) → `BackdropKindScreen` (picture / svg / video / live). Uploads through
+  `Session.uploadBackdropFile` (the first bytes decide the type; a picture too big or of another type is re-encoded as JPEG), save
+  `Session.saveBackdrop` (never queued: the screen waits; the demo answers on the device). Tests `BackdropTest` (core and app; the
+  board's valley in `app/src/test/resources/backdrop/`, `BackdropFixture`), pictures `BackdropShotsTest` (by hand).
+- The belfry's homepage (UI-88; docs/branding.md §3; board branding/belfry-home-phone): the community's name in the Town drawer
+  (`drawer-home`, not for a guest) → `Routes.BELFRY_HOME` = `ui/belfry/BelfryHomeScreen.kt`. `GET /api/v1/belfry-home` read field by
+  field in `core/model/BelfryHome.kt` (`HomeText` every word), kept (`kept-belfry-home`, `Session.keptBelfryHome` / `belfryHome`;
+  the demo's belfry answers from the device: `BelfryHome.demo`). A steward: Settings · Console and ✎ (→ Branding); a member: Invite
+  people (the community invite sheet) · Share (the system sheet). Groups → the Groups place; channels → Add a channel. Me › Privacy's
+  "Show me in Most active lately" = `Session.mostActive` (`GET` / `POST /api/v1/privacy`, kept `kept-privacy`, never queued). The web
+  keeps the visitor's page and Follow (§3.3). Tests `BelfryHomeTest` (core and app), pictures `BelfryHomeShotsTest` (by hand).
+
 ## UI rules (the owner's, not negotiable)
 
 - Every button disables itself the moment it is tapped and shows progress until its work is done.

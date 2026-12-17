@@ -383,7 +383,7 @@ internal fun BackdropPreview(draft: BackdropDraft) {
     for (s in listOf(BackdropSlot.LIGHT_WIDE, BackdropSlot.DARK_WIDE)) {
         MiniScreen(shown(s), s.dark, Modifier.fillMaxWidth().aspectRatio(1.6f).testTag("backdrop-preview-${s.wire}"), phone = false)
         Spacer(Modifier.height(6.dp))
-        Text(s.label, fontSize = 13.sp, color = c.muted, modifier = Modifier.align(Alignment.CenterHorizontally))
+        Text(s.label, fontSize = 13.sp, color = c.muted, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Spacer(Modifier.height(12.dp))
     }
 }

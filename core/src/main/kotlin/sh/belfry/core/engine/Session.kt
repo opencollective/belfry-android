@@ -2141,6 +2141,35 @@ class Session(
         return sh.belfry.core.model.BackdropFile(url, sha256Hex(bytes), type, bytes.size.toLong(), w, h, name = name)
     }
 
+    /** UI-88: the belfry's homepage as last read here (null: never read on this device). */
+    fun keptBelfryHome(): sh.belfry.core.model.BelfryHome? = sh.belfry.core.model.BelfryHome.parse(Kept.obj(store, Kept.BELFRY_HOME))
+
+    /** UI-88: reads the belfry's homepage and keeps it (`GET <api>/belfry-home`; the demo's belfry answers from the device). Throws [ActionException]. */
+    suspend fun belfryHome(): sh.belfry.core.model.BelfryHome {
+        val w = world.value
+        val o = if (localOnly) sh.belfry.core.model.BelfryHome.demo(
+            w, w.ctx.communityName.ifEmpty { community.name }, community.domain, w.isCommunityAdmin, now(),
+            community.brandLogo, community.brandCover,
+        ).let { d -> demoPrivacy?.let { JsonObject(d + ("me" to JsonObject(mapOf("most_active" to JsonPrimitive(it))))) } ?: d }
+        else call { it.belfryHome(signer) }
+        val h = sh.belfry.core.model.BelfryHome.parse(o) ?: throw ActionException("invalid", sh.belfry.core.model.HomeText.FAILED)
+        Kept.put(store, Kept.BELFRY_HOME, o)
+        return h
+    }
+
+    private var demoPrivacy: Boolean? = null
+
+    /** §3.2: whether I show in "Most active lately", as last known here (default on). */
+    fun keptMostActive(): Boolean = (Kept.obj(store, Kept.PRIVACY)?.get("most_active") as? JsonPrimitive)?.content?.toBooleanStrictOrNull() ?: true
+
+    /** Reads (VALUE null) or sets the switch; never queued (the screen waits). Throws [ActionException]. */
+    suspend fun mostActive(value: Boolean? = null): Boolean {
+        if (value != null) guard()
+        val v = if (localOnly) (value ?: demoPrivacy ?: true).also { demoPrivacy = it } else call { it.privacy(signer, value) }
+        Kept.put(store, Kept.PRIVACY, JsonObject(mapOf("most_active" to JsonPrimitive(v))))
+        return v
+    }
+
     /** A steward saves the whole backdrop (`POST <api>/backdrop`; never queued: the screen waits). Throws [ActionException]. */
     suspend fun saveBackdrop(d: sh.belfry.core.model.BackdropDraft, clientId: String): sh.belfry.core.model.Backdrop {
         guard()

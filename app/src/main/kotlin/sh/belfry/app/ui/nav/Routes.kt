@@ -40,6 +40,8 @@ object Routes {
     const val ARCHIVED = "archived"
     /** Belfry settings (stewards): branding, roles, membership, channels. */
     const val BELFRY_SETTINGS = "belfry-settings"
+    /** The belfry's homepage (UI-88; branding/belfry-home-phone): the community's name at the top of the Town drawer. */
+    const val BELFRY_HOME = "belfry-home"
     const val SETTINGS_CHANNELS = "settings/channels"
     const val SETTINGS_ROLES = "settings/roles"
     const val SETTINGS_MEMBERSHIP = "settings/membership"

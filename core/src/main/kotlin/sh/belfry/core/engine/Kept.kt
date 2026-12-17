@@ -50,6 +50,10 @@ internal object Kept {
     const val PUBLIC_EVENTS = "kept-public-events"
     /** Events read through the belfry's API by their link (a guest, another belfry's link): link → its JSON, without `me` / `viewer`. */
     const val REMOTE_EVENTS = "kept-remote-events"
+    /** The belfry's homepage (`GET /belfry-home`), as answered: names, counts and announcements, no secret. */
+    const val BELFRY_HOME = "kept-belfry-home"
+    /** {"most_active": bool}: Me › Privacy's switch for the homepage. */
+    const val PRIVACY = "kept-privacy"
     const val MAX_REMOTE_EVENTS = 100
 
     /** Keeps (or with null forgets) the belfry's JSON for the event at LINK; the oldest go past [MAX_REMOTE_EVENTS]. */
