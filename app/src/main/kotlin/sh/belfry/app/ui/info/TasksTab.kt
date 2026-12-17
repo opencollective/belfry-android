@@ -125,18 +125,18 @@ fun ChannelTodos(groupId: String, modifier: Modifier = Modifier, canAdd: Boolean
 }
 
 /**
- * A to-do sent from the column's composer: the 2100 with the text as its title (a file alone: its name), then, on the face
- * tapped, its assign (SPEC 19.40), and the files as its first comment (a 2103 with `imeta`, as the to-do's own composer
- * sends them). All through the outbox.
+ * A to-do sent from the column's composer: the 2100 with the text as its title (a file alone: its name) and the files on it
+ * as `imeta` (NIP-92, as on a kind 9; sealed where the channel is, encrypted.md §23: `Session.send` stores them as the place
+ * needs), never as a first comment (CH-101, the lead 2026-12-17, server a9b6920); then, on the face tapped, its assign (SPEC
+ * 19.40). All through the outbox.
  */
 internal suspend fun addChannelTodo(
     session: sh.belfry.core.engine.Session, me: String, groupId: String, text: String,
     files: List<sh.belfry.core.engine.NewAttachment>, picked: List<Pair<String, String>>, on: String?,
 ) {
-    val title = text.trim().ifEmpty { files.firstOrNull()?.name ?: return }
-    val id = session.send(sh.belfry.core.model.Actions.addTask(groupId, title))
+    val title = sh.belfry.core.model.Mentions.substitute(text, picked).trim().ifEmpty { files.firstOrNull()?.name ?: return }
+    val id = session.send(sh.belfry.core.model.Actions.addTask(groupId, title), files)
     if (on != null) session.send(sh.belfry.core.model.Actions.assignTask(groupId, id, on, me))
-    if (files.isNotEmpty()) session.commentTask(groupId, id, "", files, picked)
 }
 
 /** A channel's to-dos as the column shows them (today's done and every open one), for the column and its top bar's summary. */
