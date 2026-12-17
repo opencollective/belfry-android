@@ -31,6 +31,19 @@ class ConvTodosTest : DemoShots() {
     private fun shows(text: String) =
         assertTrue("\"$text\" is not shown", compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty())
 
+    /** Xavier 2026-12-17: the to-dos sit after the lock on the name line, so the header is two lines, not three. */
+    @Test fun theToDosAreOnTheNameLine() {
+        runBlocking { session.addConvTodo(conv, "Bring the long ladder", to = session.me) }
+        settle()
+        compose.setContent { BelfryTheme { InDemo { ConversationScreen(conv) } } }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("row-item-conv-todos", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        val todos = compose.onNodeWithTag("row-item-conv-todos", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val name = compose.onAllNodesWithText(world.displayName(Demo.lena.pubkey).substringBefore(' '), substring = true, useUnmergedTree = true).fetchSemanticsNodes()
+            .first { it.boundsInRoot.top < todos.bottom + 200 }.boundsInRoot
+        assertTrue("the to-dos ($todos) are on the name's line ($name)", todos.center.y in name.top..name.bottom)
+        assertTrue("after the name", todos.left >= name.right)
+    }
+
     @Test fun theHeaderLineOpensTheList() {
         val id = runBlocking { session.addConvTodo(conv, "Bring the long ladder", to = session.me) }
         runBlocking { session.addConvTodo(conv, "Buy tea lights") }

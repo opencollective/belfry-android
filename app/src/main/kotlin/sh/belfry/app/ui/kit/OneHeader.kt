@@ -75,6 +75,8 @@ fun OneHeader(
     quick: (@Composable RowScope.() -> Unit)? = null,
     /** Before the title: whose conversation it is (an e-mail thread's sender, CH-99). */
     leading: (@Composable () -> Unit)? = null,
+    /** On the name line after [titleMark]: a conversation's to-dos (Xavier 2026-12-17: "after the lock … two lines instead of 3"). */
+    titleItems: List<RowItem> = emptyList(),
 ) {
     val c = Belfry.colors
     Column(modifier.fillMaxWidth().background(c.bg).windowInsetsPadding(WindowInsets.statusBars).testTag("one-header")) {
@@ -107,6 +109,10 @@ fun OneHeader(
                         val h = minOf(p.height, MARK_LINE.roundToPx())
                         layout(p.width, h) { p.place(0, (h - p.height) / 2) }
                     }) { titleMark() }
+                    if (titleItems.isNotEmpty()) {
+                        Spacer(Modifier.width(if (titleMark != null) 2.dp else 6.dp))
+                        IconRow(titleItems)
+                    }
                 }
                 if (items.isNotEmpty()) {
                     Spacer(Modifier.height(2.dp))

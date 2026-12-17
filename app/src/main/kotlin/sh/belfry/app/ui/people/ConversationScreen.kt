@@ -249,7 +249,9 @@ fun ConversationScreen(conv: String) {
             else if (mail) listOf(sh.belfry.app.ui.kit.RowItem("lead", BelfryIcons.Mail, sub, "E-mail with $sub", lead = true))
             else if (outside) (if (sub.isNotEmpty()) listOf(sh.belfry.app.ui.kit.RowItem("outside-address", null, sub, sub)) else emptyList())
             else if (notesDevices != null) listOf(sh.belfry.app.ui.kit.RowItem("notes-devices", null, sh.belfry.core.enc.EncText.notesDevices(notesDevices), sh.belfry.core.enc.EncText.notesDevices(notesDevices)))
-            else convTodoHeaderItems(shownTodos, agentConv) + sh.belfry.app.ui.chat.dmRowItems(0, dmFiles.size - dmPhotos + list.sumOf { it.attachments.size }, dmPhotos),
+            else sh.belfry.app.ui.chat.dmRowItems(0, dmFiles.size - dmPhotos + list.sumOf { it.attachments.size }, dmPhotos),
+            // the to-dos after the lock, on the name line (messages/dm-todos-*, Xavier 2026-12-17); "writing…" leaves them be
+            titleItems = if (mail || outside || notesDevices != null) emptyList() else convTodoHeaderItems(shownTodos, agentConv),
             navigation = { BackButton { nav.back() } },
             // Notes to myself on format 3 (encrypted/notes-self): a tap on the header opens Who can read this
             // CH-103: with to-dos, pulling the header (or a tap) opens their list in place under it (messages/dm-todos-pulled)
