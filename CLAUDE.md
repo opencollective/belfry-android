@@ -872,7 +872,7 @@ minSdk 26, JDK 17.
   queued**, the screen waits for each answer. Only the event's own hosts (`World.makesCodes`: creator and co-hosts by role, never a
   belfry steward as such, never a meeting). App `ui/cards/EventCodesScreens.kt`: the event's ⋯ menu and its quick menu → "Discount
   codes" under the co-host row (`Routes.codes`), Active · N then Ended · N (`CodeRow`: state, what it takes off, the nearest limit and
-  a bar), ＋ top right and the empty state's button → New code (`Routes.newCode`, a screen; Create at the foot, Android's way; the
+  a bar); "New code" is the last row of Active (no ＋ on top: one button per action, canvas 2026-12-17) or the empty state's button → New code (`Routes.newCode`, a screen; Create at the foot, Android's way; the
   form is kept as a draft, `FormDrafts.code`), a code (`Routes.code`: numbers, who used it, Pause / Resume, Delete asked first in a
   `ConfirmSheet`). A use never shows an amount per person (§18.3 never sends one; the board draws one). Demo: the board's four codes
   (`HostCodes.demoCodes`; `TAKENCODE` is taken). Tests `HostCodesTest` (core), `EventCodesHostTest` (app), pictures

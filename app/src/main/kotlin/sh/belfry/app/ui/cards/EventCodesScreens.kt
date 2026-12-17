@@ -51,7 +51,6 @@ import sh.belfry.app.ui.kit.BusyRow
 import sh.belfry.app.ui.kit.ConfirmSheet
 import sh.belfry.app.ui.kit.CopyIconButton
 import sh.belfry.app.ui.kit.EmptyState
-import sh.belfry.app.ui.kit.IconAction
 import sh.belfry.app.ui.kit.SectionTitle
 import sh.belfry.app.ui.kit.Segmented
 import sh.belfry.app.ui.kit.Spinner
@@ -111,9 +110,8 @@ fun EventCodesScreen(coord: String) {
     val list = all[e.d] ?: remember(e.d) { session.events.keptCodes(e) }
     val titles = world.ticketTitles(e)
     val hosts = world.eventPeopleList(e).first.filter { world.eventRole(e, it) != EventRole.STEWARD }.map { world.displayName(it) }
-    CardScreen(HostCodes.TITLE, subtitle = e.title, actions = {
-        IconAction(BelfryIcons.Plus, HostCodes.NEW, { nav.go(Routes.newCode(e.coord)) }, modifier = Modifier.testTag("codes-new"))
-    }) {
+    // one button for a new code (canvas 2026-12-17, UI-78): the last row of Active, or the empty state's own; no ＋ on top
+    CardScreen(HostCodes.TITLE, subtitle = e.title) {
         PageColumn(Modifier.testTag("codes-screen")) {
             Muted(HostCodes.hostsLine(hosts))
             when {
@@ -124,9 +122,10 @@ fun EventCodesScreen(coord: String) {
                 })
                 else -> {
                     val (ended, active) = list.partition { it.ended }
-                    if (active.isNotEmpty()) {
-                        SectionTitle("Active · ${active.size}")
-                        ActionGroup { active.forEach { CodeRow(it, titles) { nav.go(Routes.code(e.coord, it.code)) } } }
+                    SectionTitle("Active · ${active.size}")
+                    ActionGroup {
+                        active.forEach { CodeRow(it, titles) { nav.go(Routes.code(e.coord, it.code)) } }
+                        ActionRow(HostCodes.NEW, { nav.go(Routes.newCode(e.coord)) }, icon = BelfryIcons.Plus, modifier = Modifier.testTag("codes-new"))
                     }
                     if (ended.isNotEmpty()) {
                         SectionTitle("Ended · ${ended.size}")
