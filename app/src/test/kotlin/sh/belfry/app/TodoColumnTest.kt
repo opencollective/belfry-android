@@ -1,6 +1,11 @@
 package sh.belfry.app
 
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -31,4 +36,29 @@ class TodoColumnTest : DemoShots() {
         assertEquals(Routes.todo(Demo.GARDEN, t.id), nav.went.last())
     }
 
+    /** Xavier 2026-12-17 (todo-column/add, -add-typed, -add-person): ＋ top right opens a field under the header that stays open. */
+    @Test fun plusOpensAFieldThatStaysOpen() {
+        compose.setContent { BelfryTheme { InDemo { ChannelPlaceScreen(Demo.GARDEN, ChannelPlaceKey.TODOS) } } }
+        assertTrue("no add row", compose.onAllNodesWithText("Add a to-do", substring = true).fetchSemanticsNodes().isEmpty())
+        assertTrue("closed at first", compose.onAllNodesWithTag("todo-add-field").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithTag("todos-new").performClick()
+        compose.onNodeWithTag("todo-add-field").assertExists()
+        val field = hasSetTextAction() and hasAnyAncestor(hasTestTag("todo-add-title"))
+        compose.onNode(field).performTextInput("Water the beans")
+        compose.onNodeWithTag("todo-add-button").performClick()
+        compose.waitUntil(10_000) { world.tasks(Demo.GARDEN).any { it.title == "Water the beans" } }
+        compose.waitForIdle()
+        compose.onNodeWithTag("todo-add-field").assertExists()
+        assertTrue("emptied for the next one", compose.onAllNodesWithText("Water the beans").fetchSemanticsNodes().none { it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.EditableText) })
+        assertEquals(null, world.tasks(Demo.GARDEN).first { it.title == "Water the beans" }.assignee)
+        // a face tapped: the field says who, and the new one goes on them
+        compose.onNodeWithTag("conv-todos-face-" + tomas.take(8)).performClick()
+        shows("New to-do for " + world.shortName(tomas))
+        compose.onNode(field).performTextInput("Oil the hinges")
+        compose.onNodeWithTag("todo-add-button").performClick()
+        compose.waitUntil(10_000) { world.tasks(Demo.GARDEN).any { it.title == "Oil the hinges" && it.assignee == tomas } }
+        // ＋ again closes it
+        compose.onNodeWithTag("todos-new").performClick()
+        assertTrue("closed", compose.onAllNodesWithTag("todo-add-field").fetchSemanticsNodes().isEmpty())
+    }
 }

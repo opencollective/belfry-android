@@ -85,21 +85,31 @@ fun TasksTab(groupId: String) {
  * to-dos, sections, done today), "#garden · 8 people with to-dos" under the title; Add opens New to-do; a row opens the to-do.
  */
 @Composable
-fun ChannelTodos(groupId: String, modifier: Modifier = Modifier) {
+fun ChannelTodos(groupId: String, modifier: Modifier = Modifier, adding: Boolean = false) {
     val world = LocalWorld.current
     val nav = sh.belfry.app.ui.nav.LocalNav.current
     val now by rememberNow(60_000)
     val all = remember(world, groupId) { world.tasks(groupId).map(sh.belfry.core.model.TodoColumn::of) }
     val shown = remember(all, now / 60) { sh.belfry.core.model.ConvTodoText.shown(all, now, world.ctx.zone) }
     val people = remember(shown) { listOf(world.me) + shown.mapNotNull { it.assignee }.distinct().filter { it != world.me } }
-    var adding by remember(groupId) { mutableStateOf(false) }
+    val session = sh.belfry.app.ui.nav.LocalSession.current
+    // the screen's ＋ (todo-column/add, Xavier 2026-12-17): the field just below the header; a new one goes under Open, on nobody
+    // with a face tapped it goes on that person (todo-column/add-person): the 2100, then its assign (SPEC 19.40), both queued
     sh.belfry.app.ui.people.ConvTodosColumn(
-        shown, people, agent = false, canAdd = !world.isLocked(groupId) && !world.amGuest,
-        onAdd = { adding = true }, onOpen = { nav.go(sh.belfry.app.ui.nav.Routes.todo(groupId, it.id)) },
+        shown, people, agent = false,
+        onOpen = { nav.go(sh.belfry.app.ui.nav.Routes.todo(groupId, it.id)) },
         modifier = modifier, sub = sh.belfry.core.model.TodoColumn.channelSub(sh.belfry.core.model.Profiles.where(world, groupId), shown),
-        title = false, addFor = false, emptySub = sh.belfry.core.model.TodoColumn.EMPTY_CHANNEL,
+        title = false, emptySub = sh.belfry.core.model.TodoColumn.EMPTY_CHANNEL,
+        addSlot = if (!adding) null else { only ->
+            val on = only?.takeIf { it != sh.belfry.core.model.ConvTodoText.NOBODY_KEY }
+            sh.belfry.app.ui.people.TodoAddField(
+                { title ->
+                    val id = session.send(sh.belfry.core.model.Actions.addTask(groupId, title))
+                    if (on != null) session.send(sh.belfry.core.model.Actions.assignTask(groupId, id, on, world.me))
+                },
+                placeholder = sh.belfry.core.model.ConvTodoText.newFor(on, world.me) { world.shortName(it) },
+                hint = sh.belfry.core.model.ConvTodoText.newForHint(on, world.me) { world.shortName(it) },
+            )
+        },
     )
-    if (adding) BelfrySheet(onDismiss = { adding = false }, title = "New to-do") {
-        sh.belfry.app.ui.chat.NewTodoContent(groupId, onDone = { adding = false })
-    }
 }

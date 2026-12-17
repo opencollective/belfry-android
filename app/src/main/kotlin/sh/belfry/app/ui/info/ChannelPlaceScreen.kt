@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -85,8 +86,11 @@ fun ChannelPlaceScreen(id: String, key: String) {
     Column(Modifier.fillMaxSize().background(c.bg).testTag("place-$key")) {
         // Xavier's rule for list screens: "add one" is an icon top right, never a first row (SPEC 19.59)
         val mayAdd = g != null && !world.isLocked(id) && !world.amGuest
+        var addingTodo by rememberSaveable(id) { mutableStateOf(false) }
         TopBar(title, subtitle = g?.name, navigation = { BackButton { nav.back() } }, actions = {
             if (mayAdd && key == ChannelPlaceKey.MEMBERS) IconAction(BelfryIcons.Plus, "Invite someone", { nav.go(Routes.invite(id)) }, modifier = Modifier.testTag("members-invite"))
+            // To-dos: ＋ opens the field under the header, ＋ again closes it (todo-column/add, Xavier 2026-12-17)
+            if (mayAdd && key == ChannelPlaceKey.TODOS) IconAction(BelfryIcons.Plus, if (addingTodo) "Close the new to-do" else "New to-do", { addingTodo = !addingTodo }, modifier = Modifier.testTag("todos-new"))
             if (mayAdd && key == ChannelPlaceKey.GROUPS) IconAction(BelfryIcons.Plus, "New group", { nav.go(Routes.createPod(id)) }, modifier = Modifier.testTag("groups-new"))
         })
         if (g == null) {
@@ -99,7 +103,7 @@ fun ChannelPlaceScreen(id: String, key: String) {
         }
         // CH-105: the one To-dos component, which scrolls by itself
         if (key == ChannelPlaceKey.TODOS) {
-            ChannelTodos(id, Modifier.weight(1f).navigationBarsPadding())
+            ChannelTodos(id, Modifier.weight(1f).navigationBarsPadding().imePadding(), adding = mayAdd && addingTodo)
             return@Column
         }
         Column(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp)) {

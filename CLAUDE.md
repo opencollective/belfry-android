@@ -882,6 +882,12 @@ minSdk 26, JDK 17.
   two lines instead of 3"; Messages canvas messages/dm-todos-*, todo-column/phone-group, -phone-person): the to-dos
   (`convTodoHeaderItems`: ✓ and the open count, an agent's ring and "2/5") are `OneHeader(titleItems =)`, after the lock on the name
   line; the second line keeps the files, "writing…" or the e-mail address. Test `ConvTodosTest.theToDosAreOnTheNameLine`.
+- The To-dos column (`ConvTodosColumn`, CH-105) has no "Add a to-do…" row (Xavier 2026-12-17; To-dos column canvas todo-column/add,
+  -add-typed, -add-person, -many): a channel's To-dos screen has ＋ top right (`todos-new`) that opens `TodoAddField` just below
+  the header (`addSlot`): Add or the keyboard's Done locks it ("Adding…"), the field stays open and empty for the next one, ＋ again
+  closes it; with a face tapped the field says who (`ConvTodoText.newFor` / `newForHint`) and the new one is assigned to them (the
+  2100, then its assign). Pulled down in a conversation there is no field: the composer's ＋ makes one. Test
+  `TodoColumnTest.plusOpensAFieldThatStaysOpen`.
 
 ## UI rules (the owner's, not negotiable)
 

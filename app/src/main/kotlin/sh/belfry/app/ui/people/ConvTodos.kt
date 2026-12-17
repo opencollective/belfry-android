@@ -26,7 +26,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.draw.alpha
@@ -203,18 +205,21 @@ private fun DashedFace(size: Dp) {
  * The To-dos column (To-dos column canvas, the one component; CH-105), pulled down in place under the conversation's header
  * (boards messages/dm-todos-pulled, todo-column/phone-group; drawn inside [sh.belfry.app.ui.kit.OnePulled]): "To-dos", whose, and
  * done today of today's with its ring; the faces (me first, the others with to-dos, Nobody dashed and last), each with its
- * ring and done/all, a tap showing only theirs; for an agent its face and "2 of 5 done today" instead; Add a to-do (for
- * the person shown); then Working on now · Up next · Open · Done today.
+ * ring and done/all, a tap showing only theirs; for an agent its face and "2 of 5 done today" instead; then Working on
+ * now · Up next · Open · Done today. No "Add a to-do…" row (Xavier 2026-12-17): a screen's ＋ opens [TodoAddField] under
+ * its header; pulled down in a conversation, the composer's ＋ makes one.
  *
- * The same column serves a channel (todo-column/many: SUB = "#garden · 8 people with to-dos", Add never for a face: ADD_FOR
- * false) and one person (todo-column/one-person, -agent: ONE = their key: their face and ring on top with "1 of 3 done today ·
- * only what you can see", no faces row, each row's LINE says where it lives; ADD_LABEL / ADD_HINT for their DM).
+ * The same column serves a channel (todo-column/many: SUB = "#garden · 8 people with to-dos") and one person
+ * (todo-column/one-person, -agent: ONE = their key: their face and ring on top with "1 of 3 done today · only what you can
+ * see", no faces row, each row's LINE says where it lives).
  */
 @Composable
 fun ConvTodosColumn(
-    shown: List<ConvTodo>, people: List<String>, agent: Boolean, canAdd: Boolean, onAdd: (String?) -> Unit, onOpen: (ConvTodo) -> Unit,
+    shown: List<ConvTodo>, people: List<String>, agent: Boolean, onOpen: (ConvTodo) -> Unit,
     modifier: Modifier = Modifier, sub: String? = null, one: String? = null, line: ((ConvTodo) -> String)? = null,
-    addLabel: String? = null, addHint: String? = null, addFor: Boolean = true, emptySub: String = ConvTodoText.EMPTY_SUB,
+    emptySub: String = ConvTodoText.EMPTY_SUB,
+    /** Under the header, above the faces: a screen's add field, given who is filtered (todo-column/add-person). */
+    addSlot: (@Composable (only: String?) -> Unit)? = null,
     /** False on a pushed screen whose top bar already says "To-dos". */
     title: Boolean = true,
 ) {
@@ -240,6 +245,7 @@ fun ConvTodosColumn(
                 Text("${total.done}/${total.all}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text)
             }
         }
+        addSlot?.invoke(only)
         if (agent || one != null) {
             val bot = one ?: people.firstOrNull { it != world.me }
             if (bot != null) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp).testTag("conv-todos-one"), verticalAlignment = Alignment.CenterVertically) {
@@ -292,17 +298,6 @@ fun ConvTodosColumn(
                 modifier = Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button) { only = null }.padding(8.dp).testTag("conv-todos-show-all"),
             )
         }
-        if (canAdd) Row(
-            Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, c.line, RoundedCornerShape(14.dp))
-                .clickable(role = androidx.compose.ui.semantics.Role.Button) { onAdd(if (addFor) o?.takeIf { it != ConvTodoText.NOBODY_KEY } else null) }
-                .padding(horizontal = 14.dp, vertical = 12.dp).testTag("conv-todos-add"),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(BelfryIcons.Plus, null, tint = c.muted, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(10.dp))
-            Text(addLabel ?: if (addFor) ConvTodoText.addFor(o, world.me) { world.shortName(it) } else ConvTodoText.ADD_ROW, color = c.muted, fontSize = 15.sp)
-        }
-        if (canAdd && addHint != null) Text(addHint, fontSize = 12.sp, color = c.muted, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp).testTag("conv-todos-add-hint"))
         if (shown.isEmpty()) Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(ConvTodoText.EMPTY, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text)
             Text(emptySub, fontSize = 13.sp, color = c.muted)
@@ -329,6 +324,43 @@ private fun FaceRing(who: String, fraction: Float, color: Color, size: Dp) {
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         sh.belfry.app.ui.kit.ProgressRing(fraction, color, size, stroke = 3.dp)
         Avatar(who, world.displayName(who), size = size - 10.dp)
+    }
+}
+
+/**
+ * The field a To-dos screen's ＋ opens just below its header (todo-column/add, -add-typed; Xavier 2026-12-17): focused,
+ * Add (or the keyboard's Done) locks and says "Adding…", then the field stays open and empty for the next one.
+ */
+@Composable
+fun TodoAddField(onAdd: suspend (String) -> Unit, modifier: Modifier = Modifier, placeholder: String = ConvTodoText.NEW, hint: String? = null) {
+    var text by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    val busy = rememberBusy()
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { try { focus.requestFocus() } catch (e: IllegalStateException) { } }
+    // the button runs it under its own busy state; the keyboard's Done goes through the same one
+    val submit: suspend () -> Unit = {
+        if (text.isBlank()) error = "Give it a title."
+        else try {
+            onAdd(text.trim())
+            text = ""
+            error = null
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+            error = e.message ?: "The to-do could not be saved. Try again."
+        }
+    }
+    Row(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("todo-add-field"), verticalAlignment = Alignment.Top) {
+        BelfryTextField(
+            text, { text = it; error = null }, Modifier.weight(1f).focusRequester(focus).testTag("todo-add-title"),
+            placeholder = placeholder, error = error, hint = hint, enabled = !busy.busy,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done, capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { busy.run { submit() } }),
+        )
+        Spacer(Modifier.width(8.dp))
+        BusyButton(
+            if (busy.busy) ConvTodoText.ADDING else "Add", onClick = submit,
+            enabled = text.isNotBlank(), small = true, busy = busy, modifier = Modifier.padding(top = 4.dp).testTag("todo-add-button"),
+        )
     }
 }
 
