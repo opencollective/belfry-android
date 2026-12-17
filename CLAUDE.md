@@ -874,7 +874,7 @@ minSdk 26, JDK 17.
   codes" under the co-host row (`Routes.codes`), Active · N then Ended · N (`CodeRow`: state, what it takes off, the nearest limit and
   a bar); "New code" is the last row of Active (no ＋ on top: one button per action, canvas 2026-12-17) or the empty state's button → New code (`Routes.newCode`, a screen; Create at the foot, Android's way; the
   form is kept as a draft, `FormDrafts.code`), a code (`Routes.code`: numbers, who used it, Pause / Resume, Delete asked first in a
-  `ConfirmSheet`). A use never shows an amount per person (§18.3 never sends one; the board draws one). Demo: the board's four codes
+  `ConfirmSheet`). Each use shows what the code took off that order at its end (`EventCodeUse.off`, the use's `off`, server 58b53fe; an older belfry sends none and nothing shows). Demo: the board's four codes
   (`HostCodes.demoCodes`; `TAKENCODE` is taken). Tests `HostCodesTest` (core), `EventCodesHostTest` (app), pictures
   `EventCodesHostShotsTest` (by hand).
 

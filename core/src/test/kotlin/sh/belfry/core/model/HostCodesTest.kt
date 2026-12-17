@@ -157,6 +157,20 @@ class HostCodesTest {
             val uses = HostCodes.demoUses(c, now)
             assertEquals(c.orders.toInt(), uses.size, c.code)
             if (c.code != "NEIGHBOUR10") assertEquals(c.usedTickets, uses.sumOf { it.tickets }, c.code)
+            assertEquals(c.usedValue, uses.sumOf { it.off ?: 0 }, c.code + ": the amounts per use add up to used.value")
         }
+    }
+
+    @Test
+    fun aUseSaysWhatTheCodeTookOff() {
+        // server 58b53fe: `off` per use, in the code's used.value terms (euros on the wire)
+        val u = HostCodes.use(kotlinx.serialization.json.Json.parseToJsonElement("""{"name": "Lina Moreau", "tickets": 2, "state": "paid", "at": 1765901000, "off": "8.00"}""") as kotlinx.serialization.json.JsonObject)!!
+        assertEquals(800L, u.off)
+        val n = HostCodes.use(kotlinx.serialization.json.Json.parseToJsonElement("""{"name": "Ben", "tickets": 1, "at": 1, "off": 12.5}""") as kotlinx.serialization.json.JsonObject)!!
+        assertEquals(1250L, n.off)
+        val old = HostCodes.use(kotlinx.serialization.json.Json.parseToJsonElement("""{"name": "Ben", "tickets": 1, "at": 1}""") as kotlinx.serialization.json.JsonObject)!!
+        assertEquals(null, old.off, "an older belfry says nothing: no amount shown")
+        val pct = EventCode("NEIGHBOUR10", "percent", 10)
+        assertEquals("€8.00", HostCodes.useOff(800, pct))
     }
 }

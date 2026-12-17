@@ -76,7 +76,8 @@ data class EventCode(
 }
 
 /** One order that used a code: the buyer's name (never an address, key or amount), its tickets, held or paid, when. */
-data class EventCodeUse(val name: String, val tickets: Long, val held: Boolean, val at: Long)
+/** One order that used a code. [off]: what the code took off it, in cents, as the code's used.value (server 58b53fe); null = not said. */
+data class EventCodeUse(val name: String, val tickets: Long, val held: Boolean, val at: Long, val off: Long? = null)
 
 /** `GET /events/<link>/codes/<CODE>`: the code and who used it. */
 data class EventCodeDetail(val code: EventCode, val uses: List<EventCodeUse>)
@@ -310,7 +311,7 @@ object HostCodes {
         var name = (str(o?.get("name")) ?: "").split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ").take(100)
         // the belfry already says "Somebody" for these; never shown as text here either
         if (name.isEmpty() || '@' in name || KEYISH.matches(name.lowercase(Locale.ROOT))) name = "Somebody"
-        return EventCodeUse(name, maxOf(0, n), str(o?.get("state")) == "held", long(o?.get("at")) ?: 0)
+        return EventCodeUse(name, maxOf(0, n), str(o?.get("state")) == "held", long(o?.get("at")) ?: 0, cents(o?.get("off"))?.takeIf { it >= 0 })
     }
 
     fun detail(body: JsonObject?): EventCodeDetail? {
@@ -401,6 +402,9 @@ object HostCodes {
     fun useLine(u: EventCodeUse, zone: ZoneId): String =
         (if (u.tickets == 1L) "1 ticket" else "${u.tickets} tickets") + " · " + if (u.held) WAITING else weekday(u.at, zone)
 
+    /** What the code took off one order, "€8.00" (in the code's currency; a percentage code's orders are in euros). */
+    fun useOff(cents: Long, c: EventCode): String = money(cents, c.currency ?: "EUR")
+
     fun deleteTitle(code: String): String = "Delete $code?"
 
     fun deleteLine(orders: Long): String {
@@ -447,10 +451,10 @@ object HostCodes {
     fun demoUses(now: Long): List<EventCodeUse> {
         val day = 86400L
         return listOf(
-            EventCodeUse("Lina Moreau", 2, false, now - 3 * day),
-            EventCodeUse("Ben Okafor", 2, false, now - 5 * day),
-            EventCodeUse("Emma Lind", 2, false, now - 7 * day),
-            EventCodeUse("Chloé Martin", 1, true, now - 1 * day),
+            EventCodeUse("Lina Moreau", 2, false, now - 3 * day, 1200),
+            EventCodeUse("Ben Okafor", 2, false, now - 5 * day, 1200),
+            EventCodeUse("Emma Lind", 2, false, now - 7 * day, 1200),
+            EventCodeUse("Chloé Martin", 1, true, now - 1 * day, 700),
         )
     }
 
@@ -462,9 +466,12 @@ object HostCodes {
         val n = c.orders.toInt().coerceIn(0, DEMO_NAMES.size)
         if (n == 0) return emptyList()
         val tickets = c.usedTickets.toInt().coerceAtLeast(n)
+        var left = c.usedValue
         return (0 until n).map { i ->
             val t = tickets / n + if (i < tickets % n) 1 else 0
-            EventCodeUse(DEMO_NAMES[i], t.toLong(), false, c.madeAt.takeIf { it > 0 }?.let { it + (i + 1) * 86400L } ?: (now - (i + 1) * 86400L))
+            val off = if (i == n - 1) left else c.usedValue * t / tickets
+            left -= off
+            EventCodeUse(DEMO_NAMES[i], t.toLong(), false, c.madeAt.takeIf { it > 0 }?.let { it + (i + 1) * 86400L } ?: (now - (i + 1) * 86400L), off)
         }.sortedByDescending { it.at }
     }
 }

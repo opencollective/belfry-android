@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import sh.belfry.app.ui.kit.ActionGroup
 import sh.belfry.app.ui.kit.ActionRow
+import sh.belfry.app.ui.kit.rememberBusy
 import sh.belfry.app.ui.kit.BelfryIcons
 import sh.belfry.app.ui.kit.BelfryTextField
 import sh.belfry.app.ui.kit.BusyButton
@@ -287,6 +288,8 @@ private fun CodeUses(c: EventCode, uses: List<EventCodeUse>?, loaded: Boolean) {
                     }
                     if (u.held) Text(HostCodes.HELD, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = PAUSED,
                         modifier = Modifier.clip(CircleShape).background(col.surface2).padding(horizontal = 8.dp, vertical = 2.dp))
+                    // what the code took off this order (server 58b53fe; canvas 2026-12-17)
+                    u.off?.let { Text(HostCodes.useOff(it, c), fontSize = 15.sp, color = col.text, modifier = Modifier.padding(start = 8.dp).testTag("code-use-off")) }
                 }
             }
         }
@@ -398,8 +401,10 @@ fun NewCodeScreen(coord: String) {
             }
             Muted(HostCodes.LIMITS_FOOT)
             error?.let { Text(it, color = col.danger, fontSize = 14.sp, modifier = Modifier.testTag("code-new-error")) }
+            val creating = rememberBusy()
             BusyButton(
-                HostCodes.CREATE,
+                if (creating.busy) HostCodes.CREATING else HostCodes.CREATE, // events/codes-new-saving
+                busy = creating,
                 onClick = {
                     error = null
                     try {
