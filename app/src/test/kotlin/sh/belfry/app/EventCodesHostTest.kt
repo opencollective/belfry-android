@@ -27,12 +27,12 @@ import sh.belfry.core.model.HostCodes
 /** Discount codes, the hosts' side (EV-73; boards events/codes-list, -new, -detail, -paused, -delete), in the demo. */
 class EventCodesHostTest : DemoShots() {
     private val swap: CalEvent get() = session.world.value.calendar.first { it.d == Demo.SWAP_D }
+    /** The repair café: I made it, so I host it. */
+    private val repair: CalEvent get() = session.world.value.calendar.first { it.d == Demo.REPAIR_D }
 
-    /** Me as a co-host of the seed swap. */
     private fun host(): CalEvent {
-        makeMeStewardOf(swap.groupId)
-        assertTrue("a co-host makes codes", session.world.value.makesCodes(swap))
-        return swap
+        assertTrue("its host makes codes", session.world.value.makesCodes(repair))
+        return repair
     }
 
     private fun shows(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
@@ -41,7 +41,7 @@ class EventCodesHostTest : DemoShots() {
 
     @Test
     fun aMemberWhoIsNoHostSeesNone() {
-        assertFalse("not a host", session.world.value.makesCodes(swap))
+        assertFalse("a member of the swap, not its host", session.world.value.makesCodes(swap))
         val e = swap
         compose.setContent { BelfryTheme { InDemo { EventCodesScreen(e.coord) } } }
         assertTrue(shows(HostCodes.HOST_ERRORS.getValue("not_host")))

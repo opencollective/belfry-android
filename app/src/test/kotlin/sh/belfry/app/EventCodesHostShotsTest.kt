@@ -18,18 +18,16 @@ import sh.belfry.core.model.HostCodes
 
 /** Pictures of the hosts' discount codes (EV-73; boards events/codes-list, -new, -detail, -paused, -delete). By hand: shots='*EventCodesHostShots*'. */
 class EventCodesHostShotsTest : DemoShots() {
-    private val swap get() = session.world.value.calendar.first { it.d == Demo.SWAP_D }
+    private val repair get() = session.world.value.calendar.first { it.d == Demo.REPAIR_D }
     private fun shows(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
 
     @Test fun list() {
-        makeMeStewardOf(swap.groupId)
-        val e = swap
+        val e = repair
         demoShot("codes-list", { compose.waitUntil(5_000) { compose.onAllNodesWithTag("code-NEIGHBOUR10").fetchSemanticsNodes().isNotEmpty() } }) { EventCodesScreen(e.coord) }
     }
 
     @Test fun new() {
-        makeMeStewardOf(swap.groupId)
-        val e = swap
+        val e = repair
         demoShot("codes-new", {
             compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("code-field"))).performTextReplacement("MILLFRIENDS")
             compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("code-value"))).performTextReplacement("15")
@@ -38,20 +36,17 @@ class EventCodesHostShotsTest : DemoShots() {
     }
 
     @Test fun detail() {
-        makeMeStewardOf(swap.groupId)
-        val e = swap
+        val e = repair
         demoShot("codes-detail", { compose.waitUntil(5_000) { shows("Lina Moreau") } }) { EventCodeScreen(e.coord, "NEIGHBOUR10") }
     }
 
     @Test fun paused() {
-        makeMeStewardOf(swap.groupId)
-        val e = swap
+        val e = repair
         demoShot("codes-paused", { compose.waitUntil(5_000) { shows(HostCodes.RESUME) } }) { EventCodeScreen(e.coord, "EARLYMILL") }
     }
 
     @Test fun delete() {
-        makeMeStewardOf(swap.groupId)
-        val e = swap
+        val e = repair
         demoScreenShot("codes-delete", {
             compose.waitUntil(5_000) { shows("Lina Moreau") }
             compose.onNodeWithTag("code-delete").performScrollTo().performClick()
