@@ -184,7 +184,7 @@ class EventsService internal constructor(private val s: Session) {
             sh.belfry.core.model.EventCodeDetail(c, if (c.code == "NEIGHBOUR10") sh.belfry.core.model.HostCodes.demoUses(s.now()) else emptyList())
         } else if (!s.status.value.online) return sh.belfry.core.model.HostCodes.HOST_ERRORS["network"]
         else try { api(write = false) { it.eventCode(e.link, code) } } catch (x: ActionException) { return x.message }
-        _codeDetails.update { it + (e.d + "/" + got.code to got) }
+        _codeDetails.update { it + (e.d + "/" + got.code.code to got) }
         tookCode(e.d, got.code)
         return null
     }
