@@ -120,7 +120,7 @@ data class Community(
         domain.equals(other.domain, ignoreCase = true) || other.domain.lowercase() in ownDomains || domain.lowercase() in other.ownDomains
 
     /** The four branding values as the belfry's `/branding` takes them ("" = none). */
-    val branding: Branding get() = Branding(brandLogo.orEmpty(), brandCover.orEmpty(), brandPrimary.orEmpty(), brandSecondary.orEmpty(), brandColors, brandBackdrop)
+    val branding: Branding get() = Branding(brandLogo.orEmpty(), brandCover.orEmpty(), brandPrimary.orEmpty(), brandSecondary.orEmpty(), brandColors, brandBackdrop.takeIf { it != sh.belfry.core.model.Backdrop.DRAWING })
 
     /** B's values; its colours, or the ones known when it has none and the primary didn't change. */
     fun withBranding(b: Branding): Community = copy(
@@ -171,7 +171,7 @@ data class Community(
         if (mailClients) put("mailClients", JsonPrimitive(true))
         // kept so the colours and the logo are there before the belfry answers (and offline)
         val b = branding
-        if (b != Branding(backdrop = sh.belfry.core.model.Backdrop.DRAWING)) put("branding", b.toJson(withColors = true))
+        if (b != Branding()) put("branding", b.toJson(withColors = true))
     }
 
     /** For the offline cache. */
