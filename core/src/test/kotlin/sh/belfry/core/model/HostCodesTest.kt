@@ -149,4 +149,14 @@ class HostCodesTest {
         assertEquals("Stay €40 → €34 · Day visit €15 → €12.75",
             HostCodes.preview("percent", 15, listOf("Stay" to Price("40", "EUR"), "Day visit" to Price("15", "EUR"))))
     }
+
+    @Test
+    fun theDemosUsesAddUpToEachCodesOrders() {
+        val now = 1_800_000_000L
+        for (c in HostCodes.demoCodes(listOf("e:stay", "e:day"), "a".repeat(64), now)) {
+            val uses = HostCodes.demoUses(c, now)
+            assertEquals(c.orders.toInt(), uses.size, c.code)
+            if (c.code != "NEIGHBOUR10") assertEquals(c.usedTickets, uses.sumOf { it.tickets }, c.code)
+        }
+    }
 }

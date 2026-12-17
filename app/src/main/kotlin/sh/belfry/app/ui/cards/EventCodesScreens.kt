@@ -233,9 +233,11 @@ private fun CodeHead(e: CalEvent, c: EventCode) {
     val col = Belfry.colors
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(c.code, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = col.text, modifier = Modifier.weight(1f, fill = false))
-            StateChip(c)
-            Box(Modifier.weight(1f))
+            // the name takes the row (a spacer with its own weight halved it: "NEIGHBOU / R10")
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(c.code, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = col.text, modifier = Modifier.weight(1f, fill = false))
+                StateChip(c)
+            }
             CopyIconButton(c.code, c.code, label = HostCodes.COPY)
         }
         val maker = c.madeBy.takeIf { it.isNotEmpty() }?.let { world.displayName(it) }

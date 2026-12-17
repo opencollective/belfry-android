@@ -453,4 +453,18 @@ object HostCodes {
             EventCodeUse("Chloé Martin", 1, true, now - 1 * day),
         )
     }
+
+    private val DEMO_NAMES = listOf("Maya Patel", "Tomás Ruiz", "Ana Silva", "Lina Moreau", "Ben Okafor", "Emma Lind", "Chloé Martin", "Sam Rivera", "Noor Haddad")
+
+    /** Who used code C in the demo: NEIGHBOUR10 as the board, any other as many orders as it counts, its tickets spread over them. */
+    fun demoUses(c: EventCode, now: Long): List<EventCodeUse> {
+        if (c.code == "NEIGHBOUR10") return demoUses(now)
+        val n = c.orders.toInt().coerceIn(0, DEMO_NAMES.size)
+        if (n == 0) return emptyList()
+        val tickets = c.usedTickets.toInt().coerceAtLeast(n)
+        return (0 until n).map { i ->
+            val t = tickets / n + if (i < tickets % n) 1 else 0
+            EventCodeUse(DEMO_NAMES[i], t.toLong(), false, c.madeAt.takeIf { it > 0 }?.let { it + (i + 1) * 86400L } ?: (now - (i + 1) * 86400L))
+        }.sortedByDescending { it.at }
+    }
 }
