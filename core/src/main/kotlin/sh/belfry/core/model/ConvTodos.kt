@@ -290,11 +290,11 @@ object ConvTodoText {
         else -> "New to-do for ${name(key)}"
     }
 
-    /** Under the field while a face is tapped: "Ben is filtered, so it goes on him." (gender-free: "on them"). */
+    /** Under the field while a face is tapped: "It goes on Ben." (the board, 2026-12-17: no pronoun). */
     fun newForHint(key: String?, me: String, name: (String) -> String): String? = when (key) {
         null, NOBODY_KEY -> null
-        me -> "You are filtered, so it goes on you."
-        else -> "${name(key)} is filtered, so it goes on them."
+        me -> "It goes on you."
+        else -> "It goes on ${name(key)}."
     }
 
     /** The line above a filtered list: "Showing Ben's to-dos · 1 of 3 done", "Showing your to-dos · …", "Showing Nobody yet · 2 open". */

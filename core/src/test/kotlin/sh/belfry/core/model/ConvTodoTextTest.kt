@@ -47,7 +47,7 @@ class ConvTodoTextTest {
         assertEquals("New to-do for Lina", ConvTodoText.newFor(lina, me, name))
         assertEquals("New to-do", ConvTodoText.newFor(null, me, name))
         assertEquals("New to-do", ConvTodoText.newFor(ConvTodoText.NOBODY_KEY, me, name))
-        assertEquals("Lina is filtered, so it goes on them.", ConvTodoText.newForHint(lina, me, name))
+        assertEquals("It goes on Lina.", ConvTodoText.newForHint(lina, me, name))
         assertEquals(null, ConvTodoText.newForHint(null, me, name))
         assertEquals(1, ConvTodoText.openOn(todos, lina))
         assertEquals("With Lina", ConvTodoText.columnSub(listOf(me, lina), me, false, name, name))
