@@ -12,7 +12,7 @@ import sh.belfry.app.ui.nav.ChannelPlaceKey
 import sh.belfry.app.ui.nav.Routes
 import sh.belfry.app.ui.theme.BelfryTheme
 import sh.belfry.core.engine.Demo
-import sh.belfry.core.model.Profiles
+import androidx.compose.ui.test.onAllNodesWithTag
 
 /** CH-105: the one To-dos component as a channel's To-dos (the profile's "All to-dos" and one person's column wait for Xavier: branch todos-person). */
 class TodoColumnTest : DemoShots() {
@@ -26,7 +26,10 @@ class TodoColumnTest : DemoShots() {
         compose.setContent { BelfryTheme { InDemo { ChannelPlaceScreen(Demo.GARDEN, ChannelPlaceKey.TODOS) } } }
         compose.onNodeWithTag("conv-todos-sheet").assertExists()
         compose.onNodeWithTag("conv-todos-face-" + tomas.take(8)).assertExists()
-        shows(Profiles.where(world, Demo.GARDEN) + " · ")
+        // Xavier 2026-12-17: the summary under "To-dos" in the top bar, no ring total
+        shows(" open · ")
+        shows(" done today")
+        assertTrue("no ring total", compose.onAllNodesWithTag("conv-todos-total").fetchSemanticsNodes().isEmpty())
         compose.onNodeWithTag("conv-todo-row-${t.id}").performScrollTo().performClick()
         assertEquals(Routes.todo(Demo.GARDEN, t.id), nav.went.last())
     }

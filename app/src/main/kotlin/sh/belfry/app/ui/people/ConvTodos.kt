@@ -225,20 +225,10 @@ fun ConvTodosColumn(
     val total = ConvTodoText.progress(shown)
     val green = DONE
     Column(modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(top = 12.dp).testTag("conv-todos-sheet")) {
-        // one person on a pushed screen: their face below carries the ring and the count (todo-column/phone-one-person)
-        if (title || one == null) Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                if (title) Text(ConvTodoText.TITLE, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.text, modifier = Modifier.semantics { heading() })
-                Text(sub ?: ConvTodoText.columnSub(people, world.me, agent, { world.shortName(it) }) { world.displayName(it) }, fontSize = 12.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (total.all > 0) Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = ConvTodoText.doneToday(total) }.testTag("conv-todos-total"),
-            ) {
-                sh.belfry.app.ui.kit.ProgressRing(total.fraction, if (agent) c.orange else green, 18.dp)
-                Spacer(Modifier.width(6.dp))
-                Text("${total.done}/${total.all}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text)
-            }
+        // pulled down: "To-dos" and the summary under it, no ring total (Xavier 2026-12-17); a pushed screen's top bar says both
+        if (title) Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 4.dp, bottom = 8.dp).testTag("conv-todos-head")) {
+            Text(ConvTodoText.TITLE, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.text, modifier = Modifier.semantics { heading() })
+            Text(ConvTodoText.summary(shown), fontSize = 12.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("conv-todos-summary"))
         }
         if (agent || one != null) {
             val bot = one ?: people.firstOrNull { it != world.me }

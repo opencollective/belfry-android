@@ -85,7 +85,9 @@ fun ChannelPlaceScreen(id: String, key: String) {
     Column(Modifier.fillMaxSize().background(c.bg).testTag("place-$key")) {
         // Xavier's rule for list screens: "add one" is an icon top right, never a first row (SPEC 19.59)
         val mayAdd = g != null && !world.isLocked(id) && !world.amGuest
-        TopBar(title, subtitle = g?.name, navigation = { BackButton { nav.back() } }, actions = {
+        // To-dos: the summary under the title, the column's own header (Xavier 2026-12-17, todo-column/many)
+        val sub = if (key == ChannelPlaceKey.TODOS && g != null) sh.belfry.core.model.ConvTodoText.summary(rememberChannelTodos(id)) else g?.name
+        TopBar(title, subtitle = sub, navigation = { BackButton { nav.back() } }, actions = {
             if (mayAdd && key == ChannelPlaceKey.MEMBERS) IconAction(BelfryIcons.Plus, "Invite someone", { nav.go(Routes.invite(id)) }, modifier = Modifier.testTag("members-invite"))
             if (mayAdd && key == ChannelPlaceKey.GROUPS) IconAction(BelfryIcons.Plus, "New group", { nav.go(Routes.createPod(id)) }, modifier = Modifier.testTag("groups-new"))
         })
