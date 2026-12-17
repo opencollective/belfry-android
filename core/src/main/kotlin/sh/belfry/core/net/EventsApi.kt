@@ -99,6 +99,55 @@ class EventsApi(private val api: BelfryApi, private val signer: Signer) {
         return sh.belfry.core.model.CodeAnswer.Refused(error ?: "http", sh.belfry.core.model.EventCodes.refusal(error, title, ends, zone, ERRORS))
     }
 
+    // ---- discount codes, the hosts' side (docs/sales.md §18.3): never queued, the screen waits for each answer --------------
+
+    private fun codesBase(link: String) = "$base/" + java.net.URLEncoder.encode(link, "UTF-8").replace("+", "%20") + "/codes"
+    private fun codePath(link: String, code: String) =
+        codesBase(link) + "/" + java.net.URLEncoder.encode(sh.belfry.core.model.HostCodes.norm(code), "UTF-8")
+
+    private fun codesFail(status: Int, body: JsonObject?): Nothing {
+        val code = body?.s("error")?.ifEmpty { null } ?: if (status == 0) "network" else "http"
+        if (code == "invalid") {
+            val f = body?.s("field") ?: ""
+            throw ApiException("invalid:$f", status, sh.belfry.core.model.HostCodes.fieldMessage(f))
+        }
+        throw ApiException(code, status, sh.belfry.core.model.HostCodes.HOST_ERRORS[code] ?: ERRORS[code] ?: sh.belfry.core.model.HostCodes.FAILED)
+    }
+
+    /** The event's codes, newest first (hosts only; `GET /events/<link>/codes`). */
+    suspend fun eventCodes(link: String): List<sh.belfry.core.model.EventCode> {
+        val (status, body) = api.signedFetch(signer, codesBase(link))
+        if (status !in 200..299 || body == null) codesFail(status, body)
+        return sh.belfry.core.model.HostCodes.list(body)
+    }
+
+    /** One code and who used it. */
+    suspend fun eventCode(link: String, code: String): sh.belfry.core.model.EventCodeDetail {
+        val (status, body) = api.signedFetch(signer, codePath(link, code))
+        val d = if (status in 200..299) sh.belfry.core.model.HostCodes.detail(body) else null
+        return d ?: codesFail(status, body)
+    }
+
+    /** New code (BODY from `CodeDraft.body`). Codes: `invalid:<field>`, `invalid_code`, `code_taken`, `unknown_ticket`, `event_over`, `too_many`. */
+    suspend fun createEventCode(link: String, body: JsonObject): sh.belfry.core.model.EventCode {
+        val (status, answer) = api.signedFetch(signer, codesBase(link), "POST", body)
+        val c = if (status in 200..299) sh.belfry.core.model.HostCodes.parse(answer) else null
+        return c ?: codesFail(status, answer)
+    }
+
+    /** Pause (PAUSED) or resume; the same state again is the same answer. */
+    suspend fun setEventCode(link: String, code: String, paused: Boolean): sh.belfry.core.model.EventCode {
+        val (status, answer) = api.signedFetch(signer, codePath(link, code), "POST",
+            buildJsonObject { put("state", JsonPrimitive(if (paused) "paused" else "active")) })
+        val c = if (status in 200..299) sh.belfry.core.model.HostCodes.parse(answer) else null
+        return c ?: codesFail(status, answer)
+    }
+
+    suspend fun deleteEventCode(link: String, code: String) {
+        val (status, answer) = api.signedFetch(signer, codePath(link, code) + "/delete", "POST", JsonObject(emptyMap()))
+        if (status !in 200..299) codesFail(status, answer)
+    }
+
     /** A guest's application: their own signed 9021, which the belfry hands to the group. */
     suspend fun apply(d: String, ticket: String, request: Event) {
         val (status, body) = api.signedFetch(signer, "$base/$d/apply", "POST", buildJsonObject {

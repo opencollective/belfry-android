@@ -58,6 +58,7 @@ import sh.belfry.app.ui.kit.Tabs
 import sh.belfry.app.ui.kit.copyText
 import sh.belfry.app.ui.kit.rememberBusy
 import sh.belfry.app.ui.nav.LocalNav
+import androidx.compose.material.icons.outlined.LocalOffer
 import sh.belfry.app.ui.nav.LocalSession
 import sh.belfry.app.ui.nav.LocalWorld
 import sh.belfry.app.ui.nav.Routes
@@ -102,6 +103,9 @@ internal fun EventMenuSheet(e: CalEvent, host: Boolean, onDismiss: () -> Unit, o
                     ActionRow("Tickets", onClick = { open(EventSheet.Tickets) }, modifier = Modifier.testTag("menu-tickets"), icon = BelfryIcons.Proposal)
                     ActionRow("Guest list", onClick = { open(EventSheet.Guests) }, icon = BelfryIcons.Users)
                     ActionRow("Co-host invitation link", onClick = { open(EventSheet.CoHost) }, modifier = Modifier.testTag("menu-cohost"), icon = BelfryIcons.Link)
+                    // EV-73 (events/codes-menu): under the co-host row, the event's own hosts only
+                    if (world.makesCodes(e)) ActionRow(sh.belfry.core.model.HostCodes.TITLE, onClick = { onDismiss(); nav.go(Routes.codes(e.coord)) },
+                        modifier = Modifier.testTag("menu-codes"), icon = androidx.compose.material.icons.Icons.Outlined.LocalOffer)
                 }
                 ActionGroup {
                     if (e.status == EventStatus.CANCELLED) {
@@ -360,6 +364,7 @@ internal fun PaymentNote(modifier: Modifier = Modifier) {
 @Composable
 internal fun EventQuickMenu(e: CalEvent, host: Boolean, open: (EventSheet) -> Unit) {
     val world = LocalWorld.current
+    val nav = LocalNav.current
     val context = LocalContext.current
     val url = world.eventUrl(e)
     var copied by remember(e.coord) { mutableStateOf(false) }
@@ -371,6 +376,8 @@ internal fun EventQuickMenu(e: CalEvent, host: Boolean, open: (EventSheet) -> Un
             ActionRow("QR code", onClick = { open(EventSheet.Qr) }, icon = BelfryIcons.Qr, modifier = Modifier.testTag("quick-qr"))
             if (e.visibility != Visibility.MEMBERS) ActionRow("Open the public page", onClick = { openInBrowser(context, url) }, icon = BelfryIcons.Globe, modifier = Modifier.testTag("quick-page"))
             if (host) ActionRow("Invite a co-host", onClick = { open(EventSheet.CoHost) }, icon = BelfryIcons.Link, modifier = Modifier.testTag("quick-cohost"))
+            if (world.makesCodes(e)) ActionRow(sh.belfry.core.model.HostCodes.TITLE, onClick = { nav.go(Routes.codes(e.coord)) },
+                icon = androidx.compose.material.icons.Icons.Outlined.LocalOffer, modifier = Modifier.testTag("quick-codes"))
             if (host && !e.meeting) ActionRow("Invite people", onClick = { open(EventSheet.Invite) }, icon = BelfryIcons.Users, modifier = Modifier.testTag("quick-invite"))
         }
     }

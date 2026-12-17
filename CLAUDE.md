@@ -860,9 +860,23 @@ minSdk 26, JDK 17.
   words; `total`, `does`, `label`); `EventsApi.checkCode` (`POST <api>/codes/check`, a read, never queued) →
   `EventsService.checkCode` (offline: refused at once; the demo knows the board's codes, `EventCodes.demo`). A member's event
   read from the relay asks the belfry for its read too (`fetch(e.link)` in `EventView`) and takes each ticket's
-  `checkout_url` and `codes` from it. Not built: the host's screens (web chat first, §18.9), the approved offer's line on
-  -combine (only its refusal words), a day pass held at 1. Tests `EventCodesTest` (core and app), pictures
+  `checkout_url` and `codes` from it. Not built: the approved offer's line on -combine (only its refusal words; canvas: add
+  it once approved offers reach Android), a day pass held at 1. Tests `EventCodesTest` (core and app), pictures
   `EventCodesShotsTest` (by hand).
+- Discount codes, the hosts' side (EV-73; docs/sales.md §18.1–§18.3; Events canvas events/codes-menu, -empty, -list, -new,
+  -new-saving, -detail, -paused, -delete; the lead 2026-12-17: "build them too, as iOS did", web no longer first): a port of the
+  iPhone's `BelfryCore/Net/EventCodes.swift` (belfry-ios 9c2aa07) = `core/model/HostCodes.kt` (`EventCode`, `EventCodeUse`,
+  `EventCodeDetail`, `CodeDraft` with `ready` / `body`, cents on the device and euros on the wire, every word); `EventsApi.eventCodes /
+  eventCode / createEventCode / setEventCode / deleteEventCode`; `EventsService.codes` (kept as `kept-event-codes`, UI-72) /
+  `codeDetails` (memory) / `loadCodes` / `loadCode` / `createCode` (one `client_id` per form) / `pauseCode` / `deleteCode`: **never
+  queued**, the screen waits for each answer. Only the event's own hosts (`World.makesCodes`: creator and co-hosts by role, never a
+  belfry steward as such, never a meeting). App `ui/cards/EventCodesScreens.kt`: the event's ⋯ menu and its quick menu → "Discount
+  codes" under the co-host row (`Routes.codes`), Active · N then Ended · N (`CodeRow`: state, what it takes off, the nearest limit and
+  a bar), ＋ top right and the empty state's button → New code (`Routes.newCode`, a screen; Create at the foot, Android's way; the
+  form is kept as a draft, `FormDrafts.code`), a code (`Routes.code`: numbers, who used it, Pause / Resume, Delete asked first in a
+  `ConfirmSheet`). A use never shows an amount per person (§18.3 never sends one; the board draws one). Demo: the board's four codes
+  (`HostCodes.demoCodes`; `TAKENCODE` is taken). Tests `HostCodesTest` (core), `EventCodesHostTest` (app), pictures
+  `EventCodesHostShotsTest` (by hand).
 
 ## UI rules (the owner's, not negotiable)
 

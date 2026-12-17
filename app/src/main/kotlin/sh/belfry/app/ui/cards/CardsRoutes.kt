@@ -11,6 +11,9 @@ fun NavGraphBuilder.cardsRoutes() {
     composable(Routes.EVENTS, arguments = listOf(Routes.optional("channel"))) { entry -> EventsScreen(entry.optArg("channel")) }
     composable(Routes.EVENT, listOf(Routes.optional("t"))) { entry -> EventScreen(entry.arg("coord"), entry.optArg("t")) }
     composable(Routes.ORDER) { entry -> OrderScreen(entry.arg("coord"), entry.arg("ticket")) }
+    composable(Routes.CODES) { entry -> EventCodesScreen(entry.arg("coord")) }
+    composable(Routes.NEW_CODE) { entry -> NewCodeScreen(entry.arg("coord")) }
+    composable(Routes.CODE) { entry -> EventCodeScreen(entry.arg("coord"), entry.arg("code")) }
     composable(Routes.CHECK_IN) { entry -> CheckInScreen(entry.arg("coord")) }
     composable(Routes.POD) { entry -> PodScreen(entry.arg("id")) }
     // round 6: a proposal opens as its chat with the proposal on top, at full; the old page while its text syncs

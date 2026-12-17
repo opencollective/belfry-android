@@ -79,6 +79,8 @@ object FormDrafts {
     fun todo(groupId: String): String = "todo:$groupId"
     const val CHANNEL = "channel"
     fun meeting(channel: String): String = "meeting:$channel"
+    /** New code for the event whose d is EVENT (EV-73). */
+    fun code(event: String): String = "code:$event"
 
     fun toJsonString(fields: Map<String, String>, at: Long): String = buildJsonObject {
         put("at", JsonPrimitive(at))

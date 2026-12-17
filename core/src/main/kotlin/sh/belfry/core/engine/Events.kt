@@ -126,6 +126,114 @@ class EventsService internal constructor(private val s: Session) {
 
     private fun forget(e: CalEvent) = _remote.update { it - e.d - e.link }
 
+    // ---- discount codes, the hosts' side (EV-73; docs/sales.md §18.3; Events canvas events/codes-*) ------------------------
+    // Reads are kept (UI-72: `kept-event-codes`, event d → the belfry's list) and shown at once; writes wait for the belfry's
+    // answer (making a code is not safe twice without its client_id, and pause / delete answer with the code as it now is).
+
+    private val _codes = MutableStateFlow<Map<String, List<sh.belfry.core.model.EventCode>>>(emptyMap())
+    /** Event d → its codes, newest first, as last read here (kept on the device). */
+    val codes: StateFlow<Map<String, List<sh.belfry.core.model.EventCode>>> = _codes
+    private val _codeDetails = MutableStateFlow<Map<String, sh.belfry.core.model.EventCodeDetail>>(emptyMap())
+    /** "<event d>/<CODE>" → the code and who used it (this session only). */
+    val codeDetails: StateFlow<Map<String, sh.belfry.core.model.EventCodeDetail>> = _codeDetails
+    /** The demo's belfry: event d → its codes. */
+    private val demoCodes = HashMap<String, MutableList<sh.belfry.core.model.EventCode>>()
+
+    /** The codes this device kept for E (null: never read here). */
+    fun keptCodes(e: CalEvent): List<sh.belfry.core.model.EventCode>? {
+        _codes.value[e.d]?.let { return it }
+        val o = Kept.obj(s.store, KEPT_CODES)?.get(e.d) as? kotlinx.serialization.json.JsonObject ?: return null
+        val l = sh.belfry.core.model.HostCodes.list(o)
+        _codes.update { it + (e.d to l) }
+        return l
+    }
+
+    private fun tookCodes(d: String, l: List<sh.belfry.core.model.EventCode>) {
+        _codes.update { it + (d to l) }
+        if (s.localOnly) return
+        val all = LinkedHashMap(Kept.obj(s.store, KEPT_CODES) ?: kotlinx.serialization.json.JsonObject(emptyMap()))
+        all.remove(d)
+        all[d] = kotlinx.serialization.json.buildJsonObject { put("codes", kotlinx.serialization.json.JsonArray(l.map { sh.belfry.core.model.HostCodes.json(it) })) }
+        while (all.size > 50) all.remove(all.keys.first())
+        Kept.put(s.store, KEPT_CODES, kotlinx.serialization.json.JsonObject(all))
+    }
+
+    private fun tookCode(d: String, c: sh.belfry.core.model.EventCode, gone: Boolean = false) {
+        val l = (_codes.value[d] ?: emptyList())
+        val next = if (gone) l.filter { it.code != c.code } else if (l.any { it.code == c.code }) l.map { if (it.code == c.code) c else it } else listOf(c) + l
+        tookCodes(d, next)
+        val key = d + "/" + c.code
+        _codeDetails.update { m -> if (gone) m - key else m[key]?.let { m + (key to it.copy(code = c)) } ?: m }
+    }
+
+    private fun demoCodesOf(e: CalEvent): MutableList<sh.belfry.core.model.EventCode> = demoCodes.getOrPut(e.d) {
+        sh.belfry.core.model.HostCodes.demoCodes(world.tickets(e).map { it.d }, e.creator, s.now())
+    }
+
+    /** Reads E's codes again. Null = read; else the words of why not (the kept list stays). */
+    suspend fun loadCodes(e: CalEvent): String? {
+        if (s.localOnly) { tookCodes(e.d, demoCodesOf(e).toList()); return null }
+        if (!s.status.value.online) return sh.belfry.core.model.HostCodes.HOST_ERRORS["network"]
+        return try { tookCodes(e.d, api(write = false) { it.eventCodes(e.link) }); null } catch (x: ActionException) { x.message }
+    }
+
+    /** Reads one code and who used it. Null = read; else the words of why not. */
+    suspend fun loadCode(e: CalEvent, code: String): String? {
+        val got = if (s.localOnly) {
+            val c = demoCodesOf(e).firstOrNull { it.code == code } ?: return sh.belfry.core.model.HostCodes.HOST_ERRORS["unknown_code"]
+            sh.belfry.core.model.EventCodeDetail(c, if (c.code == "NEIGHBOUR10") sh.belfry.core.model.HostCodes.demoUses(s.now()) else emptyList())
+        } else if (!s.status.value.online) return sh.belfry.core.model.HostCodes.HOST_ERRORS["network"]
+        else try { api(write = false) { it.eventCode(e.link, code) } } catch (x: ActionException) { return x.message }
+        _codeDetails.update { it + (e.d + "/" + got.code to got) }
+        tookCode(e.d, got.code)
+        return null
+    }
+
+    /** Makes a code from DRAFT (CLIENT_ID: one per form, the same on a retry). Throws an [ActionException] with the words. */
+    suspend fun createCode(e: CalEvent, draft: sh.belfry.core.model.CodeDraft, clientId: String): sh.belfry.core.model.EventCode {
+        val body = draft.body(clientId, s.now()) ?: throw ActionException("invalid", sh.belfry.core.model.HostCodes.fieldMessage(""))
+        val c = if (s.localOnly) {
+            s.checkWrite()
+            val l = demoCodesOf(e)
+            if (l.any { it.code == draft.normCode } || draft.normCode == "TAKENCODE") throw ActionException("code_taken", sh.belfry.core.model.HostCodes.HOST_ERRORS.getValue("code_taken"))
+            val v = draft.parsedValue ?: 0
+            sh.belfry.core.model.EventCode(draft.normCode, draft.kind, v, if (draft.kind == "amount") "EUR" else null, draft.tickets,
+                draft.parsedMaxTickets?.getOrNull(), draft.parsedMaxValue?.getOrNull(), draft.expiresAt, madeBy = s.me, madeAt = s.now())
+                .also { l.add(0, it) }
+        } else {
+            if (!s.status.value.online) throw ActionException("network", sh.belfry.core.model.HostCodes.HOST_ERRORS.getValue("network"))
+            api { it.createEventCode(e.link, body) }
+        }
+        tookCode(e.d, c)
+        return c
+    }
+
+    /** Pauses or resumes CODE. Throws an [ActionException] with the words. */
+    suspend fun pauseCode(e: CalEvent, code: sh.belfry.core.model.EventCode, paused: Boolean) {
+        val c = if (s.localOnly) {
+            s.checkWrite()
+            val l = demoCodesOf(e)
+            val i = l.indexOfFirst { it.code == code.code }
+            val n = code.copy(state = if (paused) "paused" else "active", closed = if (paused) "paused" else null)
+            if (i >= 0) l[i] = n
+            n
+        } else {
+            if (!s.status.value.online) throw ActionException("network", sh.belfry.core.model.HostCodes.HOST_ERRORS.getValue("network"))
+            api { it.setEventCode(e.link, code.code, paused) }
+        }
+        tookCode(e.d, c)
+    }
+
+    /** Deletes CODE for good. Throws an [ActionException] with the words. */
+    suspend fun deleteCode(e: CalEvent, code: sh.belfry.core.model.EventCode) {
+        if (s.localOnly) { s.checkWrite(); demoCodesOf(e).removeAll { it.code == code.code } }
+        else {
+            if (!s.status.value.online) throw ActionException("network", sh.belfry.core.model.HostCodes.HOST_ERRORS.getValue("network"))
+            api { it.deleteEventCode(e.link, code.code) }
+        }
+        tookCode(e.d, code, gone = true)
+    }
+
     // ---- an invitation to co-host, the invitee's side (docs/checkin.md "Inviting a member to co-host") ----------------------
 
     private val _answeredCohost = MutableStateFlow<Map<String, String>>(emptyMap())
@@ -561,5 +669,6 @@ class EventsService internal constructor(private val s: Session) {
         /** A ticket id for a new ticket type. */
         fun newTicketId(): String = Random.hex(3)
         private const val K_INVITED_SEEN = "invited-seen"
+        private const val KEPT_CODES = "kept-event-codes"
     }
 }

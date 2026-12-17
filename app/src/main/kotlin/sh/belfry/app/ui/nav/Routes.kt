@@ -148,6 +148,13 @@ object Routes {
     /** "Your order" for one ticket (EV-73): KEY = the event's coordinate, or its link for an event only the belfry told us of. */
     const val ORDER = "order/{coord}/{ticket}"
     fun order(key: String, ticket: String) = "order/${enc(key)}/${enc(ticket)}"
+    /** An event's discount codes (its hosts; EV-73): the list, New code, one code. */
+    const val CODES = "codes/{coord}"
+    fun codes(coord: String) = "codes/${enc(coord)}"
+    const val NEW_CODE = "new-code/{coord}"
+    fun newCode(coord: String) = "new-code/${enc(coord)}"
+    const val CODE = "code/{coord}/{code}"
+    fun code(coord: String, code: String) = "code/${enc(coord)}/${enc(code)}"
     /** Checking people in at an event (hosts, co-hosts, Door). */
     const val CHECK_IN = "check-in/{coord}"
     fun checkIn(coord: String) = "check-in/${enc(coord)}"
