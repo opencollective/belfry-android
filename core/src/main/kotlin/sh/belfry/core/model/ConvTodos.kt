@@ -306,6 +306,12 @@ object ConvTodoText {
     /** An agent's line under its face in the column: "2 of 5 done today". */
     fun doneToday(p: Progress): String = "${p.done} of ${p.all} done today"
 
+    /** The line under "To-dos" (Xavier 2026-12-17, todo-column/many, -phone-group): "8 open · 3 of 11 done today"; no ring beside it. */
+    fun summary(shown: List<ConvTodo>): String {
+        val p = progress(shown)
+        return "${p.all - p.done} open · " + doneToday(p)
+    }
+
     /** Under a face: "1/3"; Nobody: its open count. */
     fun faceCount(f: Face): String = if (f.who == null) "${f.open}" else "${f.progress.done}/${f.progress.all}"
 

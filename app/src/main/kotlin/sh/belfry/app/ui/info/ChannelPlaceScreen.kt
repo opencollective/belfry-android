@@ -87,7 +87,9 @@ fun ChannelPlaceScreen(id: String, key: String) {
         // Xavier's rule for list screens: "add one" is an icon top right, never a first row (SPEC 19.59)
         val mayAdd = g != null && !world.isLocked(id) && !world.amGuest
         var addingTodo by rememberSaveable(id) { mutableStateOf(false) }
-        TopBar(title, subtitle = g?.name, navigation = { BackButton { nav.back() } }, actions = {
+        // To-dos: the summary under the title, the column's own header (Xavier 2026-12-17, todo-column/many)
+        val sub = if (key == ChannelPlaceKey.TODOS && g != null) sh.belfry.core.model.ConvTodoText.summary(rememberChannelTodos(id)) else g?.name
+        TopBar(title, subtitle = sub, navigation = { BackButton { nav.back() } }, actions = {
             if (mayAdd && key == ChannelPlaceKey.MEMBERS) IconAction(BelfryIcons.Plus, "Invite someone", { nav.go(Routes.invite(id)) }, modifier = Modifier.testTag("members-invite"))
             // To-dos: ＋ opens the field under the header, ＋ again closes it (todo-column/add, Xavier 2026-12-17)
             if (mayAdd && key == ChannelPlaceKey.TODOS) IconAction(BelfryIcons.Plus, if (addingTodo) "Close the new to-do" else "New to-do", { addingTodo = !addingTodo }, modifier = Modifier.testTag("todos-new"))

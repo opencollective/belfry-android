@@ -82,15 +82,14 @@ fun TasksTab(groupId: String) {
 
 /**
  * A channel's To-dos (CH-105, todo-column/many; the one To-dos component): its to-dos as the column (faces of everyone with
- * to-dos, sections, done today), "#garden · 8 people with to-dos" under the title; Add opens New to-do; a row opens the to-do.
+ * to-dos, sections, done today); the screen's top bar says "To-dos" and the summary ([rememberChannelTodos]); ＋ opens the add
+ * field; a row opens the to-do.
  */
 @Composable
 fun ChannelTodos(groupId: String, modifier: Modifier = Modifier, adding: Boolean = false) {
     val world = LocalWorld.current
     val nav = sh.belfry.app.ui.nav.LocalNav.current
-    val now by rememberNow(60_000)
-    val all = remember(world, groupId) { world.tasks(groupId).map(sh.belfry.core.model.TodoColumn::of) }
-    val shown = remember(all, now / 60) { sh.belfry.core.model.ConvTodoText.shown(all, now, world.ctx.zone) }
+    val shown = rememberChannelTodos(groupId)
     val people = remember(shown) { listOf(world.me) + shown.mapNotNull { it.assignee }.distinct().filter { it != world.me } }
     val session = sh.belfry.app.ui.nav.LocalSession.current
     // the screen's ＋ (todo-column/add, Xavier 2026-12-17): the field just below the header; a new one goes under Open, on nobody
@@ -98,7 +97,7 @@ fun ChannelTodos(groupId: String, modifier: Modifier = Modifier, adding: Boolean
     sh.belfry.app.ui.people.ConvTodosColumn(
         shown, people, agent = false,
         onOpen = { nav.go(sh.belfry.app.ui.nav.Routes.todo(groupId, it.id)) },
-        modifier = modifier, sub = sh.belfry.core.model.TodoColumn.channelSub(sh.belfry.core.model.Profiles.where(world, groupId), shown),
+        modifier = modifier,
         title = false, emptySub = sh.belfry.core.model.TodoColumn.EMPTY_CHANNEL,
         addSlot = if (!adding) null else { only ->
             val on = only?.takeIf { it != sh.belfry.core.model.ConvTodoText.NOBODY_KEY }
@@ -112,4 +111,13 @@ fun ChannelTodos(groupId: String, modifier: Modifier = Modifier, adding: Boolean
             )
         },
     )
+}
+
+/** A channel's to-dos as the column shows them (today's done and every open one), for the column and its top bar's summary. */
+@Composable
+fun rememberChannelTodos(groupId: String): List<sh.belfry.core.model.ConvTodo> {
+    val world = LocalWorld.current
+    val now by rememberNow(60_000)
+    val all = remember(world, groupId) { world.tasks(groupId).map(sh.belfry.core.model.TodoColumn::of) }
+    return remember(all, now / 60) { sh.belfry.core.model.ConvTodoText.shown(all, now, world.ctx.zone) }
 }

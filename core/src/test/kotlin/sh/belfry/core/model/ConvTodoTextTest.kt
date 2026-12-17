@@ -50,6 +50,7 @@ class ConvTodoTextTest {
         assertEquals("It goes on Lina.", ConvTodoText.newForHint(lina, me, name))
         assertEquals(null, ConvTodoText.newForHint(null, me, name))
         assertEquals(1, ConvTodoText.openOn(todos, lina))
+        assertEquals("${ConvTodoText.progress(todos).let { it.all - it.done }} open · " + ConvTodoText.doneToday(ConvTodoText.progress(todos)), ConvTodoText.summary(todos))
         assertEquals("With Lina", ConvTodoText.columnSub(listOf(me, lina), me, false, name, name))
         assertEquals("Lina, Ben and you", ConvTodoText.columnSub(listOf(me, lina, ben), me, false, name, name))
     }

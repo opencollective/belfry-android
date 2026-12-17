@@ -888,6 +888,9 @@ minSdk 26, JDK 17.
   closes it; with a face tapped the field says who (`ConvTodoText.newFor` / `newForHint`) and the new one is assigned to them (the
   2100, then its assign). Pulled down in a conversation there is no field: the composer's ＋ makes one. Test
   `TodoColumnTest.plusOpensAFieldThatStaysOpen`.
+  Its header (Xavier 2026-12-17: "reuse the header of the other screens… sub header summary of number of them"): "To-dos" with
+  `ConvTodoText.summary` ("8 open · 3 of 11 done today") under it, no ring total; on the channel's screen that is the top bar
+  (`rememberChannelTodos`), pulled down in a conversation the column's own two lines.
 
 ## UI rules (the owner's, not negotiable)
 
