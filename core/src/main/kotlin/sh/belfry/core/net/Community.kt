@@ -63,6 +63,8 @@ data class Community(
     val brandSecondary: String? = null,
     /** The accent for each mode the belfry worked out from its primary (`branding.colors`, 2026-11-20), when it says. */
     val brandColors: BrandColors? = null,
+    /** Its backdrop (belfry.json `branding.backdrop`, UI-87; docs/branding.md §2.3). */
+    val brandBackdrop: sh.belfry.core.model.Backdrop = sh.belfry.core.model.Backdrop.DRAWING,
     /**
      * Where the phone apps sign in without a browser (belfry.json `sign_in.sessions.api`, the full
      * address of `…/session`; SPEC 19.20). Null: this belfry does not say it has it.
@@ -118,13 +120,14 @@ data class Community(
         domain.equals(other.domain, ignoreCase = true) || other.domain.lowercase() in ownDomains || domain.lowercase() in other.ownDomains
 
     /** The four branding values as the belfry's `/branding` takes them ("" = none). */
-    val branding: Branding get() = Branding(brandLogo.orEmpty(), brandCover.orEmpty(), brandPrimary.orEmpty(), brandSecondary.orEmpty(), brandColors)
+    val branding: Branding get() = Branding(brandLogo.orEmpty(), brandCover.orEmpty(), brandPrimary.orEmpty(), brandSecondary.orEmpty(), brandColors, brandBackdrop)
 
     /** B's values; its colours, or the ones known when it has none and the primary didn't change. */
     fun withBranding(b: Branding): Community = copy(
         brandLogo = b.logo.ifEmpty { null }, brandCover = b.cover.ifEmpty { null },
         brandPrimary = b.primary.ifEmpty { null }, brandSecondary = b.secondary.ifEmpty { null },
         brandColors = b.colors ?: brandColors.takeIf { b.primary.isNotEmpty() && b.primary == brandPrimary },
+        brandBackdrop = b.backdrop ?: brandBackdrop,
     )
 
     /** The web chat's link to a channel (the member invite link). */
@@ -168,7 +171,7 @@ data class Community(
         if (mailClients) put("mailClients", JsonPrimitive(true))
         // kept so the colours and the logo are there before the belfry answers (and offline)
         val b = branding
-        if (b != Branding()) put("branding", b.toJson(withColors = true))
+        if (b != Branding(backdrop = sh.belfry.core.model.Backdrop.DRAWING)) put("branding", b.toJson(withColors = true))
     }
 
     /** For the offline cache. */
@@ -356,12 +359,17 @@ data class Community(
  * `POST <api>/branding`), the belfry keeps it in its own key's profile and lists it in
  * belfry.json `branding`. "" = not set. Addresses are https only, colours `#rrggbb`.
  */
-data class Branding(val logo: String = "", val cover: String = "", val primary: String = "", val secondary: String = "", val colors: BrandColors? = null) {
+data class Branding(
+    val logo: String = "", val cover: String = "", val primary: String = "", val secondary: String = "", val colors: BrandColors? = null,
+    /** Null: the answer did not say (the backdrop known stays). */
+    val backdrop: sh.belfry.core.model.Backdrop? = null,
+) {
     /** The four values as `POST /branding` takes them; WITH_COLORS adds the belfry's colours (the offline copy). */
     fun toJson(withColors: Boolean = false): JsonObject = buildJsonObject {
         put("logo", JsonPrimitive(logo)); put("cover", JsonPrimitive(cover))
         put("primary", JsonPrimitive(primary)); put("secondary", JsonPrimitive(secondary))
         if (withColors && colors != null) put("colors", colors.toJson())
+        if (withColors && backdrop != null && backdrop != sh.belfry.core.model.Backdrop.DRAWING) put("backdrop", backdrop.toJson())
     }
 
     companion object {
@@ -377,6 +385,7 @@ data class Branding(val logo: String = "", val cover: String = "", val primary: 
             primary = o?.s("primary")?.trim()?.takeIf(::isColour)?.lowercase().orEmpty(),
             secondary = o?.s("secondary")?.trim()?.takeIf(::isColour)?.lowercase().orEmpty(),
             colors = BrandColors.parse(o?.get("colors") as? JsonObject),
+            backdrop = o?.get("backdrop")?.let { sh.belfry.core.model.Backdrop.parse(it) },
         )
     }
 }

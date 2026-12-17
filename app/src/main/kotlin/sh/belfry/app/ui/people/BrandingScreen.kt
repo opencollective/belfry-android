@@ -65,6 +65,8 @@ import sh.belfry.core.net.Branding
 fun BrandingScreen() {
     val session = LocalSession.current
     val context = LocalContext.current
+    val nav = sh.belfry.app.ui.nav.LocalNav.current
+    sh.belfry.app.ui.nav.LocalWorld.current // the backdrop's line follows a save
     var b by remember { mutableStateOf(session.branding) }
     var error by remember { mutableStateOf<String?>(null) }
     var saved by remember { mutableStateOf(false) }
@@ -89,6 +91,7 @@ fun BrandingScreen() {
         BrandingForm(
             b, { b = it; saved = false; error = null }, error, saved, logoBusy, coverBusy,
             onLogo = { logoPicker.launch(images) }, onCover = { coverPicker.launch(images) },
+            backdrop = session.backdrop.summary, onBackdrop = { nav.go(sh.belfry.app.ui.nav.Routes.BACKDROP) },
             onSave = {
                 val bad = listOf("primary" to b.primary, "secondary" to b.secondary).firstOrNull { it.second.isNotEmpty() && !Branding.isColour(it.second) }
                 if (bad != null) {
@@ -119,6 +122,9 @@ fun BrandingForm(
     onLogo: suspend () -> Unit,
     onCover: suspend () -> Unit,
     onSave: suspend () -> Unit,
+    /** Branding › Backdrop (UI-87, board branding/backdrop-row): what is set now; null = no row. */
+    backdrop: String? = null,
+    onBackdrop: () -> Unit = {},
 ) {
     val c = Belfry.colors
     Hint("Shown in the chat, in the mails and in any Nostr app: they are kept in the profile of the belfry’s own Nostr account.")
@@ -126,6 +132,12 @@ fun BrandingForm(
     PictureRow(b.logo, 56.dp, 56.dp, "The logo", logoBusy, onLogo) { onChange(b.copy(logo = "")) }
     SectionTitle("Cover image")
     PictureRow(b.cover, 120.dp, 56.dp, "The cover", coverBusy, onCover) { onChange(b.copy(cover = "")) }
+    if (backdrop != null) {
+        Spacer(Modifier.height(16.dp))
+        sh.belfry.app.ui.kit.ActionGroup {
+            sh.belfry.app.ui.kit.ActionRow(sh.belfry.core.model.BackdropText.TITLE, onBackdrop, value = backdrop, chevron = true, icon = sh.belfry.app.ui.kit.BelfryIcons.Image, modifier = Modifier.testTag("brand-backdrop"))
+        }
+    }
     Spacer(Modifier.height(16.dp))
     ColourField("Primary colour", "Buttons, links in mails, the bar next to mentions", b.primary, "brand-primary") { onChange(b.copy(primary = it)) }
     Spacer(Modifier.height(14.dp))

@@ -23,6 +23,8 @@ fun NavGraphBuilder.peopleRoutes() {
     composable(Routes.NOTIFICATIONS) { NotificationsScreen() }
     composable(Routes.PRIVACY) { PrivacyScreen() }
     composable(Routes.BRANDING) { BrandingScreen() }
+    composable(Routes.BACKDROP) { BackdropScreen() }
+    composable(Routes.BACKDROP_KIND) { entry -> BackdropKindScreen(entry.arg("kind")) }
     composable(Routes.MEMBERS) { MembersScreen() }
     composable(Routes.REQUEST) { entry -> RequestScreen(entry.arg("key")) }
     composable(Routes.PENDING_REQUESTS) { PendingRequestsScreen() }

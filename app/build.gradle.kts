@@ -127,6 +127,7 @@ dependencies {
     implementation("androidx.browser:browser:1.8.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("io.coil-kt:coil-svg:2.7.0") // the backdrop's SVG, drawn only as a picture (docs/branding.md §2.5)
     implementation("com.google.zxing:core:3.5.3")
     // the invitation scanner: CameraX gives the frames, ZXing (above) reads them. No Play services.
     implementation("androidx.camera:camera-core:1.4.1")

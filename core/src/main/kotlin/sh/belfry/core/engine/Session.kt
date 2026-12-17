@@ -2126,6 +2126,37 @@ class Session(
         return saved
     }
 
+    // ---- backdrop (stewards; UI-87, docs/branding.md §2) ----------------------------------------------
+
+    /** The community's backdrop as this device knows it (belfry.json `branding.backdrop`). */
+    val backdrop: sh.belfry.core.model.Backdrop get() = community.brandBackdrop
+
+    /**
+     * One backdrop file to the belfry's Blossom (§2.4 step 1). Its type is read from its first bytes, as the belfry
+     * does; W and H when the app knows them. Throws [ActionException] (`wrong_type`, `upload`).
+     */
+    suspend fun uploadBackdropFile(bytes: ByteArray, name: String, w: Int = 0, h: Int = 0): sh.belfry.core.model.BackdropFile {
+        val type = sh.belfry.core.model.BackdropText.sniff(bytes) ?: throw ActionException("wrong_type", sh.belfry.core.model.BackdropText.WRONG_TYPE)
+        val url = uploadPicture(bytes, name, type)
+        return sh.belfry.core.model.BackdropFile(url, sha256Hex(bytes), type, bytes.size.toLong(), w, h, name = name)
+    }
+
+    /** A steward saves the whole backdrop (`POST <api>/backdrop`; never queued: the screen waits). Throws [ActionException]. */
+    suspend fun saveBackdrop(d: sh.belfry.core.model.BackdropDraft, clientId: String): sh.belfry.core.model.Backdrop {
+        guard()
+        val saved = if (localOnly) d.saved(me, now()) else call { it.saveBackdrop(signer, d.body(clientId)) }
+        community = community.copy(brandBackdrop = saved)
+        onRecordChanged?.invoke(community, _guest.value)
+        rebuild()
+        return saved
+    }
+
+    /** Tests and the demo: as if belfry.json said this backdrop. */
+    fun demoSetBackdrop(b: sh.belfry.core.model.Backdrop) {
+        community = community.copy(brandBackdrop = b)
+        rebuild()
+    }
+
     // ---- writing: the outbox (SPEC 5) ---------------------------------------------------------------
 
     private fun newLocalId(): String = "local-" + Random.hex(8)

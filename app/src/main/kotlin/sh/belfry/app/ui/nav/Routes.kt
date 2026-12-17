@@ -115,6 +115,11 @@ object Routes {
     const val PRIVACY = "privacy"
     /** Me → Branding (admins of the belfry): its logo, cover and colours. */
     const val BRANDING = "branding"
+    /** Branding › Backdrop (UI-87, board branding/backdrop-kind): what is behind the chat for everyone. */
+    const val BACKDROP = "backdrop"
+    /** One kind's screen (boards branding/backdrop-picture, -video, -live): [kind] = `BackdropKind.wire`. */
+    const val BACKDROP_KIND = "backdrop/{kind}"
+    fun backdropKind(kind: String) = "backdrop/${enc(kind)}"
     /** Everyone in the community. */
     const val MEMBERS = "members"
     /** A request to join on its own (UI-78, board home/members-request-open): [key] is its `Req.key` (`p:<id>`, `a:<id>`, `g:<group>:<pubkey>`). */

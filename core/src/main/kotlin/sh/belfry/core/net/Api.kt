@@ -263,6 +263,13 @@ class BelfryApi(val community: Community, private val http: OkHttpClient) {
         return Branding.clean(a.body)
     }
 
+    /** A steward sets the backdrop (`POST <api>/backdrop`, docs/branding.md §2.4): the whole state, files by sha256. */
+    suspend fun saveBackdrop(signer: Signer, body: JsonObject): sh.belfry.core.model.Backdrop {
+        val a = signed(signer, "$base/backdrop", "POST", body)
+        if (!a.ok || a.body == null) fail(a, sh.belfry.core.model.BackdropText.ERRORS, "The backdrop could not be saved just now.")
+        return sh.belfry.core.model.Backdrop.parse(a.body["backdrop"])
+    }
+
     // ---- guest links (guests.py) ------------------------------------------------------------------
 
     /**

@@ -278,7 +278,14 @@ fun ChannelScreen(
         out
     }
 
-    Column(modifier.fillMaxSize().background(c.bg).imePadding()) {
+    // UI-87 (boards branding/backdrop-phone*): an empty channel shows the community's backdrop edge to edge, the
+    // header and the composer on frosted glass over it
+    val backdrop = session.backdrop
+    val overBackdrop = backdrop.own && rows.isEmpty() && !embedded && g?.isProposal != true
+    Box(modifier.fillMaxSize().background(c.bg)) {
+    if (overBackdrop) sh.belfry.app.ui.kit.BackdropView(backdrop, Modifier.fillMaxSize())
+    androidx.compose.runtime.CompositionLocalProvider(sh.belfry.app.ui.kit.LocalOverBackdrop provides overBackdrop) {
+    Column(Modifier.fillMaxSize().imePadding()) {
         // one-shape header (docs/one-shape.md 2): the name, one icon row, the bell; tap or drag for the rest
         val writers = if (embedded) emptyList<String>() else channelWriters(groupId)
         if (!embedded) OneHeader(
@@ -335,6 +342,7 @@ fun ChannelScreen(
             } else if (proposal != null && pTab == sh.belfry.app.ui.cards.ProposalTab.VOTES) {
                 sh.belfry.app.ui.cards.ProposalVotesPane(proposal)
             } else if (rows.isEmpty()) {
+                Box(if (overBackdrop) Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 24.dp).clip(RoundedCornerShape(20.dp)).background(sh.belfry.app.ui.kit.glassColour()).testTag("backdrop-empty") else Modifier) {
                 if (chat.topic != null) {
                     EmptyState("Nothing here yet", text = if (chat.topic == Topics.ANNOUNCE) "No announcements in this channel." else "No messages in #${chat.topic}.")
                 } else if (guestReading) {
@@ -348,6 +356,7 @@ fun ChannelScreen(
                         icon = BelfryIcons.Hash,
                         action = { BusyButton("Invite people", onClick = { nav.go(Routes.invite(groupId)) }, kind = ButtonKind.Ghost, icon = BelfryIcons.Users, small = true) },
                     )
+                }
                 }
             } else {
                 if (unavailable) {
@@ -472,6 +481,8 @@ fun ChannelScreen(
         } else if (!guestReading) {
             Spacer(Modifier.navigationBarsPadding())
         }
+    }
+    }
     }
 
     val startEdit: (Message) -> Unit = { m ->

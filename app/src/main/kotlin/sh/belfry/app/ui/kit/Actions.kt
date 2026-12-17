@@ -141,13 +141,14 @@ fun BusyRow(
     enabled: Boolean = true,
     busy: BusyState = rememberBusy(),
     onError: (Throwable) -> Unit = {},
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val on = enabled && !busy.busy
     val click = Modifier.clickable(enabled = on, role = Role.Button) { busy.run(onError, onClick) }
     if (busy.busy) {
-        RowFrame(label, null, sub, danger, false, modifier.then(click), leading = { Spinner(size = 18.dp) })
+        RowFrame(label, null, sub, danger, false, modifier.then(click), leading = { Spinner(size = 18.dp) }, trailing = trailing)
     } else {
-        RowFrame(label, icon, sub, danger, enabled, modifier.then(click))
+        RowFrame(label, icon, sub, danger, enabled, modifier.then(click), trailing = trailing)
     }
 }
 

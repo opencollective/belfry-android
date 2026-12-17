@@ -77,7 +77,7 @@ fun OneHeader(
     leading: (@Composable () -> Unit)? = null,
 ) {
     val c = Belfry.colors
-    Column(modifier.fillMaxWidth().background(c.bg).windowInsetsPadding(WindowInsets.statusBars).testTag("one-header")) {
+    Column(modifier.fillMaxWidth().background(barColour()).windowInsetsPadding(WindowInsets.statusBars).testTag("one-header")) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (navigation != null) navigation() else Spacer(Modifier.width(12.dp))
             if (leading != null) { leading(); Spacer(Modifier.width(8.dp)) }
