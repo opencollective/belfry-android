@@ -19,7 +19,7 @@ import sh.belfry.core.model.HostCodes
 /** Pictures of the hosts' discount codes (EV-73; boards events/codes-list, -new, -detail, -paused, -delete). By hand: shots='*EventCodesHostShots*'. */
 class EventCodesHostShotsTest : DemoShots() {
     private val repair get() = session.world.value.calendar.first { it.d == Demo.REPAIR_D }
-    private fun shows(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    private fun shows(text: String) = compose.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
     @Test fun list() {
         val e = repair

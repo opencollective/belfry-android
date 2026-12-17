@@ -276,7 +276,7 @@ private fun CodeUses(c: EventCode, uses: List<EventCodeUse>?, loaded: Boolean) {
     when {
         !uses.isNullOrEmpty() -> ActionGroup {
             uses.forEach { u ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().testTag("code-use").padding(horizontal = 14.dp, vertical = 10.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(32.dp).clip(CircleShape).background(col.surface2), contentAlignment = Alignment.Center) {
                         Text(u.name.take(1).uppercase(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = col.muted)
                     }

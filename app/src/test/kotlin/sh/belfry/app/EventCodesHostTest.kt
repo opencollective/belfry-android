@@ -35,7 +35,7 @@ class EventCodesHostTest : DemoShots() {
         return repair
     }
 
-    private fun shows(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    private fun shows(text: String) = compose.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
     private fun type(tag: String, text: String) =
         compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag(tag))).performTextReplacement(text)
 
@@ -64,7 +64,10 @@ class EventCodesHostTest : DemoShots() {
     fun aCodePausesResumesAndDeletes() {
         val e = host()
         compose.setContent { BelfryTheme { InDemo { EventCodeScreen(e.coord, "NEIGHBOUR10") } } }
-        compose.waitUntil(5_000) { shows("Lina Moreau") }
+        compose.waitUntil(5_000) { session.events.codeDetails.value[e.d + "/NEIGHBOUR10"] != null }
+        assertEquals("the demo's four uses", 4, session.events.codeDetails.value.getValue(e.d + "/NEIGHBOUR10").uses.size)
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("code-use", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue("Lina", compose.onAllNodesWithText("Lina Moreau", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
         assertTrue(shows(HostCodes.usesTitle(4)))
         assertTrue("one held", shows(HostCodes.HELD))
         assertTrue(shows(HostCodes.HELD_FOOT))
