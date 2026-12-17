@@ -852,7 +852,8 @@ minSdk 26, JDK 17.
   (`MailCard`). Tests `MailClientsTest` (core), `MailClientTest` (app).
 
 - Discount codes, the buyer's side (EV-73; open-belfry/server docs/sales.md §18.5 / §18.8; Events canvas events/code-checkout,
-  -checking, -applied, -combine, -refusals, approved 16 Dec): Buy on a ticket opens "Your order" (`ui/cards/OrderSheet.kt`:
+  -checking, -applied, -combine, -refusals, approved 16 Dec): Buy on a ticket pushes "Your order" (`Routes.order(key, ticket d)` → `ui/cards/OrderScreen.kt`, a screen with a back arrow,
+  never a sheet: canvas 2026-12-17, EV-74 puts a Questions step after it; `buyable` merges the belfry's checkout links;
   how many, 1–20 and never more than are left; a Discount code field only when the event's read says `codes: true`; the total
   before and after; Pay = the checkout page with `count` and `code`, `EventCodes.checkoutUrl`). Every rule and word in
   `core/model/EventCodes.kt` (`parse`, `refusal` = the board's words by `error`, the ticket's own refusals in the events'

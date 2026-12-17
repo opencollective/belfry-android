@@ -265,7 +265,7 @@ fun EventScreen(key: String, ticket: String? = null) {
 }
 
 /** The sheets of an event's screen. */
-internal enum class EventSheet { None, Menu, Take, Tickets, Guests, Qr, CoHost, Invite, Cancel, Delete, Order }
+internal enum class EventSheet { None, Menu, Take, Tickets, Guests, Qr, CoHost, Invite, Cancel, Delete }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -284,13 +284,9 @@ private fun EventView(e: CalEvent, api: ApiEvent?, ticket: String? = null) {
     val netUp = sh.belfry.app.ui.nav.LocalStatus.current.online
     LaunchedEffect(e.link, netUp) { if (api == null && !e.remote && !world.amGuest) try { session.events.fetch(e.link) } catch (x: Exception) { } }
     val shop = api ?: remoteEvents[e.link]?.api
-    val tks = world.tickets(e, api).let { l ->
-        if (api != null || shop == null) l
-        else l.map { t -> shop.tickets.firstOrNull { it.d == t.d }?.checkoutUrl?.let { u -> t.copy(checkoutUrl = u) } ?: t }
-    }
-    val codes = shop?.codes == true
-    var orderFor by remember(e.coord) { mutableStateOf<Ticket?>(null) }
-    val buy = { t: Ticket -> orderFor = t; sheet = EventSheet.Order }
+    val tks = buyable(world.tickets(e, api), api, shop)
+    // "Your order" is a screen of its own (canvas 2026-12-17): the event by its link when the belfry is all I know of it
+    val buy = { t: Ticket -> sheet = EventSheet.None; nav.go(Routes.order(if (e.remote) e.link else e.coord, t.d)) }
     val st = world.myState(e, p, api)
     val host = world.isHost(e)
     val g = world.group(e.groupId)
@@ -544,7 +540,6 @@ private fun EventView(e: CalEvent, api: ApiEvent?, ticket: String? = null) {
         EventSheet.None -> Unit
         EventSheet.Menu -> EventMenuSheet(e, host, onDismiss = close, open = { sheet = it })
         EventSheet.Take -> TakeSheet(e, tks, p, ticketFor, onPick = { ticketFor = it }, onDismiss = close, onBuy = buy)
-        EventSheet.Order -> orderFor?.let { OrderSheet(e, it, p.placesLeft(it), codes, onDismiss = { close(); orderFor = null }) }
         EventSheet.Tickets -> TicketsSheet(e, onDismiss = close)
         EventSheet.Guests -> GuestListSheet(e, onDismiss = close)
         EventSheet.Qr -> QrSheet(url, "Our page", onDismiss = close)

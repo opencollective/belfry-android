@@ -10,14 +10,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import org.junit.Test
 import sh.belfry.app.EventCodesTest.Companion.STAY
-import sh.belfry.app.ui.cards.OrderSheet
+import sh.belfry.app.ui.cards.OrderPage
 import sh.belfry.core.model.EventCodes
 
 /** Pictures of "Your order" (EV-73; boards events/code-checkout, -applied, -refusals). By hand: shots='*EventCodesShots*'. */
 class EventCodesShotsTest : DemoShots() {
     private fun sheet(name: String, act: (() -> Unit)? = null) {
         val e = session.world.value.calendar.first()
-        demoScreenShot(name, act) { OrderSheet(e, STAY, 12, codes = true, onDismiss = {}) }
+        demoShot(name, act) { OrderPage(e, STAY, 12, codes = true) }
     }
 
     private fun apply(code: String, until: () -> Boolean) {

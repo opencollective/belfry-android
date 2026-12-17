@@ -71,6 +71,21 @@ class EventCodesTest : DemoShots() {
     }
 
     @Test
+    fun anOrderForATicketThatCannotBeBoughtSaysSo() {
+        compose.setContent { BelfryTheme { InDemo { sh.belfry.app.ui.cards.OrderScreen(event().coord, "no-such-ticket") } } }
+        assertTrue(shows(sh.belfry.core.engine.RemoteEvent.MISSING))
+    }
+
+    @Test
+    fun theOrderIsAPushedScreen() {
+        val e = event()
+        compose.setContent { BelfryTheme { InDemo { sh.belfry.app.ui.cards.OrderPage(e, STAY, 12, true) } } }
+        compose.onNodeWithTag("order-screen").assertExists()
+        assertTrue(shows(EventCodes.TITLE))
+        assertTrue(sh.belfry.app.ui.nav.Routes.order(e.coord, STAY.d).startsWith("order/"))
+    }
+
+    @Test
     fun noCodeFieldWhenTheEventHasNone() {
         open(codes = false)
         compose.onNodeWithTag("order-code").assertDoesNotExist()

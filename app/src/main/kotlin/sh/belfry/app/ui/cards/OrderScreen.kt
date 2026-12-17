@@ -18,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -37,7 +38,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import sh.belfry.app.ui.kit.BelfryIcons
-import sh.belfry.app.ui.kit.BelfrySheet
+import sh.belfry.app.ui.kit.EmptyState
 import sh.belfry.app.ui.kit.BelfryTextField
 import sh.belfry.app.ui.kit.BusyButton
 import sh.belfry.app.ui.kit.Hairline
@@ -46,7 +47,11 @@ import sh.belfry.app.ui.kit.rememberBusy
 import sh.belfry.app.ui.nav.LocalSession
 import sh.belfry.app.ui.nav.LocalWorld
 import sh.belfry.app.ui.theme.Belfry
+import sh.belfry.core.model.ApiEvent
 import sh.belfry.core.model.CalEvent
+import sh.belfry.core.model.eventByKey
+import sh.belfry.core.model.eventPeople
+import sh.belfry.core.model.tickets
 import sh.belfry.core.model.CodeAnswer
 import sh.belfry.core.model.CodeCheck
 import sh.belfry.core.model.EventCodes
@@ -56,16 +61,44 @@ import sh.belfry.core.model.Ticket
 private val Applied = Color(0xFF16A34A)
 
 /**
- * "Your order" (EV-73; Events canvas events/code-checkout, -checking, -applied, -combine, -refusals): Buy on a ticket opens it
- * as a sheet. How many (1–20, never more than are left), a Discount code field when the event has an active code (`codes`),
- * the total before and after, and Pay = the community's checkout page with `count` and the code.
+ * "Your order" (EV-73; Events canvas events/code-checkout, -checking, -applied, -combine, -refusals): Buy on a ticket pushes it
+ * (`Routes.order`; a screen with a back arrow, as drawn: canvas 2026-12-17, and EV-74 adds a Questions step after it). How many
+ * (1–20, never more than are left), a Discount code field when the event has an active code (`codes`), the total before and
+ * after, and Pay = the community's checkout page with `count` and the code. KEY: the event's coordinate, or its link when the
+ * belfry is all this device knows of it; TICKET: the ticket's d.
  */
 @Composable
-internal fun OrderSheet(e: CalEvent, t: Ticket, left: Int?, codes: Boolean, onDismiss: () -> Unit) {
-    BelfrySheet(onDismiss = onDismiss, title = EventCodes.TITLE, modifier = Modifier.testTag("order-sheet")) {
-        OrderContent(e, t, left, codes)
+fun OrderScreen(key: String, ticket: String) {
+    val world = LocalWorld.current
+    val session = LocalSession.current
+    val remote by session.events.remote.collectAsState()
+    val local = world.eventByKey(key)
+    val api = if (local == null) remote[key]?.api else null
+    val e = local ?: api?.toCalEvent(world.ctx.zone, world.me)
+    val shop = api ?: e?.let { remote[it.link]?.api }
+    val t = e?.let { buyable(world.tickets(it, api), api, shop).firstOrNull { x -> x.d == ticket } }
+    if (e == null || t == null || t.checkoutUrl == null || t.cost.price == null) {
+        CardScreen(EventCodes.TITLE) { EmptyState(sh.belfry.core.engine.RemoteEvent.MISSING, icon = BelfryIcons.Calendar) }
+        return
+    }
+    OrderPage(e, t, world.eventPeople(e).placesLeft(t), shop?.codes == true)
+}
+
+/** The page itself (tests and pictures draw it with a ticket of their own). */
+@Composable
+internal fun OrderPage(e: CalEvent, t: Ticket, left: Int?, codes: Boolean) {
+    CardScreen(EventCodes.TITLE) {
+        PageColumn(Modifier.testTag("order-screen")) { OrderContent(e, t, left, codes) }
     }
 }
+
+/**
+ * The tickets with what the belfry says about buying them: a member's event read from the relay takes each ticket's
+ * `checkout_url` from the belfry's own read (SHOP); an event read from the belfry has it already.
+ */
+internal fun buyable(tks: List<Ticket>, api: ApiEvent?, shop: ApiEvent?): List<Ticket> =
+    if (api != null || shop == null) tks
+    else tks.map { t -> shop.tickets.firstOrNull { it.d == t.d }?.checkoutUrl?.let { u -> t.copy(checkoutUrl = u) } ?: t }
 
 @Composable
 internal fun OrderContent(e: CalEvent, t: Ticket, left: Int?, codes: Boolean) {
@@ -96,7 +129,7 @@ internal fun OrderContent(e: CalEvent, t: Ticket, left: Int?, codes: Boolean) {
         checking.run { ask(on.code, n) }
     }
 
-    Column(Modifier.padding(bottom = 16.dp)) {
+    Column {
         Text(e.title, fontSize = 15.sp, color = c.muted)
         // the ticket, with how many
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
