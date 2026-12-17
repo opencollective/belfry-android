@@ -878,6 +878,11 @@ minSdk 26, JDK 17.
   (`HostCodes.demoCodes`; `TAKENCODE` is taken). Tests `HostCodesTest` (core), `EventCodesHostTest` (app), pictures
   `EventCodesHostShotsTest` (by hand).
 
+- A conversation's header is two lines (Xavier 2026-12-17: "I'd put the todos icon and number after the lock to keep everything on
+  two lines instead of 3"; Messages canvas messages/dm-todos-*, todo-column/phone-group, -phone-person): the to-dos
+  (`convTodoHeaderItems`: ✓ and the open count, an agent's ring and "2/5") are `OneHeader(titleItems =)`, after the lock on the name
+  line; the second line keeps the files, "writing…" or the e-mail address. Test `ConvTodosTest.theToDosAreOnTheNameLine`.
+
 ## UI rules (the owner's, not negotiable)
 
 - Every button disables itself the moment it is tapped and shows progress until its work is done.
