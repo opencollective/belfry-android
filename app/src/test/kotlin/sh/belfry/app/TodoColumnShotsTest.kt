@@ -14,7 +14,7 @@ import sh.belfry.core.engine.Demo
 class TodoColumnShotsTest : DemoShots() {
     private val tomas get() = Demo.tomas.pubkey
 
-    @Test fun add() = demoShot("todo-column-add", act = { compose.onNodeWithTag("todos-new").performClick() }) { ChannelPlaceScreen(Demo.GARDEN, ChannelPlaceKey.TODOS) }
+    @Test fun addPerson() = demoShot("todo-column-add-person", act = { compose.onNodeWithTag("conv-todos-face-" + tomas.take(8)).performClick() }) { ChannelPlaceScreen(Demo.GARDEN, ChannelPlaceKey.TODOS) }
 
     @Test fun channel() = demoShot("todo-column-channel") { ChannelPlaceScreen(Demo.GARDEN, ChannelPlaceKey.TODOS) }
 }

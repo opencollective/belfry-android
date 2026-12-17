@@ -87,31 +87,56 @@ fun TasksTab(groupId: String) {
  * field; a row opens the to-do.
  */
 @Composable
-fun ChannelTodos(groupId: String, modifier: Modifier = Modifier, adding: Boolean = false) {
+fun ChannelTodos(groupId: String, modifier: Modifier = Modifier, canAdd: Boolean = false) {
     val world = LocalWorld.current
     val nav = sh.belfry.app.ui.nav.LocalNav.current
+    val session = sh.belfry.app.ui.nav.LocalSession.current
     val shown = rememberChannelTodos(groupId)
     val people = remember(shown) { listOf(world.me) + shown.mapNotNull { it.assignee }.distinct().filter { it != world.me } }
-    val session = sh.belfry.app.ui.nav.LocalSession.current
-    // the screen's ＋ (todo-column/add, Xavier 2026-12-17): the field just below the header; a new one goes under Open, on nobody
-    // with a face tapped it goes on that person (todo-column/add-person): the 2100, then its assign (SPEC 19.40), both queued
-    sh.belfry.app.ui.people.ConvTodosColumn(
-        shown, people, agent = false,
-        onOpen = { nav.go(sh.belfry.app.ui.nav.Routes.todo(groupId, it.id)) },
-        modifier = modifier,
-        title = false, emptySub = sh.belfry.core.model.TodoColumn.EMPTY_CHANNEL,
-        addSlot = if (!adding) null else { only ->
-            val on = only?.takeIf { it != sh.belfry.core.model.ConvTodoText.NOBODY_KEY }
-            sh.belfry.app.ui.people.TodoAddField(
-                { title ->
-                    val id = session.send(sh.belfry.core.model.Actions.addTask(groupId, title))
-                    if (on != null) session.send(sh.belfry.core.model.Actions.assignTask(groupId, id, on, world.me))
-                },
+    val only = remember(groupId) { mutableStateOf<String?>(null) }
+    val on = only.value?.takeIf { it != sh.belfry.core.model.ConvTodoText.NOBODY_KEY }
+    Column(modifier) {
+        sh.belfry.app.ui.people.ConvTodosColumn(
+            shown, people, agent = false,
+            onOpen = { nav.go(sh.belfry.app.ui.nav.Routes.todo(groupId, it.id)) },
+            modifier = Modifier.weight(1f), title = false, emptySub = sh.belfry.core.model.TodoColumn.EMPTY_CHANNEL, onlyState = only,
+        )
+        // Xavier 2026-12-17: "just reuse the add a new message input at the bottom… A new todo is like sending a new message in
+        // that view" (todo-column/add, -add-typed, -add-person): the one Composer; Send = a new to-do under Open, on nobody, or on
+        // the face tapped
+        if (canAdd) {
+            val composer = sh.belfry.app.ui.chat.rememberComposerState(groupId)
+            var plusOpen by remember(groupId) { mutableStateOf(false) }
+            val add: suspend (String, List<sh.belfry.core.engine.NewAttachment>, List<Pair<String, String>>) -> Unit = { text, files, picked ->
+                addChannelTodo(session, world.me, groupId, text, files, picked, on)
+            }
+            Hairline()
+            sh.belfry.app.ui.chat.Composer(
+                composer,
                 placeholder = sh.belfry.core.model.ConvTodoText.newFor(on, world.me) { world.shortName(it) },
-                hint = sh.belfry.core.model.ConvTodoText.newForHint(on, world.me) { world.shortName(it) },
+                onSend = { text, files, picked, _ -> add(text, files, picked) },
+                modifier = Modifier.testTag("todo-column-composer"),
+                onPlus = { plusOpen = true },
+                groupId = groupId,
             )
-        },
-    )
+            if (plusOpen) sh.belfry.app.ui.chat.FilesPlusSheet(composer, onClose = { plusOpen = false }) { text, file, picked -> add(text, listOf(file), picked) }
+        }
+    }
+}
+
+/**
+ * A to-do sent from the column's composer: the 2100 with the text as its title (a file alone: its name), then, on the face
+ * tapped, its assign (SPEC 19.40), and the files as its first comment (a 2103 with `imeta`, as the to-do's own composer
+ * sends them). All through the outbox.
+ */
+internal suspend fun addChannelTodo(
+    session: sh.belfry.core.engine.Session, me: String, groupId: String, text: String,
+    files: List<sh.belfry.core.engine.NewAttachment>, picked: List<Pair<String, String>>, on: String?,
+) {
+    val title = text.trim().ifEmpty { files.firstOrNull()?.name ?: return }
+    val id = session.send(sh.belfry.core.model.Actions.addTask(groupId, title))
+    if (on != null) session.send(sh.belfry.core.model.Actions.assignTask(groupId, id, on, me))
+    if (files.isNotEmpty()) session.commentTask(groupId, id, "", files, picked)
 }
 
 /** A channel's to-dos as the column shows them (today's done and every open one), for the column and its top bar's summary. */
