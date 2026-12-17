@@ -54,7 +54,8 @@ class ConvTodosTest : DemoShots() {
         compose.onNodeWithTag("conv-todos-sheet").assertExists()
         compose.onNodeWithTag("conv-todo-row-$id").assertExists()
         shows("Nobody yet")
-        shows(ConvTodoText.ADD)
+        // Xavier 2026-12-17: no "Add a to-do…" row pulled down; the composer's ＋ › To-do makes one
+        assertTrue("no add row", compose.onAllNodesWithText("Add a to-do", substring = true).fetchSemanticsNodes().isEmpty())
         // CH-105: the faces; Nobody tapped shows only the ones nobody took, Show all brings the rest back
         shows("0/1")
         compose.onNodeWithTag("conv-todos-face-nobody").performClick()
