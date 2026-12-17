@@ -17,6 +17,7 @@ import sh.belfry.app.ui.nav.ChannelPlaceKey
 import sh.belfry.app.ui.nav.Routes
 import sh.belfry.app.ui.theme.BelfryTheme
 import sh.belfry.core.engine.Demo
+import sh.belfry.app.ui.people.shortName
 
 /** CH-105: the one To-dos component as a channel's To-dos (the profile's "All to-dos" and one person's column wait for Xavier: branch todos-person). */
 class TodoColumnTest : DemoShots() {
