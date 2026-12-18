@@ -39,8 +39,8 @@ class BelfryHostTest {
             .body(body.toResponseBody("application/json".toMediaType())).build()
     }).build()
 
-    @BeforeTest fun setUp() = Discovery.forgetHosts()
-    @AfterTest fun tearDown() = Discovery.forgetHosts()
+    @BeforeTest fun setUp() { Discovery.forgetHosts() }
+    @AfterTest fun tearDown() { Discovery.forgetHosts() }
 
     private fun fetch(d: String = "valley.example") = runBlocking { Discovery.fetch(d, http) }
 
@@ -112,7 +112,7 @@ class BelfryHostTest {
         assertEquals(listOf("belfry.sh/.well-known/belfry.json"), asked.toList(), "no belfry.belfry.sh")
     }
 
-    @Test fun namesInBothOrders() = runBlocking {
+    @Test fun namesInBothOrders() = runBlocking<Unit> {
         // root first: it answers "nobody", which is an answer; belfry.<domain> is not asked
         answers["valley.example nostr"] = 200 to """{"names":{}}"""
         answers["belfry.valley.example nostr"] = 200 to """{"names":{"ana":"$key"}}"""
