@@ -888,6 +888,14 @@ minSdk 26, JDK 17.
   on the channel's screen that is the top bar (`rememberChannelTodos`), pulled down in a conversation the column's own two lines.
   Pulled down in a conversation there is no "Add a to-do…" row (the lead 2026-12-17, as iOS): the composer's ＋ › To-do makes one.
 
+- `belfry.<domain>` (SRV-129, open-belfry/server 8aead7e3; Xavier 2026-12-18 "teach the apps to also look in belfry.domain"):
+  every read of `/.well-known/belfry.json` and `/.well-known/nostr.json` goes through `Discovery.revalidate` / `nip05Answer`,
+  which ask the root first and `https://belfry.<domain>` only when the root gives no usable answer (offline, timeout, non-2xx,
+  not JSON, belfry.json without `relays`, nostr.json without `names`). The host that answered is kept per domain in memory
+  (`Discovery.hostFor`; a cold start asks the root again; a kept `belfry.` host that stops answering falls back to the root).
+  The Community is always parsed for the DOMAIN, never the host, so the own-names checks (SRV-78) are unchanged. Never add a
+  well-known read that bypasses `Discovery.fromEither`. Test `BelfryHostTest`.
+
 ## UI rules (the owner's, not negotiable)
 
 - Every button disables itself the moment it is tapped and shows progress until its work is done.

@@ -504,16 +504,55 @@ object Discovery {
     suspend fun revalidate(domain: String, http: OkHttpClient, etag: String?, currentRelay: String? = null, currentGroups: String? = null): Revalidated {
         val d = Community.cleanDomain(domain)
         if (!Community.isDomain(d)) throw IOException("not a domain")
-        val b = Request.Builder().url("https://$d/.well-known/belfry.json").header("Accept", "application/json").header("Cache-Control", "no-cache")
+        return fromEither(d) { host -> belfryJson(host, d, http, etag, currentRelay, currentGroups) }
+            ?: throw IOException("no belfry.json")
+    }
+
+    /** One host's belfry.json, parsed for DOMAIN (every check stays on the domain, not the host); null = no usable answer. */
+    private suspend fun belfryJson(host: String, d: String, http: OkHttpClient, etag: String?, currentRelay: String?, currentGroups: String?): Revalidated? {
+        val b = Request.Builder().url("https://$host/.well-known/belfry.json").header("Accept", "application/json").header("Cache-Control", "no-cache")
         if (!etag.isNullOrEmpty()) b.header("If-None-Match", etag)
-        return withContext(Dispatchers.IO) {
-            http.bounded(b.build()).execute().use { res ->
-                if (res.code == 304 && !etag.isNullOrEmpty()) return@use Revalidated.NotModified
-                val doc = parseJsonOrNull(res.body?.string() ?: "") as? JsonObject
-                if (res.code != 200 || doc == null) throw IOException("no belfry.json")
-                Revalidated.Fresh(Community.parse(d, doc, currentRelay, currentGroups), res.header("ETag"))
+        return try {
+            withContext(Dispatchers.IO) {
+                http.bounded(b.build()).execute().use { res ->
+                    if (res.code == 304 && !etag.isNullOrEmpty()) return@use Revalidated.NotModified
+                    val doc = parseJsonOrNull(res.body?.string() ?: "") as? JsonObject
+                    if (res.code !in 200..299 || doc == null || doc["relays"] !is JsonObject) return@use null
+                    Revalidated.Fresh(Community.parse(d, doc, currentRelay, currentGroups), res.header("ETag"))
+                }
             }
+        } catch (e: IOException) {
+            null
         }
+    }
+
+    /**
+     * SRV-129: a belfry also answers its well-known documents at `belfry.<domain>`, so it can be set up before the root
+     * domain points to it. The root is asked first; only when it gives no usable answer is `belfry.<domain>` asked.
+     * Which one answered is kept per domain for this run of the app (memory only: each cold start asks the root again);
+     * when the kept `belfry.` host stops answering, the root is asked again.
+     */
+    private val viaBelfryHost: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+
+    /** The host the well-known documents of DOMAIN are fetched from now: the root, or `belfry.<domain>` (SRV-129). */
+    fun hostFor(domain: String): String {
+        val d = Community.cleanDomain(domain)
+        return if (d in viaBelfryHost) "belfry.$d" else d
+    }
+
+    /** Forget every `belfry.` choice (a cold start; tests). */
+    fun forgetHosts() = viaBelfryHost.clear()
+
+    internal suspend fun <T : Any> fromEither(domain: String, ask: suspend (host: String) -> T?): T? {
+        val d = Community.cleanDomain(domain)
+        val alt = "belfry.$d".takeUnless { d.startsWith("belfry.") }
+        val order = if (alt != null && d in viaBelfryHost) listOf(alt, d) else listOfNotNull(d, alt)
+        for (host in order) {
+            val answer = ask(host) ?: continue
+            if (host == d) viaBelfryHost.remove(d) else viaBelfryHost.add(d)
+            return answer
+        }
+        return null
     }
 
     /** NIP-05: the key behind NAME@DOMAIN (`_smtp`, `_groups`, a username), or null (no key, or no answer). */
@@ -530,16 +569,20 @@ object Discovery {
     }
 
     /** NIP-05 with "nobody" and "no answer" told apart: only a 200 with a `names` object is an answer. */
-    suspend fun nip05Answer(name: String, domain: String, http: OkHttpClient): Nip05Answer {
-        val url = "https://$domain/.well-known/nostr.json".toHttpUrlOrNull()?.newBuilder()
-            ?.addQueryParameter("name", name)?.build() ?: return Nip05Answer.Failed
+    suspend fun nip05Answer(name: String, domain: String, http: OkHttpClient): Nip05Answer =
+        fromEither(domain) { host -> nip05At(name, host, http) } ?: Nip05Answer.Failed
+
+    /** One host's answer; null = no usable answer (offline, a non-2xx, no `names` object). */
+    private suspend fun nip05At(name: String, host: String, http: OkHttpClient): Nip05Answer? {
+        val url = "https://$host/.well-known/nostr.json".toHttpUrlOrNull()?.newBuilder()
+            ?.addQueryParameter("name", name)?.build() ?: return null
         return try {
             val (code, body) = http.fetch(Request.Builder().url(url).build())
-            if (code != 200) return Nip05Answer.Failed
-            val names = (parseJsonOrNull(body) as? JsonObject)?.get("names").obj() ?: return Nip05Answer.Failed
+            if (code !in 200..299) return null
+            val names = (parseJsonOrNull(body) as? JsonObject)?.get("names").obj() ?: return null
             pick(names, name)?.let { Nip05Answer.Key(it) } ?: Nip05Answer.None
         } catch (e: IOException) {
-            Nip05Answer.Failed
+            null
         }
     }
 
