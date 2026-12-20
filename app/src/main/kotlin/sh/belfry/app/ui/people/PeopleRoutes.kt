@@ -29,6 +29,7 @@ fun NavGraphBuilder.peopleRoutes() {
     composable(Routes.MESSAGES) { MessagesScreen() }
     composable(Routes.CONVERSATION) { entry -> ConversationScreen(entry.arg("conv")) }
     composable(Routes.CONV_TODO) { entry -> ConvTodoScreen(entry.arg("conv"), entry.arg("id")) }
+    composable(Routes.CONV_TODO_GIVE) { entry -> ConvTodoGiveScreen(entry.arg("conv"), entry.arg("id")) }
     composable(Routes.NEW_CONVERSATION) { NewConversationScreen() }
     composable(Routes.MESSAGE_REQUESTS) { MessageRequestsScreen() }
     composable(Routes.DM_THREAD) { entry -> DmThreadScreen(entry.arg("conv"), entry.arg("root")) }

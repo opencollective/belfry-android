@@ -27,6 +27,7 @@ import sh.belfry.core.engine.Demo
 import sh.belfry.core.model.Actions
 import sh.belfry.core.model.Task
 import sh.belfry.core.model.TodoAssign
+import sh.belfry.core.model.TodoWho
 
 /**
  * Giving a to-do to someone (IOS-31; To-dos canvas v6: todos/todo-screen-iphone, -assigned,
@@ -52,40 +53,56 @@ class TodoAssignTest : DemoShots() {
     private fun shows(text: String, substring: Boolean = false) =
         assertTrue("\"$text\" is not shown", compose.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty())
 
-    /** Nobody on it: "Who is on it · Nobody on it yet", Assign to me · Assign to…; "Claim" is gone. */
+    private fun choose() { compose.onNodeWithTag("todo-onit").performClick(); waitForTag("todo-who-sheet") }
+
+    /** CH-113, nobody on it: the top bar says "Nobody yet · Open · <place>"; its choices are Assign to me · Give to someone…. */
     @Test fun nobodyOnIt() {
         screen(Demo.GARDEN, compost.id)
-        compose.onNodeWithText(TodoAssign.WHO).assertExists()
-        shows(TodoAssign.NOBODY)
-        compose.onNodeWithTag("todo-btn-to_me").assertExists()
-        compose.onNodeWithTag("todo-btn-to_someone").assertExists()
-        assertTrue(gone("todo-btn-take_over"))
+        shows(TodoWho.NOBODY_YET)
+        shows("Open · ", substring = true)
+        choose()
+        compose.onNodeWithTag("todo-who-to_me").assertExists()
+        compose.onNodeWithTag("todo-who-give").assertExists()
+        assertTrue(gone("todo-who-done"))
         assertTrue(compose.onAllNodesWithText("Claim").fetchSemanticsNodes().isEmpty())
         // not mine to delete and nobody to unassign: no ⋯ at all
         assertTrue(gone("todo-overflow"))
     }
 
-    /** Assign to me puts it on me (a claim through the outbox). */
+    /** Assign to me puts it on me (a claim through the outbox); the choices are then mine. */
     @Test fun assignToMe() {
         started()
         val id = compost.id
         screen(Demo.GARDEN, id)
-        compose.onNodeWithTag("todo-btn-to_me").performClick()
+        choose()
+        compose.onNodeWithTag("todo-who-to_me").performClick()
         compose.waitUntil(10_000) { settle(); now(Demo.GARDEN, id)?.assignee == session.me }
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("todo-btn-reassign").fetchSemanticsNodes().isNotEmpty() }
-        assertTrue(gone("todo-btn-to_me"))
+        compose.waitUntil(10_000) { gone("todo-who-sheet") }
+        choose()
+        compose.onNodeWithTag("todo-who-nobody").assertExists()
+        assertTrue(gone("todo-who-to_me"))
     }
 
-    /** Someone else on it: their name, Take it over · Reassign…; ⋯ has "Unassign <name>", which takes them off. */
+    /** Someone else on it: their name in the top bar; ⋯ has "Unassign <name>", which takes them off. */
     @Test fun someoneElseOnIt() {
         started()
         val t = door
         val name = world.displayName(t.assignee!!)
         screen(Demo.GARDEN, t.id)
-        compose.onNodeWithTag("todo-btn-take_over").assertExists()
-        compose.onNodeWithTag("todo-btn-reassign").assertExists()
         shows(name)
-        shows("On it since", substring = true)
+        choose()
+        compose.onNodeWithTag("todo-who-to_me").assertExists()
+        compose.onNodeWithTag("todo-who-give").assertExists()
+        compose.onNodeWithTag("todo-who-to_me").performClick()
+        compose.waitUntil(10_000) { settle(); now(Demo.GARDEN, t.id)?.assignee == session.me }
+    }
+
+    /** ⋯ Unassign <name> takes them off. */
+    @Test fun unassignFromTheMenu() {
+        started()
+        val t = door
+        val name = world.displayName(t.assignee!!)
+        screen(Demo.GARDEN, t.id)
         compose.onNodeWithTag("todo-overflow").performClick()
         compose.onNodeWithText("Unassign $name").assertExists()
         assertTrue(gone("todo-delete")) // Tomás made it, not me
@@ -93,34 +110,33 @@ class TodoAssignTest : DemoShots() {
         compose.waitUntil(10_000) { settle(); now(Demo.GARDEN, t.id)?.assignee == null }
     }
 
-    /** Take it over: it is mine. */
-    @Test fun takeItOver() {
-        started()
-        val id = door.id
-        screen(Demo.GARDEN, id)
-        compose.onNodeWithTag("todo-btn-take_over").performClick()
-        compose.waitUntil(10_000) { settle(); now(Demo.GARDEN, id)?.assignee == session.me }
-    }
-
-    /** Mine: "You", assigned by Aroha; Reassign… alone; ⋯ Unassign me. */
+    /** Mine (CH-113, todo-who-mine): "You"; Start working on it · Mark as done · Give to someone… · Put it back to Nobody. */
     @Test fun mine() {
+        started()
         val t = water
         assertEquals(session.me, t.assignee)
         screen(Demo.GARDEN, t.id)
-        shows(TodoAssign.YOU)
-        shows("assigned by Aroha", substring = true)
-        compose.onNodeWithTag("todo-btn-reassign").assertExists()
-        assertTrue(gone("todo-btn-take_over"))
-        assertTrue(gone("todo-btn-to_me"))
-        compose.onNodeWithTag("todo-overflow").performClick()
-        compose.onNodeWithText("Unassign me").assertExists()
+        shows(TodoWho.YOU)
+        choose()
+        for (tag in listOf("done", "give", "nobody")) compose.onNodeWithTag("todo-who-$tag").assertExists()
+        assertTrue(gone("todo-who-to_me"))
+        compose.onNodeWithTag("todo-who-nobody").performClick()
+        compose.waitUntil(10_000) { settle(); now(Demo.GARDEN, t.id)?.assignee == null }
+    }
+
+    /** Give to someone… opens the Give to screen (CH-112's). */
+    @Test fun giveOpensGiveTo() {
+        val t = door
+        screen(Demo.GARDEN, t.id)
+        choose()
+        compose.onNodeWithTag("todo-who-give").performClick()
+        assertEquals(sh.belfry.app.ui.nav.Routes.todoGive(Demo.GARDEN, t.id), nav.went.last())
     }
 
     /** Reassign… opens the people list: Me first; it narrows as I type; nobody by that name says so. */
     @Test fun thePeopleList() {
         val t = door
-        screen(Demo.GARDEN, t.id)
-        compose.onNodeWithTag("todo-btn-reassign").performClick()
+        compose.setContent { BelfryTheme { InDemo { AssignSheet(Demo.GARDEN, t, onDone = {}) } } }
         waitForTag("todo-assign-sheet")
         shows(TodoAssign.search(world.group(Demo.GARDEN)?.name))
         compose.onNodeWithTag("todo-assign-" + session.me.take(8)).assertExists()

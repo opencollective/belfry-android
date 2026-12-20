@@ -62,6 +62,9 @@ object Routes {
     /** One to-do of a channel: tick it, claim / assign / unassign it, discuss it (SPEC 19.40). */
     const val TODO = "todo/{id}/{task}"
     fun todo(channel: String, taskId: String) = "todo/${enc(channel)}/${enc(taskId)}"
+    /** CH-112's Other…: Give to, everyone (todo-column/swipe-other-android). */
+    const val TODO_GIVE = "todo-give/{id}/{task}"
+    fun todoGive(channel: String, taskId: String) = "todo-give/${enc(channel)}/${enc(taskId)}"
     /** Invite to a channel. To the belfry itself (the ＋ of Members) it is a sheet, not a route: `InviteToCommunitySheet`. */
     const val INVITE = "invite/{id}"
     fun invite(channel: String) = "invite/${enc(channel)}"
@@ -104,6 +107,8 @@ object Routes {
     /** One to-do of a people conversation (CH-103; todos/todo-screen). */
     const val CONV_TODO = "conv-todo/{conv}/{id}"
     fun convTodo(conv: String, id: String) = "conv-todo/${enc(conv)}/${enc(id)}"
+    const val CONV_TODO_GIVE = "conv-todo-give/{conv}/{id}"
+    fun convTodoGive(conv: String, id: String) = "conv-todo-give/${enc(conv)}/${enc(id)}"
     /** Me › Mail client (docs/imap.md). */
     const val MAIL_CLIENT = "mail-client"
     /** My agent's prompt (docs/belfry-agents.md §12). */

@@ -353,7 +353,19 @@ fun ConversationScreen(conv: String) {
         }
             // CH-103 (boards messages/dm-todos-pulled, todo-column/phone-group): the To-dos column pulls down in place, over the feed
             OnePulled(todosOpen, onClose = { todosOpen = false }) {
-                ConvTodosColumn(shownTodos, todoPeople.orEmpty(), agentConv, onOpen = { todosOpen = false; nav.go(Routes.convTodo(conv, it.id)) })
+                val recent = rememberRecentGiven().filter { it in todoPeople.orEmpty() }
+                ConvTodosColumn(
+                    shownTodos, todoPeople.orEmpty(), agentConv, onOpen = { todosOpen = false; nav.go(Routes.convTodo(conv, it.id)) },
+                    // CH-112: Me, then the people here it was given to recently, and Other… (the conversation's people)
+                    swipe = { t ->
+                        TodoRowSwipe(
+                            mine = t.assignee == world.me, recent = recent.filter { it != t.assignee },
+                            onMe = { session.assignConvTodo(conv, t.id, world.me) },
+                            onGive = { pk -> session.assignConvTodo(conv, t.id, pk) },
+                            onOther = { todosOpen = false; nav.go(Routes.convTodoGive(conv, t.id)) },
+                        )
+                    },
+                )
             }
         }
         // boards messages/writing-dm (never for e-mail, never in Notes to myself): the dots in a bubble above the

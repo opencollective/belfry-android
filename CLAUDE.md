@@ -905,6 +905,20 @@ minSdk 26, JDK 17.
   `ConvTodoText.summary` ("8 open · 3 of 11 done today") under it, no ring total; on the channel's screen that is the top bar
   (`rememberChannelTodos`), pulled down in a conversation the column's own two lines.
 
+- To-dos CH-110…113 (the lead 2026-12-20, To-dos column canvas; branch todos-list): the column opens on Nobody (always the
+  first face, then me, then the others; tapping the picked face again shows all: `ConvTodoText.faces / FIRST_PICK / tap`). The
+  composer holds 300, a comment 2000 (`TextLimit`; the count from 50 before, Send off past it, nothing cut). A row shows the
+  2100's first picture (`MediaThumb`) or a file tile (`TodoFiles.tile`); the open to-do lists its files. **A row swipes to the
+  right** (`ui/people/TodoSwipeRow.kt`, rules and words `core/model/TodoSwipe.kt`): a little = Me (skipped when on me already);
+  past half it stays open on the recent faces (`TodoSwipe.recent` from every 2101 `assign` and conversation step, newest first,
+  me left out, 4 at most) and Other… = `Routes.todoGive` / `convTodoGive` (`ui/people/TodoGive.kt`: Give to, Search people,
+  Recently, Everyone in <place>); the same choices as accessibility actions. A channel to-do's top bar is who is on it
+  (`WhoBar`; dashed face for nobody; "Working on it · Garden crew") and a tap opens `TodoWhoSheet` (`core/model/TodoWho.kt`:
+  Assign to me · Give to someone…; on me Start / Stop working on it · Mark as done · Give to someone… · Put it back to Nobody).
+  Not built yet: the conversation to-do screen's new top bar, the open to-do as one feed with Add files, files on a
+  conversation to-do. Tests `TodoSwipeTest`, `TodoWhoTest` (core), `TodoColumnTest`, `TodoAssignTest` (app), pictures
+  `TodoColumnShotsTest`.
+
 ## UI rules (the owner's, not negotiable)
 
 - Every button disables itself the moment it is tapped and shows progress until its work is done.

@@ -20,6 +20,7 @@ import sh.belfry.app.ui.nav.Routes
 import sh.belfry.app.ui.theme.BelfryTheme
 import sh.belfry.core.engine.Demo
 import sh.belfry.app.ui.people.shortName
+import sh.belfry.core.model.todoPeople
 
 /** CH-105: the one To-dos component as a channel's To-dos (the profile's "All to-dos" and one person's column wait for Xavier: branch todos-person). */
 class TodoColumnTest : DemoShots() {
@@ -54,14 +55,14 @@ class TodoColumnTest : DemoShots() {
         val field = hasSetTextAction() and hasAnyAncestor(hasTestTag("todo-column-composer"))
         compose.onNode(field).performTextInput("Water the beans")
         compose.onNodeWithTag("composer-send").performClick()
-        compose.waitUntil(10_000) { world.tasks(Demo.GARDEN).any { it.title == "Water the beans" } }
+        compose.waitUntil(10_000) { settle(); world.tasks(Demo.GARDEN).any { it.title == "Water the beans" } }
         assertEquals(null, world.tasks(Demo.GARDEN).first { it.title == "Water the beans" }.assignee)
         // a face tapped: the placeholder says who, and the new one goes on them
         compose.onNodeWithTag("conv-todos-face-" + tomas.take(8)).performClick()
         shows("New to-do for " + world.shortName(tomas))
         compose.onNode(field).performTextInput("Oil the hinges")
         compose.onNodeWithTag("composer-send").performClick()
-        compose.waitUntil(10_000) { world.tasks(Demo.GARDEN).any { it.title == "Oil the hinges" && it.assignee == tomas } }
+        compose.waitUntil(10_000) { settle(); world.tasks(Demo.GARDEN).any { it.title == "Oil the hinges" && it.assignee == tomas } }
     }
 
     /** todo-column/add-count, -add-too-long: never cut; the count from 250, past 300 Send is off and the line says by how much. */
@@ -75,5 +76,36 @@ class TodoColumnTest : DemoShots() {
         shows("4 characters too long. A to-do holds 300; put the rest in a comment on it.")
         compose.onNodeWithTag("composer-send").assertIsNotEnabled()
         compose.onNode(field).assertTextContains("y".repeat(44), substring = true)
+    }
+
+    private fun swipeAction(id: String, label: String) {
+        val node = compose.onNodeWithTag("todo-swipe-$id").fetchSemanticsNode()
+        val act = node.config[androidx.compose.ui.semantics.SemanticsActions.CustomActions].first { it.label == label }
+        compose.runOnIdle { act.action() }
+    }
+
+    /** CH-112 (todo-column/swipe-me-android, -swipe-people-android): the swipe's choices, also as accessibility actions. */
+    @Test fun aRowSwipesToMeAndToOther() {
+        started()
+        val t = door()
+        compose.setContent { BelfryTheme { InDemo { ChannelPlaceScreen(Demo.GARDEN, ChannelPlaceKey.TODOS) } } }
+        compose.onNodeWithTag("conv-todos-face-nobody").performClick() // everything
+        compose.onNodeWithTag("todo-swipe-${t.id}").performScrollTo()
+        swipeAction(t.id, "Assign to me")
+        compose.waitUntil(10_000) { settle(); world.tasks(Demo.GARDEN).first { it.id == t.id }.assignee == world.me }
+        swipeAction(t.id, "Give to someone else")
+        assertEquals(Routes.todoGive(Demo.GARDEN, t.id), nav.went.last())
+    }
+
+    /** CH-112's Other… (todo-column/swipe-other-android): its own screen, everyone in the place; a tap gives it. */
+    @Test fun giveToListsEveryoneAndGives() {
+        started()
+        val t = door()
+        compose.setContent { BelfryTheme { InDemo { sh.belfry.app.ui.people.TodoGiveScreen(Demo.GARDEN, t.id) } } }
+        shows("Give to")
+        shows("EVERYONE IN #")
+        val other = world.todoPeople(Demo.GARDEN, "").first { it != world.me && it != tomas }
+        compose.onNodeWithTag("todo-give-" + other.take(8)).performScrollTo().performClick()
+        compose.waitUntil(10_000) { settle(); world.tasks(Demo.GARDEN).first { it.id == t.id }.assignee == other }
     }
 }

@@ -95,11 +95,21 @@ fun ChannelTodos(groupId: String, modifier: Modifier = Modifier, canAdd: Boolean
     val people = remember(shown) { listOf(world.me) + shown.mapNotNull { it.assignee }.distinct().filter { it != world.me } }
     val only = remember(groupId) { mutableStateOf<String?>(sh.belfry.core.model.ConvTodoText.FIRST_PICK) }
     val on = only.value?.takeIf { it != sh.belfry.core.model.ConvTodoText.NOBODY_KEY }
+    val recent = sh.belfry.app.ui.people.rememberRecentGiven()
     Column(modifier) {
         sh.belfry.app.ui.people.ConvTodosColumn(
             shown, people, agent = false,
             onOpen = { nav.go(sh.belfry.app.ui.nav.Routes.todo(groupId, it.id)) },
             modifier = Modifier.weight(1f), title = false, emptySub = sh.belfry.core.model.TodoColumn.EMPTY_CHANNEL, onlyState = only,
+            // CH-112: Me, then the recent people and Other… (the Give to screen)
+            swipe = if (!canAdd) null else { t ->
+                sh.belfry.app.ui.people.TodoRowSwipe(
+                    mine = t.assignee == world.me, recent = recent.filter { it != t.assignee },
+                    onMe = { session.send(sh.belfry.core.model.Actions.assignTask(groupId, t.id, world.me, world.me)) },
+                    onGive = { pk -> session.send(sh.belfry.core.model.Actions.assignTask(groupId, t.id, pk, world.me)) },
+                    onOther = { nav.go(sh.belfry.app.ui.nav.Routes.todoGive(groupId, t.id)) },
+                )
+            },
         )
         // Xavier 2026-12-17: "just reuse the add a new message input at the bottom… A new todo is like sending a new message in
         // that view" (todo-column/add, -add-typed, -add-person): the one Composer; Send = a new to-do under Open, on nobody, or on

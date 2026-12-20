@@ -2,6 +2,8 @@ package sh.belfry.app
 
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import org.junit.Test
 import sh.belfry.app.ui.info.ChannelPlaceScreen
 import sh.belfry.app.ui.nav.ChannelPlaceKey
@@ -17,4 +19,26 @@ class TodoColumnShotsTest : DemoShots() {
     @Test fun addPerson() = demoShot("todo-column-add-person", act = { compose.onNodeWithTag("conv-todos-face-" + tomas.take(8)).performClick() }) { ChannelPlaceScreen(Demo.GARDEN, ChannelPlaceKey.TODOS) }
 
     @Test fun channel() = demoShot("todo-column-channel") { ChannelPlaceScreen(Demo.GARDEN, ChannelPlaceKey.TODOS) }
+
+    private fun door() = world.tasks(Demo.GARDEN).first { !it.done && it.assignee == tomas }
+    private fun mine() = world.tasks(Demo.GARDEN).first { it.title == "Water the seedlings" }
+
+    /** CH-112, swipe-people-android: pulled past the half, the recent faces and Other…. */
+    @Test fun swipePeople() = demoShot("todo-column-swipe-people", act = {
+        compose.onNodeWithTag("conv-todos-face-nobody").performClick()
+        compose.onNodeWithTag("todo-swipe-" + door().id).performTouchInput { swipe(centerLeft, center.copy(x = width * 0.8f), 400) }
+    }) { ChannelPlaceScreen(Demo.GARDEN, ChannelPlaceKey.TODOS) }
+
+    /** CH-112, swipe-other-android: Give to. */
+    @Test fun giveTo() = demoShot("todo-column-give-to") { sh.belfry.app.ui.people.TodoGiveScreen(Demo.GARDEN, door().id) }
+
+    /** CH-113, todo-who: the top bar's choices on someone else's to-do. */
+    @Test fun who() = demoScreenShot("todo-column-who", act = { compose.onNodeWithTag("todo-onit").performClick() }) {
+        sh.belfry.app.ui.info.TodoScreen(Demo.GARDEN, door().id)
+    }
+
+    /** CH-113, todo-who-mine: on me. */
+    @Test fun whoMine() = demoScreenShot("todo-column-who-mine", act = { compose.onNodeWithTag("todo-onit").performClick() }) {
+        sh.belfry.app.ui.info.TodoScreen(Demo.GARDEN, mine().id)
+    }
 }

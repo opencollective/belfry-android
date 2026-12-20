@@ -180,9 +180,17 @@ private fun ConvTodoRow(t: ConvTodo, agent: Boolean, face: Boolean = false, line
             }, fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         // CH-111: the first picture on the to-do itself (the web's row); other files say nothing here
-        t.media.firstOrNull { it.mime.startsWith("image/") }?.let {
+        val pic = t.media.firstOrNull { it.mime.startsWith("image/") }
+        if (pic != null) {
             Spacer(Modifier.width(8.dp))
-            sh.belfry.app.ui.chat.MediaThumb(it, 36.dp, Modifier.testTag("conv-todo-thumb-" + t.id))
+            sh.belfry.app.ui.chat.MediaThumb(pic, 36.dp, Modifier.testTag("conv-todo-thumb-" + t.id))
+        } else t.media.firstOrNull()?.let { f ->
+            // a file, no picture: a tile with its kind (todo-column/phone-all: "PDF")
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2).testTag("conv-todo-file-" + t.id),
+                contentAlignment = Alignment.Center,
+            ) { Text(sh.belfry.core.model.TodoFiles.tile(f), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = c.muted, maxLines = 1) }
         }
         if (face) {
             Spacer(Modifier.width(8.dp))
@@ -225,6 +233,8 @@ fun ConvTodosColumn(
     onlyState: androidx.compose.runtime.MutableState<String?>? = null,
     /** False on a pushed screen whose top bar already says "To-dos". */
     title: Boolean = true,
+    /** CH-112: what a row's swipe to the right offers (null: no swipe; a done row never swipes). */
+    swipe: ((ConvTodo) -> TodoRowSwipe?)? = null,
 ) {
     val c = Belfry.colors
     val world = LocalWorld.current
@@ -300,7 +310,9 @@ fun ConvTodosColumn(
                     modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 2.dp).semantics { heading() }
                         .testTag(if (sec == ConvTodoText.Section.DONE) "conv-todos-done-today" else "conv-todos-sec-" + sec.name.lowercase()),
                 )
-                for (t in rows) ConvTodoRow(t, agent, face = !agent && one == null && only == null, lineText = line?.invoke(t)) { onOpen(t) }
+                for (t in rows) TodoSwipeRow(if (t.done) null else swipe?.invoke(t), t.id) {
+                    ConvTodoRow(t, agent, face = !agent && one == null && only == null, lineText = line?.invoke(t)) { onOpen(t) }
+                }
             }
         }
         Spacer(Modifier.size(16.dp))
