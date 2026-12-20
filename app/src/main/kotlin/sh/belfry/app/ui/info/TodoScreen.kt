@@ -344,18 +344,14 @@ private fun TodoHeader(groupId: String, t: Task, level: TodoLevel, onLevel: (Tod
     }
 }
 
-/** The header's icon row: ✓ Done <day> (when done) · 👤 who is on it, or Unassigned · 💬 · 📁 · 🖼 (each left out at 0). */
+/** The title's icon row: ✓ Done <day> (when done) · 💬 · 📁 · 🖼 (each left out at 0); who is on it is the top bar. */
 private fun todoRow(world: World, t: Task, now: Long): List<RowItem> {
     val out = ArrayList<RowItem>()
     if (t.done) {
         val day = t.doneAt?.let { TodoShape.dayLabel(it, world.ctx.zone, now) }
         out.add(RowItem("lead", BelfryIcons.Check, if (day != null) "Done $day" else "Done", if (day != null) "Done on $day" else "Done", strong = true))
     }
-    val who = t.assignee
-    out.add(
-        if (who == null) RowItem("people", BelfryIcons.User, "Unassigned", "Nobody is on it")
-        else RowItem("people", BelfryIcons.User, if (who == world.me) "You" else world.displayName(who), "Assigned to " + (if (who == world.me) "you" else world.displayName(who)), strong = !t.done),
-    )
+    // who is on it: the top bar says it (CH-113), not this row
     val n = t.comments.size
     if (n > 0) out.add(RowItem("comments", BelfryIcons.Thread, "$n", if (n == 1) "1 comment" else "$n comments"))
     val (photos, files) = t.attachmentCounts()
