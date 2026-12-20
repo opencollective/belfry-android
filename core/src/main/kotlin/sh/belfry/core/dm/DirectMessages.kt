@@ -915,7 +915,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     private val lastSavedKv = HashMap<String, String>(16)
 
     private fun publish(save: Boolean = true) {
-        val snap = synchronized(lock) {
+        synchronized(lock) {
             if (save) {
                 val writes = LinkedHashMap<String, String>(16)
                 fun putIfChanged(key: String, value: String) {
@@ -964,8 +964,9 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 mailOut = HashMap(mailOut), opened = opened.mapValues { HashMap(it.value) }, outside = outsideView,
                 personalTodos = sh.belfry.core.model.PersonalTodos.of(todoRumors.values, host.me),
                 convTodos = convTodosNow())
+                // set under the lock: a snapshot made earlier never lands after a newer one
+                .also { _snapshot.value = it }
         }
-        _snapshot.value = snap
     }
 
     // ---- reading ---------------------------------------------------------------------------------
