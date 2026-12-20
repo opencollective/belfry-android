@@ -3991,3 +3991,12 @@ with `e` = the thread's root and `p` = who has it (no `p` = nobody), as SPEC 19.
   accessibility actions (nothing depends on the gesture). The thread's activity line: "<who> assigned it to <name>",
   "took it", "unassigned it". Who may assign: the inbox's team (admins of the channel, who may answer it), not while locked.
   Words: `core/model/MailAssign.kt` `MailAssignText`.
+
+### 19.95 A message folds at its author's `---` (MSG-111; Xavier 2026-12-20 through the lead; server ab5bda26; iOS SPEC 19.83, 5e09da1)
+
+A line holding only `---` (spaces around allowed; the first one; never inside a code block) is where a message folds:
+what is before it shows, then the pictures as usual, then "Show more"; always, also the first time and for a short
+message. Open: the line is a thin rule, then the rest, "Show less". Only when the line comes before the place the message
+would fold anyway (about 600 characters or 12 lines; Android has no length fold yet, so such a message shows whole). In
+channels, threads, a reply shown in the feed, conversations, and a message link's box (its excerpt is the text before the
+line). Not in e-mail bodies. `core/model/AuthorFold.kt` (iOS's cases, `AuthorFoldTest`); `ui/kit/AuthorFoldText.kt`.

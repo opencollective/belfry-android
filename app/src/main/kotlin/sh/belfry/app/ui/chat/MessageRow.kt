@@ -195,7 +195,10 @@ fun MessageRow(
                 }, fontSize = 14.sp, color = c.muted, modifier = Modifier.testTag("card-created-line"))
             }
             if (m.special == Special.None) {
-                if (m.text.isNotEmpty()) MarkdownWithBox(m.text, world.ctx.domain, onTopic = { chat.topic = it }, eventCards = m.eventRefs.isNotEmpty())
+                // MSG-111: folded at its author's `---` line
+                if (m.text.isNotEmpty()) sh.belfry.app.ui.kit.AuthorFoldText(m.id, m.text, part = { MarkdownWithBox(it, world.ctx.domain, onTopic = { chat.topic = it }, eventCards = m.eventRefs.isNotEmpty()) }) {
+                    MarkdownWithBox(m.text, world.ctx.domain, onTopic = { chat.topic = it }, eventCards = m.eventRefs.isNotEmpty())
+                }
             } else {
                 SpecialCard(groupId, m)
             }
@@ -209,6 +212,8 @@ fun MessageRow(
             }
             MessageMedia(m, chat)
             if (pending != null) PendingAttachments(pending.attachments, session, chat)
+            // MSG-111: Show more after the pictures
+            if (m.special == Special.None) sh.belfry.app.ui.kit.AuthorFoldButton(m.id, m.text)
             val reactions = remember(world, groupId, m.id) { world.reactionsOf(groupId, m.id) }
             // no to-do mark here any more (web 2026-11-12): the ⏳ / ☑️ reactions say it
             if (reactions.isNotEmpty()) Reactions(groupId, m, reactions, chat)

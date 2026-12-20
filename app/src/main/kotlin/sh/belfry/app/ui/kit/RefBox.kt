@@ -135,7 +135,7 @@ fun RefBox(target: RefTarget, modifier: Modifier = Modifier) {
                         val m = seen.message
                         Title(world.displayName(m.ev.pubkey))
                         Line("Message in " + (seen.event?.title ?: seen.group.takeIf { it.named }?.let { "#${it.name}" } ?: "a channel"))
-                        val excerpt = sh.belfry.core.markdown.Markdown.text(sh.belfry.core.markdown.Markdown.inline(m.text.take(400))).replace(REF_WS, " ").trim()
+                        val excerpt = sh.belfry.core.markdown.Markdown.text(sh.belfry.core.markdown.Markdown.inline(sh.belfry.core.model.AuthorFold.shown(m.text).take(400))).replace(REF_WS, " ").trim()
                         if (excerpt.isNotEmpty()) About(excerpt)
                     }
                     is RefSeen.PersonSeen -> {

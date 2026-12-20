@@ -517,11 +517,16 @@ internal fun Bubble(d: Dm, dms: DmSnapshot, world: World, group: Boolean, onMenu
                     Text(if (online) sh.belfry.core.enc.EncText.OPENING else sh.belfry.core.engine.WhoText.OPENS_ONLINE, fontSize = 15.sp, color = c.muted)
                 }
             } else if (d.text.isNotEmpty()) {
-                MarkdownText(d.text, rich = false, color = if (d.pending) c.muted else c.text)
+                // MSG-111: folded at its author's `---` line; never an e-mail's body
+                if (d.isMail) MarkdownText(d.text, rich = false, color = if (d.pending) c.muted else c.text)
+                else sh.belfry.app.ui.kit.AuthorFoldText(d.rid, d.text, part = { MarkdownText(it, rich = false, color = if (d.pending) c.muted else c.text) }) {
+                    MarkdownText(d.text, rich = false, color = if (d.pending) c.muted else c.text)
+                }
             } else if (d.attachments.isEmpty()) {
                 Text("(empty)", fontSize = 15.sp, color = c.muted)
             }
             if (d.attachments.isNotEmpty()) Attachments(d)
+            if (!d.isMail && !d.opening) sh.belfry.app.ui.kit.AuthorFoldButton(d.rid, d.text)
             Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(ChatFormat.time(world, d.at), fontSize = 11.sp, color = c.muted)
                 // canvas v89: arrived the old way after the conversation was sealed
