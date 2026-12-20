@@ -139,6 +139,7 @@ class ConvTodosTest : DemoShots() {
     @Test fun aToDoWithFilesShowsAtOnceAndDiscards() {
         val pdf = sh.belfry.core.engine.NewAttachment("quote.pdf", "application/pdf", ByteArray(2000) { it.toByte() })
         val local = runBlocking { session.addConvTodo(conv, "Sign the lease", files = listOf(pdf)) }
+        compose.waitUntil(5_000) { dms().convTodos[conv].orEmpty().any { it.id == local } }
         val t = dms().convTodos[conv].orEmpty().single { it.id == local }
         assertTrue("pending", t.pending)
         assertEquals("Sign the lease", t.title)
