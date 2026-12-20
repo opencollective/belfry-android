@@ -895,6 +895,15 @@ minSdk 26, JDK 17.
   (`Discovery.hostFor`; a cold start asks the root again; a kept `belfry.` host that stops answering falls back to the root).
   The Community is always parsed for the DOMAIN, never the host, so the own-names checks (SRV-78) are unchanged. Never add a
   well-known read that bypasses `Discovery.fromEither`. Test `BelfryHostTest`.
+- The To-dos column (`ConvTodosColumn`, CH-105) has no "Add a to-do…" row and no ＋ (Xavier 2026-12-17: "just reuse the add a
+  new message input at the bottom… A new todo is like sending a new message in that view"; To-dos column canvas todo-column/add,
+  -add-typed, -add-person, -many): a channel's To-dos screen ends with the one `Composer` (`todo-column-composer`, placeholder
+  `ConvTodoText.newFor`: "New to-do", "New to-do for Ben" with a face tapped, `onlyState`); Send = `addChannelTodo` (the 2100
+  with the files on it as `imeta`, never a first comment: CH-101, server a9b6920; then its assign to the face tapped). Pulled down in a conversation there is no composer of its own:
+  the conversation's ＋ makes one. Test `TodoColumnTest.theComposerAtTheFootMakesAToDo`.
+  Its header (Xavier 2026-12-17: "reuse the header of the other screens… sub header summary of number of them"): "To-dos" with
+  `ConvTodoText.summary` ("8 open · 3 of 11 done today") under it, no ring total; on the channel's screen that is the top bar
+  (`rememberChannelTodos`), pulled down in a conversation the column's own two lines.
 
 ## UI rules (the owner's, not negotiable)
 

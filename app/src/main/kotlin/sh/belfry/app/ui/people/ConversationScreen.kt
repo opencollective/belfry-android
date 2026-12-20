@@ -353,7 +353,7 @@ fun ConversationScreen(conv: String) {
         }
             // CH-103 (boards messages/dm-todos-pulled, todo-column/phone-group): the To-dos column pulls down in place, over the feed
             OnePulled(todosOpen, onClose = { todosOpen = false }) {
-                ConvTodosColumn(shownTodos, todoPeople.orEmpty(), agentConv, canAdd = false /* Xavier 2026-12-17: no input row; the composer's ＋ › To-do makes one */, onAdd = { todosOpen = false; newTodoFor = it; newTodoOpen = true }, onOpen = { todosOpen = false; nav.go(Routes.convTodo(conv, it.id)) })
+                ConvTodosColumn(shownTodos, todoPeople.orEmpty(), agentConv, onOpen = { todosOpen = false; nav.go(Routes.convTodo(conv, it.id)) })
             }
         }
         // boards messages/writing-dm (never for e-mail, never in Notes to myself): the dots in a bubble above the

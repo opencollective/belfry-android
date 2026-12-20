@@ -283,8 +283,13 @@ object ConvTodoText {
     const val EMPTY = "No to-dos yet"
     const val EMPTY_SUB = "Add one here, or from + in the conversation."
 
-    fun addFor(key: String?, me: String, name: (String) -> String): String =
-        if (key == null || key == NOBODY_KEY || key == me) ADD_ROW else "Add a to-do for ${name(key)}…"
+    /** The composer's placeholder on a To-dos screen (todo-column/add, -add-person; Xavier 2026-12-17): a face tapped says who it goes on. */
+    fun newFor(key: String?, me: String, name: (String) -> String): String = when (key) {
+        null, NOBODY_KEY -> NEW
+        me -> "New to-do for you"
+        else -> "New to-do for ${name(key)}"
+    }
+
 
     /** The line above a filtered list: "Showing Ben's to-dos · 1 of 3 done", "Showing your to-dos · …", "Showing Nobody yet · 2 open". */
     fun showing(key: String, list: List<ConvTodo>, me: String, name: (String) -> String): String = when (key) {

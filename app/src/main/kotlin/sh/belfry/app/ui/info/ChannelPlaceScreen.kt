@@ -101,7 +101,7 @@ fun ChannelPlaceScreen(id: String, key: String) {
         }
         // CH-105: the one To-dos component, which scrolls by itself
         if (key == ChannelPlaceKey.TODOS) {
-            ChannelTodos(id, Modifier.weight(1f).navigationBarsPadding())
+            ChannelTodos(id, Modifier.weight(1f).navigationBarsPadding().imePadding(), canAdd = mayAdd)
             return@Column
         }
         Column(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp)) {

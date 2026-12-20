@@ -203,30 +203,34 @@ private fun DashedFace(size: Dp) {
  * The To-dos column (To-dos column canvas, the one component; CH-105), pulled down in place under the conversation's header
  * (boards messages/dm-todos-pulled, todo-column/phone-group; drawn inside [sh.belfry.app.ui.kit.OnePulled]): "To-dos", whose, and
  * done today of today's with its ring; the faces (me first, the others with to-dos, Nobody dashed and last), each with its
- * ring and done/all, a tap showing only theirs; for an agent its face and "2 of 5 done today" instead; Add a to-do (for
- * the person shown); then Working on now · Up next · Open · Done today.
+ * ring and done/all, a tap showing only theirs; for an agent its face and "2 of 5 done today" instead; then Working on
+ * now · Up next · Open · Done today. No "Add a to-do…" row and no ＋ (Xavier 2026-12-17): a new to-do is sent from the
+ * message composer at the foot of the screen; pulled down in a conversation, the conversation's own composer makes one.
  *
- * The same column serves a channel (todo-column/many: SUB = "#garden · 8 people with to-dos", Add never for a face: ADD_FOR
- * false) and one person (todo-column/one-person, -agent: ONE = their key: their face and ring on top with "1 of 3 done today ·
- * only what you can see", no faces row, each row's LINE says where it lives; ADD_LABEL / ADD_HINT for their DM).
+ * The same column serves a channel (todo-column/many: SUB = "#garden · 8 people with to-dos") and one person
+ * (todo-column/one-person, -agent: ONE = their key: their face and ring on top with "1 of 3 done today · only what you can
+ * see", no faces row, each row's LINE says where it lives).
  */
 @Composable
 fun ConvTodosColumn(
-    shown: List<ConvTodo>, people: List<String>, agent: Boolean, canAdd: Boolean, onAdd: (String?) -> Unit, onOpen: (ConvTodo) -> Unit,
+    shown: List<ConvTodo>, people: List<String>, agent: Boolean, onOpen: (ConvTodo) -> Unit,
     modifier: Modifier = Modifier, sub: String? = null, one: String? = null, line: ((ConvTodo) -> String)? = null,
-    addLabel: String? = null, addHint: String? = null, addFor: Boolean = true, emptySub: String = ConvTodoText.EMPTY_SUB,
+    emptySub: String = ConvTodoText.EMPTY_SUB,
+    /** Who is filtered (a face tapped), held by the screen when its composer needs it (todo-column/add-person). */
+    onlyState: androidx.compose.runtime.MutableState<String?>? = null,
     /** False on a pushed screen whose top bar already says "To-dos". */
     title: Boolean = true,
 ) {
     val c = Belfry.colors
     val world = LocalWorld.current
-    var only by remember { mutableStateOf<String?>(null) }
+    val ownOnly = remember { mutableStateOf<String?>(null) }
+    var only by (onlyState ?: ownOnly)
     val list = ConvTodoText.only(shown, only)
     val total = ConvTodoText.progress(shown)
     val green = DONE
     Column(modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(top = 12.dp).testTag("conv-todos-sheet")) {
         // pulled down: "To-dos" and the summary under it, no ring total (Xavier 2026-12-17); a pushed screen's top bar says both
-        if (title) Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 4.dp, bottom = 8.dp).testTag("conv-todos-head")) {
+        if (title) Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 4.dp, bottom = 8.dp).semantics(mergeDescendants = true) { }.testTag("conv-todos-head")) {
             Text(ConvTodoText.TITLE, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.text, modifier = Modifier.semantics { heading() })
             Text(ConvTodoText.summary(shown), fontSize = 12.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("conv-todos-summary"))
         }
@@ -282,17 +286,6 @@ fun ConvTodosColumn(
                 modifier = Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button) { only = null }.padding(8.dp).testTag("conv-todos-show-all"),
             )
         }
-        if (canAdd) Row(
-            Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, c.line, RoundedCornerShape(14.dp))
-                .clickable(role = androidx.compose.ui.semantics.Role.Button) { onAdd(if (addFor) o?.takeIf { it != ConvTodoText.NOBODY_KEY } else null) }
-                .padding(horizontal = 14.dp, vertical = 12.dp).testTag("conv-todos-add"),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(BelfryIcons.Plus, null, tint = c.muted, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(10.dp))
-            Text(addLabel ?: if (addFor) ConvTodoText.addFor(o, world.me) { world.shortName(it) } else ConvTodoText.ADD_ROW, color = c.muted, fontSize = 15.sp)
-        }
-        if (canAdd && addHint != null) Text(addHint, fontSize = 12.sp, color = c.muted, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp).testTag("conv-todos-add-hint"))
         if (shown.isEmpty()) Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(ConvTodoText.EMPTY, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text)
             Text(emptySub, fontSize = 13.sp, color = c.muted)

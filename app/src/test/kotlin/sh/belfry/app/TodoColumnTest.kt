@@ -1,6 +1,11 @@
 package sh.belfry.app
 
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -12,7 +17,7 @@ import sh.belfry.app.ui.nav.ChannelPlaceKey
 import sh.belfry.app.ui.nav.Routes
 import sh.belfry.app.ui.theme.BelfryTheme
 import sh.belfry.core.engine.Demo
-import androidx.compose.ui.test.onAllNodesWithTag
+import sh.belfry.app.ui.people.shortName
 
 /** CH-105: the one To-dos component as a channel's To-dos (the profile's "All to-dos" and one person's column wait for Xavier: branch todos-person). */
 class TodoColumnTest : DemoShots() {
@@ -34,4 +39,23 @@ class TodoColumnTest : DemoShots() {
         assertEquals(Routes.todo(Demo.GARDEN, t.id), nav.went.last())
     }
 
+    /** Xavier 2026-12-17 (todo-column/add, -add-typed, -add-person): no ＋, the message composer at the foot makes a to-do. */
+    @Test fun theComposerAtTheFootMakesAToDo() {
+        compose.setContent { BelfryTheme { InDemo { ChannelPlaceScreen(Demo.GARDEN, ChannelPlaceKey.TODOS) } } }
+        assertTrue("no add row", compose.onAllNodesWithText("Add a to-do", substring = true).fetchSemanticsNodes().isEmpty())
+        assertTrue("no ＋ top right", compose.onAllNodesWithTag("todos-new").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithTag("todo-column-composer").assertExists()
+        shows("New to-do")
+        val field = hasSetTextAction() and hasAnyAncestor(hasTestTag("todo-column-composer"))
+        compose.onNode(field).performTextInput("Water the beans")
+        compose.onNodeWithTag("composer-send").performClick()
+        compose.waitUntil(10_000) { world.tasks(Demo.GARDEN).any { it.title == "Water the beans" } }
+        assertEquals(null, world.tasks(Demo.GARDEN).first { it.title == "Water the beans" }.assignee)
+        // a face tapped: the placeholder says who, and the new one goes on them
+        compose.onNodeWithTag("conv-todos-face-" + tomas.take(8)).performClick()
+        shows("New to-do for " + world.shortName(tomas))
+        compose.onNode(field).performTextInput("Oil the hinges")
+        compose.onNodeWithTag("composer-send").performClick()
+        compose.waitUntil(10_000) { world.tasks(Demo.GARDEN).any { it.title == "Oil the hinges" && it.assignee == tomas } }
+    }
 }
