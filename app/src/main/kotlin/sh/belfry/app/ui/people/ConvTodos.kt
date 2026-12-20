@@ -1,5 +1,14 @@
 package sh.belfry.app.ui.people
 
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -418,8 +427,80 @@ fun ConvTodoScreen(conv: String, id: String) {
     val nav = sh.belfry.app.ui.nav.LocalNav.current
     val people = sh.belfry.core.model.ConvTodos.people(conv, world.me).orEmpty()
     val t = dms.convTodos[conv].orEmpty().firstOrNull { it.id == id }
-    Page(ConvTodoText.TODO_TITLE) {
-        if (t == null) Hint(ConvTodoText.GONE) else ConvTodoBody(conv, t, people, world.agentsOnly(people), onDeleted = { nav.back() })
+    if (t == null) { Page(ConvTodoText.TODO_TITLE) { Hint(ConvTodoText.GONE) }; return }
+    var choosing by remember(id) { mutableStateOf(false) }
+    // CH-113 (todo-column/todo-who): who is on it is the top bar; a tap opens the choices
+    Column(Modifier.fillMaxSize().background(Belfry.colors.bg).imePadding()) {
+        Row(
+            Modifier.fillMaxWidth().background(Belfry.colors.bg).windowInsetsPadding(WindowInsets.statusBars).heightIn(min = 56.dp).padding(start = 4.dp, end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            sh.belfry.app.ui.kit.BackButton { nav.back() }
+            ConvWhoBar(t, Modifier.weight(1f)) { choosing = true }
+        }
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp)) {
+            ConvTodoBody(conv, t, people, world.agentsOnly(people), onDeleted = { nav.back() })
+        }
+    }
+    if (choosing && !t.done) ConvWhoSheet(conv, t, onClose = { choosing = false })
+}
+
+/** Who is on a conversation's to-do, as the top bar (CH-113): face (dashed for nobody), name, "Working on it" / "Up next" / "Open". */
+@Composable
+private fun ConvWhoBar(t: ConvTodo, modifier: Modifier, onWho: () -> Unit) {
+    val c = Belfry.colors
+    val world = LocalWorld.current
+    val who = t.assignee
+    val working = t.onItSince != null
+    val choices = sh.belfry.core.model.TodoWho.choices(who, world.me, working, t.done)
+    Row(
+        modifier.clip(RoundedCornerShape(8.dp))
+            .clickable(enabled = choices.isNotEmpty(), role = Role.Button, onClickLabel = sh.belfry.core.model.TodoWho.CHOOSE, onClick = onWho)
+            .padding(4.dp).testTag("conv-todo-onit"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (who != null) Avatar(who, world.displayName(who), size = 34.dp) else DashedFace(34.dp)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(sh.belfry.core.model.TodoWho.title(who, world.me) { world.displayName(it) }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(sh.belfry.core.model.TodoWho.sub(who, working, t.done, null), fontSize = 13.sp, color = c.muted, maxLines = 1)
+        }
+        if (choices.isNotEmpty()) Icon(BelfryIcons.ChevronDown, null, tint = c.muted, modifier = Modifier.size(18.dp))
+    }
+}
+
+/** The top bar's choices on a conversation's to-do (todo-who, -todo-who-mine). */
+@Composable
+private fun ConvWhoSheet(conv: String, t: ConvTodo, onClose: () -> Unit) {
+    val c = Belfry.colors
+    val world = LocalWorld.current
+    val session = LocalSession.current
+    val nav = sh.belfry.app.ui.nav.LocalNav.current
+    val busy = rememberBusy()
+    var error by remember(t.id) { mutableStateOf<String?>(null) }
+    val choices = sh.belfry.core.model.TodoWho.choices(t.assignee, world.me, t.onItSince != null, t.done)
+    BelfrySheet(onDismiss = { if (!busy.busy) onClose() }, title = sh.belfry.core.model.TodoWho.title(t.assignee, world.me) { world.displayName(it) }, modifier = Modifier.testTag("conv-who-sheet")) {
+        ActionGroup {
+            for (ch in choices) ActionRow(
+                ch.label, enabled = !busy.busy, modifier = Modifier.testTag("conv-who-" + ch.tag),
+                icon = when (ch) { sh.belfry.core.model.TodoWho.Choice.MARK_DONE -> BelfryIcons.Check; sh.belfry.core.model.TodoWho.Choice.GIVE -> BelfryIcons.Users; else -> BelfryIcons.User },
+                onClick = {
+                    error = null
+                    if (ch == sh.belfry.core.model.TodoWho.Choice.GIVE) { onClose(); nav.go(sh.belfry.app.ui.nav.Routes.convTodoGive(conv, t.id)) }
+                    else busy.run({ error = sh.belfry.core.model.TodoAssign.FAILED }) {
+                        when (ch) {
+                            sh.belfry.core.model.TodoWho.Choice.TO_ME -> session.assignConvTodo(conv, t.id, world.me)
+                            sh.belfry.core.model.TodoWho.Choice.START -> session.setConvTodoWorking(conv, t.id, true)
+                            sh.belfry.core.model.TodoWho.Choice.STOP -> session.setConvTodoWorking(conv, t.id, false)
+                            sh.belfry.core.model.TodoWho.Choice.MARK_DONE -> session.setConvTodoDone(conv, t.id, true)
+                            else -> session.assignConvTodo(conv, t.id, null, from = world.me)
+                        }
+                        onClose()
+                    }
+                },
+            )
+        }
+        error?.let { Text(it, color = c.danger, fontSize = 13.sp, modifier = Modifier.padding(16.dp)) }
     }
 }
 

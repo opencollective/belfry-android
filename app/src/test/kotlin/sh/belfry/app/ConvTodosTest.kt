@@ -93,4 +93,24 @@ class ConvTodosTest : DemoShots() {
         compose.onNodeWithTag("conv-todo-done").performClick()
         compose.waitUntil(10_000) { settle(); dms().convTodos[conv]!!.single().done }
     }
+
+    /** CH-113: who is on it is the top bar; its choices assign to me, then (mine) start working and put it back to Nobody. */
+    @Test fun theTopBarsChoices() {
+        val id = runBlocking { session.addConvTodo(conv, "Sweep the hall") }
+        settle()
+        compose.setContent { BelfryTheme { InDemo { ConvTodoScreen(conv, id) } } }
+        fun choose(tag: String) {
+            compose.waitUntil(10_000) { compose.onAllNodesWithTag("conv-who-sheet").fetchSemanticsNodes().isEmpty() }
+            compose.onNodeWithTag("conv-todo-onit").performClick()
+            compose.waitUntil(10_000) { compose.onAllNodesWithTag("conv-who-$tag").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("conv-who-$tag").performClick()
+        }
+        shows(sh.belfry.core.model.TodoWho.NOBODY_YET)
+        choose("to_me")
+        compose.waitUntil(10_000) { settle(); dms().convTodos[conv]!!.single().assignee == session.me }
+        choose("start")
+        compose.waitUntil(10_000) { settle(); dms().convTodos[conv]!!.single().history.any { it.what == "working" } }
+        choose("nobody")
+        compose.waitUntil(10_000) { settle(); dms().convTodos[conv]!!.single().assignee == null }
+    }
 }

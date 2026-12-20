@@ -915,7 +915,7 @@ minSdk 26, JDK 17.
   Recently, Everyone in <place>); the same choices as accessibility actions. A channel to-do's top bar is who is on it
   (`WhoBar`; dashed face for nobody; "Working on it · Garden crew") and a tap opens `TodoWhoSheet` (`core/model/TodoWho.kt`:
   Assign to me · Give to someone…; on me Start / Stop working on it · Mark as done · Give to someone… · Put it back to Nobody).
-  Not built yet: the conversation to-do screen's new top bar, the open to-do as one feed with Add files, files on a
+  A conversation's to-do has the same bar (`ConvWhoBar`, `ConvWhoSheet`; `Session.setConvTodoWorking`). Not built yet: the open to-do as one feed with Add files, files on a
   conversation to-do. Tests `TodoSwipeTest`, `TodoWhoTest` (core), `TodoColumnTest`, `TodoAssignTest` (app), pictures
   `TodoColumnShotsTest`.
 

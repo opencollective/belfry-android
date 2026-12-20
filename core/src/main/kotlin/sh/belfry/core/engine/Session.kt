@@ -3147,6 +3147,13 @@ class Session(
         dmCall { dm.sendConvTodo(conv, k, t, c) }
     }
 
+    /** I start (or stop) working on to-do ID of CONV (CH-113): `working` / `idle`. */
+    suspend fun setConvTodoWorking(conv: String, id: String, working: Boolean) {
+        guard()
+        val (k, t, c) = sh.belfry.core.model.ConvTodos.action(convPeople(conv), id, if (working) "working" else "idle")
+        dmCall { dm.sendConvTodo(conv, k, t, c) }
+    }
+
     /** Deletes to-do ID of CONV (only its author's delete counts). */
     suspend fun deleteConvTodo(conv: String, id: String) {
         guard()
