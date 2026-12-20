@@ -238,7 +238,10 @@ object ConvTodoText {
     /** Open to-dos on [who] (a group header's blue badge on their face; none for 0). */
     fun openOn(shown: List<ConvTodo>, who: String): Int = shown.count { !it.done && it.assignee == who }
 
-    /** The column's faces (To-dos column canvas): me first, then the others with to-dos (most open first); Nobody pinned last. */
+    /**
+     * The column's faces (CH-110, Xavier 2026-12-20): Nobody first, then me, then the other people (most open first). Nobody
+     * is picked when the list opens ([FIRST_PICK]); tapping the picked face again unpicks it and shows everything.
+     */
     data class Face(val who: String?, val progress: Progress, val open: Int)
 
     /** The key of Nobody's face in a filter. */
@@ -246,11 +249,21 @@ object ConvTodoText {
 
     fun faces(shown: List<ConvTodo>, people: List<String>, me: String): List<Face> {
         fun face(k: String) = shown.filter { it.assignee == k }.let { Face(k, progress(it), it.count { t -> !t.done }) }
-        val others = people.filter { it != me }.map(::face).filter { it.progress.all > 0 }
+        val others = (people + shown.mapNotNull { it.assignee }).distinct().filter { it != me }.map(::face)
             .sortedWith(compareByDescending<Face> { it.open }.thenByDescending { it.progress.all })
         val nobody = shown.count { !it.done && it.assignee == null }
-        return listOf(face(me)) + others + (if (nobody > 0) listOf(Face(null, Progress(0, nobody), nobody)) else emptyList())
+        return listOf(Face(null, Progress(0, nobody), nobody), face(me)) + others
     }
+
+    /** What the list shows when it opens (CH-110): Nobody's. */
+    const val FIRST_PICK = NOBODY_KEY
+
+    /** A face tapped (CH-110): the picked one again unpicks it (everything shows), any other picks it. */
+    fun tap(picked: String?, key: String): String? = if (picked == key) null else key
+
+    /** Nobody picked and every to-do has someone on it (the web's words). */
+    const val NOBODY_EMPTY = "Every to-do here has someone on it."
+
 
     /** A face tapped: only that person's to-dos ([NOBODY_KEY]: the open ones nobody took). */
     fun only(shown: List<ConvTodo>, key: String?): List<ConvTodo> = when (key) {
@@ -284,8 +297,8 @@ object ConvTodoText {
     const val EMPTY_SUB = "Add one here, or from + in the conversation."
 
     /** The composer's placeholder on a To-dos screen (todo-column/add, -add-person; Xavier 2026-12-17): a face tapped says who it goes on. */
-    fun newFor(key: String?, me: String, name: (String) -> String): String = when (key) {
-        null, NOBODY_KEY -> NEW
+    fun newFor(key: String?, me: String, name: (String) -> String, place: String? = null): String = when (key) {
+        null, NOBODY_KEY -> if (place != null) "New to-do in $place" else NEW
         me -> "New to-do for you"
         else -> "New to-do for ${name(key)}"
     }

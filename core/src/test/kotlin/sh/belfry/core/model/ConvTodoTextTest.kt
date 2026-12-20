@@ -35,11 +35,17 @@ class ConvTodoTextTest {
         assertNull(ConvTodoText.header(emptyList(), me, false), "no line without to-dos")
         assertEquals(false, ConvTodoText.header(todos.filter { it.assignee != me }, me, false)!!.onMe)
 
-        // the column: sections, faces (me first, Nobody last), a face tapped
+        // the column: sections, faces (CH-110: Nobody first, then me, then the others), a face tapped
         assertEquals(listOf("Working on now", "Up next · 1", "Open · 1", "Done today · 1"), ConvTodoText.sections(todos).map { ConvTodoText.sectionTitle(it.first, it.second.size) })
         val faces = ConvTodoText.faces(todos, listOf(me, lina), me)
-        assertEquals(listOf(me, lina, null), faces.map { it.who })
-        assertEquals(listOf("0/1", "1/2", "1"), faces.map { ConvTodoText.faceCount(it) }, "done today / all today; Nobody: open")
+        assertEquals(listOf(null, me, lina), faces.map { it.who })
+        assertEquals(listOf("1", "0/1", "1/2"), faces.map { ConvTodoText.faceCount(it) }, "Nobody: open; done today / all today")
+        assertEquals(listOf(null, me), ConvTodoText.faces(emptyList(), listOf(me), me).map { it.who }, "Nobody is always first")
+        assertEquals(ConvTodoText.NOBODY_KEY, ConvTodoText.FIRST_PICK, "Nobody picked when the list opens")
+        assertEquals(null, ConvTodoText.tap(ConvTodoText.NOBODY_KEY, ConvTodoText.NOBODY_KEY), "the picked face again: everything")
+        assertEquals(lina, ConvTodoText.tap(ConvTodoText.NOBODY_KEY, lina))
+        assertEquals(lina, ConvTodoText.tap(null, lina))
+        assertEquals("New to-do in #garden", ConvTodoText.newFor(ConvTodoText.NOBODY_KEY, me, name, "#garden"))
         assertEquals(listOf("1", "4"), ConvTodoText.only(todos, lina).map { it.id })
         assertEquals(listOf("3"), ConvTodoText.only(todos, ConvTodoText.NOBODY_KEY).map { it.id })
         assertEquals("Showing Lina's to-dos · 1 of 2 done", ConvTodoText.showing(lina, ConvTodoText.only(todos, lina), me, name))

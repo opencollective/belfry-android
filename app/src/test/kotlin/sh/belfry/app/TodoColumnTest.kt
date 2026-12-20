@@ -37,6 +37,9 @@ class TodoColumnTest : DemoShots() {
         shows(" open · ")
         shows(" done today")
         assertTrue("no ring total", compose.onAllNodesWithTag("conv-todos-total").fetchSemanticsNodes().isEmpty())
+        // CH-110: Nobody first and picked at open; tapped again, everything shows
+        assertTrue("Nobody is picked", compose.onNodeWithTag("conv-todos-face-nobody").fetchSemanticsNode().config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Selected) { false })
+        compose.onNodeWithTag("conv-todos-face-nobody").performClick()
         compose.onNodeWithTag("conv-todo-row-${t.id}").performScrollTo().performClick()
         assertEquals(Routes.todo(Demo.GARDEN, t.id), nav.went.last())
     }
@@ -47,7 +50,7 @@ class TodoColumnTest : DemoShots() {
         assertTrue("no add row", compose.onAllNodesWithText("Add a to-do", substring = true).fetchSemanticsNodes().isEmpty())
         assertTrue("no ＋ top right", compose.onAllNodesWithTag("todos-new").fetchSemanticsNodes().isEmpty())
         compose.onNodeWithTag("todo-column-composer").assertExists()
-        shows("New to-do")
+        shows("New to-do in #")
         val field = hasSetTextAction() and hasAnyAncestor(hasTestTag("todo-column-composer"))
         compose.onNode(field).performTextInput("Water the beans")
         compose.onNodeWithTag("composer-send").performClick()

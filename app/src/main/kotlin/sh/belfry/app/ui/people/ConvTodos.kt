@@ -223,7 +223,7 @@ fun ConvTodosColumn(
 ) {
     val c = Belfry.colors
     val world = LocalWorld.current
-    val ownOnly = remember { mutableStateOf<String?>(null) }
+    val ownOnly = remember { mutableStateOf<String?>(ConvTodoText.FIRST_PICK) }
     var only by (onlyState ?: ownOnly)
     val list = ConvTodoText.only(shown, only)
     val total = ConvTodoText.progress(shown)
@@ -260,7 +260,7 @@ fun ConvTodosColumn(
                     val label = if (who == null) "Nobody" else if (who == world.me) "You" else world.shortName(who)
                     Column(
                         Modifier.width(64.dp).clip(RoundedCornerShape(12.dp))
-                            .clickable(role = androidx.compose.ui.semantics.Role.Tab, onClickLabel = if (picked) ConvTodoText.SHOW_ALL else "Show only these") { only = if (picked) null else key }
+                            .clickable(role = androidx.compose.ui.semantics.Role.Tab, onClickLabel = if (picked) ConvTodoText.SHOW_ALL else "Show only these") { only = ConvTodoText.tap(only, key) }
                             .then(if (faded) Modifier.alpha(0.45f) else Modifier)
                             .padding(vertical = 6.dp)
                             .semantics(mergeDescendants = true) {
@@ -278,14 +278,11 @@ fun ConvTodosColumn(
                 }
             }
         }
-        val o = only
-        if (o != null) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp).testTag("conv-todos-showing"), verticalAlignment = Alignment.CenterVertically) {
-            Text(ConvTodoText.showing(o, list, world.me) { world.shortName(it) }, fontSize = 13.sp, color = c.muted, modifier = Modifier.weight(1f))
-            Text(
-                ConvTodoText.SHOW_ALL, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.accent,
-                modifier = Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button) { only = null }.padding(8.dp).testTag("conv-todos-show-all"),
-            )
-        }
+        // CH-110: no "Showing … · Show all" bar; the picked face says it, tapping it again shows everything
+        if (shown.isNotEmpty() && list.isEmpty() && only == ConvTodoText.NOBODY_KEY) Text(
+            ConvTodoText.NOBODY_EMPTY, fontSize = 13.sp, color = c.muted,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).testTag("conv-todos-nobody-empty"),
+        )
         if (shown.isEmpty()) Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(ConvTodoText.EMPTY, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text)
             Text(emptySub, fontSize = 13.sp, color = c.muted)

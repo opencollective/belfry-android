@@ -93,7 +93,7 @@ fun ChannelTodos(groupId: String, modifier: Modifier = Modifier, canAdd: Boolean
     val session = sh.belfry.app.ui.nav.LocalSession.current
     val shown = rememberChannelTodos(groupId)
     val people = remember(shown) { listOf(world.me) + shown.mapNotNull { it.assignee }.distinct().filter { it != world.me } }
-    val only = remember(groupId) { mutableStateOf<String?>(null) }
+    val only = remember(groupId) { mutableStateOf<String?>(sh.belfry.core.model.ConvTodoText.FIRST_PICK) }
     val on = only.value?.takeIf { it != sh.belfry.core.model.ConvTodoText.NOBODY_KEY }
     Column(modifier) {
         sh.belfry.app.ui.people.ConvTodosColumn(
@@ -113,7 +113,7 @@ fun ChannelTodos(groupId: String, modifier: Modifier = Modifier, canAdd: Boolean
             Hairline()
             sh.belfry.app.ui.chat.Composer(
                 composer,
-                placeholder = sh.belfry.core.model.ConvTodoText.newFor(on, world.me) { world.shortName(it) },
+                placeholder = sh.belfry.core.model.ConvTodoText.newFor(on, world.me, { world.shortName(it) }, world.group(groupId)?.let { if (it.isPod) it.name else "#" + it.name }),
                 onSend = { text, files, picked, _ -> add(text, files, picked) },
                 modifier = Modifier.testTag("todo-column-composer"),
                 onPlus = { plusOpen = true },

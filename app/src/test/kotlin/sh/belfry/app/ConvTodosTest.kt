@@ -52,16 +52,15 @@ class ConvTodosTest : DemoShots() {
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("To-dos: 2 open, 1 on you").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("To-dos: 2 open, 1 on you").performClick()
         compose.onNodeWithTag("conv-todos-sheet").assertExists()
-        compose.onNodeWithTag("conv-todo-row-$id").assertExists()
+        // CH-110: Nobody picked when the list opens: only the one nobody took
         shows("Nobody yet")
+        assertTrue("mine is hidden", compose.onAllNodesWithTag("conv-todo-row-$id").fetchSemanticsNodes().isEmpty())
         // Xavier 2026-12-17: no "Add a to-do…" row pulled down; the composer's ＋ › To-do makes one
         assertTrue("no add row", compose.onAllNodesWithText("Add a to-do", substring = true).fetchSemanticsNodes().isEmpty())
-        // CH-105: the faces; Nobody tapped shows only the ones nobody took, Show all brings the rest back
+        // CH-110: no "Showing … · Show all" bar; tapping the picked face again shows everything
         shows("0/1")
+        assertTrue("no Show all", compose.onAllNodesWithText("Show all").fetchSemanticsNodes().isEmpty())
         compose.onNodeWithTag("conv-todos-face-nobody").performClick()
-        shows("Showing Nobody yet · 1 open")
-        assertTrue("mine is hidden", compose.onAllNodesWithTag("conv-todo-row-$id").fetchSemanticsNodes().isEmpty())
-        compose.onNodeWithTag("conv-todos-show-all").performClick()
         compose.onNodeWithTag("conv-todo-row-$id").assertExists()
         // a row opens the to-do screen (todos/todo-screen), not a sheet
         compose.onNodeWithTag("conv-todo-row-$id").performClick()
