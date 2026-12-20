@@ -58,7 +58,7 @@ fun AddFilesButton(picked: PickedFiles, enabled: Boolean = true, tag: String = "
 
 /**
  * Add to an open to-do (CH-111, boards todo-column/phone-todo, -todo-no-files): "Add a picture or a file" when it has
- * none, else "Add" before its files. What is added goes as a comment ("added 3 pictures and a file").
+ * none, else "Add" at the end of its pictures ([MediaWithAdd]). What is added goes as a comment ("added 3 pictures and a file").
  */
 @Composable
 fun AddToTodoRow(hasFiles: Boolean, enabled: Boolean = true, tag: String, onAdd: () -> Unit) {
@@ -72,6 +72,15 @@ fun AddToTodoRow(hasFiles: Boolean, enabled: Boolean = true, tag: String, onAdd:
         Spacer(Modifier.width(8.dp))
         Text(if (hasFiles) "Add" else "Add a picture or a file", fontSize = 14.sp, color = c.text)
     }
+}
+
+/** A to-do's files with "Add" at the end of its pictures (before the other files), as boards phone-todo and todo-file-menu. */
+@Composable
+fun MediaWithAdd(media: List<sh.belfry.core.model.Media>, chat: sh.belfry.app.ui.chat.ChatState, tag: String, onAdd: () -> Unit) {
+    val (pictures, others) = media.partition { it.isImage }
+    if (pictures.isNotEmpty()) sh.belfry.app.ui.chat.MediaList(pictures, chat)
+    AddToTodoRow(true, tag = tag, onAdd = onAdd)
+    if (others.isNotEmpty()) sh.belfry.app.ui.chat.MediaList(others, chat)
 }
 
 /** The system's document picker into [picked]; call the result to open it. */

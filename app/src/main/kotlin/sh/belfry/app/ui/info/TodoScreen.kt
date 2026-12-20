@@ -280,8 +280,7 @@ fun TodoScreen(groupId: String, taskId: String, startLevel: TodoLevel? = null, s
         }
         // CH-113 (todo-column/todo-who): who is on it is the top bar; a tap opens the choices
         TodoHeader(groupId, t, level, onLevel = { level = it }, onWho = { picking = true })
-        // done: the Done card, nothing to reassign (CH-87); the rest of the to-do folds away
-        if (t.done) DoneCard(t)
+        // done: the feed says who marked it done and when (CH-113 drops the Done card of CH-87)
         if (level != TodoLevel.Tiny) TodoItself(groupId, t, level, onLevel = { level = it }, onDue = { dueSheet = true }, onAdd = { plusOpen = true })
         Hairline()
         TodoConversation(groupId, t, Modifier.weight(1f))
@@ -400,12 +399,12 @@ private fun TodoItself(groupId: String, t: Task, level: TodoLevel, onLevel: (Tod
             )
         }
         // CH-111: the to-do's own pictures and files (its 2100's imeta), as a message's; "Add" first (a comment with files)
-        if (full || t.media.isNotEmpty()) Box(body) { sh.belfry.app.ui.people.AddToTodoRow(t.media.isNotEmpty(), tag = "todo-add-files", onAdd = onAdd) }
+        // its pictures, "Add" at the end of their row (canvas 2026-12-17), then its other files
         if (t.media.isNotEmpty()) Column(body.testTag("todo-media")) {
             val chat = sh.belfry.app.ui.chat.rememberChatState("todo-media:" + t.id)
-            sh.belfry.app.ui.chat.MediaList(t.media, chat)
+            sh.belfry.app.ui.people.MediaWithAdd(t.media, chat, tag = "todo-add-files", onAdd = onAdd)
             chat.viewer?.let { v -> sh.belfry.app.ui.chat.ImageViewer(v) { chat.viewer = null } }
-        }
+        } else if (full) Box(body) { sh.belfry.app.ui.people.AddToTodoRow(false, tag = "todo-add-files", onAdd = onAdd) }
         if (!full) {
             Text(
                 "More", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.text, textDecoration = TextDecoration.Underline,
@@ -478,6 +477,7 @@ private fun TodoQuietLine(l: TodoLine) {
         "due" -> BelfryIcons.Calendar
         "done" -> BelfryIcons.Check
         "undone" -> BelfryIcons.Retry
+        "created" -> BelfryIcons.Plus
         "claim", "assign", "unassign", "unclaim" -> BelfryIcons.User
         else -> BelfryIcons.Check
     }
@@ -812,43 +812,3 @@ private fun TodoOverflow(groupId: String, t: Task) {
     }
 }
 
-/**
- * Where "Who is on it" stands once the to-do is done (CH-87; canvas todos/done-android): "Done", the
- * face and name of who did it, "Did it on Friday, Nov 27". No assign buttons: the tick or ⋯ Reopen
- * opens it again. The mark is a check in a frame, not a colour alone (e-ink).
- */
-@Composable
-private fun DoneCard(t: Task) {
-    val c = Belfry.colors
-    val world = LocalWorld.current
-    val now by rememberNow()
-    val by = world.todoDoneBy(t)
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(RoundedCornerShape(12.dp))
-            .border(1.dp, c.line, RoundedCornerShape(12.dp)).padding(12.dp).testTag("todo-done-card"),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(18.dp).clip(CircleShape).background(DONE_GREEN), contentAlignment = Alignment.Center) {
-                Icon(BelfryIcons.Check, null, tint = Color.White, modifier = Modifier.size(12.dp))
-            }
-            Spacer(Modifier.width(6.dp))
-            Text(TodoTimeline.DONE, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.text)
-        }
-        if (by != null) {
-            val (who, at) = by
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Avatar(world.face(who), size = 40.dp)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        if (who == world.me) TodoTimeline.YOU else world.displayName(who),
-                        fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("todo-done-by"),
-                    )
-                    Text(TodoTimeline.didIt(at, world.ctx.zone, now), fontSize = 13.sp, color = c.muted, modifier = Modifier.testTag("todo-done-day"))
-                }
-            }
-        }
-    }
-}

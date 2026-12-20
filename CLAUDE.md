@@ -918,8 +918,8 @@ minSdk 26, JDK 17.
   A conversation's to-do has the same bar (`ConvWhoBar`, `ConvWhoSheet`; `Session.setConvTodoWorking`). **The open to-do is ONE feed** (Xavier
   2026-12-20; board phone-todo, iOS 25cb5e2): a channel's `TodoConversation` (done too: no separate timeline / Discussion), a
   conversation's `core/model/ConvTodoFeed` (steps with the channel's words, comments; ties keep arrival order) with no big
-  buttons: the ring is the tick, ⋯ Delete for its author, the comment box at the foot. "Add a picture or a file" ("Add" before
-  its files, `AddToTodoRow`) opens the comment box's picker: what is added goes as a comment. Tests `TodoSwipeTest`, `TodoWhoTest` (core), `TodoColumnTest`, `TodoAssignTest` (app), pictures
+  buttons: the ring is the tick, ⋯ Delete for its author, the comment box at the foot. "Add a picture or a file" (with files:
+  "Add" at the end of the pictures, before the other files, `MediaWithAdd`) opens the comment box's picker: what is added goes as a comment. Tests `TodoSwipeTest`, `TodoWhoTest` (core), `TodoColumnTest`, `TodoAssignTest` (app), pictures
   `TodoColumnShotsTest`.
 
 ## UI rules (the owner's, not negotiable)

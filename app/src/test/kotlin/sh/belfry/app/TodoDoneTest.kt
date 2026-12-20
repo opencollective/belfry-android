@@ -34,8 +34,8 @@ class TodoDoneTest : DemoShots() {
         val t = rice
         assertTrue(t.done)
         screen(t.id)
-        compose.onNodeWithTag("todo-done-card").assertExists()
-        shows("Did it on ")
+        // CH-113: no Done card, the feed says it
+        assertTrue(gone("todo-done-card"))
         // nothing to reassign: no Who is on it, no buttons, no due date
         assertTrue(gone("todo-onit"))
         for (b in listOf("to_me", "to_someone", "take_over", "reassign")) assertTrue(gone("todo-btn-$b"))

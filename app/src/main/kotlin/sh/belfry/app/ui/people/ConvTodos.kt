@@ -584,9 +584,9 @@ private fun ConvTodoBody(conv: String, t: ConvTodo, agent: Boolean, onDeleted: (
                 Text(ConvTodoText.lineWithDue(t, ConvTodoText.line(t, world.me, agent, { world.shortName(it) }) { ChatFormat.time(world, it) }, world.ctx.zone, session.now()), fontSize = 13.sp, color = c.muted)
             }
         }
-        // CH-111: the to-do's own pictures and files, "Add" first
-        AddToTodoRow(t.media.isNotEmpty(), tag = "conv-todo-add-files", onAdd = onAdd)
-        if (t.media.isNotEmpty()) Column(Modifier.fillMaxWidth().testTag("conv-todo-media")) { sh.belfry.app.ui.chat.MediaList(t.media, chat) }
+        // CH-111: the to-do's own pictures, "Add" at the end of their row, then its other files
+        if (t.media.isNotEmpty()) Column(Modifier.fillMaxWidth().testTag("conv-todo-media")) { MediaWithAdd(t.media, chat, tag = "conv-todo-add-files", onAdd = onAdd) }
+        else AddToTodoRow(false, tag = "conv-todo-add-files", onAdd = onAdd)
         error?.let { Text(it, color = c.danger, fontSize = 13.sp) }
         val feed = remember(t, world) { sh.belfry.core.model.ConvTodoFeed.of(t, world.me) { world.displayName(it) } }
         var lastDay: java.time.LocalDate? = null
