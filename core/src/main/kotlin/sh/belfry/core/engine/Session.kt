@@ -2398,6 +2398,33 @@ class Session(
         if (!item.isReceipt) markDirty()
     }
 
+    /**
+     * An item queued right after another that names it (a new to-do, then its assign: `["e", <local id>]`) names the local
+     * id, the only one known then; once the first is signed its real id is noted here (store `outbox-ids`, 300 kept) and
+     * a later item is sent naming that (`relinked`). Without it the assign pointed at nothing once the to-do was out.
+     */
+    private val OUT_IDS = "outbox-ids"
+    private val outIds: LinkedHashMap<String, String> by lazy {
+        val m = LinkedHashMap<String, String>()
+        try {
+            store.get(OUT_IDS)?.let { (kotlinx.serialization.json.Json.parseToJsonElement(it) as? kotlinx.serialization.json.JsonObject)?.forEach { (k, v) -> (v as? kotlinx.serialization.json.JsonPrimitive)?.content?.let { m[k] = it } } }
+        } catch (e: Exception) { }
+        m
+    }
+
+    private fun noteOutId(localId: String, id: String) {
+        if (localId == id) return
+        synchronized(outIds) {
+            outIds[localId] = id
+            while (outIds.size > 300) outIds.remove(outIds.keys.first())
+            store.set(OUT_IDS, kotlinx.serialization.json.JsonObject(outIds.mapValues { kotlinx.serialization.json.JsonPrimitive(it.value) }).toString())
+        }
+    }
+
+    internal fun relinked(tags: List<Tag>): List<Tag> = synchronized(outIds) {
+        if (outIds.isEmpty()) tags else tags.map { t -> if (t.size > 1 && (t[0] == "e" || t[0] == "q")) outIds[t[1]]?.let { listOf(t[0], it) + t.drop(2) } ?: t else t }
+    }
+
     private suspend fun sendOne(item: OutboxItem, signedNow: MutableMap<String, Event>, signedPlain: MutableMap<String, Event>? = null, step: (String) -> Unit = {}): SendOutcome {
         if (item.target == Target.API) { step(SendState.STEP_SIGN); return sendApi(item) }
         envelopesFirst(item)?.let { return it }
@@ -2431,7 +2458,7 @@ class Session(
             return publish(item.target, ev, step)
         }
         var content = item.content
-        val tags = ArrayList<Tag>(item.tags)
+        val tags = ArrayList<Tag>(relinked(item.tags))
         for (a in item.attachments) {
             val bytes = store.blob(a.blobKey) ?: continue
             step(SendState.STEP_UPLOAD)
@@ -2477,6 +2504,7 @@ class Session(
         }
         signedNow[item.localId] = ev
         signedPlain?.put(item.localId, ev)
+        noteOutId(item.localId, ev.id)
         // Persist signedOnce immediately before publishing so an OS kill mid-flush never loses the signed event
         if (!localOnly && item.signed == null && item.signedOnce == null) {
             try { store.putOutbox(item.copy(signedOnce = ev)) } catch (e: Exception) { }
@@ -2519,6 +2547,7 @@ class Session(
             if (sealed.before.isNotEmpty()) g.envelopesOut(sealed.key)
             val outer = sign(sealed.message) ?: return SendOutcome.Error("timeout: the signer did not answer")
             signedNow[item.localId] = outer
+            noteOutId(item.localId, sealed.rumor.id)
             val out = publish(Target.GROUPS, outer, step)
             if (out is SendOutcome.Ok || (out is SendOutcome.Error && Outbox.classify(out.message) == ErrorClass.DUPLICATE)) {
                 g.sent(outer, sealed.rumor)

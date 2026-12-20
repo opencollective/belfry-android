@@ -108,6 +108,9 @@ class ConvTodosTest : DemoShots() {
         shows(sh.belfry.core.model.TodoWho.NOBODY_YET)
         choose("to_me")
         compose.waitUntil(10_000) { settle(); dms().convTodos[conv]!!.single().assignee == session.me }
+        // taken by me = on it already: Stop, then Start again
+        choose("stop")
+        compose.waitUntil(10_000) { settle(); dms().convTodos[conv]!!.single().history.any { it.what == "idle" } }
         choose("start")
         compose.waitUntil(10_000) { settle(); dms().convTodos[conv]!!.single().history.any { it.what == "working" } }
         choose("nobody")
