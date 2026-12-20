@@ -163,8 +163,13 @@ class ConvTodosTest : DemoShots() {
     @Test fun aToDoWithFilesShowsAtOnceAndDiscards() {
         val pdf = sh.belfry.core.engine.NewAttachment("quote.pdf", "application/pdf", ByteArray(2000) { it.toByte() })
         val local = runBlocking { session.addConvTodo(conv, "Sign the lease", files = listOf(pdf)) }
-        compose.waitUntil(5_000) { dms().convTodos[conv].orEmpty().any { it.id == local } }
-        val t = dms().convTodos[conv].orEmpty().single { it.id == local }
+        // addConvTodo returns once its pending row is published: it must be there now, or (sent meanwhile) followed by its real id
+        fun why() = "outbox: " + session.store.outbox().map { it.localId + "/" + it.kind + "/signed=" + (it.signed != null) } +
+            "; sentAs: " + session.sentAs(local) + "; to-dos: " + dms().convTodos[conv].orEmpty().map { it.id.take(8) + "/" + it.title + "/pending=" + it.pending }
+        try { compose.waitUntil(5_000) { dms().convTodos[conv].orEmpty().any { it.id == local || it.id == session.sentAs(local) } } }
+        catch (e: androidx.compose.ui.test.ComposeTimeoutException) { throw AssertionError("the to-do never showed: " + why(), e) }
+        val t = dms().convTodos[conv].orEmpty().firstOrNull { it.id == local }
+            ?: return assertEquals("sent before it was looked at: " + why(), 1, dms().convTodos[conv].orEmpty().single { it.id == session.sentAs(local) }.media.size)
         assertTrue("pending", t.pending)
         assertEquals("Sign the lease", t.title)
         assertEquals(1, t.media.size)
