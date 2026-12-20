@@ -1357,7 +1357,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
 
 
     /** The outbox changed for a to-do with files (queued, discarded): its pending row comes or goes. */
-    fun pendingTodosChanged() { pendingTodosMaybe = true; publish(save = false) }
+    // under the lock: a publish already reading the outbox (without the new item) can't clear the flag after it is set
+    fun pendingTodosChanged() = synchronized(lock) { pendingTodosMaybe = true; publish(save = false) }
 
     /**
      * CH-102 (the lead's condition, 2026-12-15): the copies an older build already read and marked seen (`dm-seen`) are
