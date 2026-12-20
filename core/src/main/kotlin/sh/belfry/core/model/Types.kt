@@ -117,7 +117,11 @@ data class SealedMedia(val key: String, val nonce: String, val x: String, val ox
     override fun toString(): String = "SealedMedia($ox)"
 }
 
-data class Media(val url: String, val mime: String, val name: String? = null, val w: Int? = null, val h: Int? = null, val sealed: SealedMedia? = null) {
+data class Media(
+    val url: String, val mime: String, val name: String? = null, val w: Int? = null, val h: Int? = null, val sealed: SealedMedia? = null,
+    /** Encrypted, but what opens it is missing or malformed (CH-111, vectors/dm-todos.json): shown as a file that can't be opened. */
+    val unopenable: Boolean = false,
+) {
     /** A picture shown in the message ([Pictures]: by type, else by the URL's extension). */
     val isImage get() = Pictures.isPicture(mime, url) || Pictures.isPicture(mime, name)
 }

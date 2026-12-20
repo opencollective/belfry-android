@@ -2429,6 +2429,7 @@ class Session(
         if (item.target == Target.API) { step(SendState.STEP_SIGN); return sendApi(item) }
         envelopesFirst(item)?.let { return it }
         if (item.kind == DmFiles.KIND && item.dm != null && item.signed == null) return sendDmFile(item, step)
+        if (item.signed == null && item.tags.any { it.size >= 2 && it[0] == "_conv" }) return sendConvTodoFiles(item, step)
         // format 3's device events (SPEC 19.82): signed here by the device key, dated now; never through the signer
         if (item.byDevice && item.signed == null) {
             val d = deviceKey() ?: return SendOutcome.Error("invalid: no device key")
@@ -3146,8 +3147,75 @@ class Session(
     private fun convPeople(conv: String): List<String> =
         sh.belfry.core.model.ConvTodos.people(conv, me) ?: throw sh.belfry.core.dm.DmException("To-dos are for conversations with other people.")
 
+    /**
+     * CH-111 (vectors/dm-todos.json "files"): a conversation's to-do or comment with FILES is queued at once (an outbox item
+     * of its kind, `_conv` = the conversation, one `_key<i>` / `_nonce<i>` per file chosen now so a retry uploads the same
+     * ciphertext); at its turn each file is encrypted (AES-256-GCM) and uploaded, then the rumor goes with one `imeta` per
+     * file ([sendConvTodoFiles]); a new to-do's `_to` is given right after. It shows once the files are up.
+     */
+    private suspend fun queueConvTodoFiles(conv: String, kind: Int, text: String, more: List<List<String>>, files: List<NewAttachment>): String {
+        guard()
+        convPeople(conv)
+        if (!dm.todosHere(conv)) throw sh.belfry.core.dm.DmException(sh.belfry.core.dm.DirectMessages.TODOS_NEED_ENC)
+        if (files.size > sh.belfry.core.model.ConvTodoFiles.MAX) throw ActionException("too_many", "At most ${sh.belfry.core.model.ConvTodoFiles.MAX} files at a time.")
+        if (files.any { it.bytes.size > DmFiles.MAX }) throw ActionException("too_big", "A file is too big (25 MB at most).")
+        val id = enqueueLock.withLock {
+            val atts = files.map { a ->
+                val key = Random.hex(8)
+                store.putBlob(key, a.bytes)
+                Attachment(key, a.name, a.mime.ifEmpty { "application/octet-stream" }, a.bytes.size.toLong(), a.width, a.height)
+            }
+            val keys = files.indices.flatMap { listOf(listOf("_key$it", Random.hex(32)), listOf("_nonce$it", Random.hex(12))) }
+            lastCreatedAt = Outbox.nextCreatedAt(lastCreatedAt, clock())
+            val item = OutboxItem(newLocalId(), Target.MAIN, kind, text.trim(), listOf(listOf("_conv", conv)) + more + keys, lastCreatedAt, attachments = atts)
+            store.putOutbox(item)
+            item.localId
+        }
+        rebuild()
+        requestFlush()
+        return id
+    }
+
+    private suspend fun sendConvTodoFiles(item: OutboxItem, step: (String) -> Unit): SendOutcome {
+        fun t(n: String) = item.tags.firstOrNull { it.size >= 2 && it[0] == n }?.get(1)
+        val conv = t("_conv") ?: return SendOutcome.Error("invalid: no conversation")
+        val people = try { convPeople(conv) } catch (e: Exception) { return SendOutcome.Error("invalid: not a conversation with people") }
+        if (!dm.todosHere(conv)) return SendOutcome.Error("waiting: " + sh.belfry.core.dm.DirectMessages.TODOS_NEED_ENC)
+        val imetas = ArrayList<List<String>>()
+        for ((i, a) in item.attachments.withIndex()) {
+            val plain = store.blob(a.blobKey) ?: return SendOutcome.Error("invalid: the file is gone")
+            val sealed = DmFiles.seal(plain, t("_key$i") ?: return SendOutcome.Error("invalid: no key"), t("_nonce$i") ?: return SendOutcome.Error("invalid: no nonce"))
+            step(SendState.STEP_UPLOAD)
+            val url = try {
+                synchronized(uploaded) { uploaded["ct:" + sealed.x] } ?: (if (localOnly) ("dmc:" + sha256Hex(sealed.ciphertext)).let { k -> store.putBlob(k, sealed.ciphertext); LOCAL_BLOB + k }
+                    else api().upload(signer, sealed.ciphertext, "file", "application/octet-stream") { sent, total -> step(SendState.uploading(sent, total)) })
+                    .also { u -> synchronized(uploaded) { uploaded["ct:" + sealed.x] = u } }
+            } catch (e: SignerTimeout) {
+                setStatus { it.copy(signerTrouble = true) }
+                return SendOutcome.Error("timeout: the signer did not answer")
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+                val said = e.message.orEmpty()
+                return SendOutcome.Error(if (said.startsWith("upload failed")) said else "upload failed" + (said.takeIf { it.isNotEmpty() }?.let { " ($it)" } ?: ""))
+            }
+            imetas.add(sh.belfry.core.model.ConvTodoFiles.imeta(url, a.mime, a.size, sealed.x, sealed.ox, sealed.key, sealed.nonce, a.width, a.height, a.name))
+        }
+        val (k, tags, c) = if (item.kind == sh.belfry.core.model.ConvTodos.TODO)
+            sh.belfry.core.model.ConvTodos.create(people, item.content, t("due")?.toLongOrNull(), imetas)
+        else sh.belfry.core.model.ConvTodos.comment(people, t("e") ?: return SendOutcome.Error("invalid: no to-do"), item.content, imetas)
+        val id = try { dm.sendConvTodo(conv, k, tags, c) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+            return SendOutcome.Error("waiting: " + (e.message ?: "the to-do could not be saved"))
+        }
+        noteOutId(item.localId, id)
+        t("_to")?.let { to -> try { assignConvTodo(conv, id, to) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { } }
+        return SendOutcome.Ok(null)
+    }
+
     /** A new to-do TITLE in CONV (due DUE, unix seconds), then given to TO (null = nobody): a 2100, and a 2101 assign. */
-    suspend fun addConvTodo(conv: String, title: String, to: String? = null, due: Long? = null): String {
+    suspend fun addConvTodo(conv: String, title: String, to: String? = null, due: Long? = null, files: List<NewAttachment> = emptyList()): String {
+        if (files.isNotEmpty()) return queueConvTodoFiles(
+            conv, sh.belfry.core.model.ConvTodos.TODO, title,
+            listOfNotNull(due?.let { listOf("due", it.toString()) }, to?.let { listOf("_to", it) }), files,
+        )
         guard()
         val people = convPeople(conv)
         val (k, t, c) = sh.belfry.core.model.ConvTodos.create(people, title.trim(), due)
@@ -3191,7 +3259,8 @@ class Session(
     }
 
     /** A comment TEXT on to-do ID of CONV. */
-    suspend fun commentConvTodo(conv: String, id: String, text: String) {
+    suspend fun commentConvTodo(conv: String, id: String, text: String, files: List<NewAttachment> = emptyList()) {
+        if (files.isNotEmpty()) { queueConvTodoFiles(conv, sh.belfry.core.model.ConvTodos.COMMENT, text, listOf(listOf("e", id)), files); return }
         guard()
         val (k, t, c) = sh.belfry.core.model.ConvTodos.comment(convPeople(conv), id, text.trim())
         dmCall { dm.sendConvTodo(conv, k, t, c) }

@@ -116,4 +116,20 @@ class ConvTodosTest : DemoShots() {
         choose("nobody")
         compose.waitUntil(10_000) { settle(); dms().convTodos[conv]!!.single().assignee == null }
     }
+
+    /** CH-111: a conversation's to-do with only a file is titled with its name; the file is sealed on it; a comment can carry one too. */
+    @Test fun filesOnAConversationsToDo() {
+        started()
+        val pdf = sh.belfry.core.engine.NewAttachment("quote.pdf", "application/pdf", ByteArray(2000) { it.toByte() })
+        runBlocking { session.addConvTodo(conv, "", files = listOf(pdf)) }
+        compose.waitUntil(10_000) { settle(); dms().convTodos[conv].orEmpty().any { it.title == "quote.pdf" } }
+        val t = dms().convTodos[conv]!!.single { it.title == "quote.pdf" }
+        assertEquals(1, t.media.size)
+        assertTrue("sealed", t.media[0].sealed != null)
+        runBlocking { session.commentConvTodo(conv, t.id, "", listOf(pdf)) }
+        compose.waitUntil(10_000) { settle(); dms().convTodos[conv]!!.single { it.id == t.id }.comments.any { it.media.size == 1 } }
+        compose.setContent { BelfryTheme { InDemo { ConvTodoScreen(conv, t.id) } } }
+        compose.onNodeWithTag("conv-todo-media").assertExists()
+        compose.onNodeWithTag("conv-todo-comment-files").assertExists()
+    }
 }

@@ -3,7 +3,7 @@ package sh.belfry.core.model
 import sh.belfry.core.nostr.Event
 
 /** A comment on a conversation's to-do (a 2103). */
-data class ConvComment(val author: String, val text: String, val at: Long)
+data class ConvComment(val author: String, val text: String, val at: Long, val media: List<Media> = emptyList())
 
 /** One kept 2101 on a to-do: WHO did WHAT (an action word) at AT, TO = the person an assign / unassign names. */
 data class ConvTodoStep(val who: String, val what: String, val at: Long, val to: String? = null)
@@ -75,10 +75,11 @@ object ConvTodos {
         val ps = vals(r, "p").toSortedSet()
         if (ps != want) return "its p are not the conversation's people"
         if (r.pubkey !in want) return "its author is not a participant"
-        if (r.kind == TODO) return if (r.content.isNotBlank()) null else "no title"
+        // CH-111: no words is fine when it carries a file
+        if (r.kind == TODO) return if (r.content.isNotBlank() || ConvTodoFiles.read(r.tags).isNotEmpty()) null else "no title"
         val e = one(r, "e")
         if (e == null || !HEX.matches(e)) return "no single e"
-        if (r.kind == COMMENT) return if (r.content.isNotBlank()) null else "an empty comment"
+        if (r.kind == COMMENT) return if (r.content.isNotBlank() || ConvTodoFiles.read(r.tags).isNotEmpty()) null else "an empty comment"
         val a = one(r, "action")
         if (a == null || a !in ACTIONS) return "an unknown action"
         if (a == "assign" || a == "unassign") {
@@ -101,12 +102,17 @@ object ConvTodos {
             if (r.kind == TODO) {
                 if (r.id in todos) continue
                 val d = one(r, "due")?.takeIf { DUE.matches(it) }?.toLong()
-                todos[r.id] = ConvTodo(r.id, r.content.trim().take(300), r.pubkey, r.createdAt, due = d)
+                val files = ConvTodoFiles.read(r.tags)
+                todos[r.id] = ConvTodo(r.id, ConvTodoFiles.title(r.content, files), r.pubkey, r.createdAt, due = d, media = files)
                 continue
             }
             val id = one(r, "e")!!
             val t = todos[id] ?: continue
-            if (r.kind == COMMENT) { todos[id] = t.copy(comments = t.comments + ConvComment(r.pubkey, r.content.take(2000), r.createdAt)); continue }
+            if (r.kind == COMMENT) {
+                val files = ConvTodoFiles.read(r.tags)
+                todos[id] = t.copy(comments = t.comments + ConvComment(r.pubkey, ConvTodoFiles.text(r.content, files), r.createdAt, files))
+                continue
+            }
             val to = one(r, "to")
             val what = one(r, "action")!!
             val step = ConvTodoStep(r.pubkey, what, r.createdAt, to)
@@ -144,16 +150,16 @@ object ConvTodos {
         people.toSortedSet().map { listOf("p", it) } + more
 
     /** Writers: (kind, tags, content) of a new to-do, an action, a comment in the conversation of PEOPLE. */
-    fun create(people: Collection<String>, title: String, due: Long? = null): Triple<Int, List<List<String>>, String> =
-        Triple(TODO, tags(people, if (due != null) listOf(listOf("due", due.toString())) else emptyList()), title.trim())
+    fun create(people: Collection<String>, title: String, due: Long? = null, files: List<List<String>> = emptyList()): Triple<Int, List<List<String>>, String> =
+        Triple(TODO, tags(people, (if (due != null) listOf(listOf("due", due.toString())) else emptyList()) + files), title.trim())
 
     fun action(people: Collection<String>, id: String, action: String, to: String? = null): Triple<Int, List<List<String>>, String> {
         require(action in ACTIONS)
         return Triple(ACTION, tags(people, listOf(listOf("e", id), listOf("action", action)) + (if (to != null) listOf(listOf("to", to)) else emptyList())), "")
     }
 
-    fun comment(people: Collection<String>, id: String, text: String): Triple<Int, List<List<String>>, String> =
-        Triple(COMMENT, tags(people, listOf(listOf("e", id))), text.trim())
+    fun comment(people: Collection<String>, id: String, text: String, files: List<List<String>> = emptyList()): Triple<Int, List<List<String>>, String> =
+        Triple(COMMENT, tags(people, listOf(listOf("e", id)) + files), text.trim())
 
     /** Who a people conversation `n:<others>` is, me included (none for Notes, e-mail or outside conversations). */
     fun people(conv: String, me: String): List<String>? {

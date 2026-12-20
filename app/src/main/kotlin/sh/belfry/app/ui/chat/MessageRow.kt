@@ -352,7 +352,14 @@ fun MessageMedia(m: Message, chat: ChatState, edge: androidx.compose.ui.unit.Dp 
 
 /** [MessageMedia] for media that isn't a message's (a to-do comment's picture links). [edge]: the room between this column and the screen's edge (or the card's), where the row runs on. */
 @Composable
-fun MediaList(media: List<Media>, chat: ChatState, edge: androidx.compose.ui.unit.Dp = 16.dp) {
+fun MediaList(media0: List<Media>, chat: ChatState, edge: androidx.compose.ui.unit.Dp = 16.dp) {
+    if (media0.isEmpty()) return
+    // CH-111: encrypted, but what opens it is missing or malformed: named, never fetched
+    val (unopenable, media) = media0.partition { it.unopenable }
+    for (x in unopenable) Text(
+        (x.name ?: sh.belfry.core.model.ConvTodoFiles.kindWord(x)) + " · This file can't be opened", fontSize = 14.sp, color = Belfry.colors.muted,
+        modifier = Modifier.padding(vertical = 4.dp).testTag("media-unopenable"),
+    )
     if (media.isEmpty()) return
     val session = LocalSession.current
     val failed = remember(media) { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }

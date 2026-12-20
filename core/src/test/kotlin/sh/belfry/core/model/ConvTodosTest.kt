@@ -19,7 +19,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * CH-103: vectors/dm-todos.json is open-belfry/chat bc6d58d's file, copied as is (never edit it here). Every section: the
+ * CH-103: vectors/dm-todos.json is belfry-ios aa10da8's file (open-belfry/chat bc6d58d's plus "files", CH-111), copied as is (never edit it here). Every section: the
  * 1:1 and group steps (after + header), the drops (kept or dropped only: the reasons are words), the silent copies.
  */
 class ConvTodosTest {
@@ -30,8 +30,8 @@ class ConvTodosTest {
 
     @Test
     fun theFileIsTheWebsOwn() {
-        assertEquals("2730084fba6f259e196f937aa3495f653ab063bcb6a21ce5390ef40b2841fec8", sha256Hex(Vectors.file("dm-todos.json").readBytes()), "copy the web's file as is")
-        assertEquals(setOf("about", "keys", "one_to_one", "group", "drop", "silent"), v.keys)
+        assertEquals("a7f1fcbc1ffd58c2f46ab52b13bcc9ad401340c909e7f66038a8a071f2688439", sha256Hex(Vectors.file("dm-todos.json").readBytes()), "copy the web's file as is")
+        assertEquals(setOf("about", "keys", "one_to_one", "group", "drop", "silent", "files"), v.keys)
     }
 
     private fun steps(sec: String) {
@@ -114,5 +114,57 @@ class ConvTodosTest {
         assertNull(ConvTodos.people("n:$me", me), "Notes: personal to-dos")
         assertNull(ConvTodos.people("m:lou@example.org", me), "e-mail")
         assertTrue(ConvTodos.ACTIONS.contains("assign"))
+    }
+
+    private fun files(o: kotlinx.serialization.json.JsonElement) = o.jsonArray.map { f ->
+        val fo = f.jsonObject
+        fun s(k: String) = fo[k]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content
+        listOf(s("url"), s("m"), s("alt"), s("dim"), fo["sealed"]!!.jsonPrimitive.boolean.toString(), fo["readable"]!!.jsonPrimitive.boolean.toString())
+    }
+    private fun got(m: List<Media>) = m.map {
+        listOf(it.url, it.mime, it.name, if (it.w != null && it.h != null) "${it.w}x${it.h}" else null, (it.sealed != null || it.unopenable).toString(), (!it.unopenable).toString())
+    }
+
+    /** CH-111: files on a conversation's to-do and its comments, read as the vectors say; the dropped ones dropped. */
+    @Test
+    fun filesOnConversationToDos() {
+        val sec = v["files"]!!.jsonObject
+        val ps = sec["people"]!!.jsonArray.map { it.jsonPrimitive.content }
+        for (c in sec["cases"]!!.jsonArray.map { it.jsonObject }) {
+            val name = c["name"]!!.jsonPrimitive.content
+            val rumors = c["rumors"]!!.jsonArray.map { rumor(it.jsonObject) }
+            val dropped = c["dropped"]!!.jsonArray.map { it.jsonPrimitive.content }.toSet()
+            for (r in rumors) assertEquals(r.id in dropped, ConvTodos.dropWhy(r, ps) != null, "$name: ${r.id.take(8)} dropped?")
+            val todos = ConvTodos.of(rumors, ps)
+            val want = c["todos"]!!.jsonArray.map { it.jsonObject }
+            assertEquals(want.size, todos.size, name)
+            for ((w, t) in want.zip(todos)) {
+                assertEquals(w["title"]!!.jsonPrimitive.content, t.title, name)
+                assertEquals(files(w["files"]!!), got(t.media), "$name: files")
+                val wc = w["comments"]!!.jsonArray.map { it.jsonObject }
+                assertEquals(wc.map { it["text"]!!.jsonPrimitive.content }, t.comments.map { it.text }, "$name: comments")
+                assertEquals(wc.map { files(it["files"]!!) }, t.comments.map { got(it.media) }, "$name: comments' files")
+            }
+        }
+    }
+
+    /** The imeta a client writes for a file, and our writers make the files cases' rumors, id for id. */
+    @Test
+    fun filesAreWrittenAsTheVectorsSay() {
+        val sec = v["files"]!!.jsonObject
+        for (w in sec["write"]!!.jsonArray.map { it.jsonObject }) {
+            val f = w["file"]!!.jsonObject
+            fun s(k: String) = f[k]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content
+            val dim = s("dim")?.split("x")
+            val tag = ConvTodoFiles.imeta(s("url")!!, s("m")!!, f["size"]!!.jsonPrimitive.long, s("x")!!, s("ox")!!, s("key")!!, s("nonce")!!, dim?.get(0)?.toInt(), dim?.get(1)?.toInt(), s("name"))
+            assertEquals(w["imeta"]!!.jsonArray.map { it.jsonPrimitive.content }, tag, w["name"]!!.jsonPrimitive.content)
+        }
+        val ps = sec["people"]!!.jsonArray.map { it.jsonPrimitive.content }
+        for (c in sec["cases"]!!.jsonArray.map { it.jsonObject }) for (r in c["rumors"]!!.jsonArray.map { rumor(it.jsonObject) }) {
+            if (c["name"]!!.jsonPrimitive.content.contains("wrong key") || r.content.contains("https://")) continue // not ours to write
+            val imetas = r.tags.filter { it.firstOrNull() == "imeta" }
+            val (k, tags, content) = if (r.kind == ConvTodos.TODO) ConvTodos.create(ps, r.content, files = imetas) else ConvTodos.comment(ps, r.tag("e")!!, r.content, imetas)
+            assertEquals(r.id, GiftWrap.rumor(k, r.pubkey, tags, content, r.createdAt).id, c["name"]!!.jsonPrimitive.content)
+        }
     }
 }

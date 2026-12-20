@@ -352,13 +352,19 @@ fun NewConvTodoSheet(conv: String, people: List<String>, initialWho: String? = n
     var who by remember(conv, initialWho) { mutableStateOf(initialWho) }
     var error by remember(conv) { mutableStateOf<String?>(null) }
     var picking by remember(conv) { mutableStateOf(false) }
+    val files = remember(conv) { PickedFiles() }
     val others = people.filter { it != world.me }
     val choices: List<String?> = listOf(world.me) + others + null
     val busy = rememberBusy()
     BelfrySheet(onDismiss = { if (!busy.busy) onClose() }, title = ConvTodoText.NEW, modifier = Modifier.testTag("conv-todo-new")) {
         Column(Modifier.padding(horizontal = 16.dp)) {
             // todos/new-todo-limit: never cut; the count from 250, past 300 Add is off and the line says by how much
-            sh.belfry.app.ui.kit.TodoTextField(title, { title = it; error = null }, Modifier.fillMaxWidth().testTag("conv-todo-title"), placeholder = ConvTodoText.TITLE_HINT, maxLines = 4)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                sh.belfry.app.ui.kit.TodoTextField(title, { title = it; error = null }, Modifier.weight(1f).testTag("conv-todo-title"), placeholder = ConvTodoText.TITLE_HINT, maxLines = 4)
+                // CH-111: pictures and files on the to-do itself
+                AddFilesButton(files, enabled = !busy.busy, tag = "conv-todo-files-add")
+            }
+            PickedFilesList(files, enabled = !busy.busy)
             error?.let { Text(it, color = c.danger, fontSize = 13.sp) }
             Spacer(Modifier.size(16.dp))
             Text(ConvTodoText.WHO.uppercase(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.muted)
@@ -380,9 +386,10 @@ fun NewConvTodoSheet(conv: String, people: List<String>, initialWho: String? = n
             BusyButton(
                 if (busy.busy) ConvTodoText.ADDING else "Add",
                 onClick = {
-                    if (title.isBlank()) { error = "Give it a title."; return@BusyButton }
+                    if (title.isBlank() && files.files.isEmpty()) { error = "Give it a title."; return@BusyButton }
                     try {
-                        session.addConvTodo(conv, title, who)
+                        session.addConvTodo(conv, title, who, files = files.files.toList())
+                        files.clear()
                         onClose()
                     } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
                         error = e.message ?: "The to-do could not be saved. Try again."
@@ -515,6 +522,9 @@ private fun ConvTodoBody(conv: String, t: ConvTodo, people: List<String>, agent:
     val doneBusy = rememberBusy()
     val delBusy = rememberBusy()
     val sendBusy = rememberBusy()
+    val files = remember(t.id) { PickedFiles() }
+    val chat = sh.belfry.app.ui.chat.rememberChatState("conv-todo:" + t.id)
+    chat.viewer?.let { v -> sh.belfry.app.ui.chat.ImageViewer(v) { chat.viewer = null } }
     Column(Modifier.fillMaxWidth().testTag("conv-todo-screen")) {
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             ConvTodoRingView(ConvTodoText.ring(t), 26.dp)
@@ -524,6 +534,8 @@ private fun ConvTodoBody(conv: String, t: ConvTodo, people: List<String>, agent:
                 Text(ConvTodoText.lineWithDue(t, ConvTodoText.line(t, world.me, agent, { world.shortName(it) }) { ChatFormat.time(world, it) }, world.ctx.zone, session.now()), fontSize = 13.sp, color = c.muted)
             }
         }
+        // CH-111: the to-do's own pictures and files
+        if (t.media.isNotEmpty()) Column(Modifier.fillMaxWidth().testTag("conv-todo-media")) { sh.belfry.app.ui.chat.MediaList(t.media, chat) }
         error?.let { Text(it, color = c.danger, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp)) }
         ActionGroup {
             ActionRow(
@@ -542,17 +554,20 @@ private fun ConvTodoBody(conv: String, t: ConvTodo, people: List<String>, agent:
         }
         for (cm in t.comments) Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
             Text(world.shortName(cm.author) + " · " + ChatFormat.time(world, cm.at), fontSize = 12.sp, color = c.muted)
-            Text(cm.text, fontSize = 15.sp, color = c.text)
+            if (cm.text.isNotEmpty()) Text(cm.text, fontSize = 15.sp, color = c.text)
+            if (cm.media.isNotEmpty()) sh.belfry.app.ui.chat.MediaList(cm.media, chat)
         }
+        PickedFilesList(files, enabled = !sendBusy.busy)
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            AddFilesButton(files, enabled = !sendBusy.busy, tag = "conv-todo-comment-files")
             BelfryTextField(
                 comment, { comment = it }, Modifier.weight(1f).testTag("conv-todo-comment"), placeholder = ConvTodoText.COMMENT_HINT, enabled = !sendBusy.busy, singleLine = false, maxLines = 4,
                 error = sh.belfry.core.model.TextLimit.COMMENT.error(comment), counter = sh.belfry.core.model.TextLimit.COMMENT.counter(comment),
             )
             Spacer(Modifier.width(8.dp))
             BusyButton("Send", onClick = {
-                if (comment.isNotBlank()) { session.commentConvTodo(conv, t.id, comment); comment = "" }
-            }, small = true, enabled = comment.isNotBlank() && sh.belfry.core.model.TextLimit.COMMENT.error(comment) == null, busy = sendBusy, onError = { error = it.message }, modifier = Modifier.testTag("conv-todo-comment-send"))
+                if (comment.isNotBlank() || files.files.isNotEmpty()) { session.commentConvTodo(conv, t.id, comment, files.files.toList()); comment = ""; files.clear() }
+            }, small = true, enabled = (comment.isNotBlank() || files.files.isNotEmpty()) && sh.belfry.core.model.TextLimit.COMMENT.error(comment) == null, busy = sendBusy, onError = { error = it.message }, modifier = Modifier.testTag("conv-todo-comment-send"))
         }
         Spacer(Modifier.size(12.dp))
     }
