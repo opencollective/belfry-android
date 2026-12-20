@@ -394,6 +394,12 @@ private fun TodoItself(groupId: String, t: Task, level: TodoLevel, onLevel: (Tod
                 fontSize = 15.sp, maxLines = if (full) Int.MAX_VALUE else 2,
             )
         }
+        // CH-111: the to-do's own pictures and files (its 2100's imeta), as a message's
+        if (t.media.isNotEmpty()) Column(body.testTag("todo-media")) {
+            val chat = sh.belfry.app.ui.chat.rememberChatState("todo-media:" + t.id)
+            sh.belfry.app.ui.chat.MediaList(t.media, chat)
+            chat.viewer?.let { v -> sh.belfry.app.ui.chat.ImageViewer(v) { chat.viewer = null } }
+        }
         if (!full) {
             Text(
                 "More", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.text, textDecoration = TextDecoration.Underline,

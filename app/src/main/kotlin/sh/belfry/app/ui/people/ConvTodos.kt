@@ -179,6 +179,11 @@ private fun ConvTodoRow(t: ConvTodo, agent: Boolean, face: Boolean = false, line
                 }
             }, fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        // CH-111: the first picture on the to-do itself (the web's row); other files say nothing here
+        t.media.firstOrNull { it.mime.startsWith("image/") }?.let {
+            Spacer(Modifier.width(8.dp))
+            sh.belfry.app.ui.chat.MediaThumb(it, 36.dp, Modifier.testTag("conv-todo-thumb-" + t.id))
+        }
         if (face) {
             Spacer(Modifier.width(8.dp))
             val who = t.assignee

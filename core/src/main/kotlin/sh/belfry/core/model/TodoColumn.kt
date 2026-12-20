@@ -19,6 +19,7 @@ object TodoColumn {
         id = t.id, title = t.title, author = t.author, at = t.at, done = t.done, assignee = t.assignee,
         comments = t.comments.map { ConvComment(it.author, it.text, it.at) }, due = t.due,
         history = t.history.filter { it.what != "created" }.map { ConvTodoStep(it.who, it.what, it.at) }, doneAt = t.doneAt,
+        media = t.media,
     )
 
     /** "#garden · 8 people with to-dos" (todo-column/many). */

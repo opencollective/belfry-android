@@ -23,6 +23,8 @@ data class ConvTodo(
     val history: List<ConvTodoStep> = emptyList(),
     /** When it was last marked done (while done). */
     val doneAt: Long? = null,
+    /** Its own pictures and files (CH-111): a row shows the first picture, the open to-do all of them. */
+    val media: List<Media> = emptyList(),
 ) {
     /**
      * "On it" (the boards' orange ring) since when: open, someone has it, and that person's last claim / working / idle is

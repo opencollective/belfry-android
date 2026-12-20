@@ -417,6 +417,8 @@ data class Task(
     val doneAt: Long? = null,
     /** Its own description (one shape: `["description", Markdown ≤ 2000]` on the 2100 or its author's newest 1010), else null. */
     val description: String? = null,
+    /** Its own pictures and files: the 2100's `imeta` (CH-101 / CH-111), sealed in a private group. */
+    val media: List<Media> = emptyList(),
 ) {
     /**
      * Being worked on right now: the assignee's heartbeat is under 5 minutes old (agents send one

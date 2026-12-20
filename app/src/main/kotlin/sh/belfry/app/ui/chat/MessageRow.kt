@@ -367,6 +367,27 @@ fun MediaList(media: List<Media>, chat: ChatState, edge: androidx.compose.ui.uni
     for (x in media) if (x !in pics) MediaView(x, session, chat, failedPicture = failed[x.url] == true)
 }
 
+/**
+ * A small square of a picture (a to-do's row, CH-111: the first picture on the to-do itself, as the web's 36 px): a private
+ * group's sealed one decrypted on the device, one still on this device, or from the network. Decorative: the row says the rest.
+ */
+@Composable
+fun MediaThumb(media: Media, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+    val session = LocalSession.current
+    var failed by remember(media.url) { mutableStateOf(false) }
+    val image: ImageBitmap? = if (media.sealed != null) rememberSealedImage(media, session) { failed = true }
+        else rememberLocalImage(media.url) { if (media.url.startsWith(Session.LOCAL_BLOB)) session.localBlob(media.url) else null }
+    val c = Belfry.colors
+    Box(modifier.size(size).clip(RoundedCornerShape(8.dp)).background(c.surface2), contentAlignment = Alignment.Center) {
+        when {
+            image != null -> Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            media.sealed == null && !failed && LocalNetworkImages.current && media.url.startsWith("https://") ->
+                AsyncImage(model = media.url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), onError = { failed = true })
+            else -> Icon(BelfryIcons.Image, null, tint = c.muted, modifier = Modifier.size(size / 2))
+        }
+    }
+}
+
 /** One picture in its box, drawn whole (never cropped); a tap opens it full size. */
 @Composable
 private fun RowPicture(media: Media, session: Session, chat: ChatState, urls: List<String>, box: Modifier, onRatio: (Float) -> Unit, onFailed: () -> Unit) {
