@@ -4,7 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-/** MSG-111: the cases of iOS `testAuthorFold` (5e09da1, 5238c95), and the long-before rule. */
+/** MSG-111: the cases of iOS `testAuthorFold` (5e09da1, 5238c95); on Android a long text before the line folds too. */
 class AuthorFoldTest {
     @Test fun theLine() {
         assertNull(AuthorFold.split("One line"))
@@ -23,12 +23,12 @@ class AuthorFoldTest {
         assertEquals("Home page\nAbout\nContact", s?.after)
     }
 
-    @Test fun notWhenWhatIsBeforeIsLong() {
+    @Test fun aLongTextBeforeTheLineFoldsToo() {
         val long = "x".repeat(601)
-        assertNull(AuthorFold.of("$long\n---\nrest"))
-        assertNull(AuthorFold.of((1..14).joinToString("\n") { "line $it" } + "\n---\nrest"))
-        assertEquals("rest", AuthorFold.of((1..13).joinToString("\n") { "line $it" } + "\n---\nrest")?.after)
-        assertEquals(long + "\n---\nrest", AuthorFold.shown("$long\n---\nrest"))
+        assertEquals(long, AuthorFold.of("$long\n---\nrest")?.before)
+        assertEquals("rest", AuthorFold.of((1..14).joinToString("\n") { "line $it" } + "\n---\nrest")?.after)
+        assertEquals(long, AuthorFold.shown("$long\n---\nrest"))
         assertEquals("Top", AuthorFold.shown("Top\n---\nrest"))
+        assertEquals("No line", AuthorFold.shown("No line"))
     }
 }

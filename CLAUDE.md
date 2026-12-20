@@ -905,7 +905,7 @@ minSdk 26, JDK 17.
   `ConvTodoText.summary` ("8 open · 3 of 11 done today") under it, no ring total; on the channel's screen that is the top bar
   (`rememberChannelTodos`), pulled down in a conversation the column's own two lines.
 
-- MSG-111 (SPEC 19.95): a message folds at its author's `---` line: `AuthorFold.of` (core), `AuthorFoldText` around the text
+- MSG-111 (SPEC 19.95): a message folds at its author's `---` line, at any length (no iOS "long before" exception): `AuthorFold.of` (core), `AuthorFoldText` around the text
   and `AuthorFoldButton` after the pictures (MessageRow, conversation bubbles but not e-mails); open state shared in
   `AuthorFolds`. A message link's box excerpts `AuthorFold.shown`. Pictures `AuthorFoldShotsTest`.
 - To-dos CH-110…113 (the lead 2026-12-20, To-dos column canvas; branch todos-list): the column opens on Nobody (always the
