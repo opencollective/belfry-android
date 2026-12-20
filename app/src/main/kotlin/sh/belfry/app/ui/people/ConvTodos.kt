@@ -334,7 +334,9 @@ fun NewConvTodoSheet(conv: String, people: List<String>, initialWho: String? = n
     val busy = rememberBusy()
     BelfrySheet(onDismiss = { if (!busy.busy) onClose() }, title = ConvTodoText.NEW, modifier = Modifier.testTag("conv-todo-new")) {
         Column(Modifier.padding(horizontal = 16.dp)) {
-            BelfryTextField(title, { title = it; error = null }, Modifier.fillMaxWidth().testTag("conv-todo-title"), placeholder = ConvTodoText.TITLE_HINT, error = error, enabled = !busy.busy)
+            // todos/new-todo-limit: never cut; the count from 250, past 300 Add is off and the line says by how much
+            sh.belfry.app.ui.kit.TodoTextField(title, { title = it; error = null }, Modifier.fillMaxWidth().testTag("conv-todo-title"), placeholder = ConvTodoText.TITLE_HINT, maxLines = 4)
+            error?.let { Text(it, color = c.danger, fontSize = 13.sp) }
             Spacer(Modifier.size(16.dp))
             Text(ConvTodoText.WHO.uppercase(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.muted)
             Spacer(Modifier.size(8.dp))
@@ -363,7 +365,7 @@ fun NewConvTodoSheet(conv: String, people: List<String>, initialWho: String? = n
                         error = e.message ?: "The to-do could not be saved. Try again."
                     }
                 },
-                modifier = Modifier.fillMaxWidth().testTag("conv-todo-add"), busy = busy,
+                modifier = Modifier.fillMaxWidth().testTag("conv-todo-add"), busy = busy, enabled = sh.belfry.core.model.TodoLimit.fits(title) || title.isBlank(),
             )
             Spacer(Modifier.size(16.dp))
         }
@@ -448,11 +450,14 @@ private fun ConvTodoBody(conv: String, t: ConvTodo, people: List<String>, agent:
             Text(cm.text, fontSize = 15.sp, color = c.text)
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            BelfryTextField(comment, { comment = it }, Modifier.weight(1f).testTag("conv-todo-comment"), placeholder = ConvTodoText.COMMENT_HINT, enabled = !sendBusy.busy)
+            BelfryTextField(
+                comment, { comment = it }, Modifier.weight(1f).testTag("conv-todo-comment"), placeholder = ConvTodoText.COMMENT_HINT, enabled = !sendBusy.busy, singleLine = false, maxLines = 4,
+                error = sh.belfry.core.model.TextLimit.COMMENT.error(comment), counter = sh.belfry.core.model.TextLimit.COMMENT.counter(comment),
+            )
             Spacer(Modifier.width(8.dp))
             BusyButton("Send", onClick = {
                 if (comment.isNotBlank()) { session.commentConvTodo(conv, t.id, comment); comment = "" }
-            }, small = true, enabled = comment.isNotBlank(), busy = sendBusy, onError = { error = it.message }, modifier = Modifier.testTag("conv-todo-comment-send"))
+            }, small = true, enabled = comment.isNotBlank() && sh.belfry.core.model.TextLimit.COMMENT.error(comment) == null, busy = sendBusy, onError = { error = it.message }, modifier = Modifier.testTag("conv-todo-comment-send"))
         }
         Spacer(Modifier.size(12.dp))
     }

@@ -20,6 +20,18 @@ class TodoLimitTest {
         assertEquals("4 characters too long. A to-do holds 300; put the rest in a comment on it.", TodoLimit.error("x".repeat(304)))
     }
 
+    /** The composer's limit (todo-column/add-count, -add-too-long; the web's TodoComposer at chat 90d1198): a comment holds 2000. */
+    @Test fun theComposersLimits() {
+        assertNull(TextLimit.TODO.counter("x".repeat(249)))
+        assertEquals("250 of 300", TextLimit.TODO.counter("x".repeat(250)))
+        assertEquals("4 characters too long. A to-do holds 300; put the rest in a comment on it.", TextLimit.TODO.error("x".repeat(304)))
+        assertNull(TextLimit.COMMENT.counter("x".repeat(1949)))
+        assertEquals("1950 of 2000", TextLimit.COMMENT.counter("x".repeat(1950)))
+        assertNull(TextLimit.COMMENT.error("x".repeat(2000)))
+        assertEquals("1 character too long. A comment holds 2000.", TextLimit.COMMENT.error("x".repeat(2001)))
+        assertEquals(0, TextLimit.COMMENT.over("  " + "x".repeat(2000) + " "))
+    }
+
     @Test fun spacesAroundDontCountAndEmptyNeverFits() {
         assertFalse(TodoLimit.fits("   "))
         assertTrue(TodoLimit.fits("  " + "x".repeat(300) + "  "))

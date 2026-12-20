@@ -118,8 +118,12 @@ fun ChannelTodos(groupId: String, modifier: Modifier = Modifier, canAdd: Boolean
                 modifier = Modifier.testTag("todo-column-composer"),
                 onPlus = { plusOpen = true },
                 groupId = groupId,
+                limit = sh.belfry.core.model.TextLimit.TODO,
             )
-            if (plusOpen) sh.belfry.app.ui.chat.FilesPlusSheet(composer, onClose = { plusOpen = false }) { text, file, picked -> add(text, listOf(file), picked) }
+            if (plusOpen) sh.belfry.app.ui.chat.FilesPlusSheet(composer, onClose = { plusOpen = false }) { text, file, picked ->
+                sh.belfry.core.model.TextLimit.TODO.error(text)?.let { throw sh.belfry.core.engine.ActionException("too_long", it) }
+                add(text, listOf(file), picked)
+            }
         }
     }
 }

@@ -58,6 +58,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -207,6 +209,8 @@ fun Composer(
     linkPreview: sh.belfry.core.preview.PreviewMode? = null,
     /** The # picker where there is no [groupId] (a private conversation: the channel as `nostr:naddr` in the text, UI-84). */
     channels: Boolean = false,
+    /** A to-do or a comment on one: never cut; the count from MAX − 50, past MAX Send is off and a line says by how much. */
+    limit: sh.belfry.core.model.TextLimit? = null,
 ) {
     val c = Belfry.colors
     val typingSession = LocalSession.current
@@ -290,7 +294,8 @@ fun Composer(
     val chans = if (chanQuery != null) world.channelCandidates(chanQuery) else emptyList()
     // people mentioned in the draft who cannot see this channel: said before sending, with Invite
     val outside = if (here != null) state.picked.filter { (name, pk) -> v.text.contains("@$name") && !world.inChannel(here, pk) } else emptyList()
-    val canSend = (v.text.isNotBlank() || state.photos.isNotEmpty()) && state.loadingPhotos == 0
+    val overLimit = limit?.error(v.text)
+    val canSend = (v.text.isNotBlank() || state.photos.isNotEmpty()) && state.loadingPhotos == 0 && overLimit == null
 
     Column(modifier.fillMaxWidth()) {
         if (query != null && candidates.isNotEmpty()) {
@@ -403,6 +408,18 @@ fun Composer(
                     onError = { state.error = (it as? ActionException)?.message ?: "Not saved on this phone. Try again." },
                 )
             }
+        }
+        if (limit != null) {
+            val count = limit.counter(v.text)
+            if (overLimit != null) Text(
+                overLimit, fontSize = 12.sp, color = c.danger,
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 6.dp).testTag("composer-limit")
+                    .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Assertive },
+            ) else if (count != null) Text(
+                count, fontSize = 12.sp, color = c.muted, textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 6.dp).testTag("composer-count")
+                    .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+            )
         }
     }
 }

@@ -550,9 +550,11 @@ private fun TodoComposer(groupId: String, t: Task) {
             onPlus = { plusOpen = true },
             groupId = groupId,
             draftKey = sh.belfry.core.model.ComposerDraft.todo(t.id),
+            limit = sh.belfry.core.model.TextLimit.COMMENT,
         )
     }
     if (plusOpen) sh.belfry.app.ui.chat.FilesPlusSheet(composer, onClose = { plusOpen = false }) { text, file, picked ->
+        sh.belfry.core.model.TextLimit.COMMENT.error(text)?.let { throw sh.belfry.core.engine.ActionException("too_long", it) }
         session.commentTask(groupId, t.id, text, listOf(file), picked)
     }
 }

@@ -87,6 +87,29 @@ object TodoLimit {
         val lead = text.length - text.trimStart { it.isWhitespace() || it == '\uFEFF' || it == '\u00A0' }.length
         return lead + MAX
     }
+
+    /** A comment on a to-do holds 2000 the same way (the web's TodoComposer, chat 90d1198). */
+    const val COMMENT_MAX = 2000
+}
+
+/**
+ * What the composer holds when it writes a to-do or a comment on one (todo-column/add-count, -add-too-long; the web's
+ * TodoComposer at chat 90d1198): never cut; "n of MAX" from MAX − 50, past MAX Send is off and a line says by how much.
+ */
+enum class TextLimit(val max: Int) {
+    TODO(TodoLimit.MAX), COMMENT(TodoLimit.COMMENT_MAX);
+
+    fun count(text: String): Int = TodoLimit.count(text)
+    fun over(text: String): Int = (count(text) - max).coerceAtLeast(0)
+    /** "268 of 300" from MAX − 50 up to MAX; null below or over. */
+    fun counter(text: String): String? = count(text).let { if (it in (max - (TodoLimit.MAX - TodoLimit.NEAR))..max) "$it of $max" else null }
+    /** Past MAX: the line under the field. */
+    fun error(text: String): String? {
+        val over = over(text)
+        if (over == 0) return null
+        val n = if (over == 1) "1 character" else "$over characters"
+        return "$n too long. " + if (this == TODO) "A to-do holds $max; put the rest in a comment on it." else "A comment holds $max."
+    }
 }
 
 /** What a to-do's mark on its message reads. */

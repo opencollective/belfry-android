@@ -1,5 +1,7 @@
 package sh.belfry.app
 
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -57,5 +59,18 @@ class TodoColumnTest : DemoShots() {
         compose.onNode(field).performTextInput("Oil the hinges")
         compose.onNodeWithTag("composer-send").performClick()
         compose.waitUntil(10_000) { world.tasks(Demo.GARDEN).any { it.title == "Oil the hinges" && it.assignee == tomas } }
+    }
+
+    /** todo-column/add-count, -add-too-long: never cut; the count from 250, past 300 Send is off and the line says by how much. */
+    @Test fun theComposerHolds300() {
+        compose.setContent { BelfryTheme { InDemo { ChannelPlaceScreen(Demo.GARDEN, ChannelPlaceKey.TODOS) } } }
+        val field = hasSetTextAction() and hasAnyAncestor(hasTestTag("todo-column-composer"))
+        compose.onNode(field).performTextInput("x".repeat(260))
+        compose.onNodeWithTag("composer-count").assertExists()
+        shows("260 of 300")
+        compose.onNode(field).performTextInput("y".repeat(44))
+        shows("4 characters too long. A to-do holds 300; put the rest in a comment on it.")
+        compose.onNodeWithTag("composer-send").assertIsNotEnabled()
+        compose.onNode(field).assertTextContains("y".repeat(44), substring = true)
     }
 }
