@@ -915,8 +915,11 @@ minSdk 26, JDK 17.
   Recently, Everyone in <place>); the same choices as accessibility actions. A channel to-do's top bar is who is on it
   (`WhoBar`; dashed face for nobody; "Working on it · Garden crew") and a tap opens `TodoWhoSheet` (`core/model/TodoWho.kt`:
   Assign to me · Give to someone…; on me Start / Stop working on it · Mark as done · Give to someone… · Put it back to Nobody).
-  A conversation's to-do has the same bar (`ConvWhoBar`, `ConvWhoSheet`; `Session.setConvTodoWorking`). Not built yet: the open to-do as one feed with Add files, files on a
-  conversation to-do. Tests `TodoSwipeTest`, `TodoWhoTest` (core), `TodoColumnTest`, `TodoAssignTest` (app), pictures
+  A conversation's to-do has the same bar (`ConvWhoBar`, `ConvWhoSheet`; `Session.setConvTodoWorking`). **The open to-do is ONE feed** (Xavier
+  2026-12-20; board phone-todo, iOS 25cb5e2): a channel's `TodoConversation` (done too: no separate timeline / Discussion), a
+  conversation's `core/model/ConvTodoFeed` (steps with the channel's words, comments; ties keep arrival order) with no big
+  buttons: the ring is the tick, ⋯ Delete for its author, the comment box at the foot. "Add a picture or a file" ("Add" before
+  its files, `AddToTodoRow`) opens the comment box's picker: what is added goes as a comment. Tests `TodoSwipeTest`, `TodoWhoTest` (core), `TodoColumnTest`, `TodoAssignTest` (app), pictures
   `TodoColumnShotsTest`.
 
 ## UI rules (the owner's, not negotiable)

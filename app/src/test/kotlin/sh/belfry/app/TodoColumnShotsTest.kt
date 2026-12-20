@@ -41,4 +41,21 @@ class TodoColumnShotsTest : DemoShots() {
     @Test fun whoMine() = demoScreenShot("todo-column-who-mine", act = { compose.onNodeWithTag("todo-onit").performClick() }) {
         sh.belfry.app.ui.info.TodoScreen(Demo.GARDEN, mine().id)
     }
+
+    /** CH-113, phone-todo: the channel's to-do open whole, "Add a picture or a file", then one feed. */
+    @Test fun feed() = demoScreenShot("todo-column-feed") {
+        sh.belfry.app.ui.info.TodoScreen(Demo.GARDEN, door().id, startLevel = sh.belfry.app.ui.info.TodoLevel.Full)
+    }
+
+    /** CH-113, phone-todo: a conversation's to-do, its steps and comments by time; no big buttons. */
+    @Test fun convFeed() {
+        val conv = "n:" + Demo.lena.pubkey
+        val id = kotlinx.coroutines.runBlocking { session.addConvTodo(conv, "Book the hall") }
+        settle()
+        kotlinx.coroutines.runBlocking { session.assignConvTodo(conv, id, session.me) }
+        settle()
+        kotlinx.coroutines.runBlocking { session.commentConvTodo(conv, id, "Booked for Saturday at 10.", emptyList()) }
+        settle()
+        demoScreenShot("todo-column-conv-feed") { sh.belfry.app.ui.people.ConvTodoScreen(conv, id) }
+    }
 }
