@@ -810,6 +810,10 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     private val sealedRumors = LinkedHashMap<String, Event>()
     /** Personal to-dos (CH-102): the 2100 / 2101 / 2103 rumors of Notes to myself, by id, kept across restarts. */
     private val todoRumors = LinkedHashMap<String, Event>()
+    /** Outbox items (local ids) whose rumor is made: their pending rows are gone. */
+    private val replacedTodoItems: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+    /** Whether the outbox may hold a pending to-do with files (true at start: one may be left from before); read only then. */
+    @Volatile private var pendingTodosMaybe = true
 
     private class Held(val rumor: Event, val to: List<String>, val self: Boolean, val conv: String)
 
@@ -1336,9 +1340,11 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val me = host.me
         // CH-111 / UI-72: a to-do or comment with files shows at once, from its outbox item (its local id, the files from
         // this device), until the rumor made at its turn replaces it
-        val pending = try { host.outbox() } catch (e: Exception) { emptyList() }.mapNotNull { o ->
+        val box = if (!pendingTodosMaybe) emptyList() else try { host.outbox() } catch (e: Exception) { null }
+        val pending = box.orEmpty().mapNotNull { o ->
             if (o.localId in replacedTodoItems) null else sh.belfry.core.model.ConvTodoFiles.pendingRumor(o, me)
         }
+        if (box != null) pendingTodosMaybe = pending.isNotEmpty() // not readable yet (being made): asked again next time
         val pendingIds = pending.mapTo(HashSet()) { it.second.id }
         val by = (todoRumors.values.filter { !sh.belfry.core.model.PersonalTodos.keeps(it, me) }.map { todoConv(it) to it } + pending)
             .groupBy({ it.first }, { it.second })
@@ -1348,11 +1354,9 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         }.toMap()
     }
 
-    /** Outbox items (local ids) whose rumor is made: their pending rows are gone. */
-    private val replacedTodoItems: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
 
     /** The outbox changed for a to-do with files (queued, discarded): its pending row comes or goes. */
-    fun pendingTodosChanged() = publish(save = false)
+    fun pendingTodosChanged() { pendingTodosMaybe = true; publish(save = false) }
 
     /**
      * CH-102 (the lead's condition, 2026-12-15): the copies an older build already read and marked seen (`dm-seen`) are
