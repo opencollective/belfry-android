@@ -87,13 +87,37 @@ class ConvTodosTest : DemoShots() {
         val id = runBlocking { session.addConvTodo(conv, "Print the poster") }
         settle()
         compose.setContent { BelfryTheme { InDemo { ConvTodoScreen(conv, id) } } }
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("conv-todo-assign").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("conv-todo-assign").performClick()
-        compose.onNodeWithTag("conv-assign-" + session.me.take(8)).performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("conv-todo-onit").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("conv-todo-onit").performClick()
+        compose.onNodeWithTag("conv-who-to_me").performClick()
         compose.waitUntil(10_000) { settle(); dms().convTodos[conv]!!.single().assignee == session.me }
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("conv-assign-sheet").fetchSemanticsNodes().isEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("conv-who-sheet").fetchSemanticsNodes().isEmpty() }
+        // the ring is the tick
         compose.onNodeWithTag("conv-todo-done").performClick()
         compose.waitUntil(10_000) { settle(); dms().convTodos[conv]!!.single().done }
+        // CH-113: one feed, the steps by time
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("conv-todo-step-done").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("conv-todo-step-made").assertExists()
+        compose.onNodeWithTag("conv-todo-step-claim").assertExists()
+    }
+
+    /** CH-113: a comment sits among the steps by time; ⋯ Delete on my own to-do. */
+    @Test fun oneFeedAndDelete() {
+        val id = runBlocking { session.addConvTodo(conv, "Water the plants") }
+        settle()
+        runBlocking { session.commentConvTodo(conv, id, "Twice a week", emptyList()) }
+        settle()
+        runBlocking { session.setConvTodoDone(conv, id, true) }
+        settle()
+        compose.setContent { BelfryTheme { InDemo { ConvTodoScreen(conv, id) } } }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("conv-todo-step-done").fetchSemanticsNodes().isNotEmpty() }
+        // all in the one feed (their order by time: core ConvTodoFeedTest; here they may share a second)
+        for (tag in listOf("conv-todo-step-made", "conv-todo-comment-row", "conv-todo-step-done"))
+            compose.onNode(hasTestTag(tag) and hasAnyAncestor(hasTestTag("conv-todo-feed")), useUnmergedTree = true).assertExists()
+        shows("Twice a week")
+        compose.onNodeWithTag("conv-todo-overflow").performClick()
+        compose.onNodeWithTag("conv-todo-delete").performClick()
+        compose.waitUntil(10_000) { settle(); dms().convTodos[conv].orEmpty().none { it.id == id } }
     }
 
     /** CH-113: who is on it is the top bar; its choices assign to me, then (mine) start working and put it back to Nobody. */

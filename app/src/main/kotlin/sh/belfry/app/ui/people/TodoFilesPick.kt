@@ -2,7 +2,15 @@ package sh.belfry.app.ui.people
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,6 +49,34 @@ class PickedFiles {
 /** The ＋ that picks files (the system's document picker: pictures, documents, videos), at most [ConvTodoFiles.MAX]. */
 @Composable
 fun AddFilesButton(picked: PickedFiles, enabled: Boolean = true, tag: String = "todo-files-add") {
+    val pick = rememberFilesPicker(picked)
+    IconButton(onClick = pick, enabled = enabled && !picked.reading.value, modifier = Modifier.testTag(tag)) {
+        if (picked.reading.value) sh.belfry.app.ui.kit.Spinner(size = 16.dp)
+        else Icon(BelfryIcons.Plus, "Add pictures or files", tint = Belfry.colors.text)
+    }
+}
+
+/**
+ * Add to an open to-do (CH-111, boards todo-column/phone-todo, -todo-no-files): "Add a picture or a file" when it has
+ * none, else "Add" before its files. What is added goes as a comment ("added 3 pictures and a file").
+ */
+@Composable
+fun AddToTodoRow(hasFiles: Boolean, enabled: Boolean = true, tag: String, onAdd: () -> Unit) {
+    val c = Belfry.colors
+    Row(
+        Modifier.padding(vertical = 4.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, c.line, RoundedCornerShape(8.dp))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onAdd).heightIn(min = 44.dp).padding(horizontal = 12.dp, vertical = 8.dp).testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(BelfryIcons.Plus, null, tint = c.text, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(if (hasFiles) "Add" else "Add a picture or a file", fontSize = 14.sp, color = c.text)
+    }
+}
+
+/** The system's document picker into [picked]; call the result to open it. */
+@Composable
+fun rememberFilesPicker(picked: PickedFiles): () -> Unit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -57,10 +93,7 @@ fun AddFilesButton(picked: PickedFiles, enabled: Boolean = true, tag: String = "
             } finally { picked.reading.value = false }
         }
     }
-    IconButton(onClick = { pick.launch(arrayOf("*/*")) }, enabled = enabled && !picked.reading.value, modifier = Modifier.testTag(tag)) {
-        if (picked.reading.value) sh.belfry.app.ui.kit.Spinner(size = 16.dp)
-        else Icon(BelfryIcons.Plus, "Add pictures or files", tint = Belfry.colors.text)
-    }
+    return { if (!picked.reading.value) pick.launch(arrayOf("*/*")) }
 }
 
 /** The picked files, one line each with × to take it out. */

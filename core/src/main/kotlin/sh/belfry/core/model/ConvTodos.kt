@@ -393,3 +393,33 @@ object ConvTodoText {
         }
     }
 }
+
+/**
+ * CH-113 (Xavier 2026-12-20, board todo-column/phone-todo, iOS 25cb5e2): the open to-do is ONE feed, its steps (made,
+ * took, gave, done…) and its comments by time. The words are a channel to-do's (`todoLines`); heartbeats make no line.
+ */
+object ConvTodoFeed {
+    sealed interface Item { val at: Long; val key: String }
+    data class Step(val who: String, val what: String, val words: String, override val at: Long, override val key: String) : Item
+    data class Comment(val comment: ConvComment, override val key: String) : Item { override val at: Long get() = comment.at }
+
+    /** A step's words after the person's name; null when it makes no line (working / idle, delete). */
+    fun words(s: ConvTodoStep, me: String, name: (String) -> String): String? = when (s.what) {
+        "claim" -> "took it"
+        "unclaim" -> "let go of it"
+        "assign" -> s.to?.let { if (it == me) "gave it to you" else "gave it to ${name(it)}" }
+        "unassign" -> s.to?.let { if (it == me) "took you off it" else "took ${name(it)} off it" }
+        "done" -> "marked it done"
+        "undone" -> "reopened it"
+        else -> null
+    }
+
+    /** Oldest first: "made this to-do", then its steps and comments as they came (a tie keeps that order). */
+    fun of(t: ConvTodo, me: String, name: (String) -> String): List<Item> {
+        val out = ArrayList<Item>()
+        out.add(Step(t.author, "made", "made this to-do", t.at, "made"))
+        t.history.forEachIndexed { i, s -> words(s, me, name)?.let { out.add(Step(s.who, s.what, it, s.at, "s$i")) } }
+        t.comments.forEachIndexed { i, c -> out.add(Comment(c, c.id.ifEmpty { "c$i" })) }
+        return out.withIndex().sortedWith(compareBy<IndexedValue<Item>> { it.value.at }.thenBy { it.index }).map { it.value }
+    }
+}

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,6 +74,7 @@ import sh.belfry.app.ui.kit.rememberBusy
 import sh.belfry.app.ui.nav.LocalSession
 import sh.belfry.app.ui.nav.LocalWorld
 import sh.belfry.app.ui.theme.Belfry
+import sh.belfry.core.model.ConvComment
 import sh.belfry.core.model.ConvTodo
 import sh.belfry.core.model.ConvTodoRing
 import sh.belfry.core.model.ConvTodoText
@@ -450,15 +453,24 @@ fun ConvTodoScreen(conv: String, id: String) {
     // CH-113 (todo-column/todo-who): who is on it is the top bar; a tap opens the choices
     Column(Modifier.fillMaxSize().background(Belfry.colors.bg).imePadding()) {
         Row(
-            Modifier.fillMaxWidth().background(Belfry.colors.bg).windowInsetsPadding(WindowInsets.statusBars).heightIn(min = 56.dp).padding(start = 4.dp, end = 12.dp),
+            Modifier.fillMaxWidth().background(Belfry.colors.bg).windowInsetsPadding(WindowInsets.statusBars).heightIn(min = 56.dp).padding(start = 4.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             sh.belfry.app.ui.kit.BackButton { nav.back() }
             ConvWhoBar(t, Modifier.weight(1f)) { choosing = true }
+            if (!t.pending && t.author == world.me) ConvTodoOverflow(conv, t, onDeleted = { nav.back() })
         }
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp)) {
-            ConvTodoBody(conv, t, people, world.agentsOnly(people), onDeleted = { nav.back() })
+        // CH-113: ONE feed (its steps and comments by time) under the title; the comment box stays at the foot
+        val scroll = rememberScrollState()
+        // the comment box's files; "Add a picture or a file" on the to-do picks into them too
+        val files = remember(id) { PickedFiles() }
+        val addFiles = rememberFilesPicker(files)
+        var seen by remember(id) { mutableStateOf(t.comments.size) }
+        LaunchedEffect(t.comments.size) { if (t.comments.size > seen) scroll.animateScrollTo(scroll.maxValue); seen = t.comments.size }
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp)) {
+            ConvTodoBody(conv, t, world.agentsOnly(people), onDeleted = { nav.back() }, onAdd = addFiles)
         }
+        if (!t.pending) ConvTodoComposer(conv, t, files) else Spacer(Modifier.navigationBarsPadding())
     }
     if (choosing && !t.done && !t.pending) ConvWhoSheet(conv, t, onClose = { choosing = false })
 }
@@ -523,17 +535,13 @@ private fun ConvWhoSheet(conv: String, t: ConvTodo, onClose: () -> Unit) {
 }
 
 @Composable
-private fun ConvTodoBody(conv: String, t: ConvTodo, people: List<String>, agent: Boolean, onDeleted: () -> Unit) {
+private fun ConvTodoBody(conv: String, t: ConvTodo, agent: Boolean, onDeleted: () -> Unit, onAdd: () -> Unit) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val session = LocalSession.current
-    var assigning by remember(t.id) { mutableStateOf(false) }
     var error by remember(t.id) { mutableStateOf<String?>(null) }
-    var comment by remember(t.id) { mutableStateOf("") }
     val doneBusy = rememberBusy()
     val delBusy = rememberBusy()
-    val sendBusy = rememberBusy()
-    val files = remember(t.id) { PickedFiles() }
     val chat = sh.belfry.app.ui.chat.rememberChatState("conv-todo:" + t.id)
     chat.viewer?.let { v -> sh.belfry.app.ui.chat.ImageViewer(v) { chat.viewer = null } }
     if (t.pending) {
@@ -560,46 +568,111 @@ private fun ConvTodoBody(conv: String, t: ConvTodo, people: List<String>, agent:
     }
     Column(Modifier.fillMaxWidth().testTag("conv-todo-screen")) {
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            ConvTodoRingView(ConvTodoText.ring(t), 26.dp)
-            Spacer(Modifier.width(12.dp))
+            // the ring is the tick: tap to mark it done, or to reopen it (no big buttons, CH-113)
+            Box(
+                Modifier.clip(androidx.compose.foundation.shape.CircleShape)
+                    .clickable(enabled = !doneBusy.busy, role = Role.Checkbox, onClickLabel = if (t.done) ConvTodoText.REOPEN else ConvTodoText.MARK_DONE) {
+                        error = null
+                        doneBusy.run({ error = it.message }) { session.setConvTodoDone(conv, t.id, !t.done) }
+                    }
+                    .padding(6.dp).testTag("conv-todo-done"),
+                contentAlignment = Alignment.Center,
+            ) { if (doneBusy.busy) Spinner(size = 26.dp) else ConvTodoRingView(ConvTodoText.ring(t), 26.dp) }
+            Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text(t.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.text)
                 Text(ConvTodoText.lineWithDue(t, ConvTodoText.line(t, world.me, agent, { world.shortName(it) }) { ChatFormat.time(world, it) }, world.ctx.zone, session.now()), fontSize = 13.sp, color = c.muted)
             }
         }
-        // CH-111: the to-do's own pictures and files
+        // CH-111: the to-do's own pictures and files, "Add" first
+        AddToTodoRow(t.media.isNotEmpty(), tag = "conv-todo-add-files", onAdd = onAdd)
         if (t.media.isNotEmpty()) Column(Modifier.fillMaxWidth().testTag("conv-todo-media")) { sh.belfry.app.ui.chat.MediaList(t.media, chat) }
-        error?.let { Text(it, color = c.danger, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp)) }
-        ActionGroup {
-            ActionRow(
-                if (t.done) ConvTodoText.REOPEN else ConvTodoText.MARK_DONE, icon = BelfryIcons.Check, enabled = !doneBusy.busy,
-                trailing = if (doneBusy.busy) ({ Spinner(size = 16.dp) }) else null,
-                onClick = { doneBusy.run({ error = it.message }) { session.setConvTodoDone(conv, t.id, !t.done) } },
-                modifier = Modifier.testTag("conv-todo-done"),
-            )
-            if (!t.done) ActionRow(ConvTodoText.ASSIGN + "…", icon = BelfryIcons.Users, chevron = true, onClick = { assigning = true }, modifier = Modifier.testTag("conv-todo-assign"))
-            if (t.author == world.me) ActionRow(
-                ConvTodoText.DELETE, icon = BelfryIcons.Trash, danger = true, enabled = !delBusy.busy,
-                trailing = if (delBusy.busy) ({ Spinner(size = 16.dp) }) else null,
-                onClick = { delBusy.run({ error = it.message }) { session.deleteConvTodo(conv, t.id); onDeleted() } },
-                modifier = Modifier.testTag("conv-todo-delete"),
-            )
+        error?.let { Text(it, color = c.danger, fontSize = 13.sp) }
+        val feed = remember(t, world) { sh.belfry.core.model.ConvTodoFeed.of(t, world.me) { world.displayName(it) } }
+        var lastDay: java.time.LocalDate? = null
+        Column(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("conv-todo-feed")) {
+            for (item in feed) {
+                val d = world.dayOf(item.at)
+                if (d != lastDay) {
+                    lastDay = d
+                    Text(ChatFormat.day(world, item.at, session.now()), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.muted,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+                }
+                when (item) {
+                    is sh.belfry.core.model.ConvTodoFeed.Step -> ConvStepLine(item)
+                    is sh.belfry.core.model.ConvTodoFeed.Comment -> ConvCommentRow(item.comment, chat) { delBusy.run({ error = it.message }) { session.discard(item.comment.id) } }
+                }
+            }
         }
-        for (cm in t.comments) Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-            Text(world.shortName(cm.author) + " · " + ChatFormat.time(world, cm.at), fontSize = 12.sp, color = c.muted)
+    }
+}
+
+/** A step of the feed: its icon, the person's name and what they did, the time (as a channel to-do's quiet line). */
+@Composable
+private fun ConvStepLine(s: sh.belfry.core.model.ConvTodoFeed.Step) {
+    val c = Belfry.colors
+    val world = LocalWorld.current
+    val icon = when (s.what) { "done" -> BelfryIcons.Check; "undone" -> BelfryIcons.Retry; "made" -> BelfryIcons.Plus; else -> BelfryIcons.User }
+    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).semantics(mergeDescendants = true) {}.testTag("conv-todo-step-" + s.what), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = c.muted, modifier = Modifier.size(15.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(
+            buildAnnotatedString {
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = c.text)) { append(if (s.who == world.me) "You" else world.displayName(s.who)) }
+                append(" " + s.words)
+            },
+            fontSize = 14.sp, lineHeight = 19.sp, color = c.muted, modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(ChatFormat.time(world, s.at), fontSize = 12.sp, color = c.faint)
+    }
+}
+
+/** A comment of the feed: face, name and time, its words and files; one still in the outbox has the clock and Discard. */
+@Composable
+private fun ConvCommentRow(cm: ConvComment, chat: sh.belfry.app.ui.chat.ChatState, onDiscard: () -> Unit) {
+    val c = Belfry.colors
+    val world = LocalWorld.current
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("conv-todo-comment-row"), verticalAlignment = Alignment.Top) {
+        Avatar(cm.author, world.displayName(cm.author), size = 32.dp)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (cm.author == world.me) "You" else world.displayName(cm.author), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.text,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Spacer(Modifier.width(6.dp))
+                Text(ChatFormat.time(world, cm.at), fontSize = 12.sp, color = c.faint)
+            }
             if (cm.text.isNotEmpty()) Text(cm.text, fontSize = 15.sp, color = c.text)
-            if (cm.media.isNotEmpty()) sh.belfry.app.ui.chat.MediaList(cm.media, chat)
+            else if (cm.media.isNotEmpty()) {
+                val n = cm.media.size
+                Text(if (cm.media.all { it.isImage }) (if (n == 1) "added a picture" else "added $n pictures") else (if (n == 1) "added a file" else "added $n files"), fontSize = 14.sp, color = c.muted)
+            }
+            if (cm.media.isNotEmpty()) sh.belfry.app.ui.chat.MediaList(cm.media, chat, edge = 0.dp)
             if (cm.pending) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("conv-comment-pending")) {
                 Icon(BelfryIcons.Clock, null, tint = c.muted, modifier = Modifier.size(13.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(PENDING, fontSize = 12.sp, color = c.muted, modifier = Modifier.weight(1f))
                 Text("Discard", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.danger,
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button) { delBusy.run({ error = it.message }) { session.discard(cm.id) } }
-                        .padding(6.dp).testTag("conv-comment-discard"))
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button, onClick = onDiscard).padding(6.dp).testTag("conv-comment-discard"))
             }
         }
+    }
+}
+
+/** The comment box at the foot: + for files (CH-111), the words (2000 at most), Send. */
+@Composable
+private fun ConvTodoComposer(conv: String, t: ConvTodo, files: PickedFiles) {
+    val c = Belfry.colors
+    val session = LocalSession.current
+    var comment by remember(t.id) { mutableStateOf("") }
+    var error by remember(t.id) { mutableStateOf<String?>(null) }
+    val sendBusy = rememberBusy()
+    Column(Modifier.fillMaxWidth().background(c.bg).navigationBarsPadding()) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
         PickedFilesList(files, enabled = !sendBusy.busy)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        error?.let { Text(it, color = c.danger, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp)) }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             AddFilesButton(files, enabled = !sendBusy.busy, tag = "conv-todo-comment-files")
             BelfryTextField(
                 comment, { comment = it }, Modifier.weight(1f).testTag("conv-todo-comment"), placeholder = ConvTodoText.COMMENT_HINT, enabled = !sendBusy.busy, singleLine = false, maxLines = 4,
@@ -610,56 +683,30 @@ private fun ConvTodoBody(conv: String, t: ConvTodo, people: List<String>, agent:
                 if (comment.isNotBlank() || files.files.isNotEmpty()) { session.commentConvTodo(conv, t.id, comment, files.files.toList()); comment = ""; files.clear() }
             }, small = true, enabled = (comment.isNotBlank() || files.files.isNotEmpty()) && sh.belfry.core.model.TextLimit.COMMENT.error(comment) == null, busy = sendBusy, onError = { error = it.message }, modifier = Modifier.testTag("conv-todo-comment-send"))
         }
-        Spacer(Modifier.size(12.dp))
     }
-    if (assigning) ConvAssignSheet(conv, t, people, onClose = { assigning = false })
 }
 
-/** Assign to (board dm-todos-assign): Me, each person ("On N to-dos here"), Nobody; ✓ on the current one; the picked row spins until sent. */
+/** ⋯ on its author's to-do: Delete. */
 @Composable
-fun ConvAssignSheet(conv: String, t: ConvTodo, people: List<String>, onClose: () -> Unit) {
+private fun ConvTodoOverflow(conv: String, t: ConvTodo, onDeleted: () -> Unit) {
     val c = Belfry.colors
-    val world = LocalWorld.current
     val session = LocalSession.current
-    val dms = sh.belfry.app.ui.nav.LocalDms.current
-    val onHere = dms.convTodos[conv].orEmpty().filter { !it.done }.mapNotNull { it.assignee }.groupingBy { it }.eachCount()
-    var picked by remember(t.id) { mutableStateOf<String?>(null) }
-    var error by remember(t.id) { mutableStateOf<String?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var open by remember { mutableStateOf(false) }
     val busy = rememberBusy()
-    fun pick(k: String?, key: String) {
-        picked = key
-        busy.run({ error = it.message; picked = null }) {
-            session.assignConvTodo(conv, t.id, k, from = if (k == null) t.assignee else null)
-            onClose()
+    Box {
+        androidx.compose.material3.IconButton(onClick = { open = true }, enabled = !busy.busy, modifier = Modifier.testTag("conv-todo-overflow")) {
+            if (busy.busy) Spinner(size = 18.dp) else Icon(BelfryIcons.More, contentDescription = "More", tint = c.text)
         }
-    }
-    BelfrySheet(onDismiss = { if (!busy.busy) onClose() }, title = ConvTodoText.ASSIGN, modifier = Modifier.testTag("conv-assign-sheet")) {
-        Text(t.title, fontSize = 14.sp, color = c.muted, modifier = Modifier.padding(horizontal = 16.dp))
-        error?.let { Text(it, color = c.danger, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp)) }
-        ActionGroup {
-            for (k in listOf(world.me) + people.filter { it != world.me }) {
-                val n = onHere[k] ?: 0
-                ActionRow(
-                    if (k == world.me) ConvTodoText.ME else world.displayName(k),
-                    onClick = { if (t.assignee != k) pick(k, k) }, enabled = !busy.busy,
-                    sub = if (k == world.me) world.displayName(k) else if (n > 0) ConvTodoText.onHere(n) else null,
-                    leading = { Avatar(k, world.displayName(k), size = 32.dp) },
-                    trailing = when {
-                        picked == k -> ({ Spinner(size = 16.dp, color = c.accent) })
-                        t.assignee == k -> ({ Icon(BelfryIcons.Check, null, tint = c.accent) })
-                        else -> null
-                    },
-                    modifier = Modifier.testTag("conv-assign-" + k.take(8)),
-                )
-            }
-            ActionRow(
-                ConvTodoText.NOBODY, onClick = { if (t.assignee != null) pick(null, "nobody") }, enabled = !busy.busy, sub = ConvTodoText.NOBODY_SUB,
-                trailing = when {
-                    picked == "nobody" -> ({ Spinner(size = 16.dp, color = c.accent) })
-                    t.assignee == null -> ({ Icon(BelfryIcons.Check, null, tint = c.accent) })
-                    else -> null
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = c.bg) {
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text(ConvTodoText.DELETE, color = c.danger) },
+                onClick = {
+                    open = false
+                    busy.run({ android.widget.Toast.makeText(context, it.message ?: ConvTodoText.DELETE, android.widget.Toast.LENGTH_SHORT).show() }) { session.deleteConvTodo(conv, t.id); onDeleted() }
                 },
-                modifier = Modifier.testTag("conv-assign-nobody"),
+                leadingIcon = { Icon(BelfryIcons.Trash, null, tint = c.danger) },
+                modifier = Modifier.testTag("conv-todo-delete"),
             )
         }
     }

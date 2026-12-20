@@ -120,7 +120,6 @@ import sh.belfry.core.model.TodoTimeline
 import sh.belfry.core.model.todoDoneBy
 import sh.belfry.core.model.TodoWho
 import androidx.compose.ui.draw.drawBehind
-import sh.belfry.core.model.todoTimelineLines
 
 // To-dos (tasklist.sh kinds 2100-2103, SPEC 19.40): every row in a list is the tick box (its own
 // tap target), the title and who is on it, and a chevron; the row opens the to-do's own screen,
@@ -269,6 +268,8 @@ fun TodoScreen(groupId: String, taskId: String, startLevel: TodoLevel? = null, s
     val t = world.tasks(groupId).firstOrNull { it.id == taskId }
     var picking by remember { mutableStateOf(false) }
     var dueSheet by remember { mutableStateOf(startDueSheet) }
+    // the + sheet of the comment box; "Add a picture or a file" on the to-do opens it too (CH-111)
+    var plusOpen by remember(taskId) { mutableStateOf(false) }
     // a done to-do opens whole (CH-87: the Done card, what we need, its timeline)
     var level by rememberSaveable(taskId) { mutableStateOf(startLevel ?: if (t != null && t.done) TodoLevel.Full else if (t != null && world.todoNeedsMe(t)) TodoLevel.Mid else TodoLevel.Tiny) }
     Column(Modifier.fillMaxSize().background(c.bg).testTag("todo-screen")) {
@@ -281,10 +282,10 @@ fun TodoScreen(groupId: String, taskId: String, startLevel: TodoLevel? = null, s
         TodoHeader(groupId, t, level, onLevel = { level = it }, onWho = { picking = true })
         // done: the Done card, nothing to reassign (CH-87); the rest of the to-do folds away
         if (t.done) DoneCard(t)
-        if (level != TodoLevel.Tiny) TodoItself(groupId, t, level, onLevel = { level = it }, onDue = { dueSheet = true })
+        if (level != TodoLevel.Tiny) TodoItself(groupId, t, level, onLevel = { level = it }, onDue = { dueSheet = true }, onAdd = { plusOpen = true })
         Hairline()
         TodoConversation(groupId, t, Modifier.weight(1f))
-        TodoComposer(groupId, t)
+        TodoComposer(groupId, t, plusOpen, onPlus = { plusOpen = it })
     }
     if (picking && t != null && !t.done) TodoWhoSheet(groupId, t, onDone = { picking = false })
     if (dueSheet && t != null) DueSheet(groupId, t, onDone = { dueSheet = false })
@@ -362,7 +363,7 @@ private fun todoRow(world: World, t: Task, now: Long): List<RowItem> {
 
 /** The to-do itself, above its conversation: due date, description (mid: two lines + More), the message it came from, its rows. */
 @Composable
-private fun TodoItself(groupId: String, t: Task, level: TodoLevel, onLevel: (TodoLevel) -> Unit, onDue: () -> Unit) {
+private fun TodoItself(groupId: String, t: Task, level: TodoLevel, onLevel: (TodoLevel) -> Unit, onDue: () -> Unit, onAdd: () -> Unit) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val nav = LocalNav.current
@@ -398,7 +399,8 @@ private fun TodoItself(groupId: String, t: Task, level: TodoLevel, onLevel: (Tod
                 fontSize = 15.sp, maxLines = if (full) Int.MAX_VALUE else 2,
             )
         }
-        // CH-111: the to-do's own pictures and files (its 2100's imeta), as a message's
+        // CH-111: the to-do's own pictures and files (its 2100's imeta), as a message's; "Add" first (a comment with files)
+        if (full || t.media.isNotEmpty()) Box(body) { sh.belfry.app.ui.people.AddToTodoRow(t.media.isNotEmpty(), tag = "todo-add-files", onAdd = onAdd) }
         if (t.media.isNotEmpty()) Column(body.testTag("todo-media")) {
             val chat = sh.belfry.app.ui.chat.rememberChatState("todo-media:" + t.id)
             sh.belfry.app.ui.chat.MediaList(t.media, chat)
@@ -413,7 +415,6 @@ private fun TodoItself(groupId: String, t: Task, level: TodoLevel, onLevel: (Tod
             )
             return@Column
         }
-        if (t.done) TodoTimelineList(groupId, t)
         val source = t.source
         if (source != null) {
             val from = world.todoSourceAuthor(groupId, t)
@@ -441,8 +442,8 @@ private fun TodoConversation(groupId: String, t: Task, modifier: Modifier) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val now by rememberNow()
-    // done: the timeline above says what happened; the discussion is its comments (CH-87)
-    val lines = remember(world, t.id, t.done, now / 3600) { world.todoLines(groupId, t.id, now).filter { !t.done || it.comment != null } }
+    // CH-113 (Xavier 2026-12-20): one feed, done or not: what happened and the comments, by time
+    val lines = remember(world, t.id, t.done, now / 3600) { world.todoLines(groupId, t.id, now) }
     // the rows: a day label before each new day, then the lines (a day label is a String, a line a TodoLine)
     val rows: List<Any> = remember(lines) {
         val out = ArrayList<Any>()
@@ -457,16 +458,13 @@ private fun TodoConversation(groupId: String, t: Task, modifier: Modifier) {
     val state = rememberLazyListState(initialFirstVisibleItemIndex = (rows.size - 1).coerceAtLeast(0))
     LaunchedEffect(rows.size) { if (rows.isNotEmpty()) state.scrollToItem(rows.size - 1) }
     LazyColumn(modifier.fillMaxWidth().testTag("todo-feed"), state = state, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
-        if (t.done) item(key = "discussion") {
-            Text(TodoTimeline.DISCUSSION, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.muted, modifier = Modifier.padding(top = 4.dp).testTag("todo-discussion"))
-        }
         for ((i, r) in rows.withIndex()) {
             if (r is TodoLine) item(key = r.id + r.what) { if (r.comment != null) TodoComment(r) else TodoQuietLine(r) }
             else item(key = "day-$i") {
                 Text(r.toString(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
             }
         }
-        if (lines.size <= (if (t.done) 0 else 1)) item(key = "empty") {
+        if (lines.size <= 1) item(key = "empty") {
             Text("No comments yet. Say something about it below.", fontSize = 14.sp, color = c.muted, modifier = Modifier.padding(vertical = 12.dp))
         }
     }
@@ -543,12 +541,11 @@ private fun TodoComment(l: TodoLine) {
  * kept on this device. No recorder yet (audio comes later on all three, the lead 2026-12-14).
  */
 @Composable
-private fun TodoComposer(groupId: String, t: Task) {
+private fun TodoComposer(groupId: String, t: Task, plusOpen: Boolean, onPlus: (Boolean) -> Unit) {
     val c = Belfry.colors
     val session = LocalSession.current
     val world = LocalWorld.current
     val composer = sh.belfry.app.ui.chat.rememberComposerState(t.id)
-    var plusOpen by remember(t.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().background(c.bg).navigationBarsPadding().imePadding()) {
         Hairline()
         sh.belfry.app.ui.chat.Composer(
@@ -557,13 +554,13 @@ private fun TodoComposer(groupId: String, t: Task) {
             onSend = { text, files, picked, _ -> session.commentTask(groupId, t.id, text, files, picked, preview = composer.previewTags(world.ctx.domain, session.community.blossom)) },
             linkPreview = session.previewModeForGroup(groupId),
             modifier = Modifier.testTag("todo-comment"),
-            onPlus = { plusOpen = true },
+            onPlus = { onPlus(true) },
             groupId = groupId,
             draftKey = sh.belfry.core.model.ComposerDraft.todo(t.id),
             limit = sh.belfry.core.model.TextLimit.COMMENT,
         )
     }
-    if (plusOpen) sh.belfry.app.ui.chat.FilesPlusSheet(composer, onClose = { plusOpen = false }) { text, file, picked ->
+    if (plusOpen) sh.belfry.app.ui.chat.FilesPlusSheet(composer, onClose = { onPlus(false) }) { text, file, picked ->
         sh.belfry.core.model.TextLimit.COMMENT.error(text)?.let { throw sh.belfry.core.engine.ActionException("too_long", it) }
         session.commentTask(groupId, t.id, text, listOf(file), picked)
     }
@@ -850,39 +847,6 @@ private fun DoneCard(t: Task) {
                         modifier = Modifier.testTag("todo-done-by"),
                     )
                     Text(TodoTimeline.didIt(at, world.ctx.zone, now), fontSize = 13.sp, color = c.muted, modifier = Modifier.testTag("todo-done-day"))
-                }
-            }
-        }
-    }
-}
-
-/** The timeline of a done to-do, newest first (core `todoTimelineLines`): the words, then the day and time. */
-@Composable
-private fun TodoTimelineList(groupId: String, t: Task) {
-    val c = Belfry.colors
-    val world = LocalWorld.current
-    val now by rememberNow()
-    val lines = remember(world, t.id, now / 3600) { world.todoTimelineLines(groupId, t.id, now) }
-    if (lines.isEmpty()) return
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 14.dp).testTag("todo-timeline")) {
-        Text(TodoTimeline.TITLE, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.muted, modifier = Modifier.padding(bottom = 4.dp))
-        for (l in lines) {
-            val icon = when (l.what) {
-                sh.belfry.core.model.TodoTimelineStep.What.DONE -> BelfryIcons.Check
-                sh.belfry.core.model.TodoTimelineStep.What.REOPENED -> BelfryIcons.Retry
-                sh.belfry.core.model.TodoTimelineStep.What.EDITED -> BelfryIcons.Edit
-                sh.belfry.core.model.TodoTimelineStep.What.MADE -> BelfryIcons.Plus
-                else -> BelfryIcons.User
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 5.dp).semantics(mergeDescendants = true) {}.testTag("todo-step-" + l.what.name.lowercase()),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Icon(icon, null, tint = c.muted, modifier = Modifier.padding(top = 2.dp).size(16.dp))
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(l.words, fontSize = 14.sp, lineHeight = 19.sp, color = c.text)
-                    Text(l.time, fontSize = 12.sp, color = c.muted)
                 }
             }
         }

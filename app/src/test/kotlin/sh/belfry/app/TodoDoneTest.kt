@@ -1,5 +1,6 @@
 package sh.belfry.app
 
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -33,8 +34,6 @@ class TodoDoneTest : DemoShots() {
         val t = rice
         assertTrue(t.done)
         screen(t.id)
-        val sam = world.displayName(Demo.sam.pubkey)
-        val aroha = world.displayName(Demo.aroha.pubkey)
         compose.onNodeWithTag("todo-done-card").assertExists()
         shows("Did it on ")
         // nothing to reassign: no Who is on it, no buttons, no due date
@@ -42,14 +41,12 @@ class TodoDoneTest : DemoShots() {
         for (b in listOf("to_me", "to_someone", "take_over", "reassign")) assertTrue(gone("todo-btn-$b"))
         assertTrue(gone("todo-due"))
         assertTrue(gone("todo-due-row"))
-        // the timeline, newest first
-        compose.onNodeWithTag("todo-timeline").assertExists()
-        shows("Done by $sam")
-        shows("Taken by $sam")
-        shows("Made by $aroha")
-        // the discussion, with the comment field
-        compose.onNodeWithTag("todo-discussion").assertExists()
-        shows("Thanks Sam!")
+        // CH-113: one feed, what happened and the discussion by time (no separate timeline)
+        assertTrue(gone("todo-timeline"))
+        assertTrue(gone("todo-discussion"))
+        for (tag in listOf("todo-line-created", "todo-line-done"))
+            compose.onNodeWithTag("todo-feed").performScrollToNode(androidx.compose.ui.test.hasTestTag(tag))
+        compose.onNodeWithTag("todo-feed").performScrollToNode(androidx.compose.ui.test.hasText("Thanks Sam!", substring = true))
         compose.onNodeWithTag("todo-comment").assertExists()
         // ⋯: Reopen, never Unassign
         compose.onNodeWithTag("todo-overflow").performClick()
