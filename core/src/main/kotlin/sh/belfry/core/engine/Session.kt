@@ -2422,6 +2422,9 @@ class Session(
         }
     }
 
+    /** The id an outbox item (LOCAL_ID) was sent as, once known: a screen opened on a pending to-do follows it. */
+    fun sentAs(localId: String): String? = synchronized(outIds) { outIds[localId] }
+
     internal fun relinked(tags: List<Tag>): List<Tag> = synchronized(outIds) {
         if (outIds.isEmpty()) tags else tags.map { t -> if (t.size > 1 && (t[0] == "e" || t[0] == "q")) outIds[t[1]]?.let { listOf(t[0], it) + t.drop(2) } ?: t else t }
     }

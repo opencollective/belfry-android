@@ -442,7 +442,9 @@ fun ConvTodoScreen(conv: String, id: String) {
     val dms = sh.belfry.app.ui.nav.LocalDms.current
     val nav = sh.belfry.app.ui.nav.LocalNav.current
     val people = sh.belfry.core.model.ConvTodos.people(conv, world.me).orEmpty()
-    val t = dms.convTodos[conv].orEmpty().firstOrNull { it.id == id }
+    val session = LocalSession.current
+    // a pending to-do (its outbox item's local id) is replaced once sent: the screen follows it
+    val t = dms.convTodos[conv].orEmpty().let { all -> all.firstOrNull { it.id == id } ?: session.sentAs(id)?.let { real -> all.firstOrNull { it.id == real } } }
     if (t == null) { Page(ConvTodoText.TODO_TITLE) { Hint(ConvTodoText.GONE) }; return }
     var choosing by remember(id) { mutableStateOf(false) }
     // CH-113 (todo-column/todo-who): who is on it is the top bar; a tap opens the choices

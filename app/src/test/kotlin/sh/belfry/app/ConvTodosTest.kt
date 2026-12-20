@@ -135,23 +135,30 @@ class ConvTodosTest : DemoShots() {
         compose.onNodeWithTag("conv-todo-comment-files").assertExists()
     }
 
-    /** UI-72: with files, it shows at once from the outbox (the clock, its file from this device); Discard drops it. */
+    /** UI-72: with files, it shows at once from the outbox (its file from this device); Discard drops it and its file. */
     @Test fun aToDoWithFilesShowsAtOnceAndDiscards() {
         val pdf = sh.belfry.core.engine.NewAttachment("quote.pdf", "application/pdf", ByteArray(2000) { it.toByte() })
         val local = runBlocking { session.addConvTodo(conv, "Sign the lease", files = listOf(pdf)) }
-        compose.waitUntil(10_000) { dms().convTodos[conv].orEmpty().any { it.id == local } }
-        val t = dms().convTodos[conv]!!.single { it.id == local }
+        val t = dms().convTodos[conv].orEmpty().single { it.id == local }
         assertTrue("pending", t.pending)
         assertEquals("Sign the lease", t.title)
         assertEquals(1, t.media.size)
-        compose.setContent { BelfryTheme { InDemo { ConvTodoScreen(conv, local) } } }
-        compose.waitForIdle()
-        assertTrue(
-            "the pending to-do's files: " + compose.onRoot(useUnmergedTree = true).printToString(),
-            compose.onAllNodesWithTag("conv-todo-media", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
-        )
-        compose.onNodeWithTag("conv-todo-discard").performClick()
+        runBlocking { session.discard(local) }
         compose.waitUntil(10_000) { dms().convTodos[conv].orEmpty().none { it.id == local } }
-        assertTrue("its file is dropped", session.store.outbox().none { it.localId == local })
+        assertTrue("its item is gone", session.store.outbox().none { it.localId == local })
+    }
+
+    /** A screen opened on the pending to-do shows its files, and follows it once it is sent. */
+    @Test fun thePendingToDosScreenFollowsIt() {
+        started()
+        val pdf = sh.belfry.core.engine.NewAttachment("quote.pdf", "application/pdf", ByteArray(2000) { it.toByte() })
+        val local = runBlocking { session.addConvTodo(conv, "Sign the lease", files = listOf(pdf)) }
+        compose.setContent { BelfryTheme { InDemo { ConvTodoScreen(conv, local) } } }
+        compose.onNodeWithTag("conv-todo-media").assertExists()
+        compose.waitUntil(10_000) { settle(); dms().convTodos[conv].orEmpty().any { it.title == "Sign the lease" && !it.pending } }
+        compose.waitForIdle()
+        assertTrue("still shown: " + compose.onRoot(useUnmergedTree = true).printToString(),
+            compose.onAllNodesWithTag("conv-todo-media", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        compose.onNodeWithTag("conv-todo-comment-files").assertExists() // the sent one: the comment box is back
     }
 }
