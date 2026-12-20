@@ -1394,13 +1394,11 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val conv = sh.belfry.core.model.Notes.conv(me)
         val rumor = GiftWrap.rumor(kind, me, tags, content, nextAt())
         synchronized(lock) { todoRumors[rumor.id] = rumor }
-        replaces?.let { replacedTodoItems.add(it) }
         publish()
         try {
             deliver(rumor, MailThreads.peers(conv), conv = conv)
         } catch (e: Exception) {
             synchronized(lock) { todoRumors.remove(rumor.id) }
-            replaces?.let { replacedTodoItems.remove(it) }
             publish()
             throw if (e is DmException) e else DmException(if (e is SignerTimeout) "Your signer did not answer. Check your connection and try again." else "The to-do could not be saved. Try again.")
         }
@@ -1420,11 +1418,13 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         if (!host.localOnly && host.encWrite(conv) !is sh.belfry.core.enc.EncWrite.V3 && host.encWrite(conv) !is sh.belfry.core.enc.EncWrite.Hold)
             throw DmException(TODOS_NEED_ENC)
         synchronized(lock) { todoRumors[rumor.id] = rumor }
+        replaces?.let { replacedTodoItems.add(it) }
         publish()
         try {
             deliver(rumor, MailThreads.peers(conv), conv = conv)
         } catch (e: Exception) {
             synchronized(lock) { todoRumors.remove(rumor.id) }
+            replaces?.let { replacedTodoItems.remove(it) }
             publish()
             throw if (e is DmException) e else DmException(if (e is SignerTimeout) "Your signer did not answer. Check your connection and try again." else "The to-do could not be saved. Try again.")
         }
