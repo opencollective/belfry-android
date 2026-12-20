@@ -122,14 +122,30 @@ class ConvTodosTest : DemoShots() {
         started()
         val pdf = sh.belfry.core.engine.NewAttachment("quote.pdf", "application/pdf", ByteArray(2000) { it.toByte() })
         runBlocking { session.addConvTodo(conv, "", files = listOf(pdf)) }
-        compose.waitUntil(10_000) { settle(); dms().convTodos[conv].orEmpty().any { it.title == "quote.pdf" } }
+        compose.waitUntil(10_000) { settle(); dms().convTodos[conv].orEmpty().any { it.title == "quote.pdf" && !it.pending } }
         val t = dms().convTodos[conv]!!.single { it.title == "quote.pdf" }
         assertEquals(1, t.media.size)
         assertTrue("sealed", t.media[0].sealed != null)
         runBlocking { session.commentConvTodo(conv, t.id, "", listOf(pdf)) }
-        compose.waitUntil(10_000) { settle(); dms().convTodos[conv]!!.single { it.id == t.id }.comments.any { it.media.size == 1 } }
+        compose.waitUntil(10_000) { settle(); dms().convTodos[conv]!!.single { it.id == t.id }.comments.any { it.media.size == 1 && !it.pending } }
         compose.setContent { BelfryTheme { InDemo { ConvTodoScreen(conv, t.id) } } }
         compose.onNodeWithTag("conv-todo-media").assertExists()
         compose.onNodeWithTag("conv-todo-comment-files").assertExists()
+    }
+
+    /** UI-72: with files, it shows at once from the outbox (the clock, its file from this device); Discard drops it. */
+    @Test fun aToDoWithFilesShowsAtOnceAndDiscards() {
+        val pdf = sh.belfry.core.engine.NewAttachment("quote.pdf", "application/pdf", ByteArray(2000) { it.toByte() })
+        val local = runBlocking { session.addConvTodo(conv, "Sign the lease", files = listOf(pdf)) }
+        compose.waitUntil(10_000) { dms().convTodos[conv].orEmpty().any { it.id == local } }
+        val t = dms().convTodos[conv]!!.single { it.id == local }
+        assertTrue("pending", t.pending)
+        assertEquals("Sign the lease", t.title)
+        assertEquals(1, t.media.size)
+        compose.setContent { BelfryTheme { InDemo { ConvTodoScreen(conv, local) } } }
+        compose.onNodeWithTag("conv-todo-media").assertExists()
+        compose.onNodeWithTag("conv-todo-discard").performClick()
+        compose.waitUntil(10_000) { dms().convTodos[conv].orEmpty().none { it.id == local } }
+        assertTrue("its file is dropped", session.store.outbox().none { it.localId == local })
     }
 }

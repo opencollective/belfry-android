@@ -3,7 +3,13 @@ package sh.belfry.core.model
 import sh.belfry.core.nostr.Event
 
 /** A comment on a conversation's to-do (a 2103). */
-data class ConvComment(val author: String, val text: String, val at: Long, val media: List<Media> = emptyList())
+data class ConvComment(
+    val author: String, val text: String, val at: Long, val media: List<Media> = emptyList(),
+    /** Its rumor's id; while [pending], the outbox item's local id. */
+    val id: String = "",
+    /** Still in the outbox, its files uploading (UI-72: shown at once, with the clock). */
+    val pending: Boolean = false,
+)
 
 /** One kept 2101 on a to-do: WHO did WHAT (an action word) at AT, TO = the person an assign / unassign names. */
 data class ConvTodoStep(val who: String, val what: String, val at: Long, val to: String? = null)
@@ -25,6 +31,8 @@ data class ConvTodo(
     val doneAt: Long? = null,
     /** Its own pictures and files (CH-111): a row shows the first picture, the open to-do all of them. */
     val media: List<Media> = emptyList(),
+    /** Still in the outbox (a to-do with files, CH-111): its id is the item's local id; shown with the clock, Discard. */
+    val pending: Boolean = false,
 ) {
     /**
      * "On it" (the boards' orange ring) since when: open, someone has it, and that person's last claim / working / idle is
@@ -95,7 +103,7 @@ object ConvTodos {
      * Any participant adds, claims, assigns and updates; unclaim / unassign clear the assignee only when it is that
      * person; only the author deletes. Oldest first.
      */
-    fun of(rumors: Collection<Event>, people: Collection<String>): List<ConvTodo> {
+    fun of(rumors: Collection<Event>, people: Collection<String>, pending: Set<String> = emptySet()): List<ConvTodo> {
         val kept = rumors.filter { dropWhy(it, people) == null }.sortedWith(compareBy<Event> { it.createdAt }.thenBy { it.id })
         val todos = LinkedHashMap<String, ConvTodo>()
         for (r in kept) {
@@ -103,14 +111,14 @@ object ConvTodos {
                 if (r.id in todos) continue
                 val d = one(r, "due")?.takeIf { DUE.matches(it) }?.toLong()
                 val files = ConvTodoFiles.read(r.tags)
-                todos[r.id] = ConvTodo(r.id, ConvTodoFiles.title(r.content, files), r.pubkey, r.createdAt, due = d, media = files)
+                todos[r.id] = ConvTodo(r.id, ConvTodoFiles.title(r.content, files), r.pubkey, r.createdAt, due = d, media = files, pending = r.id in pending)
                 continue
             }
             val id = one(r, "e")!!
             val t = todos[id] ?: continue
             if (r.kind == COMMENT) {
                 val files = ConvTodoFiles.read(r.tags)
-                todos[id] = t.copy(comments = t.comments + ConvComment(r.pubkey, ConvTodoFiles.text(r.content, files), r.createdAt, files))
+                todos[id] = t.copy(comments = t.comments + ConvComment(r.pubkey, ConvTodoFiles.text(r.content, files), r.createdAt, files, r.id, r.id in pending))
                 continue
             }
             val to = one(r, "to")

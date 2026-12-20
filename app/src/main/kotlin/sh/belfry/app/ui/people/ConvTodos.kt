@@ -93,6 +93,9 @@ fun World.agentsOnly(people: List<String>): Boolean = people.filter { it != me }
 
 internal fun World.shortName(k: String): String = Typing.firstName(displayName(k))
 
+/** A to-do or comment still in the outbox, its files uploading (UI-72). */
+private const val PENDING = "Sending…"
+
 /** The ring (boards): on it = orange arc, up next = dashed grey, open = grey, done = green with a check (never colour alone). */
 @Composable
 fun ConvTodoRingView(ring: ConvTodoRing, size: Dp = 22.dp) {
@@ -187,6 +190,12 @@ private fun ConvTodoRow(t: ConvTodo, agent: Boolean, face: Boolean = false, line
                     append(line.substring(i + accent!!.length))
                 }
             }, fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // UI-72: still in the outbox (its files uploading): the clock, as a message waiting to go
+            if (t.pending) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("conv-todo-pending-" + t.id)) {
+                Icon(BelfryIcons.Clock, null, tint = c.muted, modifier = Modifier.size(13.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(PENDING, fontSize = 13.sp, color = c.muted)
+            }
         }
         // CH-111: the first picture on the to-do itself (the web's row); other files say nothing here
         val pic = t.media.firstOrNull { it.mime.startsWith("image/") }
@@ -319,7 +328,7 @@ fun ConvTodosColumn(
                     modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 2.dp).semantics { heading() }
                         .testTag(if (sec == ConvTodoText.Section.DONE) "conv-todos-done-today" else "conv-todos-sec-" + sec.name.lowercase()),
                 )
-                for (t in rows) TodoSwipeRow(if (t.done) null else swipe?.invoke(t), t.id) {
+                for (t in rows) TodoSwipeRow(if (t.done || t.pending) null else swipe?.invoke(t), t.id) {
                     ConvTodoRow(t, agent, face = !agent && one == null && only == null, lineText = line?.invoke(t)) { onOpen(t) }
                 }
             }
@@ -449,7 +458,7 @@ fun ConvTodoScreen(conv: String, id: String) {
             ConvTodoBody(conv, t, people, world.agentsOnly(people), onDeleted = { nav.back() })
         }
     }
-    if (choosing && !t.done) ConvWhoSheet(conv, t, onClose = { choosing = false })
+    if (choosing && !t.done && !t.pending) ConvWhoSheet(conv, t, onClose = { choosing = false })
 }
 
 /** Who is on a conversation's to-do, as the top bar (CH-113): face (dashed for nobody), name, "Working on it" / "Up next" / "Open". */
@@ -459,7 +468,7 @@ private fun ConvWhoBar(t: ConvTodo, modifier: Modifier, onWho: () -> Unit) {
     val world = LocalWorld.current
     val who = t.assignee
     val working = t.onItSince != null
-    val choices = sh.belfry.core.model.TodoWho.choices(who, world.me, working, t.done)
+    val choices = if (t.pending) emptyList() else sh.belfry.core.model.TodoWho.choices(who, world.me, working, t.done)
     Row(
         modifier.clip(RoundedCornerShape(8.dp))
             .clickable(enabled = choices.isNotEmpty(), role = Role.Button, onClickLabel = sh.belfry.core.model.TodoWho.CHOOSE, onClick = onWho)
@@ -525,6 +534,28 @@ private fun ConvTodoBody(conv: String, t: ConvTodo, people: List<String>, agent:
     val files = remember(t.id) { PickedFiles() }
     val chat = sh.belfry.app.ui.chat.rememberChatState("conv-todo:" + t.id)
     chat.viewer?.let { v -> sh.belfry.app.ui.chat.ImageViewer(v) { chat.viewer = null } }
+    if (t.pending) {
+        // UI-72: it is still in the outbox (its files uploading): shown from this device, nothing to do on it but Discard
+        Column(Modifier.fillMaxWidth().testTag("conv-todo-screen")) {
+            Text(t.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.text, modifier = Modifier.padding(vertical = 8.dp))
+            if (t.media.isNotEmpty()) Column(Modifier.fillMaxWidth().testTag("conv-todo-media")) { sh.belfry.app.ui.chat.MediaList(t.media, chat) }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
+                Icon(BelfryIcons.Clock, null, tint = c.muted, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(PENDING, fontSize = 14.sp, color = c.muted)
+            }
+            ActionGroup {
+                ActionRow(
+                    "Discard", icon = BelfryIcons.Trash, danger = true, enabled = !delBusy.busy,
+                    trailing = if (delBusy.busy) ({ Spinner(size = 16.dp) }) else null,
+                    onClick = { delBusy.run({ error = it.message }) { session.discard(t.id); onDeleted() } },
+                    modifier = Modifier.testTag("conv-todo-discard"),
+                )
+            }
+            error?.let { Text(it, color = c.danger, fontSize = 13.sp) }
+        }
+        return
+    }
     Column(Modifier.fillMaxWidth().testTag("conv-todo-screen")) {
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             ConvTodoRingView(ConvTodoText.ring(t), 26.dp)
@@ -556,6 +587,14 @@ private fun ConvTodoBody(conv: String, t: ConvTodo, people: List<String>, agent:
             Text(world.shortName(cm.author) + " · " + ChatFormat.time(world, cm.at), fontSize = 12.sp, color = c.muted)
             if (cm.text.isNotEmpty()) Text(cm.text, fontSize = 15.sp, color = c.text)
             if (cm.media.isNotEmpty()) sh.belfry.app.ui.chat.MediaList(cm.media, chat)
+            if (cm.pending) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("conv-comment-pending")) {
+                Icon(BelfryIcons.Clock, null, tint = c.muted, modifier = Modifier.size(13.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(PENDING, fontSize = 12.sp, color = c.muted, modifier = Modifier.weight(1f))
+                Text("Discard", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.danger,
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button) { delBusy.run({ error = it.message }) { session.discard(cm.id) } }
+                        .padding(6.dp).testTag("conv-comment-discard"))
+            }
         }
         PickedFilesList(files, enabled = !sendBusy.busy)
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {

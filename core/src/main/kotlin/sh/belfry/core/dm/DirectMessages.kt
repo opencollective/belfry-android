@@ -1334,12 +1334,25 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     /** The kept conversation to-dos, by conversation (lock held). */
     private fun convTodosNow(): Map<String, List<sh.belfry.core.model.ConvTodo>> {
         val me = host.me
-        val by = todoRumors.values.filter { !sh.belfry.core.model.PersonalTodos.keeps(it, me) }.groupBy { todoConv(it) }
+        // CH-111 / UI-72: a to-do or comment with files shows at once, from its outbox item (its local id, the files from
+        // this device), until the rumor made at its turn replaces it
+        val pending = try { host.outbox() } catch (e: Exception) { emptyList() }.mapNotNull { o ->
+            if (o.localId in replacedTodoItems) null else sh.belfry.core.model.ConvTodoFiles.pendingRumor(o, me)
+        }
+        val pendingIds = pending.mapTo(HashSet()) { it.second.id }
+        val by = (todoRumors.values.filter { !sh.belfry.core.model.PersonalTodos.keeps(it, me) }.map { todoConv(it) to it } + pending)
+            .groupBy({ it.first }, { it.second })
         return by.mapNotNull { (conv, rs) ->
             val people = sh.belfry.core.model.ConvTodos.people(conv, me) ?: return@mapNotNull null
-            sh.belfry.core.model.ConvTodos.of(rs, people).takeIf { it.isNotEmpty() }?.let { conv to it }
+            sh.belfry.core.model.ConvTodos.of(rs, people, pendingIds).takeIf { it.isNotEmpty() }?.let { conv to it }
         }.toMap()
     }
+
+    /** Outbox items (local ids) whose rumor is made: their pending rows are gone. */
+    private val replacedTodoItems: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+
+    /** The outbox changed for a to-do with files (queued, discarded): its pending row comes or goes. */
+    fun pendingTodosChanged() = publish(save = false)
 
     /**
      * CH-102 (the lead's condition, 2026-12-15): the copies an older build already read and marked seen (`dm-seen`) are
@@ -1381,11 +1394,13 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val conv = sh.belfry.core.model.Notes.conv(me)
         val rumor = GiftWrap.rumor(kind, me, tags, content, nextAt())
         synchronized(lock) { todoRumors[rumor.id] = rumor }
+        replaces?.let { replacedTodoItems.add(it) }
         publish()
         try {
             deliver(rumor, MailThreads.peers(conv), conv = conv)
         } catch (e: Exception) {
             synchronized(lock) { todoRumors.remove(rumor.id) }
+            replaces?.let { replacedTodoItems.remove(it) }
             publish()
             throw if (e is DmException) e else DmException(if (e is SignerTimeout) "Your signer did not answer. Check your connection and try again." else "The to-do could not be saved. Try again.")
         }
@@ -1398,7 +1413,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
      * CONV, shown at once, then sent the way its messages go, ONLY in format 3 (never v1 or in the clear: refused at once).
      * Every copy is silent but the one to the person an assignment gives it to (`ConvTodos.silentCopy`, in `EncMessages`).
      */
-    suspend fun sendConvTodo(conv: String, kind: Int, tags: List<List<String>>, content: String): String {
+    suspend fun sendConvTodo(conv: String, kind: Int, tags: List<List<String>>, content: String, replaces: String? = null): String {
         val me = host.me
         sh.belfry.core.model.ConvTodos.people(conv, me) ?: throw DmException("To-dos are for conversations with other people.")
         val rumor = GiftWrap.rumor(kind, me, tags, content, nextAt())

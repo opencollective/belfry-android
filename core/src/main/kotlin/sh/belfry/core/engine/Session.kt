@@ -2196,6 +2196,7 @@ class Session(
         trace.forget(item.dm ?: item.localId)
         item.attachments.forEach { store.dropBlob(it.blobKey) }
         rebuild()
+        if (item.tags.any { it.size >= 2 && it[0] == "_conv" }) dm.pendingTodosChanged()
     }
 
     /**
@@ -3172,6 +3173,7 @@ class Session(
             item.localId
         }
         rebuild()
+        dm.pendingTodosChanged()
         requestFlush()
         return id
     }
@@ -3202,7 +3204,7 @@ class Session(
         val (k, tags, c) = if (item.kind == sh.belfry.core.model.ConvTodos.TODO)
             sh.belfry.core.model.ConvTodos.create(people, item.content, t("due")?.toLongOrNull(), imetas)
         else sh.belfry.core.model.ConvTodos.comment(people, t("e") ?: return SendOutcome.Error("invalid: no to-do"), item.content, imetas)
-        val id = try { dm.sendConvTodo(conv, k, tags, c) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+        val id = try { dm.sendConvTodo(conv, k, tags, c, replaces = item.localId) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
             return SendOutcome.Error("waiting: " + (e.message ?: "the to-do could not be saved"))
         }
         noteOutId(item.localId, id)
