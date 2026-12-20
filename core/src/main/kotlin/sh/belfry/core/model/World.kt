@@ -908,8 +908,10 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
 
     /** A resurfaced thread's first line: the root's text (80 chars; "a photo" when it has none), mentions hidden, channel references named. */
     fun activitySnippet(root: Message): String {
-        val base = root.text.ifEmpty { if (root.media.isNotEmpty()) "a photo" else "" }
-        return plainRefs(base).sliceUnits(80) + if (root.text.length > 80) "…" else ""
+        // MSG-111: a message folded at its author's `---` is named by what is before the line
+        val text = AuthorFold.shown(root.text)
+        val base = text.ifEmpty { if (root.media.isNotEmpty()) "a photo" else "" }
+        return plainRefs(base).sliceUnits(80) + if (text.length > 80 || text != root.text) "…" else ""
     }
 
     /** Topics a message carries that its text doesn't show (sent inside an open topic), except the open one. */

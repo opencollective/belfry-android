@@ -23,6 +23,8 @@ class AuthorFoldShotsTest : DemoShots() {
         demoShot("author-fold") { sh.belfry.app.ui.chat.ThreadScreen(Demo.GARDEN, m.id) }
         assertTrue("before the line", shown("Website updated"))
         assertTrue("the rest folded", !shown("Home page: new photos"))
+        // the header is named by what is before the line too (World.activitySnippet)
+        assertTrue("not in the header", compose.onAllNodes(hasText("Home page", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
         assertTrue("no rule", !has("author-fold-rule"))
         compose.onNodeWithTag("show-more").assertExists()
     }
