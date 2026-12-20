@@ -15,6 +15,8 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import androidx.compose.ui.test.printToString
+import androidx.compose.ui.test.onRoot
 import sh.belfry.app.ui.people.ConvTodoScreen
 import sh.belfry.app.ui.people.ConversationScreen
 import sh.belfry.app.ui.theme.BelfryTheme
@@ -143,7 +145,11 @@ class ConvTodosTest : DemoShots() {
         assertEquals("Sign the lease", t.title)
         assertEquals(1, t.media.size)
         compose.setContent { BelfryTheme { InDemo { ConvTodoScreen(conv, local) } } }
-        compose.onNodeWithTag("conv-todo-media").assertExists()
+        compose.waitForIdle()
+        assertTrue(
+            "the pending to-do's files: " + compose.onRoot(useUnmergedTree = true).printToString(),
+            compose.onAllNodesWithTag("conv-todo-media", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+        )
         compose.onNodeWithTag("conv-todo-discard").performClick()
         compose.waitUntil(10_000) { dms().convTodos[conv].orEmpty().none { it.id == local } }
         assertTrue("its file is dropped", session.store.outbox().none { it.localId == local })
