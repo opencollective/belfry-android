@@ -1543,8 +1543,9 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         val beats = HashMap<String, Pair<String, Long>>() // per person: their latest heartbeat (task, at)
         for (e in taskEvents[listId] ?: emptyList()) {
             if (e.kind == 2100) {
-                val title = e.content.jsTrim().sliceUnits(300)
-                if (title.isNotEmpty()) tasks[e.id] = T(e.id, title, e.pubkey, isPending(e.id), e.t("q")).also { it.history.add(TaskStep(e.createdAt, e.pubkey, "created", e.id, e.kind)); it.due = OneShape.due(e.tags); it.description = OneShape.description(e.tags); it.media = Imeta.media(e.tags) }
+                // CH-111: the files from its imeta, their addresses out of the title (TodoFiles.read)
+                val (title, files) = TodoFiles.read(e.content, e.tags)
+                if (title.isNotEmpty()) tasks[e.id] = T(e.id, title, e.pubkey, isPending(e.id), e.t("q")).also { it.history.add(TaskStep(e.createdAt, e.pubkey, "created", e.id, e.kind)); it.due = OneShape.due(e.tags); it.description = OneShape.description(e.tags); it.media = files }
             } else if (e.kind != 2102) {
                 val t = tasks[e.t("e") ?: ""] ?: continue
                 if (e.kind == 2103) t.comments.add(TaskComment(e.pubkey, e.content.sliceUnits(2000), e.createdAt))
