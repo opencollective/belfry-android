@@ -948,6 +948,25 @@ minSdk 26, JDK 17.
     `AppGroupWords`, "View event"; no "View application" yet, as iOS); its empty state has no Invite people. A group's count is its
     39002 members (+ 9000 / 9001), never the 39001 admin list.
   - UI-97: a profile's picture opens large (`profile-picture` → `ImageViewer`). MSG-112 held already (a conversation from a profile is pushed).
+  - Follow-ups (the lead, 21 Dec): an open to-do's due date and place are ONE line under the who line, "Due <day> · in <place>"
+    (`TodoWho.dueAndPlace`; tappable by the author to change the date; no separate due row); Everybody reads "2 of 4 done" in a closed
+    or private group (39002 members, `TodoEverybody.total`), "2 done" in an open channel.
+- Evening round of 21 Dec (server main 70a3176c, channels.md / events.md / ui-rules.md; canvas boards win on layout):
+  - CH-121: every face in a thread opens the profile (`MessageRow` did; to-do comments, conversation to-do comments, request replies too).
+  - UI-98: a bare address shows `Links.short` (no scheme, no www., one line, "…" at 38); opening and copying use the full one;
+    a link with its own words is unchanged.
+  - UI-99: a screen pushed from a channel's pull-down menu leaves the menu open (`ChannelMenu.go` no longer closes it; the screen
+    keeps `lineKept` saveable and reopens it); `newestTick` only scrolls on a NEW tick, so coming back keeps the feed's place.
+  - CH-122: `FilesScreen` / `FilesTab`: chips All · Images · Files, an edge-to-edge 3-column square grid with 1 dp gaps, the viewer
+    gets every picture (`ViewerImage.more`) to swipe; the drop box is in the ⋯ (`FilesMenu`: New drop box link, Drop box links).
+    Photos (`ChannelPlaceKey.PHOTOS`) is the same page on Images. In the info tab `FilesTab(scroll = false)`.
+  - EV-93: a meeting's video link is a field (Jitsi proposed), any https link (`videoOk`); same storage as before.
+  - CH-123: a group's hashtags = `["t", w]` on its current 9002 / 39000 (`Group.tags`, `core/model/GroupTags.kt`: lower case, no #,
+    spaces -, 30 chars, 10 at most). **Every 9002 goes through `Actions.groupMeta`, which keeps them** (`tagsNew` changes them); a
+    steward by role sends `/group-meta` `tags`. Settings field "Tags", hint "Every member can see these tags." Groups chips:
+    Applications (only if any) and #tags after Mine / Active / All. An application's group carries none (EV-94).
+  - EV-97: an application's or hosts' group is "in <event title>" from its record (`AppGroupWords.place`), else nothing; World
+    no longer gives them the parent `general`.
 
 ## UI rules (the owner's, not negotiable)
 
