@@ -964,7 +964,8 @@ minSdk 26, JDK 17.
   - CH-123: a group's hashtags = `["t", w]` on its current 9002 / 39000 (`Group.tags`, `core/model/GroupTags.kt`: lower case, no #,
     spaces -, 30 chars, 10 at most). **Every 9002 goes through `Actions.groupMeta`, which keeps them** (`tagsNew` changes them); a
     steward by role sends `/group-meta` `tags`. Settings field "Tags", hint "Every member can see these tags." Groups chips:
-    Applications (only if any) and #tags after Mine / Active / All. An application's group carries none (EV-94).
+    one row All · Applications (only if any) · #tags, one at a time, every group listed with mine first, no "My groups"
+    (board home/groups-chips). An application's group carries none (EV-94).
   - EV-97: an application's or hosts' group is "in <event title>" from its record (`AppGroupWords.place`), else nothing; World
     no longer gives them the parent `general`.
 
