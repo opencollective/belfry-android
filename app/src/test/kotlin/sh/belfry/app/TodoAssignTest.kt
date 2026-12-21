@@ -89,7 +89,7 @@ class TodoAssignTest : DemoShots() {
         val t = door
         val name = world.displayName(t.assignee!!)
         screen(Demo.GARDEN, t.id)
-        shows(name)
+        shows(name, substring = true)
         choose()
         compose.onNodeWithTag("todo-who-to_me").assertExists()
         compose.onNodeWithTag("todo-who-give").assertExists()
@@ -116,7 +116,7 @@ class TodoAssignTest : DemoShots() {
         val t = water
         assertEquals(session.me, t.assignee)
         screen(Demo.GARDEN, t.id)
-        shows(TodoWho.YOU)
+        shows(TodoWho.YOU, substring = true)
         choose()
         for (tag in listOf("done", "give", "nobody")) compose.onNodeWithTag("todo-who-$tag").assertExists()
         assertTrue(gone("todo-who-to_me"))

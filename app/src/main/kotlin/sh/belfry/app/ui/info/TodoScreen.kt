@@ -684,7 +684,7 @@ private fun TodoBar(groupId: String, t: Task) {
     val who = t.assignee
     val working = t.isWorking(now)
     val place = world.group(groupId)?.let { if (it.isPod) it.name else "#" + it.name }
-    val pending = sh.belfry.core.model.TodoColumn.of(t, world::isPending).whoPending
+    val pending = sh.belfry.core.model.TodoColumn.of(t, world.me, world::isPending).whoPending
     val doneHere = t.doneFor(world.me)
     val items = sh.belfry.app.ui.people.todoMenuItems(TodoWho.menu(who, world.me, working, doneHere, t.everybody), "todo-who-", give = { nav.go(Routes.todoGive(groupId, t.id)) }) { ch ->
         session.send(
