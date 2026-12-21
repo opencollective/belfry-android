@@ -38,7 +38,20 @@ object TodoWho {
     /** CH-116: the open to-do's top bar, "To-do: <beginning of the title>" (its first line; the bar cuts the rest). */
     fun topTitle(title: String): String = "To-do: " + title.trim().lineSequence().first().trim()
 
-    /** CH-116: the top bar's second line, who · how far (· where): "Lena · Up next", "Nobody yet · Open". */
+    /**
+     * The line under the open to-do's whole title (board todo-column/phone-todo, the lead 2026-12-21: not in the bar):
+     * "Ben Okafor · working on it", "You · up next", "Lena · done", "Nobody yet".
+     */
+    fun whoLine(who: String?, me: String, working: Boolean, done: Boolean, name: (String) -> String): String {
+        if (who == null) return if (done) DONE else NOBODY_YET
+        val state = when { done -> "done"; working -> "working on it"; else -> "up next" }
+        return title(who, me, name) + " · " + state
+    }
+
+    /** Where it is, under the who line: "in Garden crew", "in #garden". */
+    fun inPlace(place: String?): String? = place?.takeIf { it.isNotBlank() }?.let { "in $it" }
+
+    /** CH-116 before the board moved it: who · how far (· where): "Lena · Up next", "Nobody yet · Open". */
     fun topSub(who: String?, me: String, working: Boolean, done: Boolean, place: String?, name: (String) -> String): String =
         title(who, me, name) + " · " + sub(who, working, done, place)
 

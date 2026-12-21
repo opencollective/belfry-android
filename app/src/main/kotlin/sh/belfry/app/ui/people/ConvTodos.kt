@@ -494,7 +494,7 @@ private fun ConvTodoBar(conv: String, t: ConvTodo, onDeleted: () -> Unit) {
         work = { session.deleteConvTodo(conv, t.id); onDeleted() },
     ))
     TodoTopBar(
-        t.title, sh.belfry.core.model.TodoWho.topSub(who, world.me, working, t.done, null) { world.displayName(it) }, t.whoPending, items,
+        t.title, items,
         onBack = { nav.back() }, tag = "conv-todo-bar", menuTag = "conv-todo-overflow",
         onFailed = { android.widget.Toast.makeText(context, it.message ?: sh.belfry.core.model.TodoAssign.FAILED, android.widget.Toast.LENGTH_SHORT).show() },
     )
@@ -547,7 +547,11 @@ private fun ConvTodoBody(conv: String, t: ConvTodo, agent: Boolean, onDeleted: (
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text(t.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.text)
-                Text(ConvTodoText.lineWithDue(t, ConvTodoText.line(t, world.me, agent, { world.shortName(it) }) { ChatFormat.time(world, it) }, world.ctx.zone, session.now()), fontSize = 13.sp, color = c.muted)
+                // who is on it under the whole title (board todo-column/phone-todo), dimmed on its way (CH-115); then the due date
+                Spacer(Modifier.height(6.dp))
+                val due = t.due?.takeIf { !t.done }?.let { "Due " + sh.belfry.core.model.TodoShape.dueLabel(it, world.ctx.zone, session.now()) }
+                TodoWhoLine(t.assignee, sh.belfry.core.model.TodoWho.whoLine(t.assignee, world.me, t.onItSince != null, t.done) { world.displayName(it) },
+                    t.whoPending, "conv-todo-bar", due)
             }
         }
         // CH-111: the to-do's own pictures, "Add" at the end of their row, then its other files

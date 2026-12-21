@@ -31,6 +31,11 @@ class TodoWhoTest {
         assertEquals("To-do: Fix the gate", TodoWho.topTitle("  Fix the gate\nwith the long bolts"))
         assertEquals("Ben · Up next · #garden", TodoWho.topSub("b", me, false, false, "#garden") { "Ben" })
         assertEquals("Nobody yet · Open", TodoWho.topSub(null, me, false, false, null) { it })
+        // the board phone-todo: under the title
+        assertEquals("Ben Okafor · working on it", TodoWho.whoLine("b", me, true, false) { "Ben Okafor" })
+        assertEquals("You · up next", TodoWho.whoLine(me, me, false, false) { it })
+        assertEquals("Nobody yet", TodoWho.whoLine(null, me, false, false) { it })
+        assertEquals("in Garden crew", TodoWho.inPlace("Garden crew"))
         assertEquals(listOf(Choice.TO_ME, Choice.GIVE), TodoWho.menu(null, me, false, false), "nobody")
         assertEquals(listOf(Choice.TO_ME, Choice.GIVE, Choice.NOBODY), TodoWho.menu("b", me, false, false), "someone else")
         assertEquals(listOf(Choice.STOP, Choice.MARK_DONE, Choice.GIVE, Choice.NOBODY), TodoWho.menu(me, me, true, false), "mine, working")

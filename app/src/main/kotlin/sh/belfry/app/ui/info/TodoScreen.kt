@@ -324,8 +324,10 @@ private fun TodoHeader(groupId: String, t: Task, level: TodoLevel, onLevel: (Tod
                     color = if (t.done) c.muted else c.text, textDecoration = if (t.done) TextDecoration.LineThrough else null,
                     modifier = Modifier.testTag("todo-title"),
                 )
-                Spacer(Modifier.height(3.dp))
-                IconRow(todoRow(world, t, now), Modifier.testTag("todo-who"))
+                Spacer(Modifier.height(6.dp))
+                TodoWhoUnder(groupId, t, now)
+                val row = todoRow(world, t, now)
+                if (row.isNotEmpty()) { Spacer(Modifier.height(3.dp)); IconRow(row, Modifier.testTag("todo-who")) }
             }
         }
         // the pull handle: decorative for the eye, a real control for touch and screen readers
@@ -336,6 +338,17 @@ private fun TodoHeader(groupId: String, t: Task, level: TodoLevel, onLevel: (Tod
             contentAlignment = Alignment.Center,
         ) { Box(Modifier.size(width = 36.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(c.line)) }
     }
+}
+
+/** Who is on it, under the whole title (board todo-column/phone-todo), then where: "in #garden". */
+@Composable
+private fun TodoWhoUnder(groupId: String, t: Task, now: Long) {
+    val world = LocalWorld.current
+    val place = world.group(groupId)?.let { if (it.isPod) it.name else "#" + it.name }
+    val pending = sh.belfry.core.model.TodoColumn.of(t, world.me, world::isPending).whoPending
+    val words = if (t.everybody) sh.belfry.core.model.TodoEverybody.line(t.doneBy.keys, world.me)
+        else TodoWho.whoLine(t.assignee, world.me, t.isWorking(now), t.done) { world.displayName(it) }
+    sh.belfry.app.ui.people.TodoWhoLine(t.assignee, words, pending, "todo-bar", TodoWho.inPlace(place), everybody = t.everybody)
 }
 
 /** The title's icon row: ✓ Done <day> (when done) · 💬 · 📁 · 🖼 (each left out at 0); who is on it is the top bar. */
@@ -683,8 +696,6 @@ private fun TodoBar(groupId: String, t: Task) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val who = t.assignee
     val working = t.isWorking(now)
-    val place = world.group(groupId)?.let { if (it.isPod) it.name else "#" + it.name }
-    val pending = sh.belfry.core.model.TodoColumn.of(t, world.me, world::isPending).whoPending
     val doneHere = t.doneFor(world.me)
     val items = sh.belfry.app.ui.people.todoMenuItems(TodoWho.menu(who, world.me, working, doneHere, t.everybody), "todo-who-", give = { nav.go(Routes.todoGive(groupId, t.id)) }) { ch ->
         session.send(
@@ -702,10 +713,7 @@ private fun TodoBar(groupId: String, t: Task) {
         work = { session.send(Actions.taskAction(groupId, t.id, "delete")); nav.back() },
     ))
     sh.belfry.app.ui.people.TodoTopBar(
-        t.title,
-        if (t.everybody) sh.belfry.core.model.TodoEverybody.line(t.doneBy.keys, world.me) + (place?.let { " · $it" } ?: "")
-        else TodoWho.topSub(who, world.me, working, t.done, place) { world.displayName(it) },
-        pending, items, onBack = { nav.back() },
+        t.title, items, onBack = { nav.back() },
         tag = "todo-bar", menuTag = "todo-overflow",
         onFailed = { android.widget.Toast.makeText(context, TodoAssign.FAILED, android.widget.Toast.LENGTH_SHORT).show() },
     )

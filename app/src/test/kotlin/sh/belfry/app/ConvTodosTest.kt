@@ -132,7 +132,7 @@ class ConvTodosTest : DemoShots() {
             compose.onNodeWithTag("conv-who-$tag").performClick()
         }
         shows("To-do: Sweep the hall")
-        shows(sh.belfry.core.model.TodoWho.NOBODY_YET + " · Open")
+        shows(sh.belfry.core.model.TodoWho.NOBODY_YET)
         choose("to_me")
         compose.waitUntil(10_000) { settle(); dms().convTodos[conv]!!.single().assignee == session.me }
         // taken by me = on it already: Stop, then Start again
