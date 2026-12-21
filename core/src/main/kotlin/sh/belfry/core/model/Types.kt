@@ -96,6 +96,8 @@ data class Group(
     val isPrivate: Boolean = false,
     /** A closed group's own stewards (MOD-9…11, server checkin.GroupState.own): its creator + admins by role; nothing from 39001. */
     val ownStewards: Set<String> = emptySet(),
+    /** CH-123: its hashtags, the `t` tags of its current metadata (9002 / 39000), lower case, at most 10. */
+    val tags: List<String> = emptyList(),
 ) {
     val isEvent get() = type == ChannelType.EVENT
     val isPod get() = type == ChannelType.POD

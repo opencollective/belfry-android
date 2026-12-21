@@ -340,6 +340,9 @@ fun ChannelSettingsForm(g: Group, onClose: () -> Unit, askPublicAtOnce: Boolean 
     val raw = g.rawName.ifEmpty { g.name }
     var name by remember(g.id) { mutableStateOf(raw) }
     var about by remember(g.id) { mutableStateOf(g.about) }
+    // CH-123: a group's hashtags (never an application's group: EV-94)
+    val tagged = g.isPod && !sh.belfry.core.model.AppGroups.isAppGroup(g.id)
+    var tagsText by remember(g.id) { mutableStateOf(sh.belfry.core.model.GroupTags.field(g.tags)) }
     var prompt by remember(g.id) { mutableStateOf(g.prompt ?: "") }
     var vouches by remember(g.id) { mutableStateOf(g.vouches) }
     // a group: who can join, the same three choices as New group (SPEC 19.59)
@@ -366,6 +369,11 @@ fun ChannelSettingsForm(g: Group, onClose: () -> Unit, askPublicAtOnce: Boolean 
     BelfryTextField(
         about, { about = it }, label = "Description", hint = "Markdown works, links become clickable",
         singleLine = false, minLines = 3, enabled = !busy.busy,
+    )
+    if (tagged) Spacer(Modifier.height(12.dp))
+    if (tagged) BelfryTextField(
+        tagsText, { tagsText = it }, Modifier.fillMaxWidth().testTag("settings-tags"), label = sh.belfry.core.model.GroupTags.LABEL,
+        placeholder = sh.belfry.core.model.GroupTags.HINT, hint = sh.belfry.core.model.GroupTags.NOTE, enabled = !busy.busy,
     )
     // started from a printed card: "The card", for its stewards (SPEC 19.76; canvas cards/steward)
     sh.belfry.app.ui.cards.StewardCardSection(g)
@@ -510,13 +518,16 @@ fun ChannelSettingsForm(g: Group, onClose: () -> Unit, askPublicAtOnce: Boolean 
                 // a group (SPEC 19.59): Open / Closed (+ its question, who accepts) / Private
                 val joinChanged = join != GroupJoin.of(g)
                 val closedRules = join == GroupJoin.CLOSED && (prompt.trim() != (g.prompt ?: "") || vouches != g.vouches)
-                if (n != raw || a != g.about || joinChanged || closedRules) {
+                val newTags = sh.belfry.core.model.GroupTags.parse(tagsText)
+                val tagsChanged = tagged && newTags != g.tags
+                if (n != raw || a != g.about || joinChanged || closedRules || tagsChanged) {
                     session.members.saveGroupMeta(
                         g, name = n, about = a,
                         closed = if (joinChanged) join.closed else null,
                         prompt = if (join == GroupJoin.CLOSED) prompt.trim() else null,
                         vouches = if (join == GroupJoin.CLOSED) vouches else null,
                         isPrivate = if (joinChanged) join.isPrivate else null,
+                        tags = if (tagsChanged) newTags else null,
                     )
                 }
             } else {

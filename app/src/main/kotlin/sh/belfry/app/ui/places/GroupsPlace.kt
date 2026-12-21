@@ -1,5 +1,6 @@
 package sh.belfry.app.ui.places
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -69,11 +70,16 @@ fun GroupsPlace(onMenu: (() -> Unit)? = null, menuBadge: Int = 0) {
     var filter by rememberSaveable { mutableStateOf(GroupsFilter.MINE) }
     var accounts by rememberSaveable { mutableStateOf(false) }
     val now = session.now()
-    val list = when (filter) {
+    val base = when (filter) {
         GroupsFilter.MINE -> world.myPods()
         GroupsFilter.ACTIVE -> world.activePods(now)
         GroupsFilter.ALL -> world.allPods()
     }
+    // CH-123: Applications (only when there are any) and the tags in use, as in Messages; a second tap clears it
+    var tagChip by rememberSaveable { mutableStateOf<String?>(null) }
+    val tagChips = sh.belfry.core.model.GroupTags.chips(base).drop(1)
+    val chosen = tagChip?.takeIf { it in tagChips }
+    val list = chosen?.let { sh.belfry.core.model.GroupTags.filter(base, it) } ?: base
     Column(Modifier.fillMaxSize().background(c.bg).testTag("groups")) {
         TopBar(
             "Groups",
@@ -82,12 +88,19 @@ fun GroupsPlace(onMenu: (() -> Unit)? = null, menuBadge: Int = 0) {
             navigation = if (onMenu != null) ({ IconAction(BelfryIcons.Menu, "Menu", onMenu, badge = menuBadge) }) else null,
             actions = { IconAction(BelfryIcons.Plus, "New group", { nav.go(Routes.createPod("general")) }) },
         )
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (f in GroupsFilter.entries) {
                 FilterChip(
                     selected = filter == f, onClick = { filter = f }, label = { Text(f.label, fontSize = 15.sp) },
                     colors = FilterChipDefaults.filterChipColors(selectedContainerColor = c.accent, selectedLabelColor = c.onAccent, labelColor = c.text),
                     modifier = Modifier.testTag("groups-" + f.name.lowercase()),
+                )
+            }
+            for (t in tagChips) {
+                FilterChip(
+                    selected = chosen == t, onClick = { tagChip = if (chosen == t) null else t }, label = { Text(t, fontSize = 15.sp) },
+                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = c.accent, selectedLabelColor = c.onAccent, labelColor = c.text),
+                    modifier = Modifier.testTag("groups-tag-" + t.removePrefix("#").lowercase()),
                 )
             }
         }
