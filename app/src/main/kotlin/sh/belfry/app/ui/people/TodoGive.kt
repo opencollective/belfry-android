@@ -112,8 +112,12 @@ private fun GiveTo(title: String?, everyone: List<String>, place: String?, curre
             ActionRow(
                 label,
                 onClick = { chosen = key; busy.run({ error = TodoAssign.FAILED }) { give(pk); nav.back() } },
-                sub = if (going) TodoAssign.ASSIGNING else if (pk == current) TodoAssign.ON_IT_NOW else sub,
+                // the current choice is ticked (Unassigned while nobody has it; board todo-column/assign-sheet); "On it now" for a person only
+                sub = if (going) TodoAssign.ASSIGNING else if (pk == current && pk != null && pk != Actions.EVERYBODY) TodoAssign.ON_IT_NOW else sub,
                 enabled = !busy.busy && pk != current,
+                trailing = if (pk == current && !going) ({
+                    Icon(BelfryIcons.Check, contentDescription = "Chosen", tint = c.text, modifier = Modifier.size(20.dp).testTag("todo-give-tick"))
+                }) else null,
                 leading = {
                     if (going) Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) { Spinner(size = 18.dp) }
                     else if (pk == null) Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) { DashedFace(30.dp) }

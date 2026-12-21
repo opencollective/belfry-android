@@ -121,6 +121,8 @@ class TodoColumnTest : DemoShots() {
         assertTrue("Unassigned first ($nobody), then Me ($me)", nobody.top <= first.top + 1 && me.top > nobody.top)
         val mine = world.tasks(Demo.GARDEN).filter { it.assignee == world.me }
         shows("${mine.count { it.done }} of ${mine.size} done")
+        // the current choice, and only it, is ticked
+        assertEquals("one tick", 1, compose.onAllNodesWithTag("todo-give-tick", useUnmergedTree = true).fetchSemanticsNodes().size)
         compose.onNodeWithTag("todo-give-nobody").performClick()
         compose.waitUntil(10_000) { settle(); world.tasks(Demo.GARDEN).first { it.id == t.id }.assignee == null }
     }
@@ -134,6 +136,7 @@ class TodoColumnTest : DemoShots() {
         val every = compose.onNodeWithTag("todo-give-everybody").fetchSemanticsNode().boundsInRoot
         val me = compose.onNodeWithTag("todo-give-" + world.me.take(8)).fetchSemanticsNode().boundsInRoot
         assertTrue("Unassigned ($nobody), Everybody ($every), Me ($me)", every.top > nobody.top && me.top > every.top)
+        shows(sh.belfry.core.model.TodoEverybody.SUB)
         compose.onNodeWithTag("todo-give-everybody").performClick()
         compose.waitUntil(10_000) { settle(); world.tasks(Demo.GARDEN).first { it.id == t.id }.everybody }
         runBlocking { session.send(sh.belfry.core.model.Actions.taskAction(Demo.GARDEN, t.id, "done")) }
