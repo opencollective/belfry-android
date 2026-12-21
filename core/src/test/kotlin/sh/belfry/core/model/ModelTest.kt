@@ -259,6 +259,13 @@ class ModelTest {
         val p3 = w3.proposalFor(gid)!!
         assertEquals(mapOf("yes" to 1), p3.tally)
         assertEquals(ProposalStatus.PASSED, p3.status) // carol may not decide
+        // a belfry steward decides any proposal, its parent known or not, and their label counts for every reader (bob is no steward)
+        val stewardEvents = listOf(create) + pevs + ev(carol, t0 + 400, 1985, "", t("h", gid), t("L", "belfry/proposal-status"), t("l", "rejected", "belfry/proposal-status"))
+        val w5 = world(stewardEvents, me = bob, admins = setOf(carol))
+        assertEquals(ProposalStatus.REJECTED, w5.proposalFor(gid)!!.status)
+        assertFalse(w5.canDecide(w5.proposalFor(gid)!!))
+        val w6 = world(stewardEvents, me = carol, admins = setOf(carol))
+        assertTrue(w6.canDecide(w6.proposalFor(gid)!!))
 
         val (token, dl) = Actions.createDropLink("general", 1.0, true, t0, token = "tok")
         val dle = ev(alice, t0, dl.kind, "", *dl.tags.toTypedArray())

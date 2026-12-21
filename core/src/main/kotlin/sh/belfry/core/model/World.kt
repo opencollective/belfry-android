@@ -1787,7 +1787,8 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
             val groupId = e.t("h") ?: ""
             val g = group(groupId)
             val parent = g?.parent?.let { group(it) }
-            fun may(pk: String) = pk == e.pubkey || (g != null && pk in g.admins) || (parent != null && pk in parent.admins)
+            // a belfry steward (belfry.json admins) decides any proposal, whatever its parent, known or not (the lead, 2026-12-21; web b0a9601)
+            fun may(pk: String) = pk == e.pubkey || isBelfryAdmin(pk) || (g != null && pk in g.admins) || (parent != null && pk in parent.admins)
             var status = ProposalStatus.of(e.t("status")) ?: ProposalStatus.DRAFT
             var statusAt = 0L
             var pollEv: Event? = null
@@ -1820,11 +1821,11 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
     /** The proposal whose chat this group is. */
     fun proposalFor(groupId: String): Proposal? = proposals.firstOrNull { it.groupId == groupId }
 
-    /** Who may change a proposal's status: its author and the admins of its chat or its parent. */
+    /** Who may change a proposal's status: its author, a belfry steward, and the admins of its chat or its parent. */
     fun canDecide(p: Proposal): Boolean {
         val g = group(p.groupId)
         val parent = g?.parent?.let { group(it) }
-        return me == p.author || (g != null && me in g.admins) || (parent != null && me in parent.admins)
+        return me == p.author || isBelfryAdmin(me) || (g != null && me in g.admins) || (parent != null && me in parent.admins)
     }
 
     fun myVote(p: Proposal): String? = p.poll?.votes?.get(me)
