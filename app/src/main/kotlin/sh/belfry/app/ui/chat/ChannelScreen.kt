@@ -199,8 +199,10 @@ fun ChannelScreen(
     val list = rememberLazyListState()
     // UI-99: the pull-down menu stays open across a screen pushed from it (the screen's ChatState is made anew on return)
     var lineKept by androidx.compose.runtime.saveable.rememberSaveable(groupId) { mutableStateOf(false) }
-    remember(chat) { if (lineKept) chat.pullLine() }
-    LaunchedEffect(chat, chat.lineOpen) { lineKept = chat.lineOpen }
+    LaunchedEffect(chat) {
+        if (lineKept) chat.pullLine()
+        snapshotFlow { chat.lineOpen }.collect { lineKept = it }
+    }
     // a tap on the open main channel goes to its newest (newestTick); coming back to the channel does not
     var tickSeen by androidx.compose.runtime.saveable.rememberSaveable(groupId) { mutableStateOf(newestTick) }
     var highlight by remember { mutableStateOf<String?>(null) }
