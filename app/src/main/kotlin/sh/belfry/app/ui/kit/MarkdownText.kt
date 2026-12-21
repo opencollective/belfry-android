@@ -228,7 +228,10 @@ private fun AnnotatedString.Builder.add(nodes: List<Inline>, ctx: MdContext) {
                 if (ref != null && w != null) {
                     appendRef(w.refSeen(ref), ctx)
                 } else if (isSafeLink(n.href)) {
-                    withLink(LinkAnnotation.Clickable("link", TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline))) { ctx.onLink(n.href) }) { add(n.children, ctx) }
+                    // UI-98: a bare address shows short (no scheme, no www., cut at the end); its own words stay as written
+                    withLink(LinkAnnotation.Clickable("link", TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline))) { ctx.onLink(n.href) }) {
+                        if (bare) append(sh.belfry.core.model.Links.short(n.href)) else add(n.children, ctx)
+                    }
                 } else {
                     add(n.children, ctx)
                 }

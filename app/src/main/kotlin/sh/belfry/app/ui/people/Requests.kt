@@ -316,6 +316,7 @@ private fun RequestReplies(r: Req) {
     val t = r.thread ?: return
     val c = Belfry.colors
     val world = LocalWorld.current
+    val nav = LocalNav.current
     val session = LocalSession.current
     val n = t.replies.size
     // inside the opened request's column (already padded): replies line up with the request's face
@@ -323,7 +324,7 @@ private fun RequestReplies(r: Req) {
         if (n > 0) Text(RequestText.replies(n), fontSize = 13.sp, color = c.muted, modifier = Modifier.padding(start = 52.dp, top = 4.dp, bottom = 8.dp))
         for (m in t.replies) {
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("request-reply")) {
-                Box(Modifier.width(40.dp), contentAlignment = Alignment.TopCenter) { Avatar(world.face(m.pubkey), size = 28.dp) }
+                Box(Modifier.width(40.dp), contentAlignment = Alignment.TopCenter) { Avatar(world.face(m.pubkey), size = 28.dp, modifier = Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Open the profile") { nav.go(sh.belfry.app.ui.nav.Routes.profile(m.pubkey)) }) }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

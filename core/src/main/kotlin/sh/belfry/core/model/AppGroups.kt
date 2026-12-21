@@ -111,6 +111,9 @@ object AppGroups {
  * of their chat, as iOS `AppGroupWords` (ios-round1221 154bb01). Until the record is here: the plain sentence ("this event").
  */
 object AppGroupWords {
+    /** EV-97: where such a group is, in lists: "in <event>" from its record; null while the record is unknown (never "in Townsquare"). */
+    fun place(rec: AppGroup?): String? = rec?.title?.trim()?.takeIf { it.isNotEmpty() }?.let { "in $it" }
+
     const val VIEW_EVENT = "View event"
     const val EMPTY = "No messages yet."
 

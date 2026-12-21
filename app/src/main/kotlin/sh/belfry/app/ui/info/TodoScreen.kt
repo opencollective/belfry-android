@@ -515,8 +515,11 @@ private fun TodoQuietLine(l: TodoLine) {
 private fun TodoComment(l: TodoLine) {
     val c = Belfry.colors
     val world = LocalWorld.current
+    val nav = LocalNav.current
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("todo-comment-row"), verticalAlignment = Alignment.Top) {
-        Avatar(l.who, world.displayName(l.who), picture = world.profiles[l.who]?.picture, size = 32.dp)
+        // CH-121: a tap on a face opens the profile
+        Avatar(l.who, world.displayName(l.who), picture = world.profiles[l.who]?.picture, size = 32.dp,
+            modifier = Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Open the profile") { nav.go(sh.belfry.app.ui.nav.Routes.profile(l.who)) }.testTag("comment-face"))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -74,7 +74,7 @@ fun linkedText(text: String, onLink: (String) -> Unit): AnnotatedString {
         var last = 0
         for (f in found) {
             if (f.start > last) append(text.substring(last, f.start))
-            withLink(LinkAnnotation.Clickable("link", TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline))) { onLink(f.url) }) { append(f.url) }
+            withLink(LinkAnnotation.Clickable("link", TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline))) { onLink(f.url) }) { append(Links.short(f.url)) }
             last = f.end
         }
         if (last < text.length) append(text.substring(last))

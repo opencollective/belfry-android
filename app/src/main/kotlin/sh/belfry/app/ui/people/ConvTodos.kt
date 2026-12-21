@@ -604,7 +604,9 @@ private fun ConvCommentRow(cm: ConvComment, chat: sh.belfry.app.ui.chat.ChatStat
     val c = Belfry.colors
     val world = LocalWorld.current
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("conv-todo-comment-row"), verticalAlignment = Alignment.Top) {
-        Avatar(cm.author, world.displayName(cm.author), size = 32.dp)
+        val nav = sh.belfry.app.ui.nav.LocalNav.current
+        // CH-121: a tap on a face opens the profile
+        Avatar(cm.author, world.displayName(cm.author), size = 32.dp, modifier = Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Open the profile") { nav.go(sh.belfry.app.ui.nav.Routes.profile(cm.author)) }.testTag("comment-face"))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

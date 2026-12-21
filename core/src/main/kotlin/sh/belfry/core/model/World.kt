@@ -551,7 +551,8 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
                 if (!h.isNullOrEmpty() && h != sub && g.parent == null) g.parent = h
             }
         }
-        for (g in map.values) if ((isPodId(g.id) || isProposalId(g.id)) && g.parent == null) g.parent = "general"
+        // EV-97: an application's or hosts' group belongs to its event, never to the Townsquare: no parent is assumed
+        for (g in map.values) if ((isPodId(g.id) || isProposalId(g.id)) && g.parent == null && !AppGroups.isAppGroup(g.id)) g.parent = "general"
         if (ctx.placeNames) for (g in map.values) PlaceNames.display(g.id, g.name)?.let { g.name = it }
         // EV-94: an application's thread / a hosts' group reads by its record, never by the relay's word ("Application")
         for (g in map.values) if (AppGroups.isAppGroup(g.id)) {

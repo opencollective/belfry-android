@@ -123,6 +123,8 @@ private fun GroupRow(world: World, g: Group, unread: Int, onClick: () -> Unit) {
     val state = when {
         mine && world.groupRequestsFor(g).isNotEmpty() -> "${world.groupRequestsFor(g).size} asking to join"
         mine && g.isPrivate -> "private"
+        // EV-97: an application's or hosts' group is in its event
+        mine && sh.belfry.core.model.AppGroups.isAppGroup(g.id) -> sh.belfry.core.model.AppGroupWords.place(world.ctx.appGroups[g.id])
         mine -> world.group(g.parent ?: "")?.let { "in ${it.name}" }
         g.closed -> "by application"
         else -> "open to join"
