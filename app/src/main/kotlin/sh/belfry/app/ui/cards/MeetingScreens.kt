@@ -268,13 +268,15 @@ fun CreateMeetingScreen(from: String) {
                         modifier = Modifier.testTag("meet-video"),
                     )
                 }
-                // the link itself, so the person sees what is added (and can take it off)
+                // EV-93: the belfry's Jitsi link is proposed in a field the person can change (a Zoom or Google Meet link); any https link
                 if (online.isNotEmpty()) {
                     Gap(8)
                     Row(Modifier.fillMaxWidth().testTag("meet-video-link"), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(BelfryIcons.Link, contentDescription = "Video link", tint = c.text, modifier = Modifier.size(18.dp))
-                        GapW(8)
-                        Text(online, Modifier.weight(1f), fontSize = 14.sp, lineHeight = 19.sp, color = c.text)
+                        BelfryTextField(
+                            online, { online = it }, Modifier.weight(1f).testTag("meet-video-field"), label = "Video link",
+                            placeholder = "https://…", error = if (videoOk(online)) null else VIDEO_HINT,
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri),
+                        )
                         IconAction(BelfryIcons.Close, "Remove the video link", { online = "" }, Modifier.testTag("meet-video-remove"))
                     }
                 }
@@ -295,7 +297,7 @@ fun CreateMeetingScreen(from: String) {
                     }
                 },
                 modifier = Modifier.fillMaxWidth().testTag("create-submit"),
-                enabled = topic.isNotBlank() && !done,
+                enabled = topic.isNotBlank() && !done && (online.isBlank() || videoOk(online)),
                 onError = { x ->
                     if (x is sh.belfry.core.engine.MeetingNamedException) {
                         // made, but someone could not be added (UI-76: offline says so at once): the screen closes, the words stay a moment
@@ -494,3 +496,7 @@ internal fun MeetingFaces(e: CalEvent, onOpen: () -> Unit) {
         }
     }
 }
+
+/** EV-93: a meeting's video link is any https address (the belfry's Jitsi link is only proposed). */
+internal fun videoOk(link: String): Boolean = link.trim().let { it.startsWith("https://") && it.length > "https://".length && it.none(Char::isWhitespace) }
+internal const val VIDEO_HINT = "A video link starts with https://"
