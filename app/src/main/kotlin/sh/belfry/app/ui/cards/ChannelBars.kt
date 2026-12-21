@@ -1,6 +1,9 @@
 package sh.belfry.app.ui.cards
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -40,6 +43,38 @@ fun ChannelBars(groupId: String) {
         sh.belfry.app.ui.printed.CardWelcomeBar(groupId)
         // the join / ask bar is at the bottom, where the composer would be (ChannelScreen; the lead 2026-12-09, groups/steward-outside)
         if (g != null && g.isEvent) EventChatBar(groupId)
+        if (sh.belfry.core.model.AppGroups.isAppGroup(groupId)) AppGroupContext(groupId)
+    }
+}
+
+/**
+ * EV-96 (Xavier 2026-12-21; iOS AppGroupContext, ios-round1221 154bb01): what an application's group or a hosts' group is for,
+ * at the top of its chat always, from the application's record on this device (EV-94); until it is here, the plain sentence.
+ * "View application" (the answers) is not here: this app does not read an application's answers yet (iOS the same).
+ */
+@Composable
+fun AppGroupContext(groupId: String) {
+    val world = LocalWorld.current
+    val nav = sh.belfry.app.ui.nav.LocalNav.current
+    val c = Belfry.colors
+    val rec = world.ctx.appGroups[groupId]
+    val hosts = sh.belfry.core.model.AppGroups.isHosts(groupId)
+    val who = if (rec == null || rec.kind != sh.belfry.core.model.AppGroup.Kind.THREAD) ""
+        else rec.applicant?.let { a -> world.realName(a).takeIf { it.isNotEmpty() } } ?: rec.person.orEmpty()
+    val words = sh.belfry.core.model.AppGroupWords.lines(hosts, rec?.title.orEmpty(), who, rec?.applicant != null && rec.applicant == world.me)
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).background(c.surface)
+            .padding(14.dp).testTag("appgroup-context"),
+    ) {
+        Text(words, fontSize = 15.sp, lineHeight = 20.sp, color = c.text)
+        if (rec != null && rec.link.isNotEmpty()) {
+            Text(
+                sh.belfry.core.model.AppGroupWords.VIEW_EVENT, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.accent,
+                modifier = Modifier.padding(top = 8.dp).clickable(role = androidx.compose.ui.semantics.Role.Button) { nav.go(sh.belfry.app.ui.nav.Routes.event(rec.link)) }
+                    .padding(vertical = 4.dp).testTag("appgroup-event"),
+            )
+        }
     }
 }
 

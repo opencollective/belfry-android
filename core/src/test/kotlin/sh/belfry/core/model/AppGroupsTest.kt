@@ -76,3 +76,15 @@ class AppGroupsTest {
         assertEquals("Hosts of Garden day", w.allGroups.first { it.id == "pod-hosts-garden-1c2d" }.name)
     }
 }
+
+class AppGroupWordsTest {
+    @Test fun theWords() {
+        kotlin.test.assertEquals("This group is for the co-hosts of Solstice dinner.", AppGroupWords.lines(true, "Solstice dinner", "", false))
+        kotlin.test.assertEquals("Lena applied to Solstice dinner. This group is for the co-hosts of this event to talk privately with the applicant.",
+            AppGroupWords.lines(false, "Solstice dinner", "Lena", false))
+        kotlin.test.assertEquals("You applied to this event. This group is for the co-hosts of this event to talk privately with you.",
+            AppGroupWords.lines(false, "", "", true))
+        kotlin.test.assertEquals("Someone applied to this event. This group is for the co-hosts of this event to talk privately with the applicant.",
+            AppGroupWords.lines(false, " ", "", false))
+    }
+}

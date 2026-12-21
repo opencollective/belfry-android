@@ -105,3 +105,20 @@ object AppGroups {
         return out
     }
 }
+
+/**
+ * EV-96 (server main 459c596b, Xavier 2026-12-21): what an application's group and a hosts' group say about themselves, at the top
+ * of their chat, as iOS `AppGroupWords` (ios-round1221 154bb01). Until the record is here: the plain sentence ("this event").
+ */
+object AppGroupWords {
+    const val VIEW_EVENT = "View event"
+    const val EMPTY = "No messages yet."
+
+    fun lines(hosts: Boolean, event: String, who: String, mine: Boolean): String {
+        val ev = event.trim().ifEmpty { "this event" }
+        if (hosts) return "This group is for the co-hosts of $ev."
+        if (mine) return "You applied to $ev. This group is for the co-hosts of this event to talk privately with you."
+        val name = who.trim().ifEmpty { "Someone" }
+        return "$name applied to $ev. This group is for the co-hosts of this event to talk privately with the applicant."
+    }
+}

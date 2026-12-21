@@ -223,7 +223,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.memberRows(
     val pods = world.myPods()
     item(key = "<groups>") { Section("Groups", plus = { actions.go(Routes.createPod(OneShape.MAIN)) }, plusLabel = "New group", tag = "drawer-groups-plus") }
     for (g in sh.belfry.core.model.MenuFold.shown(pods, groupsAll.value) { hot(it.id) }) item(key = "g:" + g.id) {
-        ChannelRow(world, g, g.id == current, Unread.channel(world, read, g.id, now), onClick = { actions.go(Routes.pod(g.id)) })
+        ChannelRow(world, g, g.id == current, Unread.channel(world, read, g.id, now), onClick = {
+            // EV-96: an application's or hosts' group opens straight to its chat
+            if (sh.belfry.core.model.AppGroups.isAppGroup(g.id)) actions.channel(g.id) else actions.go(Routes.pod(g.id))
+        })
     }
     sh.belfry.core.model.MenuFold.more(pods.size, groupsAll.value)?.let { w ->
         item(key = "<groups-more>") { MoreRow(w, "drawer-groups-more") { groupsAll.value = !groupsAll.value } }

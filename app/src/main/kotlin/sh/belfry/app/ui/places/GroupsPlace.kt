@@ -104,7 +104,7 @@ fun GroupsPlace(onMenu: (() -> Unit)? = null, menuBadge: Int = 0) {
                     PlaceCard {
                         list.forEachIndexed { i, g ->
                             if (i > 0) RowDivider()
-                            GroupRow(world, g, Unread.channel(world, read, g.id, now)) { nav.go(Routes.pod(g.id)) }
+                            GroupRow(world, g, Unread.channel(world, read, g.id, now)) { if (sh.belfry.core.model.AppGroups.isAppGroup(g.id)) nav.openChannel(g.id) else nav.go(Routes.pod(g.id)) }
                         }
                     }
                     Spacer(Modifier.height(24.dp))

@@ -341,6 +341,9 @@ fun ChannelScreen(
                     EmptyState("No messages here yet.", icon = BelfryIcons.Hash)
                 } else if (emptyContent != null) {
                     emptyContent()
+                } else if (sh.belfry.core.model.AppGroups.isAppGroup(groupId)) {
+                    // EV-96: what it is for is said at the top (AppGroupContext); no Invite people here
+                    EmptyState(sh.belfry.core.model.AppGroupWords.EMPTY, icon = BelfryIcons.Users)
                 } else {
                     EmptyState(
                         "${g?.name ?: "This channel"} is new",
