@@ -718,7 +718,7 @@ object EventActions {
         val out = arrayListOf(Draft(Target.MAIN, kind, n.description, tags))
         if (g != null && (g.name != n.title.jsTrim() || (!n.cover.isNullOrEmpty() && g.picture != n.cover)))
             out.add(Draft(Target.GROUPS, 9002, tags = listOf(listOf("h", e.groupId), listOf("name", n.title.jsTrim()), listOf("about", g.about)) +
-                (if (!n.cover.isNullOrEmpty()) listOf(listOf("picture", n.cover)) else emptyList()) + g.tags.map { listOf("t", it) }) // CH-123: every 9002 keeps the t tags
+                (if (!n.cover.isNullOrEmpty()) listOf(listOf("picture", n.cover)) else emptyList()) + g.tags.map { listOf("t", it) })) // CH-123: every 9002 keeps the t tags
         return out
     }
 
