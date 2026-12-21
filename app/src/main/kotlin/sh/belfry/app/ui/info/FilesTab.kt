@@ -39,6 +39,7 @@ import sh.belfry.core.engine.Session
 import sh.belfry.core.model.Actions
 import sh.belfry.core.model.DropLink
 import sh.belfry.core.model.Media
+import sh.belfry.core.model.isLocked
 
 /** CH-122: what a channel's Files page shows. */
 enum class FilesChip(val label: String) { ALL("All"), IMAGES("Images"), FILES("Files") }
