@@ -16,7 +16,7 @@ object TodoColumn {
      * "on it" waits for their own claim or working (as a conversation's), and a given one is "up next".
      */
     /** PENDING: whether an event is still in the outbox (`World.isPending`): CH-115's dimmed who. */
-    fun of(t: Task, me: String? = null, pending: (String) -> Boolean = { false }, everybodyOf: Int? = null): ConvTodo = ConvTodo(
+    fun of(t: Task, me: String? = null, everybodyOf: Int? = null, pending: (String) -> Boolean = { false }): ConvTodo = ConvTodo(
         // CH-118: everybody's is done as ME did it (each person's own)
         id = t.id, title = t.title, author = t.author, at = t.at, done = if (t.everybody) me != null && me in t.doneBy else t.done, assignee = t.assignee,
         comments = t.comments.map { ConvComment(it.author, it.text, it.at) }, due = t.due,

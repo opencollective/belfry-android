@@ -160,7 +160,7 @@ fun rememberChannelTodos(groupId: String): List<sh.belfry.core.model.ConvTodo> {
     val now by rememberNow(60_000)
     val all = remember(world, groupId) { world.tasks(groupId).let { ts ->
         val of = sh.belfry.core.model.TodoEverybody.total(world.group(groupId))
-        ts.map { sh.belfry.core.model.TodoColumn.of(it, world.me, world::isPending, of) }
+        ts.map { sh.belfry.core.model.TodoColumn.of(it, world.me, of, world::isPending) }
     } }
     return remember(all, now / 60) { sh.belfry.core.model.ConvTodoText.shown(all, now, world.ctx.zone) }
 }

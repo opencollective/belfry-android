@@ -348,7 +348,7 @@ private fun TodoWhoUnder(groupId: String, t: Task, now: Long, onDue: () -> Unit)
     val place = g?.let { if (it.isPod) it.name else "#" + it.name }
     // "Due <day> · in <place>" (board phone-todo, the lead 2026-12-21); done: no due date (CH-87)
     val due = t.due?.takeIf { !t.done }?.let { TodoShape.dueLabel(it, world.ctx.zone, now) }
-    val pending = sh.belfry.core.model.TodoColumn.of(t, world.me, world::isPending).whoPending
+    val pending = sh.belfry.core.model.TodoColumn.of(t, world.me, pending = world::isPending).whoPending
     val words = if (t.everybody) sh.belfry.core.model.TodoEverybody.line(t.doneBy.keys, world.me, sh.belfry.core.model.TodoEverybody.total(g))
         else TodoWho.whoLine(t.assignee, world.me, t.isWorking(now), t.done) { world.displayName(it) }
     sh.belfry.app.ui.people.TodoWhoLine(
