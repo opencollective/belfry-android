@@ -925,6 +925,30 @@ minSdk 26, JDK 17.
   "Add" at the end of the pictures, before the other files, `MediaWithAdd`) opens the comment box's picker: what is added goes as a comment. Tests `TodoSwipeTest`, `TodoWhoTest` (core), `TodoColumnTest`, `TodoAssignTest` (app), pictures
   `TodoColumnShotsTest`.
 
+- Round of 21 Dec (the lead, on Xavier's word; server main e1ab5d90 / 459c596b CH-115…120, UI-97, MSG-112, EV-94 naming, EV-96;
+  iOS did the same on open-belfry/ios ios-round1221 154bb01: read it before changing any of this):
+  - CH-115: a change of who is shown at once, its line DIMMED (alpha .45, stateDescription "Sending") until delivered:
+    `ConvTodoStep.pending`, `ConvTodo.whoPending` (WHO_STEPS); a channel's from `World.isPending` (`TodoColumn.of(t, pending, me)`),
+    a conversation's from `DirectMessages.sendingTodos` (cleared in `onSent` once no outbox item is left for that rumor).
+  - CH-116: the open to-do's top bar is `ui/people/TodoTopBar.kt` ("To-do: <title>" over who · state · place, left aligned) with
+    every action in ⋯: `TodoWho.menu(who, me, working, done, everybody)`, iOS `TodoWhoRows`' order and rules. Tags `todo-overflow` /
+    `conv-todo-overflow`, items `todo-who-<choice>` / `conv-who-<choice>`.
+  - CH-117: Give to (`TodoGive.kt`): Unassigned, Everybody (channels only), Me, then the place, each "<done> of <assigned> done"
+    (`TodoSwipe.tally`). No Recently section.
+  - CH-118 Everybody: 2101 `assign` with `["each","1"]` and no `p` (`Actions.assignEverybody`, off = `unassignEverybody`; a choice
+    of the list = `Actions.giveTask`). Read in `World.readTasks`: `Task.everybody / doneBy / assignedBy`, `openFor(people)`,
+    `doneForPlace(people)`; a person's own done / undone is theirs only; a p-assign, a claim or an each-unassign ends it. **Screens
+    read `Task.forMe(me)`** (done = I did it). `vectors/todo-everybody.json` = belfry-ios's file as is (sha256 fc493a81…, pinned in
+    `TodoEverybodyVectorsTest`). Words `core/model/TodoEverybody.kt`. No "done for everyone".
+  - CH-120: the drawer shows five groups / channels per section, then "Show more" (`MenuFold`; unread or open ones first). App
+    groups (`pod-apply-…`, `pod-hosts-…`) are named from their records only (`core/model/AppGroups.kt`, a port of iOS: "Hosts of X",
+    "Your application to X", "<who>’s application to X"; `Session.refreshAppGroups`: `/me/applications`, `/events/<link>/applications`
+    for events I host, kept as `app-groups`); no record = no name. Never publish a renaming event.
+  - EV-96: such a group opens straight to its chat (drawer, Groups) with `AppGroupContext` on top (`ChannelBars`; words
+    `AppGroupWords`, "View event"; no "View application" yet, as iOS); its empty state has no Invite people. A group's count is its
+    39002 members (+ 9000 / 9001), never the 39001 admin list.
+  - UI-97: a profile's picture opens large (`profile-picture` → `ImageViewer`). MSG-112 held already (a conversation from a profile is pushed).
+
 ## UI rules (the owner's, not negotiable)
 
 - Every button disables itself the moment it is tapped and shows progress until its work is done.
