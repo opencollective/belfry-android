@@ -31,7 +31,7 @@ class TodoShapeShotsTest : DemoShots() {
     @Test fun mid() {
         demoShot("todo-mid") { TodoScreen(Demo.KITCHEN, cable.id) }
         compose.onNodeWithTag("todo-mid").assertExists()
-        compose.onNodeWithTag("todo-due").assertExists()
+        compose.onNodeWithTag("todo-due", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("todo-more").assertExists()
     }
 
