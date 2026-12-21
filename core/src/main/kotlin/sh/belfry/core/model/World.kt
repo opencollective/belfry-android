@@ -553,6 +553,12 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         }
         for (g in map.values) if ((isPodId(g.id) || isProposalId(g.id)) && g.parent == null) g.parent = "general"
         if (ctx.placeNames) for (g in map.values) PlaceNames.display(g.id, g.name)?.let { g.name = it }
+        // EV-94: an application's thread / a hosts' group reads by its record, never by the relay's word ("Application")
+        for (g in map.values) if (AppGroups.isAppGroup(g.id)) {
+            val rec = ctx.appGroups[g.id]
+            val n = rec?.let { AppGroups.name(it, me, it.applicant?.let(::realName) ?: "") } ?: ""
+            g.name = n.ifEmpty { g.id }; g.rawName = n
+        }
         for ((k, e) in applied) {
             val g = map[k.first] ?: continue
             // a Private group takes no requests: its 9021s are never shown or answered (SPEC 19.59)
@@ -1538,6 +1544,9 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
             var assignee: String? = null; var done = false; val comments = ArrayList<TaskComment>(); val history = ArrayList<TaskStep>()
             var lastBeat = 0L; var beat: Long? = null; var due: Long? = null; var doneAt: Long? = null; var description: String? = null
             var media: List<Media> = emptyList()
+            /** CH-118: given to everybody of the place; each person's own done (when), the marks; who gave it last. */
+            var everybody = false; val marks = LinkedHashMap<String, Long>(); var assignedBy: String? = null
+            fun endEverybody() { everybody = false; marks.clear(); done = false; doneAt = null }
             /** Per person: the last of working / idle / done they said here, and when their current stretch began. */
             val lastSaid = HashMap<String, String>(); val stretch = HashMap<String, Long>()
         }
@@ -1552,14 +1561,23 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
                 val t = tasks[e.t("e") ?: ""] ?: continue
                 if (e.kind == 2103) t.comments.add(TaskComment(e.pubkey, e.content.sliceUnits(2000), e.createdAt))
                 e.t("action")?.let { a -> if (a in setOf("claim", "working", "idle", "done", "undone", "assign", "unassign")) t.history.add(TaskStep(e.createdAt, e.pubkey, a, e.id, e.kind)) }
+                // CH-118 (vectors/todo-everybody.json): `assign` with ["each","1"] and no p = everybody's; each person's own
+                // done / undone counts for them only; a p-assign, a claim or an each-unassign ends it (the marks go, it is open)
+                val each = e.t("each") == "1"
                 when (e.t("action")) {
-                    "claim" -> t.assignee = e.pubkey
-                    "unclaim" -> if (t.assignee == e.pubkey) t.assignee = null
+                    "claim" -> { if (t.everybody) t.endEverybody(); t.assignee = e.pubkey; t.assignedBy = null }
+                    "unclaim" -> if (t.assignee == e.pubkey) { t.assignee = null; t.assignedBy = null }
                     // SPEC 19.40: someone gives it to a person (`p`), or takes it from them
-                    "assign" -> e.t("p")?.takeIf { sh.belfry.core.crypto.Hex.isKey(it) }?.let { t.assignee = it }
-                    "unassign" -> if (e.t("p") == t.assignee) t.assignee = null
-                    "done" -> { t.done = true; t.doneAt = e.createdAt; t.lastSaid[e.pubkey] = "done" }
-                    "undone" -> t.done = false
+                    "assign" -> {
+                        val p = e.t("p")?.takeIf { sh.belfry.core.crypto.Hex.isKey(it) }
+                        if (p != null) { if (t.everybody) t.endEverybody(); t.assignee = p; t.assignedBy = e.pubkey }
+                        else if (each) { t.everybody = true; t.marks.clear(); t.assignee = null; t.done = false; t.doneAt = null; t.assignedBy = e.pubkey }
+                    }
+                    "unassign" -> if (t.everybody) { if (each && e.t("p") == null) { t.endEverybody(); t.assignedBy = null } }
+                        else if (e.t("p") == t.assignee) { t.assignee = null; t.assignedBy = null }
+                    "done" -> if (t.everybody) { t.marks[e.pubkey] = e.createdAt; t.lastSaid[e.pubkey] = "done" }
+                        else { t.done = true; t.doneAt = e.createdAt; t.lastSaid[e.pubkey] = "done" }
+                    "undone" -> if (t.everybody) t.marks.remove(e.pubkey) else t.done = false
                     "delete" -> if (e.pubkey == t.author) tasks.remove(t.id)
                     "working" -> {
                         // one stretch: beats of the same person less than BEAT_FRESH apart
@@ -1580,6 +1598,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
                 it.id, it.title, it.author, it.assignee, it.done, it.pending, it.comments, it.source, it.history, it.beat,
                 it.beat?.let { b -> it.assignee?.let { a -> it.stretch[a] } ?: b }, it.history.firstOrNull()?.at ?: 0,
                 due = it.due, doneAt = if (it.done) it.doneAt else null, description = it.description, media = it.media,
+                everybody = it.everybody, doneBy = LinkedHashMap(it.marks), assignedBy = it.assignedBy,
             )
         }
     }

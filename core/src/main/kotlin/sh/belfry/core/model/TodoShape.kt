@@ -102,8 +102,10 @@ fun World.todoLines(groupId: String, taskId: String, now: Long): List<TodoLine> 
             "claim" -> "took it"
             "unclaim" -> "let go of it"
             "assign" -> p?.takeIf { sh.belfry.core.crypto.Hex.isKey(it) }?.let { if (it == me) "gave it to you" else "gave it to ${name(it)}" }
-            "unassign" -> p?.let { if (it == me) "took you off it" else "took ${name(it)} off it" }
-            "done" -> "marked it done"
+                ?: if (e.t("each") == "1") TodoEverybody.GAVE else null
+            "unassign" -> p?.let { if (it == me) "took you off it" else "took ${name(it)} off it" } ?: if (e.t("each") == "1") TodoEverybody.TOOK_OFF else null
+            // CH-118: on an everybody's to-do each done is that person's own
+            "done" -> if (t.everybody) TodoEverybody.DID_IT else "marked it done"
             "undone" -> "reopened it"
             else -> null
         } ?: continue

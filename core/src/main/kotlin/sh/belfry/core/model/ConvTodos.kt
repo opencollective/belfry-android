@@ -34,6 +34,9 @@ data class ConvTodo(
     val media: List<Media> = emptyList(),
     /** Still in the outbox (a to-do with files, CH-111): its id is the item's local id; shown with the clock, Discard. */
     val pending: Boolean = false,
+    /** CH-118 (a channel's): given to everybody; [done] is the viewer's own; [doneBy] who did it for themselves. */
+    val everybody: Boolean = false,
+    val doneBy: Set<String> = emptySet(),
 ) {
     /**
      * "On it" (the boards' orange ring) since when: open, someone has it, and that person's last claim / working / idle is
@@ -274,10 +277,10 @@ object ConvTodoText {
     const val NOBODY_KEY = ""
 
     fun faces(shown: List<ConvTodo>, people: List<String>, me: String): List<Face> {
-        fun face(k: String) = shown.filter { it.assignee == k }.let { Face(k, progress(it), it.count { t -> !t.done }) }
+        fun face(k: String) = shown.filter { it.assignee == k || (it.everybody && (k == me || k !in it.doneBy)) }.let { Face(k, progress(it), it.count { t -> !t.done }) }
         val others = (people + shown.mapNotNull { it.assignee }).distinct().filter { it != me }.map(::face)
             .sortedWith(compareByDescending<Face> { it.open }.thenByDescending { it.progress.all })
-        val nobody = shown.count { !it.done && it.assignee == null }
+        val nobody = shown.count { !it.done && it.assignee == null && !it.everybody }
         return listOf(Face(null, Progress(0, nobody), nobody), face(me)) + others
     }
 
@@ -294,8 +297,9 @@ object ConvTodoText {
     /** A face tapped: only that person's to-dos ([NOBODY_KEY]: the open ones nobody took). */
     fun only(shown: List<ConvTodo>, key: String?): List<ConvTodo> = when (key) {
         null -> shown
-        NOBODY_KEY -> shown.filter { !it.done && it.assignee == null }
-        else -> shown.filter { it.assignee == key }
+        NOBODY_KEY -> shown.filter { !it.done && it.assignee == null && !it.everybody }
+        // CH-118: everybody's is in each person's list until they did it
+        else -> shown.filter { it.assignee == key || (it.everybody && key !in it.doneBy) }
     }
 
     /** The column's sections, in order, each only when it has rows. */
@@ -350,6 +354,7 @@ object ConvTodoText {
 
     /** A row's second line: who · state ("Lina · on it since 10:12", "You · up next", "Nobody yet", "Lina · done 9:30"). */
     fun line(t: ConvTodo, me: String, agent: Boolean, name: (String) -> String, time: (Long) -> String): String {
+        if (t.everybody) return TodoEverybody.line(t.doneBy, me)
         val who = t.assignee?.let { if (it == me) "You" else name(it) }
         return when (ring(t)) {
             ConvTodoRing.DONE -> {

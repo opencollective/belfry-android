@@ -43,15 +43,25 @@ object TodoWho {
         title(who, me, name) + " · " + sub(who, working, done, place)
 
     /**
-     * CH-116: the top bar's ⋯, top to bottom (Delete, its author's, comes after): done → Open it again; on me → Start / Stop
-     * working on it, Mark as done, Give to someone…, Put it back to Nobody; on someone else → Assign to me, Give to someone…,
-     * Put it back to Nobody, Mark as done; on nobody → Assign to me, Give to someone…, Mark as done.
+     * CH-116: the top bar's ⋯, top to bottom (Delete, its author's, comes after), as iOS TodoWhoRows (ios-round1221 154bb01).
+     * Done (an everybody's: done by me) → Open it again; open and mine → Start / Stop working on it, Mark as done; an
+     * everybody's → Mark as done. Then, unless done and someone else's: Assign to me (not mine), Give to someone…, and Put it
+     * back to Nobody when someone (or everybody) has it.
      */
-    fun menu(who: String?, me: String, working: Boolean, done: Boolean): List<Choice> = when {
-        done -> listOf(Choice.REOPEN)
-        who == me -> listOf(if (working) Choice.STOP else Choice.START, Choice.MARK_DONE, Choice.GIVE, Choice.NOBODY)
-        who != null -> listOf(Choice.TO_ME, Choice.GIVE, Choice.NOBODY, Choice.MARK_DONE)
-        else -> listOf(Choice.TO_ME, Choice.GIVE, Choice.MARK_DONE)
+    fun menu(who: String?, me: String, working: Boolean, done: Boolean, everybody: Boolean = false): List<Choice> {
+        val mine = who == me
+        val out = ArrayList<Choice>()
+        if (done) out.add(Choice.REOPEN)
+        else {
+            if (mine) out.add(if (working) Choice.STOP else Choice.START)
+            if (mine || everybody) out.add(Choice.MARK_DONE)
+        }
+        if (!done || mine || everybody) {
+            if (!mine) out.add(Choice.TO_ME)
+            out.add(Choice.GIVE)
+            if (who != null || everybody) out.add(Choice.NOBODY)
+        }
+        return out
     }
 
     /** What the sheet offers, top to bottom; none on a done to-do. */

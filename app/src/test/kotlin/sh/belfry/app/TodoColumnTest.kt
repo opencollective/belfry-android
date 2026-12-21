@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performScrollTo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.coroutines.runBlocking
 import sh.belfry.app.ui.info.ChannelPlaceScreen
 import sh.belfry.app.ui.nav.ChannelPlaceKey
 import sh.belfry.app.ui.nav.Routes
@@ -107,5 +108,37 @@ class TodoColumnTest : DemoShots() {
         val other = world.todoPeople(Demo.GARDEN, "").first { it != world.me && it != tomas }
         compose.onNodeWithTag("todo-give-" + other.take(8)).performScrollTo().performClick()
         compose.waitUntil(10_000) { settle(); world.tasks(Demo.GARDEN).first { it.id == t.id }.assignee == other }
+    }
+
+    /** CH-117: Unassigned, then Me, then the others, each with "<done> of <assigned> done"; Unassigned puts it back to nobody. */
+    @Test fun giveToStartsWithUnassignedAndMe() {
+        started()
+        val t = door()
+        compose.setContent { BelfryTheme { InDemo { sh.belfry.app.ui.people.TodoGiveScreen(Demo.GARDEN, t.id) } } }
+        val first = compose.onNodeWithTag("todo-give-first").fetchSemanticsNode().boundsInRoot
+        val nobody = compose.onNodeWithTag("todo-give-nobody").fetchSemanticsNode().boundsInRoot
+        val me = compose.onNodeWithTag("todo-give-" + world.me.take(8)).fetchSemanticsNode().boundsInRoot
+        assertTrue("Unassigned first ($nobody), then Me ($me)", nobody.top <= first.top + 1 && me.top > nobody.top)
+        val mine = world.tasks(Demo.GARDEN).filter { it.assignee == world.me }
+        shows("${mine.count { it.done }} of ${mine.size} done")
+        compose.onNodeWithTag("todo-give-nobody").performClick()
+        compose.waitUntil(10_000) { settle(); world.tasks(Demo.GARDEN).first { it.id == t.id }.assignee == null }
+    }
+
+    /** CH-118: Give to › Everybody sends the each-assign; the to-do is then everybody's, and my done counts for me only. */
+    @Test fun everybodyIsEachPersonsOwn() {
+        started()
+        val t = door()
+        compose.setContent { BelfryTheme { InDemo { sh.belfry.app.ui.people.TodoGiveScreen(Demo.GARDEN, t.id) } } }
+        val nobody = compose.onNodeWithTag("todo-give-nobody").fetchSemanticsNode().boundsInRoot
+        val every = compose.onNodeWithTag("todo-give-everybody").fetchSemanticsNode().boundsInRoot
+        val me = compose.onNodeWithTag("todo-give-" + world.me.take(8)).fetchSemanticsNode().boundsInRoot
+        assertTrue("Unassigned ($nobody), Everybody ($every), Me ($me)", every.top > nobody.top && me.top > every.top)
+        compose.onNodeWithTag("todo-give-everybody").performClick()
+        compose.waitUntil(10_000) { settle(); world.tasks(Demo.GARDEN).first { it.id == t.id }.everybody }
+        runBlocking { session.send(sh.belfry.core.model.Actions.taskAction(Demo.GARDEN, t.id, "done")) }
+        compose.waitUntil(10_000) { settle(); world.me in world.tasks(Demo.GARDEN).first { it.id == t.id }.doneBy }
+        val after = world.tasks(Demo.GARDEN).first { it.id == t.id }
+        assertTrue("still everybody's, not done for the place", after.everybody && !after.done)
     }
 }

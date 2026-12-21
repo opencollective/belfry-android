@@ -912,6 +912,11 @@ class Session(
      * (yet): the metadata is shown as before but a private group's writes hold. Stored per relay URL ([relayKeys]).
      */
     @Volatile private var groupsRelayKey: String? = null
+    /** EV-94: the application / hosts' groups' records kept on this device (store [sh.belfry.core.model.AppGroups.KEY], per account): display only, never written to a group. */
+    @Volatile private var appGroups: Map<String, sh.belfry.core.model.AppGroup> = emptyMap()
+    private var appGroupsAt = 0L
+    private val appGroupsAsked = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val appGroupsBusy = java.util.concurrent.atomic.AtomicBoolean(false)
     private val relayKeys = sh.belfry.core.net.RelayKeyCache(store, { System.currentTimeMillis() }) { url -> relayInfoRead(url) }
     /** Tests only: how the NIP-11 document is read (default: an HTTPS GET with the session's client). */
     @Volatile internal var relayInfoRead: suspend (String) -> sh.belfry.core.net.RelayInfo.Read = { url -> sh.belfry.core.net.RelayInfo.fetch(url, http) }
@@ -1144,6 +1149,7 @@ class Session(
         groupsRelayKey = if (localOnly) Demo.relayKey else relayKeys.known(community.groupsRelay)
         groupsAbsent = parseJsonOrNull(store.get(K_ABSENT) ?: "").obj()?.mapNotNull { (k, v) -> v.long()?.let { k to it } }?.toMap() ?: emptyMap()
         parseJsonOrNull(store.get(K_MAIL_ADDRESSES) ?: "").obj()?.forEach { (k, v) -> v.str()?.let { mailAddresses[k] = it } }
+        appGroups = sh.belfry.core.model.AppGroups.fromJson(store.get(sh.belfry.core.model.AppGroups.KEY))
         lastCreatedAt = maxOf(
             all.filter { it.pubkey == me }.maxOfOrNull { it.createdAt } ?: 0,
             store.outbox().filter { it.signed == null }.maxOfOrNull { it.createdAt } ?: 0,
@@ -1183,8 +1189,50 @@ class Session(
         groupsRelay = community.groupsRelay, agents = community.agents, agentNames = community.agentNames, kinds = HashMap(kinds),
         groupsAbsent = groupsAbsent, placeNames = placeNames, belfryKey = community.belfryPubkey,
         mailAddresses = HashMap(mailAddresses), groupsRelayKey = groupsRelayKey,
-        ownDomains = community.ownDomains, shownDomain = community.shownDomain,
+        ownDomains = community.ownDomains, shownDomain = community.shownDomain, appGroups = appGroups,
     )
+
+    // ---- EV-94: the names of application threads and hosts' groups --------------------------------
+
+
+    /** One of my groups of these kinds has no record here yet. */
+    private fun appGroupsMissing(w: World): Boolean = w.allGroups.any {
+        sh.belfry.core.model.AppGroups.isAppGroup(it.id) && it.id !in appGroups && (me in it.members || me in it.admins)
+    }
+
+    /**
+     * EV-94 (as iOS AppModel+AppGroups): while one of my application / hosts' groups has no name here, ask the belfry for the
+     * records: mine (`GET /me/applications`, every 5 minutes at most) and the lists of the events I host (every 10 minutes).
+     * Kept in the store so they read offline. Never for the demo, a guest, or offline.
+     */
+    internal suspend fun refreshAppGroups() {
+        if (localOnly || stopped || guest.value != null || !_status.value.online) return
+        val w = _world.value
+        if (!appGroupsMissing(w) || !appGroupsBusy.compareAndSet(false, true)) return
+        try {
+            val now = clock()
+            var found = appGroups
+            if (now - appGroupsAt > 300) {
+                appGroupsAt = now
+                val body = try { apiCall(write = false) { sh.belfry.core.net.EventsApi(it, signer).myApplications() } } catch (e: Exception) { null }
+                found = sh.belfry.core.model.AppGroups.takeAll(body, listOf("applications"), mine = true, me = me, known = found)
+            }
+            for (e in w.calendar.filter { me in it.hosts }) {
+                if (now - (appGroupsAsked[e.link] ?: 0L) <= 600) continue
+                appGroupsAsked[e.link] = now
+                val body = try { apiCall(write = false) { sh.belfry.core.net.EventsApi(it, signer).eventApplications(e.link) } } catch (x: Exception) { null } ?: continue
+                found = sh.belfry.core.model.AppGroups.takeAll(body, listOf("applications", "holders", "earlier"), mine = false, me = me,
+                    event = sh.belfry.core.model.AppGroups.EventRef(e.d, e.link, e.title), known = found)
+            }
+            if (found == appGroups) return
+            appGroups = found
+            store.set(sh.belfry.core.model.AppGroups.KEY, sh.belfry.core.model.AppGroups.toJson(found))
+            markDirty()
+        } finally { appGroupsBusy.set(false) }
+    }
+
+    /** Tests: the records as if the belfry had answered them. */
+    fun demoAppGroups(all: Map<String, sh.belfry.core.model.AppGroup>) { appGroups = all; markDirty() }
 
     /**
      * SPEC 19.94: the groups relay's NIP-11 `self` read again when due (once a day; after a failure, with a back-off),
@@ -1229,6 +1277,7 @@ class Session(
         countOutbox(box)
         askWhoisAbout(w)
         privateGroupsMoved(w)
+        if (!localOnly && appGroupsMissing(w)) launchSafely { refreshAppGroups() }
     }
 
     /** SPEC 19.88: the private groups I'm in (their 8571 / 8572 are asked on the groups relay by `#h`). */

@@ -56,14 +56,14 @@ class TodoAssignTest : DemoShots() {
     /** CH-116: every action is in the top bar's ⋯. */
     private fun choose() { compose.onNodeWithTag("todo-overflow").performClick(); waitForTag("todo-who-give") }
 
-    /** CH-116, nobody on it: the top bar says "To-do: <title>" over "Nobody yet · Open · <place>"; ⋯ = Assign to me · Give to someone… · Mark as done. */
+    /** CH-116, nobody on it: the top bar says "To-do: <title>" over "Nobody yet · Open · <place>"; ⋯ = Assign to me · Give to someone…. */
     @Test fun nobodyOnIt() {
         screen(Demo.GARDEN, compost.id)
         shows(TodoWho.topTitle(compost.title))
         shows(TodoWho.NOBODY_YET + " · Open · ", substring = true)
         choose()
         compose.onNodeWithTag("todo-who-to_me").assertExists()
-        compose.onNodeWithTag("todo-who-done").assertExists()
+        assertTrue(gone("todo-who-done"))
         assertTrue(gone("todo-who-nobody"))
         assertTrue(gone("todo-delete")) // not mine
         assertTrue(compose.onAllNodesWithText("Claim").fetchSemanticsNodes().isEmpty())

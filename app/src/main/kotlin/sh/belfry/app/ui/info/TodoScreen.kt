@@ -265,7 +265,7 @@ fun TodoScreen(groupId: String, taskId: String, startLevel: TodoLevel? = null, s
     val c = Belfry.colors
     val world = LocalWorld.current
     val nav = LocalNav.current
-    val t = world.tasks(groupId).firstOrNull { it.id == taskId }
+    val t = world.tasks(groupId).firstOrNull { it.id == taskId }?.forMe(world.me)
     var dueSheet by remember { mutableStateOf(startDueSheet) }
     // the + sheet of the comment box; "Add a picture or a file" on the to-do opens it too (CH-111)
     var plusOpen by remember(taskId) { mutableStateOf(false) }
@@ -685,7 +685,8 @@ private fun TodoBar(groupId: String, t: Task) {
     val working = t.isWorking(now)
     val place = world.group(groupId)?.let { if (it.isPod) it.name else "#" + it.name }
     val pending = sh.belfry.core.model.TodoColumn.of(t, world::isPending).whoPending
-    val items = sh.belfry.app.ui.people.todoMenuItems(TodoWho.menu(who, world.me, working, t.done), "todo-who-", give = { nav.go(Routes.todoGive(groupId, t.id)) }) { ch ->
+    val doneHere = t.doneFor(world.me)
+    val items = sh.belfry.app.ui.people.todoMenuItems(TodoWho.menu(who, world.me, working, doneHere, t.everybody), "todo-who-", give = { nav.go(Routes.todoGive(groupId, t.id)) }) { ch ->
         session.send(
             when (ch) {
                 TodoWho.Choice.TO_ME -> Actions.assignTask(groupId, t.id, world.me, world.me)
@@ -693,7 +694,7 @@ private fun TodoBar(groupId: String, t: Task) {
                 TodoWho.Choice.STOP -> Actions.taskAction(groupId, t.id, "idle")
                 TodoWho.Choice.MARK_DONE -> Actions.taskAction(groupId, t.id, "done")
                 TodoWho.Choice.REOPEN -> Actions.taskAction(groupId, t.id, "undone")
-                else -> Actions.unassignTask(groupId, t.id, who ?: world.me, world.me)
+                else -> Actions.giveTask(groupId, t, null, world.me) ?: return@todoMenuItems
             },
         )
     } + listOfNotNull(if (t.author != world.me) null else sh.belfry.app.ui.people.TodoMenuItem(
@@ -701,7 +702,10 @@ private fun TodoBar(groupId: String, t: Task) {
         work = { session.send(Actions.taskAction(groupId, t.id, "delete")); nav.back() },
     ))
     sh.belfry.app.ui.people.TodoTopBar(
-        t.title, TodoWho.topSub(who, world.me, working, t.done, place) { world.displayName(it) }, pending, items, onBack = { nav.back() },
+        t.title,
+        if (t.everybody) sh.belfry.core.model.TodoEverybody.line(t.doneBy.keys, world.me) + (place?.let { " · $it" } ?: "")
+        else TodoWho.topSub(who, world.me, working, t.done, place) { world.displayName(it) },
+        pending, items, onBack = { nav.back() },
         tag = "todo-bar", menuTag = "todo-overflow",
         onFailed = { android.widget.Toast.makeText(context, TodoAssign.FAILED, android.widget.Toast.LENGTH_SHORT).show() },
     )

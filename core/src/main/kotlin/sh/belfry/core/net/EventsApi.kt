@@ -179,6 +179,18 @@ class EventsApi(private val api: BelfryApi, private val signer: Signer) {
         return sh.belfry.core.model.PendingCohost.list(body)
     }
 
+    /** EV-94: my own applications (`GET /me/applications`): each record names its thread and hosts' group. Null = no answer. */
+    suspend fun myApplications(): kotlinx.serialization.json.JsonObject? {
+        val (status, body) = api.signedFetch(signer, api.community.apiBase + "/me/applications")
+        return if (status in 200..299) body else null
+    }
+
+    /** EV-94: an event's applications, for its hosts (`GET /events/<link>/applications`). Null = no answer (not a host…). */
+    suspend fun eventApplications(link: String): kotlinx.serialization.json.JsonObject? {
+        val (status, body) = api.signedFetch(signer, "$base/" + java.net.URLEncoder.encode(link, "UTF-8").replace("+", "%20") + "/applications")
+        return if (status in 200..299) body else null
+    }
+
     /** A host who can't moderate on the relay (a guest co-host): the belfry approves or declines for them. */
     suspend fun decide(d: String, pubkey: String, approve: Boolean, ticket: String?) {
         val (status, body) = api.signedFetch(signer, "$base/$d/decide", "POST", buildJsonObject {

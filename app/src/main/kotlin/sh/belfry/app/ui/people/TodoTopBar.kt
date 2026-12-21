@@ -84,7 +84,7 @@ fun TodoTopBar(
             )
             Text(
                 sub, fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = (if (subPending) Modifier.alpha(0.5f).semantics { stateDescription = "Sending" }.testTag("$tag-sub-pending") else Modifier.testTag("$tag-sub")),
+                modifier = (if (subPending) Modifier.alpha(0.45f).semantics { stateDescription = "Sending" }.testTag("$tag-sub-pending") else Modifier.testTag("$tag-sub")),
             )
         }
         if (items.isNotEmpty()) Box {

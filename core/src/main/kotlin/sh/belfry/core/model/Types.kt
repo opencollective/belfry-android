@@ -47,6 +47,8 @@ data class WorldContext(
     val ownDomains: Set<String> = emptySet(),
     /** belfry.json `domains.primary`: the name addresses are shown with; "" = [domain]. */
     val shownDomain: String = "",
+    /** EV-94: the application and hosts' groups' records kept on this device, by group id (`AppGroups`). */
+    val appGroups: Map<String, AppGroup> = emptyMap(),
 )
 
 data class Profile(val name: String? = null, val picture: String? = null, val nip05: String? = null, val about: String = "", val at: Long = 0)
@@ -423,7 +425,29 @@ data class Task(
     val description: String? = null,
     /** Its own pictures and files: the 2100's `imeta` (CH-101 / CH-111), sealed in a private group. */
     val media: List<Media> = emptyList(),
+    /** CH-118: given to everybody of its place (no [assignee]; [done] stays false while it is). */
+    val everybody: Boolean = false,
+    /** CH-118: while everybody's, who marked it done for themselves → when. */
+    val doneBy: Map<String, Long> = emptyMap(),
+    /** Who gave it to its person or to everybody (null: taken by a claim, or nobody's). */
+    val assignedBy: String? = null,
 ) {
+    /** CH-118: whose list it is in, among PEOPLE (the place's): everybody's = those with no mark; else its open assignee. */
+    fun openFor(people: Collection<String>): List<String> = when {
+        everybody -> people.filter { it !in doneBy }
+        !done && assignee != null -> listOf(assignee)
+        else -> emptyList()
+    }
+
+    /** CH-118: everybody's and every person of the place (PEOPLE) has done it. */
+    fun doneForPlace(people: Collection<String>): Boolean = everybody && people.isNotEmpty() && people.all { it in doneBy }
+
+    /** Done as ME sees it: an everybody's one when I marked it, else its own done. */
+    fun doneFor(me: String): Boolean = if (everybody) me in doneBy else done
+
+    /** As ME sees it (CH-118): an everybody's one is done when I did it, at the time I did. */
+    fun forMe(me: String): Task = if (!everybody) this else copy(done = me in doneBy, doneAt = doneBy[me])
+
     /**
      * Being worked on right now: the assignee's heartbeat is under 5 minutes old (agents send one
      * every 2 minutes while busy, `idle` when they stop). One to-do per person at a time.

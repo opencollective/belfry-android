@@ -34,4 +34,15 @@ class TodoSwipeTest {
         assertEquals("Everyone in #garden · 14", TodoSwipe.everyone("#garden", 14))
         assertEquals("Everyone · 3", TodoSwipe.everyone(null, 3))
     }
+
+    /** CH-117: done of given, per person, for this place. */
+    @Test fun theTally() {
+        val todos = listOf(
+            ConvTodo("1", "a", "x", 1, assignee = "lina", done = true), ConvTodo("2", "b", "x", 1, assignee = "lina"),
+            ConvTodo("3", "c", "x", 1, assignee = "ben"), ConvTodo("4", "d", "x", 1),
+        )
+        assertEquals("1 of 2 done", TodoSwipe.tally(todos, "lina"))
+        assertEquals("0 of 1 done", TodoSwipe.tally(todos, "ben"))
+        assertEquals("0 of 0 done", TodoSwipe.tally(todos, "sam"))
+    }
 }

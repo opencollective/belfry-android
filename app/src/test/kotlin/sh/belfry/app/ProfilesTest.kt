@@ -148,4 +148,14 @@ class ProfilesTest : DemoShots() {
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("no-one-here").fetchSemanticsNodes().isNotEmpty() }
         assertTrue(compose.onAllNodesWithText(Profiles.NO_ONE).fetchSemanticsNodes().isNotEmpty())
     }
+
+    /** UI-97: a tap on a profile's picture shows it large (a profile with no picture has nothing to tap: `pic == null`). */
+    @Test fun thePictureOpensLarge() {
+        runBlocking { session.send(sh.belfry.core.model.Actions.saveProfile(kotlinx.serialization.json.JsonObject(emptyMap()), "Me", "", picture = "https://example.org/me.jpg")) }
+        settle()
+        open(session.me)
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("profile-picture").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("profile-picture").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("viewer-photo").fetchSemanticsNodes().isNotEmpty() }
+    }
 }

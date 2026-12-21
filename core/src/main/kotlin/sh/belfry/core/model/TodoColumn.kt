@@ -16,11 +16,13 @@ object TodoColumn {
      * "on it" waits for their own claim or working (as a conversation's), and a given one is "up next".
      */
     /** PENDING: whether an event is still in the outbox (`World.isPending`): CH-115's dimmed who. */
-    fun of(t: Task, pending: (String) -> Boolean = { false }): ConvTodo = ConvTodo(
-        id = t.id, title = t.title, author = t.author, at = t.at, done = t.done, assignee = t.assignee,
+    fun of(t: Task, pending: (String) -> Boolean = { false }, me: String? = null): ConvTodo = ConvTodo(
+        // CH-118: everybody's is done as ME did it (each person's own)
+        id = t.id, title = t.title, author = t.author, at = t.at, done = if (t.everybody) me != null && me in t.doneBy else t.done, assignee = t.assignee,
         comments = t.comments.map { ConvComment(it.author, it.text, it.at) }, due = t.due,
-        history = t.history.filter { it.what != "created" }.map { ConvTodoStep(it.who, it.what, it.at, pending = it.id.isNotEmpty() && pending(it.id)) }, doneAt = t.doneAt,
-        media = t.media,
+        history = t.history.filter { it.what != "created" }.map { ConvTodoStep(it.who, it.what, it.at, pending = it.id.isNotEmpty() && pending(it.id)) },
+        doneAt = if (t.everybody) me?.let { t.doneBy[it] } else t.doneAt,
+        media = t.media, everybody = t.everybody, doneBy = t.doneBy.keys,
     )
 
     /** "#garden · 8 people with to-dos" (todo-column/many). */

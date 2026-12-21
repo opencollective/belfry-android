@@ -127,6 +127,9 @@ fun ChannelDrawer(shell: ShellState, actions: DrawerActions, modifier: Modifier 
     val pins by session.pins.collectAsState()
     val townList = remember(world, pins, now / 3600) { world.townList(pins.c, now) }
     var accountsOpen by remember { mutableStateOf(false) }
+    // CH-120: each section's first five, then Show more (kept while the app runs)
+    val groupsAll = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val channelsAll = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val onHome = shell.place == ShellState.Place.HOME
     val current = if (shell.place == ShellState.Place.TOWN) shell.channel else ""
     Column(modifier.fillMaxSize().background(c.bg)) {
@@ -155,7 +158,7 @@ fun ChannelDrawer(shell: ShellState, actions: DrawerActions, modifier: Modifier 
             }
             item(key = "<calendar>") { PlaceRow(Icons.Outlined.CalendarMonth, PlaceNames.CALENDAR, on = shell.place == ShellState.Place.CALENDAR, badge = counts.invitedNew, tag = "drawer-calendar", onClick = { actions.place(ShellState.Place.CALENDAR) }) }
             if (wide && !guest) item(key = "<groups-place>") { PlaceRow(Icons.Outlined.Groups, PlaceNames.GROUPS, on = shell.place == ShellState.Place.GROUPS, onClick = { actions.place(ShellState.Place.GROUPS) }) }
-            if (guest) guestRows(world, current, read, now, actions) else memberRows(world, current, read, now, counts, actions, townList)
+            if (guest) guestRows(world, current, read, now, actions) else memberRows(world, current, read, now, counts, actions, townList, groupsAll, channelsAll)
             if (BuildConfig.DEBUG) {
                 item(key = "<kit>") {
                     Text("Kit gallery (debug)", fontSize = 13.sp, color = c.faint, modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { actions.go(Routes.KIT) }.padding(horizontal = 16.dp, vertical = 10.dp))
@@ -213,21 +216,30 @@ private fun DrawerHeader(world: World, guest: Boolean, actions: DrawerActions, o
 
 private fun androidx.compose.foundation.lazy.LazyListScope.memberRows(
     world: World, current: String, read: sh.belfry.core.read.ReadState, now: Long, counts: PlaceCounts, actions: DrawerActions, list: OneShape.TownList,
+    groupsAll: androidx.compose.runtime.MutableState<Boolean>, channelsAll: androidx.compose.runtime.MutableState<Boolean>,
 ) {
+    fun hot(id: String) = id == current || Unread.channel(world, read, id, now) > 0
     // GROUPS (nav2/drawer): the groups I'm in, ＋ = a new group (anyone)
     val pods = world.myPods()
     item(key = "<groups>") { Section("Groups", plus = { actions.go(Routes.createPod(OneShape.MAIN)) }, plusLabel = "New group", tag = "drawer-groups-plus") }
-    for (g in pods) item(key = "g:" + g.id) {
+    for (g in sh.belfry.core.model.MenuFold.shown(pods, groupsAll.value) { hot(it.id) }) item(key = "g:" + g.id) {
         ChannelRow(world, g, g.id == current, Unread.channel(world, read, g.id, now), onClick = { actions.go(Routes.pod(g.id)) })
+    }
+    sh.belfry.core.model.MenuFold.more(pods.size, groupsAll.value)?.let { w ->
+        item(key = "<groups-more>") { MoreRow(w, "drawer-groups-more") { groupsAll.value = !groupsAll.value } }
     }
     // CHANNELS: pinned (the main channel, everyone's, then mine), then recent; ＋ = Add a channel
     item(key = "<channels>") { Section("Channels", plus = { actions.go(Routes.ADD_CHANNEL) }, plusLabel = "Add a channel", tag = "drawer-add-channel") }
     val pinned = list.pinned.toSet()
-    for (id in list.list) {
+    val channels = list.list.filter { world.group(it) != null }
+    for (id in sh.belfry.core.model.MenuFold.shown(channels, channelsAll.value, ::hot)) {
         val g = world.group(id) ?: continue
         item(key = "c:$id") {
             ChannelRow(world, g, id == current, Unread.channel(world, read, id, now), pinned = id in pinned, onClick = { actions.channel(id) })
         }
+    }
+    sh.belfry.core.model.MenuFold.more(channels.size, channelsAll.value)?.let { w ->
+        item(key = "<channels-more>") { MoreRow(w, "drawer-channels-more") { channelsAll.value = !channelsAll.value } }
     }
     // what the town had in this menu before Navigation v2: quiet rows under the channels
     item(key = "<town-rows>") { Spacer(Modifier.height(8.dp)) }
@@ -279,6 +291,20 @@ private fun Section(title: String, plus: (() -> Unit)? = null, plusLabel: String
     }
 }
 
+/** CH-120: "Show more" / "Show fewer" under a section (iOS's ⋯ row). */
+@Composable
+private fun MoreRow(words: String, tag: String, onClick: () -> Unit) {
+    val c = Belfry.colors
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).testTag(tag).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(BelfryIcons.More, contentDescription = null, tint = c.muted, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(16.dp))
+        Text(words, fontSize = 15.sp, color = c.muted)
+    }
+}
+
 @Composable
 private fun PlaceRow(icon: ImageVector, title: String, onClick: () -> Unit, on: Boolean = false, badge: Int = 0, muted: Boolean = false, tag: String? = null, quietBadge: Boolean = false) {
     val c = Belfry.colors
@@ -301,7 +327,7 @@ private fun ChannelRow(world: World, g: Group, on: Boolean, unread: Int, onClick
     val c = Belfry.colors
     Row(
         Modifier.fillMaxWidth().background(if (on || moving) c.surface else c.bg).clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp).semantics { if (unread > 0) contentDescription = "${g.name}, $unread new" + if (pinned) ", pinned" else "" },
+            .testTag("drawer-row-" + g.id).padding(horizontal = 16.dp, vertical = 10.dp).semantics { if (unread > 0) contentDescription = "${g.name}, $unread new" + if (pinned) ", pinned" else "" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(g.glyph(world).icon(), contentDescription = null, tint = c.muted, modifier = Modifier.size(22.dp))

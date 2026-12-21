@@ -31,10 +31,12 @@ class TodoWhoTest {
         assertEquals("To-do: Fix the gate", TodoWho.topTitle("  Fix the gate\nwith the long bolts"))
         assertEquals("Ben · Up next · #garden", TodoWho.topSub("b", me, false, false, "#garden") { "Ben" })
         assertEquals("Nobody yet · Open", TodoWho.topSub(null, me, false, false, null) { it })
-        assertEquals(listOf(Choice.TO_ME, Choice.GIVE, Choice.MARK_DONE), TodoWho.menu(null, me, false, false), "nobody")
-        assertEquals(listOf(Choice.TO_ME, Choice.GIVE, Choice.NOBODY, Choice.MARK_DONE), TodoWho.menu("b", me, false, false), "someone else")
+        assertEquals(listOf(Choice.TO_ME, Choice.GIVE), TodoWho.menu(null, me, false, false), "nobody")
+        assertEquals(listOf(Choice.TO_ME, Choice.GIVE, Choice.NOBODY), TodoWho.menu("b", me, false, false), "someone else")
         assertEquals(listOf(Choice.STOP, Choice.MARK_DONE, Choice.GIVE, Choice.NOBODY), TodoWho.menu(me, me, true, false), "mine, working")
-        assertEquals(listOf(Choice.REOPEN), TodoWho.menu("b", me, false, true), "done")
+        assertEquals(listOf(Choice.REOPEN), TodoWho.menu("b", me, false, true), "done, someone else's")
+        assertEquals(listOf(Choice.REOPEN, Choice.GIVE, Choice.NOBODY), TodoWho.menu(me, me, false, true), "done, mine")
+        assertEquals(listOf(Choice.MARK_DONE, Choice.TO_ME, Choice.GIVE, Choice.NOBODY), TodoWho.menu(null, me, false, false, everybody = true), "everybody's")
         assertEquals("Open it again", Choice.REOPEN.label)
     }
 }

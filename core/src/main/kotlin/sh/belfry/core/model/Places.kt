@@ -148,3 +148,23 @@ fun World.memberKeys(): Set<String> = (group("general")?.members ?: emptySet()).
  */
 fun World.welcomeDue(sawGuest: Boolean): Boolean =
     sawGuest && !amGuest && !isAgent(me) && !isCommunityAdmin && charter().isNotEmpty() && !everTickedCharter()
+
+/**
+ * CH-120 (as iOS TownDrawer, Xavier 2026-12-20 "the list was too long"): a menu section shows its first [LIMIT] rows, those with
+ * something new and the open one first, then "Show more"; opened, all of them in their order and "Show fewer".
+ */
+object MenuFold {
+    const val LIMIT = 5
+    const val MORE = "Show more"
+    const val FEWER = "Show fewer"
+
+    /** The rows shown of IDS (in their order); HOT = new or open. ALL: opened. */
+    fun <T> shown(ids: List<T>, all: Boolean, hot: (T) -> Boolean): List<T> {
+        if (all || ids.size <= LIMIT) return ids
+        val keep = (ids.filter(hot) + ids.filterNot(hot)).take(LIMIT).toSet()
+        return ids.filter { it in keep }
+    }
+
+    /** What the row under the section says: null = none (all fit). */
+    fun more(total: Int, all: Boolean): String? = if (total <= LIMIT) null else if (all) FEWER else MORE
+}

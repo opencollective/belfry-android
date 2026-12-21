@@ -42,6 +42,18 @@ object TodoSwipe {
     }
 
     /** "Everyone in #garden · 14" (a group: its name). */
+    /** CH-117: the Give to list's first row: the to-do on nobody. */
+    const val UNASSIGNED = "Unassigned"
+
+    /**
+     * CH-117: under each person of the Give to list, "<done> of <assigned> done": the to-dos of this place given to them and how
+     * many of those they finished (worked out on the device from what it holds).
+     */
+    fun tally(todos: List<ConvTodo>, who: String): String {
+        val theirs = todos.filter { it.assignee == who }
+        return "${theirs.count { it.done }} of ${theirs.size} done"
+    }
+
     fun everyone(place: String?, n: Int): String = (if (place.isNullOrBlank()) "Everyone" else "Everyone in $place") + " · $n"
 }
 

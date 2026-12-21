@@ -48,11 +48,10 @@ class TodoDoneTest : DemoShots() {
             compose.onNodeWithTag("todo-feed").performScrollToNode(androidx.compose.ui.test.hasTestTag(tag))
         compose.onNodeWithTag("todo-feed").performScrollToNode(androidx.compose.ui.test.hasText("Thanks Sam!", substring = true))
         compose.onNodeWithTag("todo-comment").assertExists()
-        // ⋯ (CH-116): Open it again only
+        // ⋯ (CH-116): Open it again first
         compose.onNodeWithTag("todo-overflow").performClick()
         compose.onNodeWithTag("todo-who-reopen").assertExists()
-        assertTrue(gone("todo-who-nobody"))
-        assertTrue(gone("todo-who-give"))
+        assertTrue(gone("todo-who-done"))
     }
 
     @Test fun reopenBringsTheAssignRowsBack() {

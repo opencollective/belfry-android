@@ -195,7 +195,7 @@ private fun ConvTodoRow(t: ConvTodo, agent: Boolean, face: Boolean = false, line
                 }
             }, fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 // CH-115: the new person at once, dimmed until the change reached the belfry
-                modifier = if (t.whoPending) Modifier.alpha(0.5f).testTag("conv-todo-who-pending-" + t.id).semantics { stateDescription = "Sending" } else Modifier)
+                modifier = if (t.whoPending) Modifier.alpha(0.45f).testTag("conv-todo-who-pending-" + t.id).semantics { stateDescription = "Sending" } else Modifier)
             // UI-72: still in the outbox (its files uploading): the clock, as a message waiting to go
             if (t.pending) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("conv-todo-pending-" + t.id)) {
                 Icon(BelfryIcons.Clock, null, tint = c.muted, modifier = Modifier.size(13.dp))
@@ -228,7 +228,7 @@ private fun ConvTodoRow(t: ConvTodo, agent: Boolean, face: Boolean = false, line
 
 /** Nobody's face: an empty dashed circle (To-dos column canvas). */
 @Composable
-private fun DashedFace(size: Dp) {
+internal fun DashedFace(size: Dp) {
     val grey = Belfry.colors.muted
     Canvas(Modifier.size(size)) {
         val w = 1.5.dp.toPx()

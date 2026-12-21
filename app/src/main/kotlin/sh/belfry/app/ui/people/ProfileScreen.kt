@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -125,7 +126,16 @@ fun ProfileScreen(pubkey: String, startEditing: Boolean = false, group: String? 
         // UI-68 (Home canvas home/profile-android): face, name, address; then place, role and tags as chips without
         // labels (an agent: whose it is); Message · E-mail · QR code. Labels show only in Edit.
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Avatar(world.face(pubkey), size = 88.dp)
+            // UI-97: a tap on the picture shows it large (the photo viewer: closes by a tap, ✕, back or a swipe down)
+            val face = world.face(pubkey)
+            val pic = face.picture?.takeIf { it.startsWith("https://") }
+            var big by remember(pubkey) { mutableStateOf(false) }
+            sh.belfry.app.ui.kit.Avatar(
+                face, size = 88.dp,
+                modifier = if (pic == null) Modifier else Modifier.clip(androidx.compose.foundation.shape.CircleShape)
+                    .clickable(role = androidx.compose.ui.semantics.Role.Image, onClickLabel = "Show the picture large") { big = true }.testTag("profile-picture"),
+            )
+            if (big && pic != null) sh.belfry.app.ui.chat.ImageViewer(sh.belfry.app.ui.chat.ViewerImage(pic, null, face.name)) { big = false }
             Spacer(Modifier.height(10.dp))
             Text(name, fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             if (nip05 != null) Text(nip05, fontSize = 15.sp, color = c.muted)

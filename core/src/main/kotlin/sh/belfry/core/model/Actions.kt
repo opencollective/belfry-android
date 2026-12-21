@@ -269,6 +269,29 @@ object Actions {
         if (pubkey == me) taskAction(groupId, taskId, "claim")
         else Draft(Target.GROUPS, 2101, tags = listOf(listOf("e", taskId), listOf("action", "assign"), listOf("p", pubkey)) + taskTags(groupId))
 
+    /** CH-118 (vectors/todo-everybody.json "wire"): give it to everybody of the place, `assign` with `["each","1"]` and no `p`. */
+    fun assignEverybody(groupId: String, taskId: String): Draft =
+        Draft(Target.GROUPS, 2101, tags = listOf(listOf("e", taskId), listOf("action", "assign"), listOf("each", "1")) + taskTags(groupId))
+
+    /** CH-118: take it off everybody (nobody's, open): `unassign` with `["each","1"]` and no `p`. */
+    fun unassignEverybody(groupId: String, taskId: String): Draft =
+        Draft(Target.GROUPS, 2101, tags = listOf(listOf("e", taskId), listOf("action", "unassign"), listOf("each", "1")) + taskTags(groupId))
+
+    /** CH-117 / CH-118: the Give to list's [EVERYBODY] row. */
+    const val EVERYBODY = "*everybody"
+
+    /**
+     * What a choice of the Give to list sends for to-do T (vectors/todo-everybody.json "wire"): TO = a key (me = `claim`),
+     * [EVERYBODY], or null = nobody (everybody's: `unassign` with each; someone's: unassign / unclaim). Null = nothing to send.
+     */
+    fun giveTask(groupId: String, t: Task, to: String?, me: String): Draft? = when {
+        to == EVERYBODY -> assignEverybody(groupId, t.id)
+        to != null -> assignTask(groupId, t.id, to, me)
+        t.everybody -> unassignEverybody(groupId, t.id)
+        t.assignee != null -> unassignTask(groupId, t.id, t.assignee, me)
+        else -> null
+    }
+
     /** Nobody on it any more: my own = `unclaim`; someone else's = `unassign` with `["p", assignee]`. */
     fun unassignTask(groupId: String, taskId: String, assignee: String, me: String): Draft =
         if (assignee == me) taskAction(groupId, taskId, "unclaim")
