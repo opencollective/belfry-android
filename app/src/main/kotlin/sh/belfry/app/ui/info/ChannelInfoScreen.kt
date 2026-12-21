@@ -119,7 +119,7 @@ fun ChannelInfoScreen(id: String, initialTab: Int = InfoTab.ABOUT, settingsOpen:
                 when (tab) {
                     InfoTab.TODOS -> TasksTab(id)
                     InfoTab.MEMBERS -> { MembersSummary(g); MembersTab(g) }
-                    InfoTab.FILES -> FilesTab(id)
+                    InfoTab.FILES -> FilesTab(id, scroll = false)
                     else -> AboutBody(g, onMembers = { tab = InfoTab.MEMBERS }, onSettings = { settings = true })
                 }
             }

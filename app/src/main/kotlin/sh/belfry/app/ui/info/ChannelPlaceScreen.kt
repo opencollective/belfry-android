@@ -90,6 +90,7 @@ fun ChannelPlaceScreen(id: String, key: String) {
         TopBar(title, subtitle = sub, navigation = { BackButton { nav.back() } }, actions = {
             if (mayAdd && key == ChannelPlaceKey.MEMBERS) IconAction(BelfryIcons.Plus, "Invite someone", { nav.go(Routes.invite(id)) }, modifier = Modifier.testTag("members-invite"))
             if (mayAdd && key == ChannelPlaceKey.GROUPS) IconAction(BelfryIcons.Plus, "New group", { nav.go(Routes.createPod(id)) }, modifier = Modifier.testTag("groups-new"))
+            if (key == ChannelPlaceKey.PHOTOS) FilesMenu(id)
         })
         if (g == null) {
             EmptyState("This channel is not here", icon = BelfryIcons.Hash)
@@ -97,6 +98,11 @@ fun ChannelPlaceScreen(id: String, key: String) {
         }
         if (key == ChannelPlaceKey.LOG) {
             LogTab(g, Modifier.weight(1f).fillMaxWidth().navigationBarsPadding())
+            return@Column
+        }
+        // CH-122: Photos is the Files page on Images (the grid runs edge to edge)
+        if (key == ChannelPlaceKey.PHOTOS) {
+            FilesTab(id, Modifier.weight(1f).fillMaxWidth().navigationBarsPadding(), FilesChip.IMAGES)
             return@Column
         }
         // CH-105: the one To-dos component, which scrolls by itself
@@ -108,7 +114,6 @@ fun ChannelPlaceScreen(id: String, key: String) {
             when (key) {
                 ChannelPlaceKey.PINNED -> PinnedList(id)
                 ChannelPlaceKey.DECIDE -> DecideList(id)
-                ChannelPlaceKey.PHOTOS -> FilesTab(id)
                 ChannelPlaceKey.GROUPS -> GroupsList(id)
                 ChannelPlaceKey.MEMBERS -> MembersTab(g)
                 else -> SettingsPlace(g)
