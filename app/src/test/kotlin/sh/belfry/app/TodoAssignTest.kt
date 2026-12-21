@@ -62,6 +62,8 @@ class TodoAssignTest : DemoShots() {
         shows(TodoWho.topTitle(compost.title))
         shows(TodoWho.NOBODY_YET)
         compose.onNodeWithTag("todo-bar-sub").assertExists()
+        // the line under it: "in <place>", with "Due <day> · " first when it has a date
+        compose.onNodeWithTag(if (compost.due != null) "todo-due" else "todo-bar-place").assertExists()
         shows("in #", substring = true)
         choose()
         compose.onNodeWithTag("todo-who-to_me").assertExists()

@@ -12,7 +12,19 @@ object TodoEverybody {
     const val TOOK_OFF = "took it off everybody"
     const val DID_IT = "did it"
 
-    /** Under the title and in a row: "Everybody · Open", "Everybody · 2 done", "Everybody · Done by you" (iOS whoLine). */
-    fun line(doneBy: Set<String>, me: String): String =
-        "$EVERYBODY · " + when { me in doneBy -> "Done by you"; doneBy.isEmpty() -> "Open"; else -> "${doneBy.size} done" }
+    /**
+     * Under the title and in a row. In a closed or private group, of its members (TOTAL, its 39002): "Everybody · 2 of 4 done";
+     * in an open channel (anyone of the belfry may read it, a total would mislead; the lead 2026-12-21): "Everybody · Open",
+     * "Everybody · 2 done", "Everybody · Done by you" (iOS whoLine).
+     */
+    fun line(doneBy: Set<String>, me: String, total: Int? = null): String =
+        "$EVERYBODY · " + when {
+            total != null -> "${doneBy.size} of $total done"
+            me in doneBy -> "Done by you"
+            doneBy.isEmpty() -> "Open"
+            else -> "${doneBy.size} done"
+        }
+
+    /** Whom the total counts: a closed or private group's members; null for an open channel or group. */
+    fun total(g: Group?): Int? = g?.takeIf { it.closed || it.isPrivate }?.members?.size
 }

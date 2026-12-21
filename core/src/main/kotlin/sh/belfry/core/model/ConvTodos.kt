@@ -37,6 +37,8 @@ data class ConvTodo(
     /** CH-118 (a channel's): given to everybody; [done] is the viewer's own; [doneBy] who did it for themselves. */
     val everybody: Boolean = false,
     val doneBy: Set<String> = emptySet(),
+    /** CH-118: how many it is for (a closed or private group's members), else null. */
+    val everybodyOf: Int? = null,
 ) {
     /**
      * "On it" (the boards' orange ring) since when: open, someone has it, and that person's last claim / working / idle is
@@ -354,7 +356,7 @@ object ConvTodoText {
 
     /** A row's second line: who · state ("Lina · on it since 10:12", "You · up next", "Nobody yet", "Lina · done 9:30"). */
     fun line(t: ConvTodo, me: String, agent: Boolean, name: (String) -> String, time: (Long) -> String): String {
-        if (t.everybody) return TodoEverybody.line(t.doneBy, me)
+        if (t.everybody) return TodoEverybody.line(t.doneBy, me, t.everybodyOf)
         val who = t.assignee?.let { if (it == me) "You" else name(it) }
         return when (ring(t)) {
             ConvTodoRing.DONE -> {

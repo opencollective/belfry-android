@@ -278,7 +278,7 @@ fun TodoScreen(groupId: String, taskId: String, startLevel: TodoLevel? = null, s
             return@Column
         }
         // CH-116: "To-do: <title>" and who · how far, every action in ⋯
-        TodoHeader(groupId, t, level, onLevel = { level = it })
+        TodoHeader(groupId, t, level, onLevel = { level = it }, onDue = { dueSheet = true })
         // done: the feed says who marked it done and when (CH-113 drops the Done card of CH-87)
         if (level != TodoLevel.Tiny) TodoItself(groupId, t, level, onLevel = { level = it }, onDue = { dueSheet = true }, onAdd = { plusOpen = true })
         Hairline()
@@ -293,7 +293,7 @@ fun TodoScreen(groupId: String, taskId: String, startLevel: TodoLevel? = null, s
  * tick and the title with its icon row. Tap the title or drag the header to show more or less; tap who to choose.
  */
 @Composable
-private fun TodoHeader(groupId: String, t: Task, level: TodoLevel, onLevel: (TodoLevel) -> Unit) {
+private fun TodoHeader(groupId: String, t: Task, level: TodoLevel, onLevel: (TodoLevel) -> Unit, onDue: () -> Unit) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val nav = LocalNav.current
@@ -325,7 +325,7 @@ private fun TodoHeader(groupId: String, t: Task, level: TodoLevel, onLevel: (Tod
                     modifier = Modifier.testTag("todo-title"),
                 )
                 Spacer(Modifier.height(6.dp))
-                TodoWhoUnder(groupId, t, now)
+                TodoWhoUnder(groupId, t, now, onDue)
                 val row = todoRow(world, t, now)
                 if (row.isNotEmpty()) { Spacer(Modifier.height(3.dp)); IconRow(row, Modifier.testTag("todo-who")) }
             }
@@ -342,13 +342,19 @@ private fun TodoHeader(groupId: String, t: Task, level: TodoLevel, onLevel: (Tod
 
 /** Who is on it, under the whole title (board todo-column/phone-todo), then where: "in #garden". */
 @Composable
-private fun TodoWhoUnder(groupId: String, t: Task, now: Long) {
+private fun TodoWhoUnder(groupId: String, t: Task, now: Long, onDue: () -> Unit) {
     val world = LocalWorld.current
-    val place = world.group(groupId)?.let { if (it.isPod) it.name else "#" + it.name }
+    val g = world.group(groupId)
+    val place = g?.let { if (it.isPod) it.name else "#" + it.name }
+    // "Due <day> · in <place>" (board phone-todo, the lead 2026-12-21); done: no due date (CH-87)
+    val due = t.due?.takeIf { !t.done }?.let { TodoShape.dueLabel(it, world.ctx.zone, now) }
     val pending = sh.belfry.core.model.TodoColumn.of(t, world.me, world::isPending).whoPending
-    val words = if (t.everybody) sh.belfry.core.model.TodoEverybody.line(t.doneBy.keys, world.me)
+    val words = if (t.everybody) sh.belfry.core.model.TodoEverybody.line(t.doneBy.keys, world.me, sh.belfry.core.model.TodoEverybody.total(g))
         else TodoWho.whoLine(t.assignee, world.me, t.isWorking(now), t.done) { world.displayName(it) }
-    sh.belfry.app.ui.people.TodoWhoLine(t.assignee, words, pending, "todo-bar", TodoWho.inPlace(place), everybody = t.everybody)
+    sh.belfry.app.ui.people.TodoWhoLine(
+        t.assignee, words, pending, "todo-bar", TodoWho.dueAndPlace(due, place), everybody = t.everybody,
+        onUnder = if (due != null && t.author == world.me) onDue else null, underTag = if (due != null) "todo-due" else "todo-bar-place",
+    )
 }
 
 /** The title's icon row: ✓ Done <day> (when done) · 💬 · 📁 · 🖼 (each left out at 0); who is on it is the top bar. */
@@ -385,8 +391,9 @@ private fun TodoItself(groupId: String, t: Task, level: TodoLevel, onLevel: (Tod
         if (full && !(t.done && description == null)) Text(if (t.done) TodoTimeline.WHAT_WE_NEED else "The to-do", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.muted, modifier = body.padding(bottom = 6.dp))
         val due = t.due
         // done: the due date is no longer shown (CH-87)
-        if (!t.done && (due != null || (full && mineToEdit))) {
-            val label = if (due != null) "Due " + TodoShape.dueLabel(due, world.ctx.zone, now) else "Add a due date"
+        // a due date is on the line under who is on it (board phone-todo); here only "Add a due date" for its author
+        if (!t.done && due == null && full && mineToEdit) {
+            val label = "Add a due date"
             Row(
                 body.then(if (mineToEdit) Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button, onClickLabel = if (due != null) "Change the due date" else "Set a due date", onClick = onDue) else Modifier)
                     .padding(vertical = 4.dp).testTag("todo-due"),

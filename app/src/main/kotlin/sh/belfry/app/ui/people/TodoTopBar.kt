@@ -1,6 +1,7 @@
 package sh.belfry.app.ui.people
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -109,7 +110,11 @@ fun TodoTopBar(
  * "Ben Okafor · working on it"; dimmed while a change of who is on its way (CH-115). Tags `<tag>-sub` / `<tag>-sub-pending`.
  */
 @Composable
-fun TodoWhoLine(who: String?, words: String, pending: Boolean, tag: String, under: String? = null, everybody: Boolean = false) {
+fun TodoWhoLine(
+    who: String?, words: String, pending: Boolean, tag: String, under: String? = null, everybody: Boolean = false,
+    /** A tap on UNDER (its due date) changes the date: its author only. */
+    onUnder: (() -> Unit)? = null, underTag: String = "$tag-place",
+) {
     val c = Belfry.colors
     val world = sh.belfry.app.ui.nav.LocalWorld.current
     Column(Modifier.fillMaxWidth()) {
@@ -126,6 +131,11 @@ fun TodoWhoLine(who: String?, words: String, pending: Boolean, tag: String, unde
             androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
             Text(words, fontSize = 15.sp, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (under != null) Text(under, fontSize = 14.sp, color = c.muted, modifier = Modifier.padding(top = 2.dp).testTag("$tag-place"))
+        if (under != null) Text(
+            under, fontSize = 14.sp, color = c.muted,
+            modifier = Modifier.padding(top = 2.dp)
+                .then(if (onUnder != null) Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Change the due date", onClick = onUnder) else Modifier)
+                .testTag(underTag),
+        )
     }
 }

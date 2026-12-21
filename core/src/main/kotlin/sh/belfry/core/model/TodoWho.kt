@@ -51,6 +51,10 @@ object TodoWho {
     /** Where it is, under the who line: "in Garden crew", "in #garden". */
     fun inPlace(place: String?): String? = place?.takeIf { it.isNotBlank() }?.let { "in $it" }
 
+    /** The line under the who line (board phone-todo, the lead 2026-12-21): "Due Saturday · in Garden crew", or "in Garden crew". */
+    fun dueAndPlace(due: String?, place: String?): String? =
+        listOfNotNull(due?.takeIf { it.isNotBlank() }?.let { "Due $it" }, inPlace(place)).joinToString(" · ").ifEmpty { null }
+
     /** CH-116 before the board moved it: who · how far (· where): "Lena · Up next", "Nobody yet · Open". */
     fun topSub(who: String?, me: String, working: Boolean, done: Boolean, place: String?, name: (String) -> String): String =
         title(who, me, name) + " · " + sub(who, working, done, place)
