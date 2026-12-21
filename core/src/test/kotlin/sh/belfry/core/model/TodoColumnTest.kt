@@ -30,6 +30,16 @@ class TodoColumnTest {
         assertEquals(ConvTodoRing.ON_IT, ConvTodoText.ring(taken), "working = on it")
     }
 
+    /** CH-115: the new person at once; dim while the step that gave it is still in the outbox, a later step does not count. */
+    @Test fun whoIsDimWhileItsStepIsOnItsWay() {
+        val t = task(lina, TaskStep(200, ben, "assign", "s1"))
+        assertEquals(true, TodoColumn.of(t) { it == "s1" }.whoPending, "assign queued")
+        assertEquals(false, TodoColumn.of(t) { false }.whoPending, "assign sent")
+        val working = task(lina, TaskStep(200, ben, "assign", "s1"), TaskStep(300, lina, "working", "s2"))
+        assertEquals(false, TodoColumn.of(working) { it == "s2" }.whoPending, "only steps that change who count")
+        assertEquals(lina, TodoColumn.of(t) { true }.assignee, "already the new person")
+    }
+
     @Test fun aDoneOneKeepsWhen() {
         val t = TodoColumn.of(task(lina, TaskStep(200, lina, "done"), done = true, doneAt = 200))
         assertEquals(ConvTodoRing.DONE, ConvTodoText.ring(t), "done")

@@ -266,7 +266,6 @@ fun TodoScreen(groupId: String, taskId: String, startLevel: TodoLevel? = null, s
     val world = LocalWorld.current
     val nav = LocalNav.current
     val t = world.tasks(groupId).firstOrNull { it.id == taskId }
-    var picking by remember { mutableStateOf(false) }
     var dueSheet by remember { mutableStateOf(startDueSheet) }
     // the + sheet of the comment box; "Add a picture or a file" on the to-do opens it too (CH-111)
     var plusOpen by remember(taskId) { mutableStateOf(false) }
@@ -278,15 +277,14 @@ fun TodoScreen(groupId: String, taskId: String, startLevel: TodoLevel? = null, s
             EmptyState("This to-do is gone", text = "It was deleted, or it hasn't arrived on this device yet.", icon = BelfryIcons.Check)
             return@Column
         }
-        // CH-113 (todo-column/todo-who): who is on it is the top bar; a tap opens the choices
-        TodoHeader(groupId, t, level, onLevel = { level = it }, onWho = { picking = true })
+        // CH-116: "To-do: <title>" and who · how far, every action in ⋯
+        TodoHeader(groupId, t, level, onLevel = { level = it })
         // done: the feed says who marked it done and when (CH-113 drops the Done card of CH-87)
         if (level != TodoLevel.Tiny) TodoItself(groupId, t, level, onLevel = { level = it }, onDue = { dueSheet = true }, onAdd = { plusOpen = true })
         Hairline()
         TodoConversation(groupId, t, Modifier.weight(1f))
         TodoComposer(groupId, t, plusOpen, onPlus = { plusOpen = it })
     }
-    if (picking && t != null && !t.done) TodoWhoSheet(groupId, t, onDone = { picking = false })
     if (dueSheet && t != null) DueSheet(groupId, t, onDone = { dueSheet = false })
 }
 
@@ -295,7 +293,7 @@ fun TodoScreen(groupId: String, taskId: String, startLevel: TodoLevel? = null, s
  * tick and the title with its icon row. Tap the title or drag the header to show more or less; tap who to choose.
  */
 @Composable
-private fun TodoHeader(groupId: String, t: Task, level: TodoLevel, onLevel: (TodoLevel) -> Unit, onWho: () -> Unit) {
+private fun TodoHeader(groupId: String, t: Task, level: TodoLevel, onLevel: (TodoLevel) -> Unit) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val nav = LocalNav.current
@@ -304,17 +302,13 @@ private fun TodoHeader(groupId: String, t: Task, level: TodoLevel, onLevel: (Tod
     val dragState = rememberDraggableState { drag += it }
     val more = level != TodoLevel.Full
     Column(
-        Modifier.fillMaxWidth().background(c.bg).windowInsetsPadding(WindowInsets.statusBars)
+        Modifier.fillMaxWidth().background(c.bg)
             .draggable(dragState, Orientation.Vertical, onDragStarted = { drag = 0f }, onDragStopped = {
                 if (drag > 40f) onLevel(if (level == TodoLevel.Tiny) TodoLevel.Mid else TodoLevel.Full)
                 else if (drag < -40f) onLevel(if (level == TodoLevel.Full) TodoLevel.Mid else TodoLevel.Tiny)
             }),
     ) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, end = 12.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            BackButton { nav.back() }
-            WhoBar(groupId, t, Modifier.weight(1f), onWho)
-            TodoOverflow(groupId, t)
-        }
+        TodoBar(groupId, t)
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             TodoTick(groupId, t)
             Column(
@@ -677,138 +671,39 @@ internal fun AssignSheet(groupId: String, t: Task, onDone: () -> Unit) {
 }
 
 /**
- * "Who is on it" (canvas todos/todo-screen-iphone, -assigned), right under the header at every level: their face
- * and name and since when / by whom, or "Nobody on it yet"; then the buttons (`TodoAssign.buttons`).
- */
-/** Who is on it, in the top bar: their face (a dashed one for nobody), their name, how far and where. A tap opens the choices. */
-@Composable
-private fun WhoBar(groupId: String, t: Task, modifier: Modifier, onWho: () -> Unit) {
-    val c = Belfry.colors
-    val world = LocalWorld.current
-    val now by rememberNow()
-    val who = t.assignee
-    val group = world.group(groupId)
-    val place = group?.let { if (it.isPod) it.name else "#" + it.name }
-    val choices = TodoWho.choices(who, world.me, t.isWorking(now), t.done)
-    Row(
-        modifier.clip(RoundedCornerShape(8.dp))
-            .clickable(enabled = choices.isNotEmpty(), role = Role.Button, onClickLabel = TodoWho.CHOOSE, onClick = onWho)
-            .padding(horizontal = 4.dp, vertical = 4.dp).testTag(if (t.done) "todo-onit-done" else "todo-onit"),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (who != null) Avatar(world.face(who), size = 34.dp)
-        else Box(
-            Modifier.size(34.dp).drawBehind {
-                drawCircle(c.muted, radius = size.minDimension / 2 - 1.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(
-                    width = 1.5.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())),
-                ))
-            },
-            contentAlignment = Alignment.Center,
-        ) { Icon(BelfryIcons.User, null, tint = c.muted, modifier = Modifier.size(18.dp)) }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                TodoWho.title(who, world.me) { world.displayName(it) },
-                fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("todo-onit-name"),
-            )
-            Text(
-                TodoWho.sub(who, t.isWorking(now), t.done, place), fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("todo-onit-sub"),
-            )
-        }
-        if (choices.isNotEmpty()) Icon(BelfryIcons.ChevronDown, null, tint = c.muted, modifier = Modifier.size(18.dp))
-    }
-}
-
-/**
- * The choices of the top bar (todo-column/todo-who, -todo-who-mine): Assign to me · Give to someone…; on me: Start (or Stop)
- * working on it · Mark as done · Give to someone… · Put it back to Nobody. A tap locks the list until it is queued.
+ * The top bar (CH-116, iOS and Android): ‹ · "To-do: <title>" over who · how far · where (dimmed while a change of who is on its
+ * way, CH-115) · ⋯ with every action (`TodoWho.menu`), then Delete for its author.
  */
 @Composable
-internal fun TodoWhoSheet(groupId: String, t: Task, onDone: () -> Unit) {
-    val c = Belfry.colors
+private fun TodoBar(groupId: String, t: Task) {
     val world = LocalWorld.current
     val session = LocalSession.current
     val nav = LocalNav.current
     val now by rememberNow()
-    val busy = rememberBusy()
-    var error by remember { mutableStateOf<String?>(null) }
-    val choices = TodoWho.choices(t.assignee, world.me, t.isWorking(now), t.done)
-    BelfrySheet(onDismiss = { if (!busy.busy) onDone() }, title = TodoWho.title(t.assignee, world.me) { world.displayName(it) }, modifier = Modifier.testTag("todo-who-sheet")) {
-        Column {
-            ActionGroup {
-                for (ch in choices) ActionRow(
-                    ch.label,
-                    onClick = {
-                        error = null
-                        if (ch == TodoWho.Choice.GIVE) { onDone(); nav.go(Routes.todoGive(groupId, t.id)) }
-                        else busy.run({ error = TodoAssign.FAILED }) {
-                            session.send(
-                                when (ch) {
-                                    TodoWho.Choice.TO_ME -> Actions.assignTask(groupId, t.id, world.me, world.me)
-                                    TodoWho.Choice.START -> Actions.taskAction(groupId, t.id, "working")
-                                    TodoWho.Choice.STOP -> Actions.taskAction(groupId, t.id, "idle")
-                                    TodoWho.Choice.MARK_DONE -> Actions.taskAction(groupId, t.id, "done")
-                                    else -> Actions.unassignTask(groupId, t.id, world.me, world.me)
-                                },
-                            )
-                            onDone()
-                        }
-                    },
-                    icon = when (ch) {
-                        TodoWho.Choice.MARK_DONE -> BelfryIcons.Check
-                        TodoWho.Choice.GIVE -> BelfryIcons.Users
-                        else -> BelfryIcons.User
-                    },
-                    enabled = !busy.busy,
-                    modifier = Modifier.testTag("todo-who-" + ch.tag),
-                )
-            }
-            error?.let { Text(it, color = c.danger, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp)) }
-        }
-    }
-}
-
-/** ⋯ at the header's end: Reopen (when done), Unassign <who> (when someone is on it and it is open) and Delete the to-do (its author). */
-@Composable
-private fun TodoOverflow(groupId: String, t: Task) {
-    val c = Belfry.colors
-    val world = LocalWorld.current
-    val session = LocalSession.current
-    val nav = LocalNav.current
     val context = androidx.compose.ui.platform.LocalContext.current
-    // done: nobody to unassign, Reopen instead (CH-87)
-    val who = t.assignee?.takeIf { !t.done }
-    val canDelete = t.author == world.me
-    if (who == null && !canDelete && !t.done) return
-    var open by remember { mutableStateOf(false) }
-    val busy = rememberBusy()
-    val failed: (Throwable) -> Unit = { android.widget.Toast.makeText(context, TodoAssign.FAILED, android.widget.Toast.LENGTH_SHORT).show() }
-    Box {
-        IconButton(onClick = { open = true }, enabled = !busy.busy, modifier = Modifier.testTag("todo-overflow")) {
-            if (busy.busy) Spinner(size = 18.dp) else Icon(BelfryIcons.More, contentDescription = TodoAssign.MORE, tint = c.text)
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = c.bg) {
-            if (t.done) DropdownMenuItem(
-                text = { Text(TodoTimeline.REOPEN) },
-                onClick = { open = false; busy.run(failed) { session.send(Actions.taskAction(groupId, t.id, "undone")) } },
-                leadingIcon = { Icon(BelfryIcons.Retry, null) },
-                modifier = Modifier.testTag("todo-reopen"),
-            )
-            if (who != null) DropdownMenuItem(
-                text = { Text(TodoAssign.unassign(who == world.me, world.displayName(who))) },
-                onClick = { open = false; busy.run(failed) { session.send(Actions.unassignTask(groupId, t.id, who, world.me)) } },
-                leadingIcon = { Icon(BelfryIcons.Close, null) },
-                modifier = Modifier.testTag("todo-unassign"),
-            )
-            if (canDelete) DropdownMenuItem(
-                text = { Text(TodoAssign.DELETE, color = c.danger) },
-                onClick = { open = false; busy.run(failed) { session.send(Actions.taskAction(groupId, t.id, "delete")); nav.back() } },
-                leadingIcon = { Icon(BelfryIcons.Trash, null, tint = c.danger) },
-                modifier = Modifier.testTag("todo-delete"),
-            )
-        }
-    }
+    val who = t.assignee
+    val working = t.isWorking(now)
+    val place = world.group(groupId)?.let { if (it.isPod) it.name else "#" + it.name }
+    val pending = sh.belfry.core.model.TodoColumn.of(t, world::isPending).whoPending
+    val items = sh.belfry.app.ui.people.todoMenuItems(TodoWho.menu(who, world.me, working, t.done), "todo-who-", give = { nav.go(Routes.todoGive(groupId, t.id)) }) { ch ->
+        session.send(
+            when (ch) {
+                TodoWho.Choice.TO_ME -> Actions.assignTask(groupId, t.id, world.me, world.me)
+                TodoWho.Choice.START -> Actions.taskAction(groupId, t.id, "working")
+                TodoWho.Choice.STOP -> Actions.taskAction(groupId, t.id, "idle")
+                TodoWho.Choice.MARK_DONE -> Actions.taskAction(groupId, t.id, "done")
+                TodoWho.Choice.REOPEN -> Actions.taskAction(groupId, t.id, "undone")
+                else -> Actions.unassignTask(groupId, t.id, who ?: world.me, world.me)
+            },
+        )
+    } + listOfNotNull(if (t.author != world.me) null else sh.belfry.app.ui.people.TodoMenuItem(
+        TodoAssign.DELETE, BelfryIcons.Trash, "todo-delete", danger = true,
+        work = { session.send(Actions.taskAction(groupId, t.id, "delete")); nav.back() },
+    ))
+    sh.belfry.app.ui.people.TodoTopBar(
+        t.title, TodoWho.topSub(who, world.me, working, t.done, place) { world.displayName(it) }, pending, items, onBack = { nav.back() },
+        tag = "todo-bar", menuTag = "todo-overflow",
+        onFailed = { android.widget.Toast.makeText(context, TodoAssign.FAILED, android.widget.Toast.LENGTH_SHORT).show() },
+    )
 }
 

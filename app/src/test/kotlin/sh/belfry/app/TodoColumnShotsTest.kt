@@ -33,12 +33,12 @@ class TodoColumnShotsTest : DemoShots() {
     @Test fun giveTo() = demoShot("todo-column-give-to") { sh.belfry.app.ui.people.TodoGiveScreen(Demo.GARDEN, door().id) }
 
     /** CH-113, todo-who: the top bar's choices on someone else's to-do. */
-    @Test fun who() = demoScreenShot("todo-column-who", act = { compose.onNodeWithTag("todo-onit").performClick() }) {
+    @Test fun who() = demoScreenShot("todo-column-who", act = { compose.onNodeWithTag("todo-overflow").performClick() }) {
         sh.belfry.app.ui.info.TodoScreen(Demo.GARDEN, door().id)
     }
 
     /** CH-113, todo-who-mine: on me. */
-    @Test fun whoMine() = demoScreenShot("todo-column-who-mine", act = { compose.onNodeWithTag("todo-onit").performClick() }) {
+    @Test fun whoMine() = demoScreenShot("todo-column-who-mine", act = { compose.onNodeWithTag("todo-overflow").performClick() }) {
         sh.belfry.app.ui.info.TodoScreen(Demo.GARDEN, mine().id)
     }
 

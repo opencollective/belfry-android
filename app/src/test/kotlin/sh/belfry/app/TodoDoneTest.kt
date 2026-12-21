@@ -36,8 +36,8 @@ class TodoDoneTest : DemoShots() {
         screen(t.id)
         // CH-113: no Done card, the feed says it
         assertTrue(gone("todo-done-card"))
-        // nothing to reassign: no Who is on it, no buttons, no due date
-        assertTrue(gone("todo-onit"))
+        // nothing to reassign: no buttons, no due date
+        compose.onNodeWithTag("todo-bar").assertExists()
         for (b in listOf("to_me", "to_someone", "take_over", "reassign")) assertTrue(gone("todo-btn-$b"))
         assertTrue(gone("todo-due"))
         assertTrue(gone("todo-due-row"))
@@ -48,10 +48,11 @@ class TodoDoneTest : DemoShots() {
             compose.onNodeWithTag("todo-feed").performScrollToNode(androidx.compose.ui.test.hasTestTag(tag))
         compose.onNodeWithTag("todo-feed").performScrollToNode(androidx.compose.ui.test.hasText("Thanks Sam!", substring = true))
         compose.onNodeWithTag("todo-comment").assertExists()
-        // ⋯: Reopen, never Unassign
+        // ⋯ (CH-116): Open it again only
         compose.onNodeWithTag("todo-overflow").performClick()
-        compose.onNodeWithTag("todo-reopen").assertExists()
-        assertTrue(gone("todo-unassign"))
+        compose.onNodeWithTag("todo-who-reopen").assertExists()
+        assertTrue(gone("todo-who-nobody"))
+        assertTrue(gone("todo-who-give"))
     }
 
     @Test fun reopenBringsTheAssignRowsBack() {
@@ -59,9 +60,8 @@ class TodoDoneTest : DemoShots() {
         val id = rice.id
         screen(id)
         compose.onNodeWithTag("todo-overflow").performClick()
-        compose.onNodeWithTag("todo-reopen").performClick()
+        compose.onNodeWithTag("todo-who-reopen").performClick()
         compose.waitUntil(10_000) { settle(); now(id)?.done == false }
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("todo-onit").fetchSemanticsNodes().isNotEmpty() }
         assertTrue(gone("todo-done-card"))
         assertEquals(TodoTimelineStep.What.REOPENED, world.todoTimeline(Demo.KITCHEN, id).first().what)
         assertEquals("Reopened by you", TodoTimeline.words(world.todoTimeline(Demo.KITCHEN, id).first()) { if (it == session.me) "you" else world.displayName(it) })

@@ -87,11 +87,11 @@ class ConvTodosTest : DemoShots() {
         val id = runBlocking { session.addConvTodo(conv, "Print the poster") }
         settle()
         compose.setContent { BelfryTheme { InDemo { ConvTodoScreen(conv, id) } } }
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("conv-todo-onit").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("conv-todo-onit").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("conv-todo-overflow").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("conv-todo-overflow").performClick()
         compose.onNodeWithTag("conv-who-to_me").performClick()
         compose.waitUntil(10_000) { settle(); dms().convTodos[conv]!!.single().assignee == session.me }
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("conv-who-sheet").fetchSemanticsNodes().isEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("conv-who-to_me").fetchSemanticsNodes().isEmpty() }
         // the ring is the tick
         compose.onNodeWithTag("conv-todo-done").performClick()
         compose.waitUntil(10_000) { settle(); dms().convTodos[conv]!!.single().done }
@@ -120,18 +120,19 @@ class ConvTodosTest : DemoShots() {
         compose.waitUntil(10_000) { settle(); dms().convTodos[conv].orEmpty().none { it.id == id } }
     }
 
-    /** CH-113: who is on it is the top bar; its choices assign to me, then (mine) start working and put it back to Nobody. */
+    /** CH-116: "To-do: <title>" over who · how far; ⋯ assigns to me, then (mine) starts working and puts it back to Nobody. */
     @Test fun theTopBarsChoices() {
         val id = runBlocking { session.addConvTodo(conv, "Sweep the hall") }
         settle()
         compose.setContent { BelfryTheme { InDemo { ConvTodoScreen(conv, id) } } }
         fun choose(tag: String) {
-            compose.waitUntil(10_000) { compose.onAllNodesWithTag("conv-who-sheet").fetchSemanticsNodes().isEmpty() }
-            compose.onNodeWithTag("conv-todo-onit").performClick()
+            compose.waitUntil(10_000) { compose.onAllNodesWithTag("conv-who-give").fetchSemanticsNodes().isEmpty() && compose.onAllNodesWithTag("conv-todo-overflow").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("conv-todo-overflow").performClick()
             compose.waitUntil(10_000) { compose.onAllNodesWithTag("conv-who-$tag").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("conv-who-$tag").performClick()
         }
-        shows(sh.belfry.core.model.TodoWho.NOBODY_YET)
+        shows("To-do: Sweep the hall")
+        shows(sh.belfry.core.model.TodoWho.NOBODY_YET + " · Open")
         choose("to_me")
         compose.waitUntil(10_000) { settle(); dms().convTodos[conv]!!.single().assignee == session.me }
         // taken by me = on it already: Stop, then Start again

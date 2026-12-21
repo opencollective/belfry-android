@@ -15,10 +15,11 @@ object TodoColumn {
      * A channel's to-do as the column draws it. Its steps carry no `to`, so a step `assign` never counts as the assignee taking it:
      * "on it" waits for their own claim or working (as a conversation's), and a given one is "up next".
      */
-    fun of(t: Task): ConvTodo = ConvTodo(
+    /** PENDING: whether an event is still in the outbox (`World.isPending`): CH-115's dimmed who. */
+    fun of(t: Task, pending: (String) -> Boolean = { false }): ConvTodo = ConvTodo(
         id = t.id, title = t.title, author = t.author, at = t.at, done = t.done, assignee = t.assignee,
         comments = t.comments.map { ConvComment(it.author, it.text, it.at) }, due = t.due,
-        history = t.history.filter { it.what != "created" }.map { ConvTodoStep(it.who, it.what, it.at) }, doneAt = t.doneAt,
+        history = t.history.filter { it.what != "created" }.map { ConvTodoStep(it.who, it.what, it.at, pending = it.id.isNotEmpty() && pending(it.id)) }, doneAt = t.doneAt,
         media = t.media,
     )
 

@@ -25,4 +25,16 @@ class TodoWhoTest {
         assertEquals("Up next · #garden", TodoWho.sub("b", false, false, "#garden"))
         assertEquals("Up next", TodoWho.sub("b", false, false, null))
     }
+
+    /** CH-116: the top bar and its ⋯. */
+    @Test fun theTopBarAndItsMenu() {
+        assertEquals("To-do: Fix the gate", TodoWho.topTitle("  Fix the gate\nwith the long bolts"))
+        assertEquals("Ben · Up next · #garden", TodoWho.topSub("b", me, false, false, "#garden") { "Ben" })
+        assertEquals("Nobody yet · Open", TodoWho.topSub(null, me, false, false, null) { it })
+        assertEquals(listOf(Choice.TO_ME, Choice.GIVE, Choice.MARK_DONE), TodoWho.menu(null, me, false, false), "nobody")
+        assertEquals(listOf(Choice.TO_ME, Choice.GIVE, Choice.NOBODY, Choice.MARK_DONE), TodoWho.menu("b", me, false, false), "someone else")
+        assertEquals(listOf(Choice.STOP, Choice.MARK_DONE, Choice.GIVE, Choice.NOBODY), TodoWho.menu(me, me, true, false), "mine, working")
+        assertEquals(listOf(Choice.REOPEN), TodoWho.menu("b", me, false, true), "done")
+        assertEquals("Open it again", Choice.REOPEN.label)
+    }
 }

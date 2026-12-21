@@ -53,20 +53,20 @@ class TodoAssignTest : DemoShots() {
     private fun shows(text: String, substring: Boolean = false) =
         assertTrue("\"$text\" is not shown", compose.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty())
 
-    private fun choose() { compose.onNodeWithTag("todo-onit").performClick(); waitForTag("todo-who-sheet") }
+    /** CH-116: every action is in the top bar's ⋯. */
+    private fun choose() { compose.onNodeWithTag("todo-overflow").performClick(); waitForTag("todo-who-give") }
 
-    /** CH-113, nobody on it: the top bar says "Nobody yet · Open · <place>"; its choices are Assign to me · Give to someone…. */
+    /** CH-116, nobody on it: the top bar says "To-do: <title>" over "Nobody yet · Open · <place>"; ⋯ = Assign to me · Give to someone… · Mark as done. */
     @Test fun nobodyOnIt() {
         screen(Demo.GARDEN, compost.id)
-        shows(TodoWho.NOBODY_YET)
-        shows("Open · ", substring = true)
+        shows(TodoWho.topTitle(compost.title))
+        shows(TodoWho.NOBODY_YET + " · Open · ", substring = true)
         choose()
         compose.onNodeWithTag("todo-who-to_me").assertExists()
-        compose.onNodeWithTag("todo-who-give").assertExists()
-        assertTrue(gone("todo-who-done"))
+        compose.onNodeWithTag("todo-who-done").assertExists()
+        assertTrue(gone("todo-who-nobody"))
+        assertTrue(gone("todo-delete")) // not mine
         assertTrue(compose.onAllNodesWithText("Claim").fetchSemanticsNodes().isEmpty())
-        // not mine to delete and nobody to unassign: no ⋯ at all
-        assertTrue(gone("todo-overflow"))
     }
 
     /** Assign to me puts it on me (a claim through the outbox); the choices are then mine. */
@@ -77,7 +77,7 @@ class TodoAssignTest : DemoShots() {
         choose()
         compose.onNodeWithTag("todo-who-to_me").performClick()
         compose.waitUntil(10_000) { settle(); now(Demo.GARDEN, id)?.assignee == session.me }
-        compose.waitUntil(10_000) { gone("todo-who-sheet") }
+        compose.waitUntil(10_000) { gone("todo-who-to_me") }
         choose()
         compose.onNodeWithTag("todo-who-nobody").assertExists()
         assertTrue(gone("todo-who-to_me"))
@@ -97,16 +97,16 @@ class TodoAssignTest : DemoShots() {
         compose.waitUntil(10_000) { settle(); now(Demo.GARDEN, t.id)?.assignee == session.me }
     }
 
-    /** ⋯ Unassign <name> takes them off. */
+    /** ⋯ Put it back to Nobody takes them off. */
     @Test fun unassignFromTheMenu() {
         started()
         val t = door
         val name = world.displayName(t.assignee!!)
         screen(Demo.GARDEN, t.id)
-        compose.onNodeWithTag("todo-overflow").performClick()
-        compose.onNodeWithText("Unassign $name").assertExists()
+        shows(name, substring = true)
+        choose()
         assertTrue(gone("todo-delete")) // Tomás made it, not me
-        compose.onNodeWithTag("todo-unassign").performClick()
+        compose.onNodeWithTag("todo-who-nobody").performClick()
         compose.waitUntil(10_000) { settle(); now(Demo.GARDEN, t.id)?.assignee == null }
     }
 
@@ -173,7 +173,6 @@ class TodoAssignTest : DemoShots() {
         val t = mine ?: error("the to-do never left the demo outbox")
         screen(Demo.GARDEN, t.id)
         compose.onNodeWithTag("todo-overflow").performClick()
-        assertTrue(gone("todo-unassign"))
         compose.onNodeWithTag("todo-delete").performClick()
         compose.waitUntil(10_000) { settle(); now(Demo.GARDEN, t.id) == null }
     }

@@ -811,6 +811,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     /** Personal to-dos (CH-102): the 2100 / 2101 / 2103 rumors of Notes to myself, by id, kept across restarts. */
     private val todoRumors = LinkedHashMap<String, Event>()
     /** Outbox items (local ids) whose rumor is made: their pending rows are gone. */
+    /** CH-115: to-do rumors made here and still being delivered (their steps show dimmed). Lock held. */
+    private val sendingTodos = HashSet<String>()
     private val replacedTodoItems: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
     /** Whether the outbox may hold a pending to-do with files (true at start: one may be left from before); read only then. */
     @Volatile private var pendingTodosMaybe = true
@@ -1351,7 +1353,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             .groupBy({ it.first }, { it.second })
         return by.mapNotNull { (conv, rs) ->
             val people = sh.belfry.core.model.ConvTodos.people(conv, me) ?: return@mapNotNull null
-            sh.belfry.core.model.ConvTodos.of(rs, people, pendingIds).takeIf { it.isNotEmpty() }?.let { conv to it }
+            sh.belfry.core.model.ConvTodos.of(rs, people, pendingIds, sendingTodos).takeIf { it.isNotEmpty() }?.let { conv to it }
         }.toMap()
     }
 
@@ -1423,13 +1425,15 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val rumor = GiftWrap.rumor(kind, me, tags, content, nextAt())
         if (!host.localOnly && host.encWrite(conv) !is sh.belfry.core.enc.EncWrite.V3 && host.encWrite(conv) !is sh.belfry.core.enc.EncWrite.Hold)
             throw DmException(TODOS_NEED_ENC)
-        synchronized(lock) { todoRumors[rumor.id] = rumor }
+        synchronized(lock) { todoRumors[rumor.id] = rumor; sendingTodos.add(rumor.id) }
         replaces?.let { replacedTodoItems.add(it) }
         publish()
         try {
-            deliver(rumor, MailThreads.peers(conv), conv = conv)
+            val out = deliver(rumor, MailThreads.peers(conv), conv = conv)
+            // out at once (the demo, the old way): no copy waits; else onSent ends it with its last copy, a held one stays dim
+            if (out && host.outbox().none { it.dm == rumor.id }) synchronized(lock) { sendingTodos.remove(rumor.id) }
         } catch (e: Exception) {
-            synchronized(lock) { todoRumors.remove(rumor.id) }
+            synchronized(lock) { todoRumors.remove(rumor.id); sendingTodos.remove(rumor.id) }
             replaces?.let { replacedTodoItems.remove(it) }
             publish()
             throw if (e is DmException) e else DmException(if (e is SignerTimeout) "Your signer did not answer. Check your connection and try again." else "The to-do could not be saved. Try again.")
@@ -2264,7 +2268,11 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val rid = item.dm ?: return
         mailWent(item, rid)
         // format 3: every copy out, nothing to make again
-        if (host.outbox().none { it.dm == rid && it.localId != item.localId }) synchronized(lock) { if (encOut.remove(rid) != null) encKeys.remove(rid) }
+        if (host.outbox().none { it.dm == rid && it.localId != item.localId }) {
+            synchronized(lock) { if (encOut.remove(rid) != null) encKeys.remove(rid) }
+            // CH-115: a to-do's step reached the belfry: its row is no longer dim
+            if (synchronized(lock) { sendingTodos.remove(rid) }) publish(save = false)
+        }
         val me = host.me
         val d = synchronized(lock) { items[rid] } ?: return
         // out once no wrap for someone else waits any more (my own copy may follow later)

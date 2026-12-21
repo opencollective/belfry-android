@@ -158,6 +158,6 @@ internal suspend fun addChannelTodo(
 fun rememberChannelTodos(groupId: String): List<sh.belfry.core.model.ConvTodo> {
     val world = LocalWorld.current
     val now by rememberNow(60_000)
-    val all = remember(world, groupId) { world.tasks(groupId).map(sh.belfry.core.model.TodoColumn::of) }
+    val all = remember(world, groupId) { world.tasks(groupId).map { sh.belfry.core.model.TodoColumn.of(it, world::isPending) } }
     return remember(all, now / 60) { sh.belfry.core.model.ConvTodoText.shown(all, now, world.ctx.zone) }
 }

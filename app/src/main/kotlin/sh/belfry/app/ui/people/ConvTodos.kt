@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -192,7 +193,9 @@ private fun ConvTodoRow(t: ConvTodo, agent: Boolean, face: Boolean = false, line
                     withStyle(SpanStyle(color = c.orange, fontWeight = FontWeight.SemiBold)) { append(accent!!) }
                     append(line.substring(i + accent!!.length))
                 }
-            }, fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }, fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                // CH-115: the new person at once, dimmed until the change reached the belfry
+                modifier = if (t.whoPending) Modifier.alpha(0.5f).testTag("conv-todo-who-pending-" + t.id).semantics { stateDescription = "Sending" } else Modifier)
             // UI-72: still in the outbox (its files uploading): the clock, as a message waiting to go
             if (t.pending) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("conv-todo-pending-" + t.id)) {
                 Icon(BelfryIcons.Clock, null, tint = c.muted, modifier = Modifier.size(13.dp))
@@ -449,17 +452,9 @@ fun ConvTodoScreen(conv: String, id: String) {
     // a pending to-do (its outbox item's local id) is replaced once sent: the screen follows it
     val t = dms.convTodos[conv].orEmpty().let { all -> all.firstOrNull { it.id == id } ?: session.sentAs(id)?.let { real -> all.firstOrNull { it.id == real } } }
     if (t == null) { Page(ConvTodoText.TODO_TITLE) { Hint(ConvTodoText.GONE) }; return }
-    var choosing by remember(id) { mutableStateOf(false) }
-    // CH-113 (todo-column/todo-who): who is on it is the top bar; a tap opens the choices
+    // CH-116: "To-do: <title>" and who · how far, every action in ⋯
     Column(Modifier.fillMaxSize().background(Belfry.colors.bg).imePadding()) {
-        Row(
-            Modifier.fillMaxWidth().background(Belfry.colors.bg).windowInsetsPadding(WindowInsets.statusBars).heightIn(min = 56.dp).padding(start = 4.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            sh.belfry.app.ui.kit.BackButton { nav.back() }
-            ConvWhoBar(t, Modifier.weight(1f)) { choosing = true }
-            if (!t.pending && t.author == world.me) ConvTodoOverflow(conv, t, onDeleted = { nav.back() })
-        }
+        ConvTodoBar(conv, t, onDeleted = { nav.back() })
         // CH-113: ONE feed (its steps and comments by time) under the title; the comment box stays at the foot
         val scroll = rememberScrollState()
         // the comment box's files; "Add a picture or a file" on the to-do picks into them too
@@ -472,66 +467,37 @@ fun ConvTodoScreen(conv: String, id: String) {
         }
         if (!t.pending) ConvTodoComposer(conv, t, files) else Spacer(Modifier.navigationBarsPadding())
     }
-    if (choosing && !t.done && !t.pending) ConvWhoSheet(conv, t, onClose = { choosing = false })
 }
 
-/** Who is on a conversation's to-do, as the top bar (CH-113): face (dashed for nobody), name, "Working on it" / "Up next" / "Open". */
+/** CH-116: the top bar of a conversation's to-do: "To-do: <title>", who · how far (dimmed on its way, CH-115), ⋯. */
 @Composable
-private fun ConvWhoBar(t: ConvTodo, modifier: Modifier, onWho: () -> Unit) {
-    val c = Belfry.colors
-    val world = LocalWorld.current
-    val who = t.assignee
-    val working = t.onItSince != null
-    val choices = if (t.pending) emptyList() else sh.belfry.core.model.TodoWho.choices(who, world.me, working, t.done)
-    Row(
-        modifier.clip(RoundedCornerShape(8.dp))
-            .clickable(enabled = choices.isNotEmpty(), role = Role.Button, onClickLabel = sh.belfry.core.model.TodoWho.CHOOSE, onClick = onWho)
-            .padding(4.dp).testTag("conv-todo-onit"),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (who != null) Avatar(who, world.displayName(who), size = 34.dp) else DashedFace(34.dp)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(sh.belfry.core.model.TodoWho.title(who, world.me) { world.displayName(it) }, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(sh.belfry.core.model.TodoWho.sub(who, working, t.done, null), fontSize = 13.sp, color = c.muted, maxLines = 1)
-        }
-        if (choices.isNotEmpty()) Icon(BelfryIcons.ChevronDown, null, tint = c.muted, modifier = Modifier.size(18.dp))
-    }
-}
-
-/** The top bar's choices on a conversation's to-do (todo-who, -todo-who-mine). */
-@Composable
-private fun ConvWhoSheet(conv: String, t: ConvTodo, onClose: () -> Unit) {
-    val c = Belfry.colors
+private fun ConvTodoBar(conv: String, t: ConvTodo, onDeleted: () -> Unit) {
     val world = LocalWorld.current
     val session = LocalSession.current
     val nav = sh.belfry.app.ui.nav.LocalNav.current
-    val busy = rememberBusy()
-    var error by remember(t.id) { mutableStateOf<String?>(null) }
-    val choices = sh.belfry.core.model.TodoWho.choices(t.assignee, world.me, t.onItSince != null, t.done)
-    BelfrySheet(onDismiss = { if (!busy.busy) onClose() }, title = sh.belfry.core.model.TodoWho.title(t.assignee, world.me) { world.displayName(it) }, modifier = Modifier.testTag("conv-who-sheet")) {
-        ActionGroup {
-            for (ch in choices) ActionRow(
-                ch.label, enabled = !busy.busy, modifier = Modifier.testTag("conv-who-" + ch.tag),
-                icon = when (ch) { sh.belfry.core.model.TodoWho.Choice.MARK_DONE -> BelfryIcons.Check; sh.belfry.core.model.TodoWho.Choice.GIVE -> BelfryIcons.Users; else -> BelfryIcons.User },
-                onClick = {
-                    error = null
-                    if (ch == sh.belfry.core.model.TodoWho.Choice.GIVE) { onClose(); nav.go(sh.belfry.app.ui.nav.Routes.convTodoGive(conv, t.id)) }
-                    else busy.run({ error = sh.belfry.core.model.TodoAssign.FAILED }) {
-                        when (ch) {
-                            sh.belfry.core.model.TodoWho.Choice.TO_ME -> session.assignConvTodo(conv, t.id, world.me)
-                            sh.belfry.core.model.TodoWho.Choice.START -> session.setConvTodoWorking(conv, t.id, true)
-                            sh.belfry.core.model.TodoWho.Choice.STOP -> session.setConvTodoWorking(conv, t.id, false)
-                            sh.belfry.core.model.TodoWho.Choice.MARK_DONE -> session.setConvTodoDone(conv, t.id, true)
-                            else -> session.assignConvTodo(conv, t.id, null, from = world.me)
-                        }
-                        onClose()
-                    }
-                },
-            )
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val who = t.assignee
+    val working = t.onItSince != null
+    // a to-do still in the outbox takes no action yet (its files are on their way)
+    val menu = if (t.pending) emptyList() else sh.belfry.core.model.TodoWho.menu(who, world.me, working, t.done)
+    val items = todoMenuItems(menu, "conv-who-", give = { nav.go(sh.belfry.app.ui.nav.Routes.convTodoGive(conv, t.id)) }) { ch ->
+        when (ch) {
+            sh.belfry.core.model.TodoWho.Choice.TO_ME -> session.assignConvTodo(conv, t.id, world.me)
+            sh.belfry.core.model.TodoWho.Choice.START -> session.setConvTodoWorking(conv, t.id, true)
+            sh.belfry.core.model.TodoWho.Choice.STOP -> session.setConvTodoWorking(conv, t.id, false)
+            sh.belfry.core.model.TodoWho.Choice.MARK_DONE -> session.setConvTodoDone(conv, t.id, true)
+            sh.belfry.core.model.TodoWho.Choice.REOPEN -> session.setConvTodoDone(conv, t.id, false)
+            else -> session.assignConvTodo(conv, t.id, null, from = who ?: world.me)
         }
-        error?.let { Text(it, color = c.danger, fontSize = 13.sp, modifier = Modifier.padding(16.dp)) }
-    }
+    } + listOfNotNull(if (t.pending || t.author != world.me) null else TodoMenuItem(
+        ConvTodoText.DELETE, BelfryIcons.Trash, "conv-todo-delete", danger = true,
+        work = { session.deleteConvTodo(conv, t.id); onDeleted() },
+    ))
+    TodoTopBar(
+        t.title, sh.belfry.core.model.TodoWho.topSub(who, world.me, working, t.done, null) { world.displayName(it) }, t.whoPending, items,
+        onBack = { nav.back() }, tag = "conv-todo-bar", menuTag = "conv-todo-overflow",
+        onFailed = { android.widget.Toast.makeText(context, it.message ?: sh.belfry.core.model.TodoAssign.FAILED, android.widget.Toast.LENGTH_SHORT).show() },
+    )
 }
 
 @Composable
@@ -682,32 +648,6 @@ private fun ConvTodoComposer(conv: String, t: ConvTodo, files: PickedFiles) {
             BusyButton("Send", onClick = {
                 if (comment.isNotBlank() || files.files.isNotEmpty()) { session.commentConvTodo(conv, t.id, comment, files.files.toList()); comment = ""; files.clear() }
             }, small = true, enabled = (comment.isNotBlank() || files.files.isNotEmpty()) && sh.belfry.core.model.TextLimit.COMMENT.error(comment) == null, busy = sendBusy, onError = { error = it.message }, modifier = Modifier.testTag("conv-todo-comment-send"))
-        }
-    }
-}
-
-/** ⋯ on its author's to-do: Delete. */
-@Composable
-private fun ConvTodoOverflow(conv: String, t: ConvTodo, onDeleted: () -> Unit) {
-    val c = Belfry.colors
-    val session = LocalSession.current
-    val context = androidx.compose.ui.platform.LocalContext.current
-    var open by remember { mutableStateOf(false) }
-    val busy = rememberBusy()
-    Box {
-        androidx.compose.material3.IconButton(onClick = { open = true }, enabled = !busy.busy, modifier = Modifier.testTag("conv-todo-overflow")) {
-            if (busy.busy) Spinner(size = 18.dp) else Icon(BelfryIcons.More, contentDescription = "More", tint = c.text)
-        }
-        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = c.bg) {
-            androidx.compose.material3.DropdownMenuItem(
-                text = { Text(ConvTodoText.DELETE, color = c.danger) },
-                onClick = {
-                    open = false
-                    busy.run({ android.widget.Toast.makeText(context, it.message ?: ConvTodoText.DELETE, android.widget.Toast.LENGTH_SHORT).show() }) { session.deleteConvTodo(conv, t.id); onDeleted() }
-                },
-                leadingIcon = { Icon(BelfryIcons.Trash, null, tint = c.danger) },
-                modifier = Modifier.testTag("conv-todo-delete"),
-            )
         }
     }
 }

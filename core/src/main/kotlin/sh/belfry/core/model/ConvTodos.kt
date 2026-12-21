@@ -12,7 +12,8 @@ data class ConvComment(
 )
 
 /** One kept 2101 on a to-do: WHO did WHAT (an action word) at AT, TO = the person an assign / unassign names. */
-data class ConvTodoStep(val who: String, val what: String, val at: Long, val to: String? = null)
+/** One action on a to-do. PENDING (CH-115): made here and not yet at the belfry (in the outbox, or being delivered). */
+data class ConvTodoStep(val who: String, val what: String, val at: Long, val to: String? = null, val pending: Boolean = false)
 
 /** A to-do of a people conversation (CH-103), as its kept rumors leave it. */
 data class ConvTodo(
@@ -46,8 +47,17 @@ data class ConvTodo(
             return history.firstOrNull { it.who == assignee && it.what in setOf("claim", "working") && it.at >= lastTakenAt() }?.at ?: last.at
         }
 
+    /**
+     * CH-115: who has it was just changed here and the change has not reached the belfry yet: the row already names the
+     * new person (or Nobody), dimmed until it has.
+     */
+    val whoPending: Boolean get() = history.lastOrNull { it.what in WHO_STEPS }?.pending == true
+
     private fun lastTakenAt(): Long = history.lastOrNull { (it.what == "assign" && it.to == assignee) || (it.what == "claim" && it.who == assignee) }?.at ?: 0
 }
+
+/** The actions that change who has a to-do (CH-115). */
+val WHO_STEPS = setOf("assign", "unassign", "claim", "unclaim")
 
 /** What a conversation's header shows: the open to-dos, of them those someone has, and the done ones. */
 data class ConvTodoState(val open: Int, val assigned: Int, val done: Int)
@@ -103,7 +113,7 @@ object ConvTodos {
      * Any participant adds, claims, assigns and updates; unclaim / unassign clear the assignee only when it is that
      * person; only the author deletes. Oldest first.
      */
-    fun of(rumors: Collection<Event>, people: Collection<String>, pending: Set<String> = emptySet()): List<ConvTodo> {
+    fun of(rumors: Collection<Event>, people: Collection<String>, pending: Set<String> = emptySet(), sending: Set<String> = emptySet()): List<ConvTodo> {
         val kept = rumors.filter { dropWhy(it, people) == null }.sortedWith(compareBy<Event> { it.createdAt }.thenBy { it.id })
         val todos = LinkedHashMap<String, ConvTodo>()
         for (r in kept) {
@@ -123,7 +133,7 @@ object ConvTodos {
             }
             val to = one(r, "to")
             val what = one(r, "action")!!
-            val step = ConvTodoStep(r.pubkey, what, r.createdAt, to)
+            val step = ConvTodoStep(r.pubkey, what, r.createdAt, to, r.id in sending)
             todos[id] = when (what) {
                 "claim" -> t.copy(assignee = r.pubkey)
                 "unclaim" -> if (t.assignee == r.pubkey) t.copy(assignee = null) else t

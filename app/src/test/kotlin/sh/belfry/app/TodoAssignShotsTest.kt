@@ -33,7 +33,7 @@ class TodoAssignShotsTest : DemoShots() {
     @Test fun mine() = demoShot("todo-assign-mine") { TodoScreen(Demo.GARDEN, task("Water the seedlings").id) }
 
     /** list-swipe-iphone-picker: the people list, Me first. */
-    @Test fun picker() = demoScreenShot("todo-who-choices", act = { compose.onNodeWithTag("todo-onit").performClick() }) {
+    @Test fun picker() = demoScreenShot("todo-who-choices", act = { compose.onNodeWithTag("todo-overflow").performClick() }) {
         TodoScreen(Demo.GARDEN, task("Empty the left compost bin").id)
     }
 
