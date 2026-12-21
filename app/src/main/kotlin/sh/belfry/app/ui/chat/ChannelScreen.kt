@@ -197,6 +197,12 @@ fun ChannelScreen(
     val threads = feedWorld.threadsOf(groupId)
     val reversed = rows.asReversed()
     val list = rememberLazyListState()
+    // UI-99: the pull-down menu stays open across a screen pushed from it (the screen's ChatState is made anew on return)
+    var lineKept by androidx.compose.runtime.saveable.rememberSaveable(groupId) { mutableStateOf(false) }
+    remember(chat) { if (lineKept) chat.pullLine() }
+    LaunchedEffect(chat, chat.lineOpen) { lineKept = chat.lineOpen }
+    // a tap on the open main channel goes to its newest (newestTick); coming back to the channel does not
+    var tickSeen by androidx.compose.runtime.saveable.rememberSaveable(groupId) { mutableStateOf(newestTick) }
     var highlight by remember { mutableStateOf<String?>(null) }
 
     val rawFocus = focusMessage ?: chat.focus
@@ -238,7 +244,7 @@ fun ChannelScreen(
             }
         }
     }
-    LaunchedEffect(newestTick) { if (newestTick > 0 && rows.isNotEmpty()) list.animateScrollToItem(0) }
+    LaunchedEffect(newestTick) { if (newestTick > tickSeen && rows.isNotEmpty()) { tickSeen = newestTick; list.animateScrollToItem(0) } }
     // What I just wrote shows at once: go to the end.
     val lastKey = rows.lastOrNull()?.item?.key
     LaunchedEffect(lastKey) {

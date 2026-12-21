@@ -74,7 +74,8 @@ fun ChannelMenu(groupId: String, chat: ChatState, now: Long, onShowMessage: (Str
     val g = world.group(groupId) ?: return
     val n = world.channelCounts(groupId, now)
     val inbox = world.isInbox(g)
-    val go: (String) -> Unit = { chat.closeLine(); nav.go(it) }
+    // UI-99: a screen pushed from the menu leaves it open; back returns to the channel, same place, menu still open
+    val go: (String) -> Unit = { nav.go(it) }
     val place: (String) -> Unit = { go(Routes.channelPlace(groupId, it)) }
     var notify by remember { mutableStateOf(false) }
     if (notify) sh.belfry.app.ui.info.NotifySheet(groupId, onDismiss = { notify = false })
