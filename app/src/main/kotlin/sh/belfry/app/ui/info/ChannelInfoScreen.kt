@@ -342,7 +342,8 @@ fun ChannelSettingsForm(g: Group, onClose: () -> Unit, askPublicAtOnce: Boolean 
     var about by remember(g.id) { mutableStateOf(g.about) }
     // CH-123: a group's hashtags (never an application's group: EV-94)
     val tagged = g.isPod && !sh.belfry.core.model.AppGroups.isAppGroup(g.id)
-    var tagsText by remember(g.id) { mutableStateOf(sh.belfry.core.model.GroupTags.field(g.tags)) }
+    var tags by remember(g.id) { mutableStateOf(g.tags) }
+    var tagTyped by remember(g.id) { mutableStateOf("") }
     var prompt by remember(g.id) { mutableStateOf(g.prompt ?: "") }
     var vouches by remember(g.id) { mutableStateOf(g.vouches) }
     // a group: who can join, the same three choices as New group (SPEC 19.59)
@@ -371,10 +372,7 @@ fun ChannelSettingsForm(g: Group, onClose: () -> Unit, askPublicAtOnce: Boolean 
         singleLine = false, minLines = 3, enabled = !busy.busy,
     )
     if (tagged) Spacer(Modifier.height(12.dp))
-    if (tagged) BelfryTextField(
-        tagsText, { tagsText = it }, Modifier.fillMaxWidth().testTag("settings-tags"), label = sh.belfry.core.model.GroupTags.LABEL,
-        placeholder = sh.belfry.core.model.GroupTags.HINT, hint = sh.belfry.core.model.GroupTags.NOTE, enabled = !busy.busy,
-    )
+    if (tagged) GroupTagsEdit(tags, { tags = it }, tagTyped, { tagTyped = it }, enabled = !busy.busy)
     // started from a printed card: "The card", for its stewards (SPEC 19.76; canvas cards/steward)
     sh.belfry.app.ui.cards.StewardCardSection(g)
     if (g.isPod) {
@@ -518,7 +516,8 @@ fun ChannelSettingsForm(g: Group, onClose: () -> Unit, askPublicAtOnce: Boolean 
                 // a group (SPEC 19.59): Open / Closed (+ its question, who accepts) / Private
                 val joinChanged = join != GroupJoin.of(g)
                 val closedRules = join == GroupJoin.CLOSED && (prompt.trim() != (g.prompt ?: "") || vouches != g.vouches)
-                val newTags = sh.belfry.core.model.GroupTags.parse(tagsText)
+                // a tag typed and not yet added counts too
+                val newTags = sh.belfry.core.model.GroupTags.clean(tags + listOfNotNull(sh.belfry.core.model.GroupTags.word(tagTyped)))
                 val tagsChanged = tagged && newTags != g.tags
                 if (n != raw || a != g.about || joinChanged || closedRules || tagsChanged) {
                     session.members.saveGroupMeta(
@@ -646,4 +645,41 @@ private fun MailForwardRow(channel: String) {
         note?.let { Hint(it, Modifier.padding(top = 6.dp)) }
     }
     error?.let { ErrorLine(it, Modifier.padding(top = 6.dp)) }
+}
+
+/**
+ * CH-123, board groups/settings-tags: a group's tags as chips with ✕, then "Add a tag" (Done or a comma adds what is typed,
+ * cleaned as on the wire: lower case, no #, spaces as -, 30 characters; Save takes a tag still typed); at most 10. Under it: "Every member can see these tags."
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GroupTagsEdit(tags: List<String>, onChange: (List<String>) -> Unit, typed: String, onTyped: (String) -> Unit, enabled: Boolean) {
+    val c = Belfry.colors
+    fun add(text: String = typed) {
+        val w = sh.belfry.core.model.GroupTags.word(text)
+        if (w != null) onChange(sh.belfry.core.model.GroupTags.clean(tags + w))
+        onTyped("")
+    }
+    Column(Modifier.fillMaxWidth().testTag("settings-tags")) {
+        Text(sh.belfry.core.model.GroupTags.LABEL, fontSize = 13.sp, color = c.muted, modifier = Modifier.padding(bottom = 6.dp))
+        if (tags.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (t in tags) androidx.compose.material3.InputChip(
+                selected = false, onClick = { if (enabled) onChange(tags - t) }, enabled = enabled,
+                label = { Text("#$t", fontSize = 15.sp) },
+                trailingIcon = { Icon(BelfryIcons.Close, contentDescription = "Remove #$t", modifier = Modifier.size(16.dp)) },
+                modifier = Modifier.testTag("settings-tag-$t"),
+            )
+        }
+        if (tags.size < sh.belfry.core.model.GroupTags.MAX) {
+            Spacer(Modifier.height(8.dp))
+            BelfryTextField(
+                typed,
+                { v -> if (v.endsWith(",")) add(v.dropLast(1)) else onTyped(v.take(40)) },
+                Modifier.fillMaxWidth().testTag("settings-tag-add"), placeholder = "Add a tag", enabled = enabled,
+                keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { add() }),
+            )
+        }
+        Text(sh.belfry.core.model.GroupTags.NOTE, fontSize = 13.sp, color = c.muted, modifier = Modifier.padding(top = 6.dp))
+    }
 }

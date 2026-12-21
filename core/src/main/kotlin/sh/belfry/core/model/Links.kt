@@ -45,11 +45,11 @@ object Links {
     }
 
     /** UI-98 (owner 2026-12-21): the most of an address that shows, so it stays on one line on a phone. */
-    const val SHORT_MAX = 38
+    const val SHORT_MAX = 34 // as iPhone (the lead, 2026-12-22)
 
     /**
      * UI-98: what a bare address shows: without `https://`, `http://` and `www.`, the site's name first, cut at the end with
-     * "…" past [SHORT_MAX] characters ("https://www.example.org/a/very/long/path" → "example.org/a/very/long/pa…"). A tap
+     * "…" after its first [SHORT_MAX] characters ("https://www.example.org/a/very/long/path/that/goes/on" → "example.org/a/very/long/path/that/…"). A tap
      * opens, and copying copies, the full address; a link with its own words keeps them (not this).
      */
     fun short(url: String, max: Int = SHORT_MAX): String {
@@ -57,7 +57,7 @@ object Links {
         for (p in listOf("https://", "http://")) if (s.startsWith(p, ignoreCase = true)) { s = s.substring(p.length); break }
         if (s.startsWith("www.", ignoreCase = true)) s = s.substring(4)
         if (s.endsWith("/") && s.indexOf('/') == s.length - 1) s = s.dropLast(1)
-        return if (s.length <= max) s else s.take(max - 1) + "…"
+        return if (s.length <= max) s else s.take(max) + "…"
     }
 
     /** A link to something this app shows itself (on this belfry's chat host). */
