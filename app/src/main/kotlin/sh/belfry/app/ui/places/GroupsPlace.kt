@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,17 +48,14 @@ import sh.belfry.app.ui.shell.AccountsSheet
 import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.model.Group
 import sh.belfry.core.model.World
-import sh.belfry.core.model.activePods
 import sh.belfry.core.model.allPods
 import sh.belfry.core.model.groupRequestsFor
-import sh.belfry.core.model.myPods
 import sh.belfry.core.read.Unread
 
-private enum class GroupsFilter(val label: String) { MINE("My groups"), ACTIVE("Active"), ALL("All") }
 
 /**
- * Groups (SPEC 19.31): my groups · active (mine with a message in the last 30 days) · all (every
- * listed group; not mine: "open to join" or "by application"). A tap pushes the group's page.
+ * Groups (SPEC 19.31; board home/groups-chips): every listed group, mine first (not mine: "open to join" or "by application"),
+ * under the chips All · Applications · #tags (CH-123). A tap pushes the group's page; an application's group opens its chat.
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -67,19 +65,15 @@ fun GroupsPlace(onMenu: (() -> Unit)? = null, menuBadge: Int = 0) {
     val session = LocalSession.current
     val nav = LocalNav.current
     val read by session.readState.collectAsState()
-    var filter by rememberSaveable { mutableStateOf(GroupsFilter.MINE) }
     var accounts by rememberSaveable { mutableStateOf(false) }
     val now = session.now()
-    val base = when (filter) {
-        GroupsFilter.MINE -> world.myPods()
-        GroupsFilter.ACTIVE -> world.activePods(now)
-        GroupsFilter.ALL -> world.allPods()
-    }
-    // CH-123: Applications (only when there are any) and the tags in use, as in Messages; a second tap clears it
-    var tagChip by rememberSaveable { mutableStateOf<String?>(null) }
-    val tagChips = sh.belfry.core.model.GroupTags.chips(base).drop(1)
-    val chosen = tagChip?.takeIf { it in tagChips }
-    val list = chosen?.let { sh.belfry.core.model.GroupTags.filter(base, it) } ?: base
+    // home/groups-chips (Xavier, 2026-12-21; CH-123): every group listed, mine first; one chip at a time:
+    // All · Applications (only when there are any) · the tags in use. No "My groups".
+    val base = remember(world) { world.allPods().sortedBy { if (world.me in it.members || world.me in it.admins) 0 else 1 } }
+    val chips = sh.belfry.core.model.GroupTags.chips(base)
+    var chip by rememberSaveable { mutableStateOf(sh.belfry.core.model.GroupTags.ALL) }
+    val chosen = chip.takeIf { it in chips } ?: sh.belfry.core.model.GroupTags.ALL
+    val list = sh.belfry.core.model.GroupTags.filter(base, chosen)
     Column(Modifier.fillMaxSize().background(c.bg).testTag("groups")) {
         TopBar(
             "Groups",
@@ -89,25 +83,18 @@ fun GroupsPlace(onMenu: (() -> Unit)? = null, menuBadge: Int = 0) {
             actions = { IconAction(BelfryIcons.Plus, "New group", { nav.go(Routes.createPod("general")) }) },
         )
         Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (f in GroupsFilter.entries) {
+            for (t in chips) {
                 FilterChip(
-                    selected = filter == f, onClick = { filter = f }, label = { Text(f.label, fontSize = 15.sp) },
+                    selected = chosen == t, onClick = { chip = t }, label = { Text(t, fontSize = 15.sp) },
                     colors = FilterChipDefaults.filterChipColors(selectedContainerColor = c.accent, selectedLabelColor = c.onAccent, labelColor = c.text),
-                    modifier = Modifier.testTag("groups-" + f.name.lowercase()),
-                )
-            }
-            for (t in tagChips) {
-                FilterChip(
-                    selected = chosen == t, onClick = { tagChip = if (chosen == t) null else t }, label = { Text(t, fontSize = 15.sp) },
-                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = c.accent, selectedLabelColor = c.onAccent, labelColor = c.text),
-                    modifier = Modifier.testTag("groups-tag-" + t.removePrefix("#").lowercase()),
+                    modifier = Modifier.testTag(if (t == sh.belfry.core.model.GroupTags.ALL) "groups-all" else "groups-tag-" + t.removePrefix("#").lowercase()),
                 )
             }
         }
         if (list.isEmpty()) {
             EmptyState(
-                if (filter == GroupsFilter.ALL) "No groups yet" else "You're in no group yet",
-                text = if (filter == GroupsFilter.ALL) "A group is a smaller circle inside the town: start one with ＋." else "See All for the groups you can join.",
+                "No groups yet",
+                text = "A group is a smaller circle inside the town: start one with ＋.",
                 icon = BelfryIcons.Pod,
             )
         } else {
