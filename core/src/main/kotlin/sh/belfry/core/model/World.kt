@@ -323,6 +323,8 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         /** Made admin by their latest role 9000 / 9001 (never the relay's 39001). */
         val roleAdmins = LinkedHashSet<String>()
         var parent: String? = null
+        var parentAssumed = false
+        val sharedIn = LinkedHashSet<String>()
         var closed = false
         var isPrivate = false
         var prompt: String? = null
@@ -554,11 +556,13 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
                 val sub = podOf(e) ?: proposalOf(e) ?: continue
                 val h = e.t("h")
                 val g = map[sub] ?: continue
-                if (!h.isNullOrEmpty() && h != sub && g.parent == null) g.parent = h
+                if (h.isNullOrEmpty() || h == sub) continue
+                g.sharedIn.add(h)
+                if (g.parent == null) g.parent = h
             }
         }
         // EV-97: an application's or hosts' group belongs to its event, never to the Townsquare: no parent is assumed
-        for (g in map.values) if ((isPodId(g.id) || isProposalId(g.id)) && g.parent == null && !AppGroups.isAppGroup(g.id)) g.parent = "general"
+        for (g in map.values) if ((isPodId(g.id) || isProposalId(g.id)) && g.parent == null && !AppGroups.isAppGroup(g.id)) { g.parent = "general"; g.parentAssumed = true }
         if (ctx.placeNames) for (g in map.values) PlaceNames.display(g.id, g.name)?.let { g.name = it }
         // EV-94: an application's thread / a hosts' group reads by its record, never by the relay's word ("Application")
         for (g in map.values) if (AppGroups.isAppGroup(g.id)) {
@@ -591,7 +595,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
                 Group(
                     id = it.id, name = if (named) it.name else kindWord(typeOfId(it.id)), named = named, about = it.about, picture = it.picture, createdAt = it.createdAt,
                     lastActivity = it.lastActivity, members = it.members, admins = it.admins, type = typeOfId(it.id),
-                    parent = it.parent, closed = it.closed, prompt = it.prompt, applications = it.applications, pending = it.pending,
+                    parent = it.parent, parentAssumed = it.parentAssumed, sharedIn = it.sharedIn, closed = it.closed, prompt = it.prompt, applications = it.applications, pending = it.pending,
                     reading = it.reading, archived = it.archived, vouches = it.vouches, rawName = it.rawName,
                     relayAdmins = it.relayAdmins, creator = it.creator, isPrivate = it.isPrivate, tags = it.tags,
                     // MOD-9…11: a closed group's own stewards = who made it (the 9007's author, or the `by` key when the groups
@@ -665,8 +669,8 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         out
     }
 
-    /** Sub-groups announced in this channel or pod. */
-    fun pods(parent: String): List<Group> = subgroupsByParent[parent]?.filter { it.isPod } ?: emptyList()
+    /** CH-124: the groups of this channel or group: created from it or shared in it (a card of theirs is here); one whose place is only assumed is in none. */
+    fun pods(parent: String): List<Group> = groups.filter { it.isPod && (it.knownParent == parent || parent in it.sharedIn) }
     fun proposalsIn(parent: String): List<Proposal> = proposals.filter { group(it.groupId)?.parent == parent }
 
     // ---- admin rights --------------------------------------------------------------------------

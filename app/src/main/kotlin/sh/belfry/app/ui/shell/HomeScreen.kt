@@ -206,7 +206,7 @@ private const val K_WELCOMED = "ui:welcomed"
 
 /**
  * Material's bottom navigation bar (nav2/channel): Today · Calendar · Messages · Groups · Town.
- * Messages counts the conversations with new messages, Groups the new messages in my groups; Town
+ * Messages counts the conversations with new messages, Groups how many of my groups have something new (CH-124); Town
  * has none (☰ counts the channels). Guests: Today · Calendar · Town.
  */
 @Composable

@@ -686,9 +686,10 @@ class EngineTest {
         assertTrue(w.hasAnnouncements(Demo.GENERAL))
         assertTrue(w.recentlyActive(Demo.GENERAL, now).size >= 8)
         assertEquals(1, w.dropLinks(Demo.GENERAL, now).size)
-        // Reading circle, Finance, and the Private Surprise party I'm in (no announcement: it lives under general); never Board prep
+        // Reading circle and Finance; not the Private Surprise party (nothing says where it is from: the Groups screen only, CH-124); never Board prep
         // + Sourdough starters, started from a printed card (SPEC 19.75)
-        assertEquals(4, w.pods(Demo.GENERAL).size)
+        assertEquals(3, w.pods(Demo.GENERAL).size)
+        assertEquals(null, w.group(Demo.POD_PRIVATE)?.knownParent)
         assertEquals(null, w.group(Demo.POD_SECRET))
         assertTrue(w.group(Demo.POD_PRIVATE)?.isPrivate == true)
         assertTrue(w.group(Demo.POD_PRIVATE)?.applications.isNullOrEmpty())

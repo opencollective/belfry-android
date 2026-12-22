@@ -77,11 +77,12 @@ internal fun channelTodoSwipe(
 /**
  * A to-do row that swipes to the right (CH-112; todo-column/swipe-me-android, -swipe-people-android): released a little = Me
  * (the accent band says it); pulled further, the row stays open on the recent people's faces and Other…; a tap on one gives
- * it to them. A tap on the row while it is open closes it. The same choices as accessibility actions.
+ * it to them. A tap on the row while it is open closes it. The same choices as accessibility
+ * actions: CONTENT puts the modifier it gets on its clickable row, the node a screen reader stops on (it never stops on this wrapper).
  */
 @Composable
-fun TodoSwipeRow(swipe: TodoRowSwipe?, tag: String, content: @Composable () -> Unit) {
-    if (swipe == null) { content(); return }
+fun TodoSwipeRow(swipe: TodoRowSwipe?, tag: String, content: @Composable (Modifier) -> Unit) {
+    if (swipe == null) { content(Modifier); return }
     val c = Belfry.colors
     val world = LocalWorld.current
     val scope = rememberCoroutineScope()
@@ -101,7 +102,7 @@ fun TodoSwipeRow(swipe: TodoRowSwipe?, tag: String, content: @Composable () -> U
         for (pk in swipe.recent) add(CustomAccessibilityAction("Give to " + if (pk == Actions.EVERYBODY) "everybody" else world.displayName(pk)) { busy.run { swipe.onGive(pk) }; true })
         add(CustomAccessibilityAction("Give to someone else") { swipe.onOther(); true })
     }
-    Box(Modifier.fillMaxWidth().onSizeChanged { width = it.width }.semantics { customActions = actions }.testTag("todo-swipe-$tag")) {
+    Box(Modifier.fillMaxWidth().onSizeChanged { width = it.width }.testTag("todo-swipe-$tag")) {
         // behind the row: Me on the accent, or the recent faces and Other…
         if (offset.value > 0f) Row(
             Modifier.matchParentSize().background(if (level == TodoSwipe.Level.ME) c.accent else c.surface2).padding(horizontal = 8.dp),
@@ -146,7 +147,7 @@ fun TodoSwipeRow(swipe: TodoRowSwipe?, tag: String, content: @Composable () -> U
                     },
                 ),
         ) {
-            content()
+            content(Modifier.semantics { customActions = actions })
             // open on the faces: a tap on the row closes it (never opens the to-do by accident)
             if (open) Box(Modifier.matchParentSize().clickable { close() }.testTag("todo-swipe-close"))
         }

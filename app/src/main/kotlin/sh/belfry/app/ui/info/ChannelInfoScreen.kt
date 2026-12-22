@@ -229,7 +229,7 @@ fun AboutBody(g: Group, compact: Boolean = false, onMembers: () -> Unit = {}, on
                 LinkWord(rec.title, Modifier.testTag("info-group-event")) { if (rec.link.isNotEmpty()) nav.go(Routes.event(rec.link)) }
             }
         }
-        val parent = if (appGroup) null else g.parent?.let { world.group(it) }
+        val parent = if (appGroup) null else g.knownParent?.let { world.group(it) }
         if (!compact && parent != null) {
             FlowRow(gap.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Group in", fontSize = 15.sp, color = c.text, modifier = Modifier.padding(vertical = 4.dp))

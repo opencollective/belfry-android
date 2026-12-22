@@ -66,7 +66,7 @@ fun PodScreen(id: String) {
     var asking by remember(id) { mutableStateOf(false) }
     var leaving by remember(id) { mutableStateOf(false) }
     var declining by remember(id) { mutableStateOf<Application?>(null) }
-    val parent = g.parent?.let { world.group(it) }
+    val parent = g.knownParent?.let { world.group(it) }
 
     CardScreen(g.name, subtitle = (if (g.isPrivate) "Private group" else if (g.closed) "Closed group" else "Group") + " · " + CardFormat.members(g.members.size)) {
         PageColumn {

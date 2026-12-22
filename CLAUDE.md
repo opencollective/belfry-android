@@ -957,6 +957,13 @@ minSdk 26, JDK 17.
     everybody's is Up next (`ring`), Open is only nobody's. A face stays for whoever has or had a to-do shown by name (`named`).
     A face's count and list read everybody's by THAT person's own mark (`ConvTodo.seenBy`), done before today by me included (`all`).
   - One swipe for every to-do row (UI-84): `TodoSwipeRow` with `channelTodoSwipe`, `TodoListRow` (my To-dos) too; `AssignSheet` is gone.
+  - A to-do row's swipe hands its accessibility actions to the row (`TodoSwipeRow { m -> Row(m…clickable) }`): a screen reader stops on
+    the clickable row, never on the wrapper.
+  - "Make a to-do" writes a mention as plain words, "@Sam Rivera" / "@Somebody" (`World.todoTitle`, `withNames`): no nostr: address, no p.
+- CH-124 (Xavier, 2026-12-22): groups are on the Groups screen only, never in the menu (its badge without them); the bar's Groups (a wide
+  window's row) counts the groups with something new. `World.pods(channel)` = created from it or shared in it (`Group.sharedIn`, a kind 9
+  with its `pod` tag); a place only assumed (`parentAssumed`) is in no channel's list and is never said: read `knownParent`. A guest's
+  menu keeps the groups they were let into: a guest has no Groups screen.
 - Evening round of 21 Dec (server main 70a3176c, channels.md / events.md / ui-rules.md; canvas boards win on layout):
   - CH-121: every face in a thread opens the profile (`MessageRow` did; to-do comments, conversation to-do comments, request replies too).
   - UI-98: a bare address shows `Links.short` (no scheme, no www., one line, "…" at 34); opening and copying use the full one;

@@ -58,9 +58,16 @@ private val WS_CL = Regex("\\s+")
 private val PIN_MD = Regex("[*_`>]")
 private val PIN_HASH = Regex("(^|\\s)#(?=\\s|$)")
 
-/** The title a message gives its to-do: its text without mentions, channels as "#name", on one line, 300 chars. */
-fun World.todoTitle(m: Message): String =
-    plainRefs(m.text, "").replace(WS_CL, " ").trim()
+/**
+ * The title a message gives its to-do (the three apps the same, 2026-12-22): on one line, channels as "#name", a mention as the
+ * plain words "@Sam Rivera" as shown now ("@Somebody" without a name), never a key or an address; never cut here ([TodoLimit]).
+ */
+fun World.todoTitle(m: Message): String = withNames(m.text).replace(WS_CL, " ").trim()
+
+/** TEXT as plain words, its mentions by name. */
+fun World.withNames(text: String): String = References.plain(text, ctx.domain, { npub ->
+    "@" + (sh.belfry.core.crypto.Bech32.npubToHex(npub.removePrefix("nostr:"))?.let(::realName).orEmpty().ifEmpty { World.SOMEBODY })
+}) { plainName(it) }
 
 /**
  * A to-do holds 300 characters and is never cut silently (canvas todos/new-todo-limit, Xavier's
@@ -189,7 +196,7 @@ fun World.channelFacts(groupId: String, now: Long): ChannelFacts = channelFactsC
         photos = photos,
         files = media.size - photos.size - media.count { it.mime.startsWith("video/") },
         group = g,
-        pods = subs.filter { it.isPod },
+        pods = pods(groupId),
         proposals = subs.filter { it.isProposal }.mapNotNull { proposalFor(it.id) }.filter { it.status in OPEN_STATUS },
         events = upcoming(groupId, now),
         pins = pinned(groupId),

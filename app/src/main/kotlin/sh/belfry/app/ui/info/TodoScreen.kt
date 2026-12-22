@@ -152,9 +152,9 @@ fun TodoListRow(groupId: String, t: Task, sub: String? = null) {
     val now by rememberNow()
     val recent = sh.belfry.app.ui.people.rememberRecentGiven(everybody = true)
     val swipe = if (t.done) null else sh.belfry.app.ui.people.channelTodoSwipe(session, nav, world.me, groupId, t.id, t.assignee, t.everybody, recent)
-    sh.belfry.app.ui.people.TodoSwipeRow(swipe, t.id) {
+    sh.belfry.app.ui.people.TodoSwipeRow(swipe, t.id) { m ->
         Row(
-            Modifier.fillMaxWidth().background(c.surface).alpha(if (t.pending) 0.6f else 1f)
+            m.fillMaxWidth().background(c.surface).alpha(if (t.pending) 0.6f else 1f)
                 .clickable(role = Role.Button, onClickLabel = "Open the to-do") { nav.go(Routes.todo(groupId, t.id)) }
                 .padding(start = 4.dp, end = 10.dp, top = 2.dp, bottom = 2.dp)
                 .testTag("todo-row-" + t.id),

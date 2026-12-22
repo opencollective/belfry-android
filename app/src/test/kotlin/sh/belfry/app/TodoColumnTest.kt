@@ -80,7 +80,7 @@ class TodoColumnTest : DemoShots() {
     }
 
     private fun swipeAction(id: String, label: String) {
-        val node = compose.onNodeWithTag("todo-swipe-$id").fetchSemanticsNode()
+        val node = compose.onNodeWithTag("conv-todo-row-$id").fetchSemanticsNode()
         val act = node.config[androidx.compose.ui.semantics.SemanticsActions.CustomActions].first { it.label == label }
         compose.runOnIdle { act.action() }
     }
@@ -154,7 +154,7 @@ class TodoColumnTest : DemoShots() {
         val other = world.tasks(Demo.GARDEN).first { !it.done && !it.everybody && it.id != t.id }
         fun mine() = compose.onNodeWithTag("conv-todos-face-" + world.me.take(8)).fetchSemanticsNode()
             .config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].first()
-        fun labels(id: String) = compose.onNodeWithTag("todo-swipe-$id").fetchSemanticsNode()
+        fun labels(id: String) = compose.onNodeWithTag("conv-todo-row-$id").fetchSemanticsNode()
             .config[androidx.compose.ui.semantics.SemanticsActions.CustomActions].map { it.label }
         compose.setContent { BelfryTheme { InDemo { ChannelPlaceScreen(Demo.GARDEN, ChannelPlaceKey.TODOS) } } }
         compose.onNodeWithTag("conv-todos-face-nobody").performClick() // everything

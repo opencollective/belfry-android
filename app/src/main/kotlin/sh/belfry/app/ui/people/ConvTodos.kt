@@ -167,7 +167,7 @@ fun ConvTodoFaces(people: List<String>, shown: List<ConvTodo>) {
 
 /** One to-do in the list: ring, title, who · state, ›. */
 @Composable
-private fun ConvTodoRow(t: ConvTodo, agent: Boolean, face: Boolean = false, lineText: String? = null, onOpen: () -> Unit) {
+private fun ConvTodoRow(t: ConvTodo, agent: Boolean, modifier: Modifier = Modifier, face: Boolean = false, lineText: String? = null, onOpen: () -> Unit) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val session = LocalSession.current
@@ -175,7 +175,7 @@ private fun ConvTodoRow(t: ConvTodo, agent: Boolean, face: Boolean = false, line
     val accent = ConvTodoText.accent(t, world.me, agent)
     val ring = ConvTodoText.ring(t)
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onOpen).background(if (ring == ConvTodoRing.ON_IT && agent) c.accent.copy(alpha = 0.08f) else Color.Transparent)
+        modifier.fillMaxWidth().clickable(onClick = onOpen).background(if (ring == ConvTodoRing.ON_IT && agent) c.accent.copy(alpha = 0.08f) else Color.Transparent)
             .padding(horizontal = 16.dp, vertical = 10.dp).testTag("conv-todo-row-" + t.id),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -339,8 +339,8 @@ fun ConvTodosColumn(
                     modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 2.dp).semantics { heading() }
                         .testTag(if (sec == ConvTodoText.Section.DONE) "conv-todos-done-today" else "conv-todos-sec-" + sec.name.lowercase()),
                 )
-                for (t in rows) TodoSwipeRow(if (t.done || t.pending) null else swipe?.invoke(t), t.id) {
-                    ConvTodoRow(t, agent, face = !agent && one == null && only == null, lineText = line?.invoke(t)) { onOpen(t) }
+                for (t in rows) TodoSwipeRow(if (t.done || t.pending) null else swipe?.invoke(t), t.id) { m ->
+                    ConvTodoRow(t, agent, m, face = !agent && one == null && only == null, lineText = line?.invoke(t)) { onOpen(t) }
                 }
             }
         }

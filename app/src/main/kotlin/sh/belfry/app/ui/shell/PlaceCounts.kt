@@ -26,15 +26,15 @@ data class PlaceCounts(
     val town: Int,
     /** Conversations with new messages (Messages in the bar and the menu). */
     val dmConvs: Int = 0,
-    /** New messages in my groups (Groups in the bar). */
+    /** How many of my groups have something new (Groups in the bar; CH-124: groups, not messages). */
     val groups: Int = 0,
     /** New messages in the channels of my Town list (pinned and recent). */
     val channels: Int = 0,
     /** Invitations (co-host and event) not shown on Calendar's Invited yet: the bar's dot, the menu's number (events/cohost-cal-*). */
     val invitedNew: Int = 0,
 ) {
-    /** ☰'s badge (nav2/drawer): what is new across the menu's rows (channels, groups, conversations); not Today or Mentions. */
-    val menu: Int get() = channels + groups + dmConvs
+    /** ☰'s badge (nav2/drawer): what is new across the menu's rows (channels, conversations); groups are on the bar (CH-124); not Today or Mentions. */
+    val menu: Int get() = channels + dmConvs
 
     /** The dot on Home: something waits for me (nothing for a guest). */
     fun home(guest: Boolean): Int = if (guest) 0 else requests + mentions + dms + todosOnMe + toAgree
@@ -67,7 +67,7 @@ fun rememberPlaceCounts(): PlaceCounts {
             todosOnMe = world.myTodos().first.size,
             town = town,
             dmConvs = dms.threads.count { it.unread > 0 },
-            groups = world.myPods().sumOf { unread(it.id) },
+            groups = world.myPods().count { unread(it.id) > 0 },
             channels = list.list.sumOf { unread(it) },
             invitedNew = if (world.amGuest) 0 else invitedNew,
         )

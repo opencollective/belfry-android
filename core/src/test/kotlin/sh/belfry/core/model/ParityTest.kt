@@ -312,6 +312,41 @@ class ParityTest {
     private val pod = "pod-canal-41ec"
     private fun card(text: String, at: Long = 200) = ev(ANA, 9, at, listOf(listOf("h", "general"), listOf("pod", pod)), text)
 
+    /** CH-124 (iPhone's ChannelListTests case): a channel lists the groups created from it or shared in it; one from nowhere known is in none. */
+    @Test
+    fun aGroupIsInTheChannelsItWasPostedIn() {
+        fun post(h: String, at: Long, tag: String, id: String) = ev(ANA, 9, at, listOf(listOf("h", h), listOf(tag, id)), "a card")
+        val d = w(listOf(
+            meta("general", "general"), meta("garden", "garden"), meta("pod-known-1a2b", "Garden crew"), meta("pod-lost-3c4d", "Kitchen"), meta("prop-roof-5e6f", "Roof"),
+            post("garden", 200, "pod", "pod-known-1a2b"), post("general", 300, "pod", "pod-known-1a2b"), post("garden", 200, "proposal", "prop-roof-5e6f"),
+        ))
+        assertEquals("garden", d.group("pod-known-1a2b")?.knownParent)
+        assertNull(d.group("pod-lost-3c4d")?.knownParent)
+        assertEquals(listOf("pod-known-1a2b"), d.pods("garden").map { it.id })
+        assertEquals(listOf("pod-known-1a2b"), d.pods("general").map { it.id })
+        assertEquals(1, d.channelFacts("general", 1000).pods.size)
+        assertEquals(setOf("pod-known-1a2b", "pod-lost-3c4d"), d.allPods().map { it.id }.toSet(), "the Groups screen has both")
+    }
+
+    /** "Make a to-do" keeps the people a message names, as plain words (the three apps the same, 2026-12-22). */
+    @Test
+    fun aToDoFromAMessageNamesThePeople() {
+        val sam = "5".repeat(64)
+        val nobody = "6".repeat(64)
+        fun npub(k: String) = "nostr:" + sh.belfry.core.crypto.Bech32.npub(k)
+        val msg = ev(ANA, 9, 200, listOf(listOf("h", "general")), "Comments before Friday please, ${npub(sam)}\nand ${npub(nobody)}")
+        val one = ev(ANA, 9, 210, listOf(listOf("h", "general")), "Ask ${npub(sam)}")
+        val name = ev(sam, 0, 100, emptyList(), "{\"name\":\"Sam Rivera\"}")
+        val d = w(listOf(meta("general", "general"), name, msg, one))
+        assertEquals("Comments before Friday please, @Sam Rivera and @Somebody", d.todoTitle(d.message("general", msg.id)!!))
+        // the open to-do does not say the same words twice under its title
+        val add = Actions.addTask("general", d.todoTitle(d.message("general", one.id)!!), one.id)
+        assertTrue(add.tags.none { it[0] == "p" })
+        val d2 = w(listOf(meta("general", "general"), name, one, ev(ANA, add.kind, 220, add.tags, add.content)))
+        assertEquals("Ask @Sam Rivera", d2.tasks("general").single().title)
+        assertNull(d2.todoDescription("general", d2.tasks("general").single()))
+    }
+
     @Test
     fun deletedBy9008() {
         val d = w(listOf(meta("general", "general"), meta(pod, "Canal"), ev(ANA, 9007, 90, listOf(listOf("h", pod))), card("⬡ New pod: Canal · Along the water"),

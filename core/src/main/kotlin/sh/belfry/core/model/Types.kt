@@ -69,7 +69,7 @@ data class Group(
     val members: Set<String>,
     val admins: Set<String>,
     val type: ChannelType,
-    /** For a pod or a proposal: the channel or pod it lives in ("general" when unknown). */
+    /** For a pod or a proposal: the channel or pod it lives in ("general" when unknown: [parentAssumed]). What people read: [knownParent]. */
     val parent: String?,
     /** NIP-29 `closed`: joining takes an application (9021) that an admin admits (9000). */
     val closed: Boolean,
@@ -90,6 +90,10 @@ data class Group(
     val relayAdmins: Set<String> = emptySet(),
     /** Who made it: the author of its first 9007 (an event's host), or the person a printed card's group was made for (SPEC 19.75). */
     val creator: String? = null,
+    /** Nothing here says where it lives: [parent] is only assumed. */
+    val parentAssumed: Boolean = false,
+    /** CH-124: the channels (or groups) where a card of it was posted: where it was created (the first) and where it was shared. */
+    val sharedIn: Set<String> = emptySet(),
     /** Its name arrived (39000 / 9002 / a place name); false = [name] is only the kind's word (SPEC 19.39). */
     val named: Boolean = true,
     /** NIP-29 `private` (SPEC 19.59): a Private group; only its members see it ([GroupJoin]). */
@@ -100,6 +104,8 @@ data class Group(
     val tags: List<String> = emptyList(),
 ) {
     val isEvent get() = type == ChannelType.EVENT
+    /** Where it lives, null when not known (CH-124, EV-97; iOS knownParent). */
+    val knownParent: String? get() = parent.takeIf { !parentAssumed }
     val isPod get() = type == ChannelType.POD
     val isProposal get() = type == ChannelType.PROPOSAL
     /** "#", "📅", "⬡" or "📝" (the web chat's channelIcon). */

@@ -181,6 +181,9 @@ class TodoAssignTest : DemoShots() {
             swipe(Offset(left + 10f, centerY), Offset(right - 4f, centerY), durationMillis = 600)
         }
         waitForTag("todo-swipe-give-everybody")
+        // the same choices for a screen reader, on the row itself (the node it stops on)
+        val actions = compose.onNodeWithTag("todo-row-$id").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.CustomActions].map { it.label }
+        assertEquals(listOf("Give to everybody", "Give to someone else"), actions)
         compose.onNodeWithTag("todo-swipe-give-everybody").performClick()
         compose.waitUntil(10_000) { compose.waitForIdle(); now(Demo.GARDEN, id)?.everybody == true }
     }

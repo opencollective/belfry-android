@@ -34,7 +34,6 @@ import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.outlined.AlternateEmail
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import sh.belfry.core.model.OneShape
-import sh.belfry.core.model.myPods
 import sh.belfry.core.model.townList
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -127,8 +126,7 @@ fun ChannelDrawer(shell: ShellState, actions: DrawerActions, modifier: Modifier 
     val pins by session.pins.collectAsState()
     val townList = remember(world, pins, now / 3600) { world.townList(pins.c, now) }
     var accountsOpen by remember { mutableStateOf(false) }
-    // CH-120: each section's first five, then Show more (kept while the app runs)
-    val groupsAll = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    // CH-120: the first five, then Show more (kept while the app runs)
     val channelsAll = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val onHome = shell.place == ShellState.Place.HOME
     val current = if (shell.place == ShellState.Place.TOWN) shell.channel else ""
@@ -157,8 +155,8 @@ fun ChannelDrawer(shell: ShellState, actions: DrawerActions, modifier: Modifier 
                 }
             }
             item(key = "<calendar>") { PlaceRow(Icons.Outlined.CalendarMonth, PlaceNames.CALENDAR, on = shell.place == ShellState.Place.CALENDAR, badge = counts.invitedNew, tag = "drawer-calendar", onClick = { actions.place(ShellState.Place.CALENDAR) }) }
-            if (wide && !guest) item(key = "<groups-place>") { PlaceRow(Icons.Outlined.Groups, PlaceNames.GROUPS, on = shell.place == ShellState.Place.GROUPS, onClick = { actions.place(ShellState.Place.GROUPS) }) }
-            if (guest) guestRows(world, current, read, now, actions) else memberRows(world, current, read, now, counts, actions, townList, groupsAll, channelsAll)
+            if (wide && !guest) item(key = "<groups-place>") { PlaceRow(Icons.Outlined.Groups, PlaceNames.GROUPS, on = shell.place == ShellState.Place.GROUPS, badge = counts.groups, tag = "drawer-groups", onClick = { actions.place(ShellState.Place.GROUPS) }) }
+            if (guest) guestRows(world, current, read, now, actions) else memberRows(world, current, read, now, counts, actions, townList, channelsAll)
             if (BuildConfig.DEBUG) {
                 item(key = "<kit>") {
                     Text("Kit gallery (debug)", fontSize = 13.sp, color = c.faint, modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { actions.go(Routes.KIT) }.padding(horizontal = 16.dp, vertical = 10.dp))
@@ -216,21 +214,10 @@ private fun DrawerHeader(world: World, guest: Boolean, actions: DrawerActions, o
 
 private fun androidx.compose.foundation.lazy.LazyListScope.memberRows(
     world: World, current: String, read: sh.belfry.core.read.ReadState, now: Long, counts: PlaceCounts, actions: DrawerActions, list: OneShape.TownList,
-    groupsAll: androidx.compose.runtime.MutableState<Boolean>, channelsAll: androidx.compose.runtime.MutableState<Boolean>,
+    channelsAll: androidx.compose.runtime.MutableState<Boolean>,
 ) {
     fun hot(id: String) = id == current || Unread.channel(world, read, id, now) > 0
-    // GROUPS (nav2/drawer): the groups I'm in, ＋ = a new group (anyone)
-    val pods = world.myPods()
-    item(key = "<groups>") { Section("Groups", plus = { actions.go(Routes.createPod(OneShape.MAIN)) }, plusLabel = "New group", tag = "drawer-groups-plus") }
-    for (g in sh.belfry.core.model.MenuFold.shown(pods, groupsAll.value) { hot(it.id) }) item(key = "g:" + g.id) {
-        ChannelRow(world, g, g.id == current, Unread.channel(world, read, g.id, now), onClick = {
-            // EV-96: an application's or hosts' group opens straight to its chat
-            if (sh.belfry.core.model.AppGroups.isAppGroup(g.id)) actions.channel(g.id) else actions.go(Routes.pod(g.id))
-        })
-    }
-    sh.belfry.core.model.MenuFold.more(pods.size, groupsAll.value)?.let { w ->
-        item(key = "<groups-more>") { MoreRow(w, "drawer-groups-more") { groupsAll.value = !groupsAll.value } }
-    }
+    // no group here (CH-124, Xavier 2026-12-22): they are on the Groups screen
     // CHANNELS: pinned (the main channel, everyone's, then mine), then recent; ＋ = Add a channel
     item(key = "<channels>") { Section("Channels", plus = { actions.go(Routes.ADD_CHANNEL) }, plusLabel = "Add a channel", tag = "drawer-add-channel") }
     val pinned = list.pinned.toSet()

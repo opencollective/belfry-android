@@ -135,7 +135,8 @@ fun World.taskEvent(groupId: String, taskId: String): Event? = taskEventsOf(grou
 
 /** What the to-do says beyond its title: the text of the message it was made from, when that says more. */
 fun World.todoDescription(groupId: String, t: Task): String? =
-    OneShape.todoDescription(t.description, t.title, t.source?.let { message(groupId, it) }?.text)
+    // a message whose mentions the title already says by name says nothing more
+    OneShape.todoDescription(t.description, t.title, t.source?.let { message(groupId, it) }?.text?.takeIf { withNames(it).trim() != t.title.trim() })
 
 /** Who wrote the message a to-do was made from, if it is here. */
 fun World.todoSourceAuthor(groupId: String, t: Task): String? = t.source?.let { message(groupId, it) }?.pubkey
