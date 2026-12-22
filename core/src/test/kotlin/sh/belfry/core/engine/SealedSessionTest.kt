@@ -235,4 +235,23 @@ class SealedSessionTest {
         delay(2_000)
         assertEquals(before, v1By(phone).size, "no version-1 key event after the 3")
     }
+
+    /**
+     * A kept 1 not confirmed by this run's read: a message waits, shown at once with its Why? while belfry.json keeps failing
+     * (here it can't be reached at all), never sent as version 1 before the read; right after the read it goes.
+     */
+    @Test fun aMessageWaitsForThisRunsRead() = runBlocking<Unit> {
+        val a = session(alice, phone, format = sh.belfry.core.enc.EncFormatState.DOC_1, thisRun = false)
+        until("connected") { m.authedAs != null }
+        val bob = LocalSigner.random()
+        val conv = "n:${bob.pubkey}"
+        a.sendDm(conv, "After the read")
+        fun item() = a.dms.value.items.firstOrNull { it.conv == conv && it.text == "After the read" }
+        until("shown at once, waiting with its why", 10_000, seen = { item().toString() }) { item()?.heldSince != null && item()?.heldWhy != null }
+        delay(3_000) // belfry.json fails meanwhile (no network in tests)
+        assertTrue(m.published.none { it.kind == 1059 && it.tags.any { t -> t.size >= 2 && t[0] == "p" && t[1] == bob.pubkey } }, "nothing sent before the read")
+        assertTrue(item()?.failed == null, "still there, not failed")
+        a.formatReadForTests(sh.belfry.core.enc.EncFormatState.DOC_1)
+        until("sent right after the read", 15_000, seen = { item().toString() }) { item()?.heldSince == null && m.published.any { it.kind == 1059 } }
+    }
 }

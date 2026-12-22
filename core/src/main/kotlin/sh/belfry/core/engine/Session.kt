@@ -586,12 +586,17 @@ class Session(
     }
 
     /** The format a write uses now ([sh.belfry.core.enc.EncFormatState.writeFormat]); in the demo 1. */
-    fun encWriteFormat(): Int? = if (localOnly) 1 else encFormat.state().writeFormat(clock())
+    fun encWriteFormat(): Int? = if (localOnly) 1 else encFormat.state().let { st ->
+        // a kept 1 counts only once a read of THIS run confirmed it (the belfry may have switched): until then the message
+        // waits, shown at once, and goes right after the read (the lead, 2026-12-22); a kept 3 needs no read
+        if (st.format != 3 && !formatReadThisRun) null else st.writeFormat(clock())
+    }
 
     private suspend fun encFacts(readIfStale: Boolean): sh.belfry.core.enc.EncWrites.Facts {
         val st = encFormat.state()
-        // never read here: no wait (the write is held, its clock shows) and a read now; it goes after the read ([encRead])
-        if (readIfStale && !localOnly && st.neverRead) launchSafely { readBelfryJson() }
+        // not confirmed by a read of this run (never read here, or a kept 1): no wait (the write is held, its clock shows)
+        // and a read now; it goes after the read ([encRead]). A failing read leaves it held with its Why?, tried again.
+        if (readIfStale && !localOnly && st.format != 3 && !formatReadThisRun) readSoon()
         else if (readIfStale && !localOnly && st.wantsRead(clock())) withTimeoutOrNull(3_000) { readBelfryJson() }
         return sh.belfry.core.enc.EncWrites.Facts(localOnly, _guest.value != null, encWriteFormat())
     }
@@ -660,6 +665,12 @@ class Session(
      * OF THIS RUN: a 1 kept in the vault can be old (a phone last opened before the belfry switched); a kept 3 needs no read.
      */
     internal fun v1Stopped(): Boolean = !localOnly && !(formatReadThisRun && encFormat.state().v1KeysAllowed)
+    private val formatReading = java.util.concurrent.atomic.AtomicBoolean(false)
+    /** One read of belfry.json at a time, at most every 15 s, in the background (a held write never waits for it). */
+    private fun readSoon() {
+        if (clock() - belfryJsonAskedAt < 15 || !formatReading.compareAndSet(false, true)) return
+        launchSafely { try { readBelfryJson() } finally { formatReading.set(false) } }
+    }
     /** belfry.json was read successfully since this session started (a 1 counts for version 1's key events only then). */
     @Volatile private var formatReadThisRun = false
 
