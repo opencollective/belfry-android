@@ -211,7 +211,8 @@ private fun TodoPreviewCard(groupId: String, taskId: String, fallback: String) {
     val world = LocalWorld.current
     val session = LocalSession.current
     val nav = LocalNav.current
-    val t = world.tasks(groupId).firstOrNull { it.id == taskId } ?: return GoneLine("“$fallback” was deleted")
+    // CH-118: everybody's is ticked as I did it
+    val t = world.tasks(groupId).firstOrNull { it.id == taskId }?.forMe(world.me) ?: return GoneLine("“$fallback” was deleted")
     val due = world.taskDue(groupId, taskId)
     val busy = rememberBusy()
     PreviewFrame({ nav.go(Routes.todo(groupId, taskId)) }, "preview-todo") {
@@ -237,7 +238,8 @@ private fun TodoPreviewCard(groupId: String, taskId: String, fallback: String) {
                     t.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     textDecoration = if (t.done) TextDecoration.LineThrough else null,
                 )
-                val who = t.assignee?.let { if (it == world.me) "You" else world.displayName(it) } ?: "Nobody has it yet"
+                val who = if (t.everybody) sh.belfry.core.model.TodoEverybody.line(t.doneBy.keys, sh.belfry.core.model.TodoEverybody.total(world.group(groupId)))
+                    else t.assignee?.let { if (it == world.me) "You" else world.displayName(it) } ?: "Nobody has it yet"
                 val dueText = due?.let { " · due " + DUE.format(Instant.ofEpochSecond(it).atZone(world.ctx.zone)) } ?: ""
                 Text(who + dueText, fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

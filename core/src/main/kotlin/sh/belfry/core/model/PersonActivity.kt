@@ -268,7 +268,7 @@ fun World.activeIn(pk: String): List<ActiveIn> {
     return last.map { (g, at) -> ActiveIn(g, at) }
 }
 
-/** UI-64: PK's to-dos in the groups the viewer can read. */
+/** UI-64: PK's to-dos in the groups the viewer can read; everybody's too where PK is, open until PK did it (CH-118; as iOS), after the ones given to PK by name (CH-126). */
 fun World.personTodos(pk: String, now: Long): PersonTodos {
     val working = ArrayList<PersonTodo>()
     val onIt = ArrayList<PersonTodo>()
@@ -278,18 +278,21 @@ fun World.personTodos(pk: String, now: Long): PersonTodos {
         if (Charter.hidden(g.id) || !readableForActivity(g.id)) continue
         val ticked = HashSet<String>()
         for (e in taskEventsOf(g.id)) if (e.kind == 2101 && e.t("action") == "done" && realAuthor(e) == pk) e.t("e")?.let(ticked::add)
-        for (t in tasks(g.id)) {
-            if (!t.done && t.assignee == pk) {
+        val here = inChannel(g, pk)
+        for (raw in tasks(g.id)) {
+            val t = raw.forMe(pk)
+            val theirs = t.assignee == pk || (t.everybody && here)
+            if (!t.done && theirs) {
                 if (t.isWorking(now)) working.add(PersonTodo(g.id, t)) else onIt.add(PersonTodo(g.id, t))
-            } else if (t.done && (t.doneAt ?: 0) >= since && (t.assignee == pk || t.id in ticked)) {
+            } else if (t.done && (t.doneAt ?: 0) >= since && (theirs || t.id in ticked)) {
                 done.add(PersonTodo(g.id, t))
             }
         }
     }
     return PersonTodos(
-        working.sortedByDescending { it.task.beat ?: 0 },
-        onIt.sortedWith(compareByDescending<PersonTodo> { Profiles.onItSince(it.task) ?: it.task.at }.thenBy { it.task.id }),
-        done.sortedByDescending { it.task.doneAt ?: 0 }.take(Profiles.DONE_LATELY_MAX),
+        working.sortedWith(compareBy<PersonTodo> { it.task.everybody }.thenByDescending { it.task.beat ?: 0 }),
+        onIt.sortedWith(compareBy<PersonTodo> { it.task.everybody }.thenByDescending { Profiles.onItSince(it.task) ?: it.task.at }.thenBy { it.task.id }),
+        done.sortedWith(compareBy<PersonTodo> { it.task.everybody }.thenByDescending { it.task.doneAt ?: 0 }).take(Profiles.DONE_LATELY_MAX),
     )
 }
 

@@ -187,7 +187,7 @@ private fun RunLine(groupId: String, l: ActivityPreview, lines: ActivityLinesSta
     val c = Belfry.colors
     val world = LocalWorld.current
     val nav = LocalNav.current
-    val task = if (l.kind == PreviewKind.TODO) world.tasks(groupId).firstOrNull { it.id == l.ref } else null
+    val task = if (l.kind == PreviewKind.TODO) world.tasks(groupId).firstOrNull { it.id == l.ref }?.forMe(world.me) else null
     Column(Modifier.fillMaxWidth().testTag("run-item")) {
         Row(
             Modifier.fillMaxWidth()
@@ -209,11 +209,11 @@ private fun RunLine(groupId: String, l: ActivityPreview, lines: ActivityLinesSta
             }
             Spacer(Modifier.width(10.dp))
             // "for Ana" when someone has it (activity-expanded)
-            val who = task?.assignee
+            val who = if (task?.everybody == true) "everybody" else task?.assignee?.let { if (it == world.me) "you" else world.firstName(it) }
             Text(
                 buildAnnotatedString {
                     append(l.title)
-                    if (who != null) withStyle(SpanStyle(color = c.muted, fontSize = 13.sp)) { append("  for " + if (who == world.me) "you" else world.firstName(who)) }
+                    if (who != null) withStyle(SpanStyle(color = c.muted, fontSize = 13.sp)) { append("  for $who") }
                 },
                 fontSize = 14.sp, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )

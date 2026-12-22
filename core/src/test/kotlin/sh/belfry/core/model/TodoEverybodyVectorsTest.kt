@@ -86,6 +86,33 @@ class TodoEverybodyColumnTest {
     private val a = "a".repeat(64)
     private val b = "b".repeat(64)
 
+    /** CH-126: an everybody's that is newer and due sooner still comes after the ones given by name; nobody picked = as before. */
+    @Test fun byNameThenEverybodys() {
+        val group = "garden"
+        fun ev(n: Int, at: Long, kind: Int, content: String, tags: List<List<String>>) =
+            sh.belfry.core.nostr.Event(n.toString().padStart(64, '0'), b, at, kind, tags + listOf(listOf("t", World.listIdFor(group)), listOf("h", group)), content, "")
+        fun make(n: Int, at: Long, due: Long?) = ev(n, at, 2100, "to-do $n", listOfNotNull(due?.let { listOf("due", "$it") }))
+        fun act(n: Int, at: Long, d: Draft) = ev(n, at, 2101, "", d.tags.filter { it[0] != "t" && it[0] != "h" })
+        fun id(n: Int) = n.toString().padStart(64, '0')
+        // 1: everybody's, made first; 2: on me, no date; 3: everybody's, the newest, due the soonest
+        val w = World(
+            listOf(
+                Event("9".padStart(64, '0'), a, 1, 9007, listOf(listOf("h", group)), "", ""),
+                make(1, 100, null), make(2, 200, null), make(3, 300, 400),
+                act(4, 310, Actions.assignEverybody(group, id(1))), act(5, 320, Actions.assignTask(group, id(2), a, b)), act(6, 330, Actions.assignEverybody(group, id(3))),
+            ),
+            emptyList(), WorldContext(me = a),
+        )
+        assertEquals(listOf(id(2), id(1), id(3)), w.myTodos().first.map { it.task.id }, "To-dos")
+        assertEquals(id(2), w.personTodos(a, 1000).onIt.first().task.id, "the profile")
+        // in one section: done by me, everybody's the latest
+        fun did(id: String, at: Long, all: Boolean) = ConvTodo(id, id, b, 1, assignee = if (all) null else a, done = true, doneAt = at, everybody = all, doneBy = if (all) setOf(a) else emptySet())
+        val done = listOf(did("x", 90, true), did("y", 50, false), did("z", 70, false))
+        assertEquals(listOf("z", "y", "x"), ConvTodoText.sections(ConvTodoText.only(done, a, a), a).single().second.map { it.id })
+        assertEquals(listOf("x", "z", "y"), ConvTodoText.sections(done).single().second.map { it.id }, "no face picked")
+        assertEquals(listOf("x", "z", "y"), ConvTodoText.sections(done, ConvTodoText.NOBODY_KEY).single().second.map { it.id }, "Nobody")
+    }
+
     @Test fun eachPersonsOwn() {
         val t = Task("t", "Read the charter", a, null, false, false, emptyList(), everybody = true, doneBy = mapOf(b to 120L))
         val mine = TodoColumn.of(t, me = a)
@@ -96,6 +123,11 @@ class TodoEverybodyColumnTest {
         assertEquals(listOf(mine), ConvTodoText.only(listOf(mine), a), "in my list")
         assertEquals(emptyList<ConvTodo>(), ConvTodoText.only(listOf(mine), b), "not in Ben's any more")
         assertEquals(emptyList<ConvTodo>(), ConvTodoText.only(listOf(mine), ConvTodoText.NOBODY_KEY), "never Nobody's")
+        // my done is mine only: on Ben's face, while he hasn't, it stays open
+        val iDid = TodoColumn.of(t.copy(doneBy = mapOf(a to 130L)), me = a)
+        assertEquals(listOf("0", "1/1", "0/1"), ConvTodoText.faces(listOf(iDid), listOf(a, b), a).map { ConvTodoText.faceCount(it) })
+        assertEquals(listOf(true), ConvTodoText.only(listOf(iDid), a, a).map { it.done }, "mine: under Done today")
+        assertEquals(listOf(false), ConvTodoText.only(listOf(iDid), b, a).map { it.done }, "Ben's: still to do")
         assertEquals("Everybody · 1 done", ConvTodoText.line(mine, a, false, { it }) { "" })
         assertEquals("Everybody · 1 done", ConvTodoText.line(bens, b, false, { it }) { "" }, "Ben too: the tick says he did it")
     }

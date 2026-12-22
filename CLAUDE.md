@@ -951,6 +951,12 @@ minSdk 26, JDK 17.
   - Follow-ups (the lead, 21 Dec): an open to-do's due date and place are ONE line under the who line, "Due <day> · in <place>"
     (`TodoWho.dueAndPlace`; tappable by the author to change the date; no separate due row); Everybody reads "2 of 4 done" in a closed
     or private group (39002 members, `TodoEverybody.total`), "2 done" in an open channel.
+  - Everybody is one of the swipe's recent choices, like a person (Xavier, 2026-12-22): `Actions.EVERYBODY` in `TodoSwipe.recent` /
+    `World.todoAssignments`, a channel's list only (`rememberRecentGiven(everybody =)`), not on a to-do that is everybody's already.
+    Its face is `EverybodyFace`, never Nobody's dashed one. Every place that shows who has a to-do handles `Task.everybody` and ticks
+    by `forMe` (rows, faces, the card in the feed, activity runs, `personTodos`): a new one must too.
+  - CH-126 (Xavier, 2026-12-22): in one person's list (a face picked, To-dos, a profile) the ones given by name come first, then
+    everybody's, inside each section: `ConvTodoText.sections(list, who)`, `World.myTodos` / `myDoneToday` / `personTodos`.
 - Evening round of 21 Dec (server main 70a3176c, channels.md / events.md / ui-rules.md; canvas boards win on layout):
   - CH-121: every face in a thread opens the profile (`MessageRow` did; to-do comments, conversation to-do comments, request replies too).
   - UI-98: a bare address shows `Links.short` (no scheme, no www., one line, "…" at 34); opening and copying use the full one;

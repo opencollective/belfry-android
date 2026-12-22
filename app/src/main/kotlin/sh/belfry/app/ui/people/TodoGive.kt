@@ -47,12 +47,21 @@ import sh.belfry.core.model.todoPeople
 internal fun convAssignments(todos: Map<String, List<sh.belfry.core.model.ConvTodo>>): List<TodoSwipe.Given> =
     todos.values.flatten().flatMap { t -> t.history.filter { it.what == "assign" && it.to != null }.map { TodoSwipe.Given(it.to!!, it.at) } }
 
-/** The people to-dos were given to recently, from every to-do this device holds (channels and conversations). */
+/** Whom to-dos were given to recently, from every to-do this device holds (channels and conversations); EVERYBODY: a channel's list. */
 @Composable
-internal fun rememberRecentGiven(): List<String> {
+internal fun rememberRecentGiven(everybody: Boolean): List<String> {
     val world = LocalWorld.current
     val dms = LocalDms.current
-    return remember(world, dms.convTodos) { TodoSwipe.recent(world.todoAssignments() + convAssignments(dms.convTodos), world.me) }
+    return remember(world, dms.convTodos, everybody) { TodoSwipe.recent(world.todoAssignments() + convAssignments(dms.convTodos), world.me, everybody) }
+}
+
+/** Everybody where a person's face would be (CH-118): the people icon in a disc. */
+@Composable
+internal fun EverybodyFace(size: androidx.compose.ui.unit.Dp) {
+    val c = Belfry.colors
+    Box(Modifier.size(size).clip(CircleShape).background(c.bg), contentAlignment = Alignment.Center) {
+        Icon(BelfryIcons.Users, null, tint = c.text, modifier = Modifier.size(size * 0.56f))
+    }
 }
 
 /** A channel's to-do: Give to (CH-112's Other…). */
@@ -121,9 +130,7 @@ private fun GiveTo(title: String?, everyone: List<String>, place: String?, curre
                 leading = {
                     if (going) Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) { Spinner(size = 18.dp) }
                     else if (pk == null) Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) { DashedFace(30.dp) }
-                    else if (pk == Actions.EVERYBODY) Box(Modifier.size(32.dp).clip(CircleShape).background(c.surface), contentAlignment = Alignment.Center) {
-                        Icon(BelfryIcons.Users, null, tint = c.text, modifier = Modifier.size(18.dp))
-                    }
+                    else if (pk == Actions.EVERYBODY) EverybodyFace(32.dp)
                     else Avatar(pk, world.displayName(pk), picture = world.profiles[pk]?.picture, size = 32.dp)
                 },
                 modifier = Modifier.testTag("todo-give-" + (if (pk == Actions.EVERYBODY) "everybody" else pk?.take(8) ?: "nobody")),

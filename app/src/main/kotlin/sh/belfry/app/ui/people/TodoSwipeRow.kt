@@ -45,6 +45,8 @@ import sh.belfry.app.ui.kit.Avatar
 import sh.belfry.app.ui.kit.rememberBusy
 import sh.belfry.app.ui.nav.LocalWorld
 import sh.belfry.app.ui.theme.Belfry
+import sh.belfry.core.model.Actions
+import sh.belfry.core.model.TodoEverybody
 import sh.belfry.core.model.TodoSwipe
 import kotlin.math.roundToInt
 
@@ -83,7 +85,7 @@ fun TodoSwipeRow(swipe: TodoRowSwipe?, tag: String, content: @Composable () -> U
     fun give(pk: String) { close(); busy.run { swipe.onGive(pk) } }
     val actions = buildList {
         if (!swipe.mine) add(CustomAccessibilityAction("Assign to me") { busy.run { swipe.onMe() }; true })
-        for (pk in swipe.recent) add(CustomAccessibilityAction("Give to " + world.displayName(pk)) { busy.run { swipe.onGive(pk) }; true })
+        for (pk in swipe.recent) add(CustomAccessibilityAction("Give to " + if (pk == Actions.EVERYBODY) "everybody" else world.displayName(pk)) { busy.run { swipe.onGive(pk) }; true })
         add(CustomAccessibilityAction("Give to someone else") { swipe.onOther(); true })
     }
     Box(Modifier.fillMaxWidth().onSizeChanged { width = it.width }.semantics { customActions = actions }.testTag("todo-swipe-$tag")) {
@@ -95,11 +97,12 @@ fun TodoSwipeRow(swipe: TodoRowSwipe?, tag: String, content: @Composable () -> U
             if (level == TodoSwipe.Level.PEOPLE) {
                 for (pk in swipe.recent) Column(
                     Modifier.width(60.dp).fillMaxHeight().clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
-                        .clickable(enabled = open && !busy.busy) { give(pk) }.testTag("todo-swipe-give-" + pk.take(8)),
+                        .clickable(enabled = open && !busy.busy) { give(pk) }.testTag("todo-swipe-give-" + if (pk == Actions.EVERYBODY) "everybody" else pk.take(8)),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
-                    Avatar(pk, world.displayName(pk), picture = world.profiles[pk]?.picture, size = 28.dp)
-                    Text(world.shortName(pk), fontSize = 11.sp, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (pk == Actions.EVERYBODY) EverybodyFace(28.dp)
+                    else Avatar(pk, world.displayName(pk), picture = world.profiles[pk]?.picture, size = 28.dp)
+                    Text(if (pk == Actions.EVERYBODY) TodoEverybody.EVERYBODY else world.shortName(pk), fontSize = 11.sp, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Column(
                     Modifier.width(60.dp).fillMaxHeight().clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))

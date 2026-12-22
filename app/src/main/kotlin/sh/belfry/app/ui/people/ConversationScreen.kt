@@ -353,7 +353,7 @@ fun ConversationScreen(conv: String) {
         }
             // CH-103 (boards messages/dm-todos-pulled, todo-column/phone-group): the To-dos column pulls down in place, over the feed
             OnePulled(todosOpen, onClose = { todosOpen = false }) {
-                val recent = rememberRecentGiven().filter { it in todoPeople.orEmpty() }
+                val recent = rememberRecentGiven(everybody = false).filter { it in todoPeople.orEmpty() }
                 ConvTodosColumn(
                     shownTodos, todoPeople.orEmpty(), agentConv, onOpen = { todosOpen = false; nav.go(Routes.convTodo(conv, it.id)) },
                     // CH-112: Me, then the people here it was given to recently, and Other… (the conversation's people)

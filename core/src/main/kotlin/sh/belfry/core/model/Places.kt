@@ -12,7 +12,7 @@ data class TodoRef(val group: String, val task: Task)
 /** Calendar's lists (members: mine, invited, discover; guests: public events). */
 enum class CalendarList(val title: String) { MINE("My calendar"), INVITED("Invited"), DISCOVER("Discover"), PUBLIC("Public events") }
 
-/** To-dos in the channels and groups I'm in: on me first (everybody's too until I did it, CH-118), then open ones nobody took. */
+/** To-dos in the channels and groups I'm in: on me first (by name, then everybody's until I did it: CH-118, CH-126), then open ones nobody took. */
 fun World.myTodos(): Pair<List<TodoRef>, List<TodoRef>> {
     val onMe = ArrayList<TodoRef>()
     val open = ArrayList<TodoRef>()
@@ -24,10 +24,10 @@ fun World.myTodos(): Pair<List<TodoRef>, List<TodoRef>> {
             if (t.assignee == me || t.everybody) onMe.add(TodoRef(g.id, t)) else if (t.assignee == null) open.add(TodoRef(g.id, t))
         }
     }
-    return onMe to open
+    return onMe.sortedBy { it.task.everybody } to open
 }
 
-/** To-dos for you's "Done today" (CH-104): the ones on me or ticked off by me, done since my midnight, newest first. */
+/** To-dos for you's "Done today" (CH-104): the ones on me or ticked off by me, done since my midnight, newest first; everybody's after the others (CH-126). */
 fun World.myDoneToday(now: Long): List<TodoRef> {
     val out = ArrayList<TodoRef>()
     for (g in groups) {
@@ -38,7 +38,7 @@ fun World.myDoneToday(now: Long): List<TodoRef> {
             if (t.everybody || t.assignee == me || t.history.lastOrNull { it.what == "done" }?.who == me) out.add(TodoRef(g.id, t))
         }
     }
-    return out.sortedByDescending { it.task.doneAt }
+    return out.sortedWith(compareBy<TodoRef> { it.task.everybody }.thenByDescending { it.task.doneAt })
 }
 
 fun World.isMine(e: CalEvent): Boolean {

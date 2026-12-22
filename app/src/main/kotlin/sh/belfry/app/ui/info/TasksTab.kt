@@ -95,18 +95,23 @@ fun ChannelTodos(groupId: String, modifier: Modifier = Modifier, canAdd: Boolean
     val people = remember(shown) { listOf(world.me) + shown.mapNotNull { it.assignee }.distinct().filter { it != world.me } }
     val only = remember(groupId) { mutableStateOf<String?>(sh.belfry.core.model.ConvTodoText.FIRST_PICK) }
     val on = only.value?.takeIf { it != sh.belfry.core.model.ConvTodoText.NOBODY_KEY }
-    val recent = sh.belfry.app.ui.people.rememberRecentGiven()
+    val recent = sh.belfry.app.ui.people.rememberRecentGiven(everybody = true)
     Column(modifier) {
         sh.belfry.app.ui.people.ConvTodosColumn(
             shown, people, agent = false,
             onOpen = { nav.go(sh.belfry.app.ui.nav.Routes.todo(groupId, it.id)) },
             modifier = Modifier.weight(1f), title = false, emptySub = sh.belfry.core.model.TodoColumn.EMPTY_CHANNEL, onlyState = only,
-            // CH-112: Me, then the recent people and Other… (the Give to screen)
+            // CH-112: Me, then the recent people (Everybody among them) and Other… (the Give to screen)
             swipe = if (!canAdd) null else { t ->
                 sh.belfry.app.ui.people.TodoRowSwipe(
-                    mine = t.assignee == world.me, recent = recent.filter { it != t.assignee },
+                    mine = t.assignee == world.me, recent = recent.filter { it != if (t.everybody) sh.belfry.core.model.Actions.EVERYBODY else t.assignee },
                     onMe = { session.send(sh.belfry.core.model.Actions.assignTask(groupId, t.id, world.me, world.me)) },
-                    onGive = { pk -> session.send(sh.belfry.core.model.Actions.assignTask(groupId, t.id, pk, world.me)) },
+                    onGive = { pk ->
+                        session.send(
+                            if (pk == sh.belfry.core.model.Actions.EVERYBODY) sh.belfry.core.model.Actions.assignEverybody(groupId, t.id)
+                            else sh.belfry.core.model.Actions.assignTask(groupId, t.id, pk, world.me),
+                        )
+                    },
                     onOther = { nav.go(sh.belfry.app.ui.nav.Routes.todoGive(groupId, t.id)) },
                 )
             },

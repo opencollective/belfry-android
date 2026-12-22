@@ -220,6 +220,7 @@ private fun ConvTodoRow(t: ConvTodo, agent: Boolean, face: Boolean = false, line
             Spacer(Modifier.width(8.dp))
             val who = t.assignee
             if (who != null) Avatar(who, world.displayName(who), picture = world.profiles[who]?.picture, size = 24.dp)
+            else if (t.everybody) EverybodyFace(24.dp) // never Nobody's dashed face
             else if (!t.done) DashedFace(24.dp) // a done one nobody held: no face (To-dos column canvas)
             else Spacer(Modifier.size(24.dp))
         } else Icon(BelfryIcons.Chevron, null, tint = c.muted, modifier = Modifier.size(16.dp))
@@ -264,7 +265,7 @@ fun ConvTodosColumn(
     val world = LocalWorld.current
     val ownOnly = remember { mutableStateOf<String?>(ConvTodoText.FIRST_PICK) }
     var only by (onlyState ?: ownOnly)
-    val list = ConvTodoText.only(shown, only)
+    val list = ConvTodoText.only(shown, only, world.me)
     val total = ConvTodoText.progress(shown)
     val green = DONE
     Column(modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(top = 12.dp).testTag("conv-todos-sheet")) {
@@ -327,7 +328,7 @@ fun ConvTodosColumn(
             Text(emptySub, fontSize = 13.sp, color = c.muted)
         }
         // one grouped card per section, its title inside (board todo-column/phone-group)
-        for ((sec, rows) in ConvTodoText.sections(list)) {
+        for ((sec, rows) in ConvTodoText.sections(list, one ?: only)) {
             Column(Modifier.padding(horizontal = 12.dp).padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surface)) {
                 Text(
                     ConvTodoText.sectionTitle(sec, rows.size).uppercase(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.muted,

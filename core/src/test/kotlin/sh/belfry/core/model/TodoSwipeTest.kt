@@ -21,6 +21,23 @@ class TodoSwipeTest {
         assertEquals(emptyList(), TodoSwipe.recent(emptyList(), me))
     }
 
+    /** Xavier 2026-12-22: Everybody in its place by time, once, within the same limit; not in a conversation. */
+    @Test fun everybodyIsOneOfTheRecent() {
+        val all = Actions.EVERYBODY
+        val given = listOf(
+            TodoSwipe.Given(ben, 10), TodoSwipe.Given(all, 15), TodoSwipe.Given(lina, 30), TodoSwipe.Given(all, 25),
+            TodoSwipe.Given(ana, 20), TodoSwipe.Given(emma, 5),
+        )
+        assertEquals(listOf(lina, all, ana, ben), TodoSwipe.recent(given, me))
+        assertEquals(listOf(lina, ana, ben, emma), TodoSwipe.recent(given, me, everybody = false))
+        fun ev(n: Int, d: Draft) = sh.belfry.core.nostr.Event(n.toString().padStart(64, '0'), me, n.toLong(), d.kind, d.tags, d.content)
+        val w = World(
+            listOf(ev(1, Actions.assignTask("garden", "t", ben, me)), ev(2, Actions.assignEverybody("garden", "t")), ev(3, Actions.unassignEverybody("garden", "t"))),
+            emptyList(), WorldContext(me = me),
+        )
+        assertEquals(listOf(all, ben), TodoSwipe.recent(w.todoAssignments(), me))
+    }
+
     @Test fun theLevels() {
         assertEquals(TodoSwipe.Level.NONE, TodoSwipe.level(10f, 400f, mine = false))
         assertEquals(TodoSwipe.Level.ME, TodoSwipe.level(100f, 400f, mine = false))

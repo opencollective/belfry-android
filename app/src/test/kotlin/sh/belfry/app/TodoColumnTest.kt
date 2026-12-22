@@ -144,4 +144,30 @@ class TodoColumnTest : DemoShots() {
         val after = world.tasks(Demo.GARDEN).first { it.id == t.id }
         assertTrue("still everybody's, not done for the place", after.everybody && !after.done)
     }
+
+    /**
+     * Xavier 2026-12-22: Everybody is one of the recent choices, from the local record (the session is not started: nothing leaves
+     * the outbox), and giving to everybody changes the row's words and the faces' counts at once.
+     */
+    @Test fun everybodyIsARecentChoiceBeforeTheBelfryAnswers() {
+        val t = door()
+        val other = world.tasks(Demo.GARDEN).first { !it.done && !it.everybody && it.id != t.id }
+        fun mine() = compose.onNodeWithTag("conv-todos-face-" + world.me.take(8)).fetchSemanticsNode()
+            .config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].first()
+        fun labels(id: String) = compose.onNodeWithTag("todo-swipe-$id").fetchSemanticsNode()
+            .config[androidx.compose.ui.semantics.SemanticsActions.CustomActions].map { it.label }
+        compose.setContent { BelfryTheme { InDemo { ChannelPlaceScreen(Demo.GARDEN, ChannelPlaceKey.TODOS) } } }
+        compose.onNodeWithTag("conv-todos-face-nobody").performClick() // everything
+        assertTrue("not before it was used", "Give to everybody" !in labels(other.id))
+        val before = mine()
+        val id = runBlocking { session.send(sh.belfry.core.model.Actions.assignEverybody(Demo.GARDEN, t.id)) }
+        compose.waitUntil(10_000) { compose.waitForIdle(); world.tasks(Demo.GARDEN).first { it.id == t.id }.everybody }
+        compose.waitUntil(10_000) { compose.waitForIdle(); "Give to everybody" in labels(other.id) }
+        assertTrue("still in the outbox", world.isPending(id))
+        assertTrue("not on one that is everybody's already", "Give to everybody" !in labels(t.id))
+        shows("Everybody · Open")
+        assertTrue("my count changed at once: $before", mine() != before)
+        swipeAction(other.id, "Give to everybody")
+        compose.waitUntil(10_000) { compose.waitForIdle(); world.tasks(Demo.GARDEN).first { it.id == other.id }.everybody }
+    }
 }

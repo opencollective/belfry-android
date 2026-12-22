@@ -279,7 +279,10 @@ object ConvTodoText {
     const val NOBODY_KEY = ""
 
     fun faces(shown: List<ConvTodo>, people: List<String>, me: String): List<Face> {
-        fun face(k: String) = shown.filter { it.assignee == k || (it.everybody && (k == me || k !in it.doneBy)) }.let { Face(k, progress(it), it.count { t -> !t.done }) }
+        // an everybody's `done` is mine only: on someone else's face it is there until they did it, so always open
+        fun done(t: ConvTodo, k: String) = t.done && (k == me || !t.everybody)
+        fun face(k: String) = shown.filter { it.assignee == k || (it.everybody && (k == me || k !in it.doneBy)) }
+            .let { l -> l.count { done(it, k) }.let { d -> Face(k, Progress(d, l.size), l.size - d) } }
         val others = (people + shown.mapNotNull { it.assignee }).distinct().filter { it != me }.map(::face)
             .sortedWith(compareByDescending<Face> { it.open }.thenByDescending { it.progress.all })
         val nobody = shown.count { !it.done && it.assignee == null && !it.everybody }
@@ -296,18 +299,20 @@ object ConvTodoText {
     const val NOBODY_EMPTY = "Every to-do here has someone on it."
 
 
-    /** A face tapped: only that person's to-dos ([NOBODY_KEY]: the open ones nobody took). */
-    fun only(shown: List<ConvTodo>, key: String?): List<ConvTodo> = when (key) {
+    /** A face tapped: only that person's to-dos ([NOBODY_KEY]: the open ones nobody took), the same ones [faces] counts. */
+    fun only(shown: List<ConvTodo>, key: String?, me: String? = null): List<ConvTodo> = when (key) {
         null -> shown
         NOBODY_KEY -> shown.filter { !it.done && it.assignee == null && !it.everybody }
-        // CH-118: everybody's is in each person's list until they did it
-        else -> shown.filter { it.assignee == key || (it.everybody && key !in it.doneBy) }
+        // CH-118: everybody's is in each person's list until they did it (mine: then under Done today); not done there because I did it
+        else -> shown.filter { it.assignee == key || (it.everybody && (key == me || key !in it.doneBy)) }
+            .map { if (it.everybody && key != me && it.done) it.copy(done = false, doneAt = null) else it }
     }
 
     /** The column's sections, in order, each only when it has rows. */
     enum class Section(val title: String) { NOW("Working on now"), NEXT("Up next"), OPEN("Open"), DONE("Done today") }
 
-    fun sections(list: List<ConvTodo>): List<Pair<Section, List<ConvTodo>>> = ordered(list).groupBy {
+    /** WHO: the face picked; CH-126: in one person's list, the ones given to them by name first, then everybody's, in each section. */
+    fun sections(list: List<ConvTodo>, who: String? = null): List<Pair<Section, List<ConvTodo>>> = ordered(list).let { l -> if (who.isNullOrEmpty()) l else l.sortedBy { it.everybody } }.groupBy {
         when (ring(it)) { ConvTodoRing.ON_IT -> Section.NOW; ConvTodoRing.UP_NEXT -> Section.NEXT; ConvTodoRing.OPEN -> Section.OPEN; ConvTodoRing.DONE -> Section.DONE }
     }.toList().sortedBy { it.first.ordinal }
 

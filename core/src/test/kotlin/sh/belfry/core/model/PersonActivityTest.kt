@@ -70,6 +70,17 @@ class PersonActivityTest {
         assertTrue(w.personTodos(ana, now).isEmpty)
     }
 
+    /** CH-118: everybody's stays on each person's profile until they did it themselves. */
+    @Test fun everybodysIsOnEachProfile() {
+        val made = signed(Actions.addTask(garden, "Read the charter"), ana, now - 86400)
+        val gave = signed(Actions.assignEverybody(garden, made.id), ana, now - 3600)
+        val w = world(base + listOf(made, gave))
+        assertEquals(listOf(made.id), w.personTodos(bob, now).onIt.map { it.task.id })
+        val did = world(base + listOf(made, gave, signed(Actions.taskAction(garden, made.id, "done"), bob, now - 60)))
+        assertEquals(listOf(made.id), did.personTodos(bob, now).done.map { it.task.id })
+        assertEquals(listOf(made.id), did.personTodos(ana, now).onIt.map { it.task.id }, "Ana hasn't")
+    }
+
     @Test fun aClaimedTodoSaysSinceWhen() {
         val made = signed(Actions.addTask(garden, "Label the seed boxes"), ana, now - 5 * 86400)
         val claim = signed(Actions.taskAction(garden, made.id, "claim"), bob, now - 47 * 60)
