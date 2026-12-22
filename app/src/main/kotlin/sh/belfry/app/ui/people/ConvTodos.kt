@@ -469,7 +469,7 @@ fun ConvTodoScreen(conv: String, id: String) {
         var seen by remember(id) { mutableStateOf(t.comments.size) }
         LaunchedEffect(t.comments.size) { if (t.comments.size > seen) scroll.animateScrollTo(scroll.maxValue); seen = t.comments.size }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp)) {
-            ConvTodoBody(conv, t, world.agentsOnly(people), onDeleted = { nav.back() }, onAdd = addFiles)
+            androidx.compose.runtime.CompositionLocalProvider(sh.belfry.app.ui.chat.LocalPosted provides sh.belfry.app.ui.chat.Posted(t.author, t.at, what = sh.belfry.app.ui.chat.Posted.TODO)) { ConvTodoBody(conv, t, world.agentsOnly(people), onDeleted = { nav.back() }, onAdd = addFiles) }
         }
         if (t.moved != null) MovedFoot() else if (!t.pending) ConvTodoComposer(conv, t, files) else Spacer(Modifier.navigationBarsPadding())
     }
@@ -637,7 +637,7 @@ private fun ConvCommentRow(cm: ConvComment, chat: sh.belfry.app.ui.chat.ChatStat
                 val n = cm.media.size
                 Text(if (cm.media.all { it.isImage }) (if (n == 1) "added a picture" else "added $n pictures") else (if (n == 1) "added a file" else "added $n files"), fontSize = 14.sp, color = c.muted)
             }
-            if (cm.media.isNotEmpty()) sh.belfry.app.ui.chat.MediaList(cm.media, chat, edge = 0.dp)
+            if (cm.media.isNotEmpty()) androidx.compose.runtime.CompositionLocalProvider(sh.belfry.app.ui.chat.LocalPosted provides sh.belfry.app.ui.chat.Posted(cm.author, cm.at, what = sh.belfry.app.ui.chat.Posted.TODO)) { sh.belfry.app.ui.chat.MediaList(cm.media, chat, edge = 0.dp) }
             if (cm.pending) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("conv-comment-pending")) {
                 Icon(BelfryIcons.Clock, null, tint = c.muted, modifier = Modifier.size(13.dp))
                 Spacer(Modifier.width(4.dp))

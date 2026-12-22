@@ -213,7 +213,8 @@ fun MessageRow(
             if (extra.isNotEmpty()) {
                 Text(extra.joinToString("  ") { "#$it" }, fontSize = 13.sp, color = c.orange, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            MessageMedia(m, chat)
+            // UI-103: the viewer says who posted it and leads to it: from the feed its thread, in the thread it is here already
+            androidx.compose.runtime.CompositionLocalProvider(LocalPosted provides Posted(m.pubkey, m.at, if (onOpenThread != null) sh.belfry.app.ui.nav.Routes.thread(groupId, m.id) else null)) { MessageMedia(m, chat) }
             if (pending != null) PendingAttachments(pending.attachments, session, chat)
             // MSG-111: Show more after the pictures
             if (m.special == Special.None) sh.belfry.app.ui.kit.AuthorFoldButton(m.id, m.text)
@@ -373,11 +374,12 @@ fun MediaList(media0: List<Media>, chat: ChatState, edge: androidx.compose.ui.un
     val failed = remember(media) { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
     val loaded = remember(media) { androidx.compose.runtime.mutableStateMapOf<String, Float>() }
     val pics = media.filter { it.inRow() && failed[it.url] != true }
-    // the viewer pages through the pictures it can fetch again by their address
-    val urls = pics.filter { it.sealed == null && it.url.startsWith("https://") && !it.url.startsWith(Session.LOCAL_BLOB) }.map { it.url }
+    // the viewer goes through all of them, in this order
+    val posted = LocalPosted.current
+    val all = remember(pics.map { it.url }, posted) { pics.map { viewerPicture(it, session, posted) } }
     sh.belfry.app.ui.kit.PictureRowView(pics.map { sh.belfry.core.model.PictureRow.ratio(it.w, it.h) ?: loaded[it.url] }, Modifier.padding(top = 4.dp), edge = edge) { i, box ->
         val p = pics[i]
-        RowPicture(p, session, chat, urls, box, onRatio = { loaded[p.url] = it }, onFailed = { failed[p.url] = true })
+        RowPicture(p, session, box, onOpen = { chat.viewer = ViewerImage(all, i) }, onRatio = { loaded[p.url] = it }, onFailed = { failed[p.url] = true })
     }
     for (x in media) if (x !in pics) MediaView(x, session, chat, failedPicture = failed[x.url] == true)
 }
@@ -403,19 +405,21 @@ fun MediaThumb(media: Media, size: androidx.compose.ui.unit.Dp, modifier: Modifi
     }
 }
 
+/** MEDIA as the viewer shows it: decrypted here, from this device, or from its address. */
+internal fun viewerPicture(media: Media, session: Session, posted: Posted?): ViewerPicture = when {
+    media.sealed != null -> ViewerPicture(null, sh.belfry.app.ui.kit.ImageBitmapCache.get("sealed:${media.url}"), media.name, { session.sealedMedia(media) }, posted)
+    media.url.startsWith(Session.LOCAL_BLOB) -> ViewerPicture(null, null, media.name, { session.localBlob(media.url) }, posted)
+    else -> ViewerPicture(media.url, null, media.name, null, posted)
+}
+
 /** One picture in its box, drawn whole (never cropped); a tap opens it full size. */
 @Composable
-private fun RowPicture(media: Media, session: Session, chat: ChatState, urls: List<String>, box: Modifier, onRatio: (Float) -> Unit, onFailed: () -> Unit) {
+private fun RowPicture(media: Media, session: Session, box: Modifier, onOpen: () -> Unit, onRatio: (Float) -> Unit, onFailed: () -> Unit) {
     val image: ImageBitmap? = if (media.sealed != null) rememberSealedImage(media, session, onFailed)
         else rememberLocalImage(media.url) { if (media.url.startsWith(Session.LOCAL_BLOB)) session.localBlob(media.url) else null }
     LaunchedEffect(image) { image?.let { if (it.width > 0 && it.height > 0) onRatio(it.width.toFloat() / it.height) } }
     val network = media.sealed == null && image == null && LocalNetworkImages.current && media.url.startsWith("https://")
-    PhotoBox(box, media.name, onClick = {
-        val v = if (media.sealed != null) image?.let { ViewerImage(null, it, media.name, original = { session.sealedMedia(media) }) }
-            else ViewerImage(media.url.takeIf { image == null }, image, media.name, urls, urls.indexOf(media.url).coerceAtLeast(0),
-                original = if (image != null) ({ session.localBlob(media.url) }) else null)
-        if (v != null) chat.viewer = v
-    }) {
+    PhotoBox(box, media.name, onClick = onOpen) {
         if (image != null) {
             Image(image, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
         } else if (network) {
@@ -491,7 +495,7 @@ private fun PendingAttachments(list: List<Attachment>, session: Session, chat: C
         val a = list[i]
         val bitmap = rememberLocalImage(a.blobKey) { session.blob(a.blobKey) }
         LaunchedEffect(bitmap) { bitmap?.let { if (it.width > 0 && it.height > 0) loaded[a.blobKey] = it.width.toFloat() / it.height } }
-        PhotoBox(box, a.name, onClick = { bitmap?.let { chat.viewer = ViewerImage(null, it, a.name, original = { session.blob(a.blobKey) }) } }) {
+        PhotoBox(box, a.name, onClick = { chat.viewer = ViewerImage(list.map { x -> ViewerPicture(null, null, x.name, { session.blob(x.blobKey) }) }, i) }) {
             bitmap?.let { Image(it, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
         }
     }

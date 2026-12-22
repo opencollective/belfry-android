@@ -136,6 +136,9 @@ data class Media(
     val isImage get() = Pictures.isPicture(mime, url) || Pictures.isPicture(mime, name)
 }
 
+/** A picture or file of a channel's Files page, with the message it came in. */
+data class PostedFile(val media: Media, val who: String, val at: Long, val message: String)
+
 /** A member's e-mail kept whole on the file server (AES-256-GCM; key and nonce base64). */
 data class MailOriginal(val url: String, val key: String, val nonce: String)
 

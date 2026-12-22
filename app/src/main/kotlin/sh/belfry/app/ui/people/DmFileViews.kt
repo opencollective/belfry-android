@@ -117,13 +117,19 @@ fun DmFileParts(files: List<Dm>, pending: Boolean, modifier: Modifier = Modifier
     val others = files.filter { it.file?.isPicture != true }
     // a picture's shape: its dim, else the decoded picture's once it is here
     val loaded = remember(pictures.map { it.rid }) { androidx.compose.runtime.mutableStateMapOf<String, Float>() }
+    val session = LocalSession.current
+    var open by remember { mutableStateOf<Int?>(null) }
+    // UI-103: the viewer goes through the pictures sent together; "Go to the message" is its thread
+    open?.let { at ->
+        ImageViewer(ViewerImage(pictures.map { d -> sh.belfry.app.ui.chat.ViewerPicture(null, null, d.file?.name, { session.dmFile(d) }, sh.belfry.app.ui.chat.Posted(d.from, d.at, sh.belfry.app.ui.nav.Routes.dmThread(d.conv, pictures[0].rid))) }, at)) { open = null }
+    }
     Column(modifier.alpha(if (pending) 0.55f else 1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         sh.belfry.app.ui.kit.PictureRowView(
             pictures.map { d -> d.file?.dim?.let { (w, h) -> sh.belfry.core.model.PictureRow.ratio(w, h) } ?: loaded[d.rid] },
             rowH = sh.belfry.core.model.PictureRow.ROW_H_DM, edge = 12.dp,
         ) { i, box ->
             val d = pictures[i]
-            RowCell(d, if (pictures.size == 1) 1080 else 540, box) { loaded[d.rid] = it }
+            RowCell(d, if (pictures.size == 1) 1080 else 540, box, onOpen = { open = i }) { loaded[d.rid] = it }
         }
         for (d in others) {
             if (d.file?.isAudio == true) Recording(d) else FileRow(d)
@@ -132,21 +138,18 @@ fun DmFileParts(files: List<Dm>, pending: Boolean, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun RowCell(d: Dm, side: Int, box: Modifier, onRatio: (Float) -> Unit) {
+private fun RowCell(d: Dm, side: Int, box: Modifier, onOpen: () -> Unit, onRatio: (Float) -> Unit) {
     val c = Belfry.colors
-    val session = LocalSession.current
     val (failed, bmp) = rememberPicture(d, side)
-    var open by remember { mutableStateOf(false) }
     LaunchedEffect(bmp) { bmp?.let { if (it.width > 0 && it.height > 0) onRatio(it.width.toFloat() / it.height) } }
     // the box carries its words ("Picture 2 of 6") and the tap, so a screen reader hears one thing
-    Box(box.clickable(enabled = bmp != null, role = Role.Button, onClickLabel = "Open the picture") { open = true }) {
+    Box(box.clickable(enabled = bmp != null, role = Role.Button, onClickLabel = "Open the picture", onClick = onOpen)) {
         when {
             failed -> Unreadable(Modifier.fillMaxSize())
             bmp == null -> Box(Modifier.fillMaxSize().background(c.surface), contentAlignment = Alignment.Center) { Spinner(size = 16.dp) }
             else -> Image(bmp, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().background(c.surface).testTag("dm-picture"))
         }
     }
-    if (open && bmp != null) ImageViewer(ViewerImage(null, bmp, d.file?.name, original = { session.dmFile(d) })) { open = false }
 }
 
 /** "PDF · 1.2 MB" */

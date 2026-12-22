@@ -623,11 +623,11 @@ private fun Attachments(d: Dm) {
     }
     Column(Modifier.padding(top = 6.dp)) {
         if (pictures.isNotEmpty()) {
-            sh.belfry.app.ui.kit.InlinePictures(
+            androidx.compose.runtime.CompositionLocalProvider(sh.belfry.app.ui.chat.LocalPosted provides sh.belfry.app.ui.chat.Posted(d.from, d.at)) { sh.belfry.app.ui.kit.InlinePictures(
                 key = d.rid, count = pictures.size, names = pictures.map { d.attachments[it].name.ifEmpty { null } },
                 load = { val parts = session.attachmentsOf(d); pictures.map { parts.getOrNull(it)?.data } },
                 fallback = { j -> fileRow(pictures[j], true) },
-            )
+            ) }
             Spacer(Modifier.height(4.dp))
         }
         for (i in d.attachments.indices) if (i !in pictures) fileRow(i, false)

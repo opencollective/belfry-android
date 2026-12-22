@@ -41,13 +41,13 @@ import sh.belfry.core.model.DropLink
 import sh.belfry.core.model.Media
 import sh.belfry.core.model.isLocked
 
-/** CH-122: what a channel's Files page shows. */
-enum class FilesChip(val label: String) { ALL("All"), IMAGES("Images"), FILES("Files") }
+/** CH-127: what a channel's Files page shows, one or the other. */
+enum class FilesChip(val label: String) { IMAGES("Images"), FILES("Files") }
 
 /**
- * The Files page of a channel (CH-122, server channels.md at 70a3176c): chips All · Images · Files; the pictures a grid of
- * equal squares cropped to fill, edge to edge with a hairline gap, newest first; one opens large and a swipe goes through
- * them. "New drop box link" and the live links are in the ⋯ top right, never a row of the list.
+ * The Files page of a channel (CH-122, CH-127): Images or Files; the pictures a grid of equal squares cropped to fill, edge to
+ * edge with a hairline gap, newest first; one opens in the one viewer. A drop box link is made from the ⋯ top right; the app
+ * keeps no list of earlier ones.
  */
 @Composable
 fun FilesScreen(id: String) {
@@ -60,15 +60,12 @@ fun FilesScreen(id: String) {
     }
 }
 
-/** The ⋯ of the Files page: a new drop box link, and the live ones. */
+/** The ⋯ of the Files page: a new drop box link. */
 @Composable
 fun FilesMenu(groupId: String) {
     val world = LocalWorld.current
-    val session = LocalSession.current
     val nav = LocalNav.current
     var open by remember { mutableStateOf(false) }
-    var links by remember { mutableStateOf(false) }
-    val live = remember(world, groupId) { world.dropLinks(groupId, session.now()) }
     if (world.isLocked(groupId) || world.amGuest) return
     Box {
         IconAction(BelfryIcons.More, "More", { open = true }, modifier = Modifier.testTag("files-more"))
@@ -77,31 +74,26 @@ fun FilesMenu(groupId: String) {
                 text = { Text("New drop box link") }, leadingIcon = { Icon(BelfryIcons.Upload, contentDescription = null) },
                 onClick = { open = false; nav.go(Routes.drop(groupId)) }, modifier = Modifier.testTag("files-drop-new"),
             )
-            if (live.isNotEmpty()) DropdownMenuItem(
-                text = { Text("Drop box links (${live.size})") }, leadingIcon = { Icon(BelfryIcons.Link, contentDescription = null) },
-                onClick = { open = false; links = true }, modifier = Modifier.testTag("files-drop-links"),
-            )
         }
     }
-    if (links) BelfrySheet({ links = false }, title = "Drop box links") { DropLinks(groupId) }
 }
 
 /**
- * The pictures and files posted in the channel, newest first, under the chips All · Images · Files. SCROLL false: inside a
+ * The pictures or the files posted in the channel, newest first, under the chips Images · Files. SCROLL false: inside a
  * page that scrolls already (the channel's info tab).
  */
 @Composable
-fun FilesTab(groupId: String, modifier: Modifier = Modifier, start: FilesChip = FilesChip.ALL, scroll: Boolean = true) {
+fun FilesTab(groupId: String, modifier: Modifier = Modifier, start: FilesChip = FilesChip.IMAGES, scroll: Boolean = true) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val context = LocalContext.current
-    val media = remember(world, groupId) { world.files(groupId) }
-    val photos = media.filter { it.isImage }
-    val files = media.filter { !it.isImage }
+    val session = LocalSession.current
+    val (photos, others) = remember(world, groupId) { world.postedFiles(groupId).partition { it.media.isImage } }
+    val files = others.map { it.media }
     var chip by rememberSaveable(groupId) { mutableStateOf(start) }
     var viewer by remember { mutableStateOf<ViewerImage?>(null) }
-    val showPhotos = chip != FilesChip.FILES
-    val showFiles = chip != FilesChip.IMAGES
+    val showPhotos = chip == FilesChip.IMAGES
+    val showFiles = chip == FilesChip.FILES
     val pad = if (scroll) 16.dp else 0.dp
 
     Column(if (scroll) modifier.verticalScroll(rememberScrollState()) else modifier) {
@@ -114,21 +106,20 @@ fun FilesTab(groupId: String, modifier: Modifier = Modifier, start: FilesChip = 
                 )
             }
         }
-        val count = (if (showPhotos) photos.size else 0) + (if (showFiles) files.size else 0)
-        if (count == 0) {
+        if (if (showPhotos) photos.isEmpty() else files.isEmpty()) {
             EmptyState(
-                when (chip) { FilesChip.IMAGES -> "No pictures yet"; FilesChip.FILES -> "No files yet"; else -> "No pictures or files yet" },
+                if (showPhotos) "No pictures yet" else "No files yet",
                 text = "What is posted in this channel shows up here.", icon = BelfryIcons.Image,
             )
         }
         if (showPhotos && photos.isNotEmpty()) {
             // equal squares edge to edge, a hairline between them; the viewer swipes through all of them
-            val urls = photos.map { it.url }
+            val all = remember(photos) { photos.map { sh.belfry.app.ui.chat.viewerPicture(it.media, session, sh.belfry.app.ui.chat.Posted(it.who, it.at, Routes.thread(groupId, it.message))) } }
             Column(Modifier.fillMaxWidth().testTag("files-grid"), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 photos.chunked(3).forEachIndexed { r, row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
                         row.forEachIndexed { i, m ->
-                            Thumb(m, Modifier.weight(1f)) { one -> viewer = ViewerImage(one.url, one.bitmap, one.name, urls, r * 3 + i, one.original) }
+                            Thumb(m.media, Modifier.weight(1f)) { viewer = ViewerImage(all, r * 3 + i) }
                         }
                         repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
@@ -154,7 +145,7 @@ fun FilesTab(groupId: String, modifier: Modifier = Modifier, start: FilesChip = 
 
 /** A square thumbnail: the picture when it can be loaded, else a neutral box (offline, tests). */
 @Composable
-private fun Thumb(m: Media, modifier: Modifier, onOpen: (ViewerImage) -> Unit) {
+private fun Thumb(m: Media, modifier: Modifier, onOpen: () -> Unit) {
     val c = Belfry.colors
     val session = LocalSession.current
     val network = LocalNetworkImages.current
@@ -163,7 +154,7 @@ private fun Thumb(m: Media, modifier: Modifier, onOpen: (ViewerImage) -> Unit) {
         modifier
             .aspectRatio(1f)
             .background(c.surface2)
-            .clickable(onClickLabel = "Open the picture") { onOpen(ViewerImage(m.url, local, m.name, original = if (local != null) ({ session.localBlob(m.url) }) else null)) }
+            .clickable(onClickLabel = "Open the picture", onClick = onOpen)
             .testTag("files-thumb"),
         contentAlignment = Alignment.Center,
     ) {
@@ -187,41 +178,6 @@ private fun rememberLocal(session: Session, url: String): ImageBitmap? {
         }
     }
     return bitmap
-}
-
-/** The channel's live drop box links (tap one to share it; its author can end it). */
-@Composable
-fun DropLinks(groupId: String) {
-    val world = LocalWorld.current
-    val session = LocalSession.current
-    val links = remember(world, groupId) { world.dropLinks(groupId, session.now()) }
-    var sharing by remember { mutableStateOf<String?>(null) }
-    var ending by remember { mutableStateOf<DropLink?>(null) }
-
-    val shared = links.firstOrNull { it.token == sharing }
-    if (shared != null) {
-        DropShare(shared, onEnd = if (shared.author == world.me) ({ ending = shared }) else null)
-    } else if (links.isEmpty()) {
-        Hint("No drop box link is open.")
-    } else {
-        Hint("A link or QR code anyone can use to upload here", Modifier.padding(bottom = 8.dp))
-        ActionGroup {
-            links.forEach { l ->
-                ActionRow(
-                    "Until " + untilLabel(l.expires, world.ctx.zone), { sharing = l.token }, icon = BelfryIcons.Link, chevron = true,
-                    sub = (if (l.login) "Signed-in members only" else "Anyone with the link") + (if (world.isPending(l.ev.id)) " · sending…" else ""),
-                )
-            }
-        }
-    }
-    ending?.let { l ->
-        ConfirmSheet(
-            "End this drop link?", "End link",
-            onConfirm = { session.send(Actions.endDropLink(l)); ending = null; sharing = null },
-            onDismiss = { ending = null },
-            message = "It stops working at once.",
-        )
-    }
 }
 
 /** A drop link to hand out: QR, address, copy, share; its author can end it. */

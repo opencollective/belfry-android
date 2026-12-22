@@ -402,7 +402,7 @@ private fun EventView(e: CalEvent, api: ApiEvent?, ticket: String? = null) {
             (if (full) Modifier.weight(1f) else Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.68f).dp)).fillMaxWidth().verticalScroll(rememberScrollState()).testTag("event-top-scroll"),
         ) {
                 val cover = e.cover
-                if (cover != null) EventCoverTop(cover, onBack, onMore)
+                if (cover != null) EventCoverTop(e, cover, onBack, onMore)
                 else TopBar("", navigation = { BackButton(onBack) }, actions = { IconAction(BelfryIcons.More, "More", onMore, Modifier.testTag("event-more")) })
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).testTag("event-details"), verticalArrangement = Arrangement.spacedBy(if (full) 14.dp else 10.dp)) {
                     if (ticket != null && mayCheck && cardOpen) TicketLinkCard(e, ticket, onClose = { cardOpen = false })

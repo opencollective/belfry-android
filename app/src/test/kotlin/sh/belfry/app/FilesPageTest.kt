@@ -10,11 +10,12 @@ import sh.belfry.app.ui.info.FilesScreen
 import sh.belfry.app.ui.theme.BelfryTheme
 import sh.belfry.core.engine.Demo
 
-/** CH-122: the Files page: chips All · Images · Files; "New drop box link" in the ⋯, no row for it. */
+/** CH-127: the Files page: Images or Files, no All; ⋯ makes a drop box link, no list of earlier ones. */
 class FilesPageTest : DemoShots() {
     @Test fun chipsAndMenu() {
         compose.setContent { BelfryTheme { InDemo { FilesScreen(Demo.GENERAL) } } }
-        compose.onNodeWithTag("files-chip-all").assertIsSelected()
+        compose.onNodeWithTag("files-chip-images").assertIsSelected()
+        assertTrue("no All", compose.onAllNodesWithTag("files-chip-all").fetchSemanticsNodes().isEmpty())
         assertTrue("no drop box row in the list", compose.onAllNodesWithTag("drop-new").fetchSemanticsNodes().isEmpty())
         compose.onNodeWithTag("files-chip-files").performClick()
         compose.waitForIdle()
@@ -22,5 +23,6 @@ class FilesPageTest : DemoShots() {
         compose.onNodeWithTag("files-more").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("files-drop-new").assertExists()
+        assertTrue(compose.onAllNodesWithTag("files-drop-links").fetchSemanticsNodes().isEmpty())
     }
 }

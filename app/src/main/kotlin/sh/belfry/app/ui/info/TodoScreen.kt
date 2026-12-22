@@ -251,12 +251,12 @@ private fun TodoItself(groupId: String, t: Task, now: Long, open: Boolean, still
             MarkdownText(if (open) description else short ?: description, modifier = body.padding(top = 2.dp).testTag("todo-description"), fontSize = 15.sp)
         }
         // CH-111: the to-do's own pictures and files, as a message's; open: "Add" at the end of its pictures
-        if (t.media.isNotEmpty()) Column(body.testTag("todo-media")) {
+        if (t.media.isNotEmpty()) androidx.compose.runtime.CompositionLocalProvider(sh.belfry.app.ui.chat.LocalPosted provides sh.belfry.app.ui.chat.Posted(t.author, t.at, what = sh.belfry.app.ui.chat.Posted.TODO)) { Column(body.testTag("todo-media")) {
             val chat = sh.belfry.app.ui.chat.rememberChatState("todo-media:" + t.id)
             if (open && still) sh.belfry.app.ui.people.MediaWithAdd(t.media, chat, tag = "todo-add-files", onAdd = onAdd)
             else sh.belfry.app.ui.chat.MediaList(t.media, chat)
             chat.viewer?.let { v -> sh.belfry.app.ui.chat.ImageViewer(v) { chat.viewer = null } }
-        }
+        } }
         // CH-130: mine, my next step is a button here too, not only in ⋯
         if (still && !t.done && t.assignee == world.me) {
             val session = LocalSession.current
@@ -359,7 +359,7 @@ private fun VersionSheet(v: sh.belfry.core.model.TodoVersion, first: Boolean, no
             v.description?.let { MarkdownText(it, modifier = Modifier.padding(top = 8.dp), fontSize = 15.sp) }
             if (v.media.isNotEmpty()) {
                 val chat = sh.belfry.app.ui.chat.rememberChatState("todo-version:" + v.id)
-                sh.belfry.app.ui.chat.MediaList(v.media, chat)
+                androidx.compose.runtime.CompositionLocalProvider(sh.belfry.app.ui.chat.LocalPosted provides sh.belfry.app.ui.chat.Posted(v.who, v.at, what = sh.belfry.app.ui.chat.Posted.TODO)) { sh.belfry.app.ui.chat.MediaList(v.media, chat) }
                 chat.viewer?.let { x -> sh.belfry.app.ui.chat.ImageViewer(x) { chat.viewer = null } }
             }
         }
@@ -481,7 +481,7 @@ private fun TodoComment(l: TodoLine) {
             }
             if (pictures.isNotEmpty()) {
                 val chat = sh.belfry.app.ui.chat.rememberChatState("todo-comment:" + l.id)
-                sh.belfry.app.ui.chat.MediaList(pictures, chat)
+                androidx.compose.runtime.CompositionLocalProvider(sh.belfry.app.ui.chat.LocalPosted provides sh.belfry.app.ui.chat.Posted(l.who, l.at, what = sh.belfry.app.ui.chat.Posted.TODO)) { sh.belfry.app.ui.chat.MediaList(pictures, chat) }
                 chat.viewer?.let { v -> sh.belfry.app.ui.chat.ImageViewer(v) { chat.viewer = null } }
             }
         }

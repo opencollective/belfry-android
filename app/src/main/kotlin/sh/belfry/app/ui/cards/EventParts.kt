@@ -480,9 +480,12 @@ internal fun EventTinyHeader(e: CalEvent, items: List<sh.belfry.app.ui.kit.RowIt
 
 /** Mid with a cover: the picture across the full width at 16:9 (never cropped sideways), ‹ and ••• floating on it. */
 @Composable
-internal fun EventCoverTop(cover: String, onBack: () -> Unit, onMore: () -> Unit) {
+internal fun EventCoverTop(e: CalEvent, cover: String, onBack: () -> Unit, onMore: () -> Unit) {
+    var open by remember(cover) { mutableStateOf(false) }
+    // UI-103: the whole picture, who set the event up and when
+    if (open) sh.belfry.app.ui.chat.ImageViewer(sh.belfry.app.ui.chat.ViewerImage(cover, null, e.title, posted = sh.belfry.app.ui.chat.Posted(e.ev.pubkey, e.ev.createdAt, what = sh.belfry.app.ui.chat.Posted.EVENT))) { open = false }
     Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clipToBounds().background(Belfry.colors.surface2).testTag("event-cover")) {
-        EventCover(cover, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.FillWidth)
+        EventCover(cover, Modifier.fillMaxSize().clickable(role = Role.Button, onClickLabel = "Open the picture") { open = true }, contentScale = androidx.compose.ui.layout.ContentScale.FillWidth)
         Row(
             Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,

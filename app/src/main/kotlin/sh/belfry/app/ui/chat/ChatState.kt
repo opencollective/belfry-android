@@ -10,16 +10,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import sh.belfry.core.model.Message
 
-/** A picture opened full screen: a remote address or one decoded on the device. */
 /**
- * A photo to show full screen. [more]: the addresses of every picture of the same message, in
- * order, with this one at [index]: the viewer swipes through them (web lightbox, 2026-11-11).
+ * Who posted a picture, when, and where that is ([route]; null: the screen under the viewer, so closing it is going there).
+ * [what] names it: "the message", "the to-do", "the event".
  */
-class ViewerImage(
-    val url: String?, val bitmap: ImageBitmap?, val name: String?, val more: List<String> = emptyList(), val index: Int = 0,
-    /** The full file of a picture shown from [bitmap] (decrypted or on this device), for "Save picture"; null: [url]'s. */
-    val original: (suspend () -> ByteArray?)? = null,
+data class Posted(val who: String, val at: Long, val route: String? = null, val what: String = MESSAGE) {
+    companion object { const val MESSAGE = "the message"; const val TODO = "the to-do"; const val EVENT = "the event" }
+}
+
+/** What the pictures under it belong to: a message row, a to-do, a comment say it once for every picture they draw. */
+val LocalPosted = androidx.compose.runtime.compositionLocalOf<Posted?> { null }
+
+/** One picture of the viewer: a remote address, or one decoded on this device; [original]: its full file (null: [url]'s). */
+class ViewerPicture(
+    val url: String?, val bitmap: ImageBitmap?, val name: String?, val original: (suspend () -> ByteArray?)? = null, val posted: Posted? = null,
 )
+
+/** What the one full-screen viewer shows (UI-103): PICTURES in their order, the one that was tapped at INDEX. */
+class ViewerImage(val pictures: List<ViewerPicture>, val index: Int = 0) {
+    constructor(url: String?, bitmap: ImageBitmap?, name: String?, original: (suspend () -> ByteArray?)? = null, posted: Posted? = null) :
+        this(listOf(ViewerPicture(url, bitmap, name, original, posted)))
+}
 
 /** What is open in one channel (or one thread screen): unfolded threads, sheets, the edit in progress. */
 @Stable

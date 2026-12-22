@@ -337,7 +337,7 @@ private fun RequestReplies(r: Req) {
                     sh.belfry.app.ui.chat.MessageLinkPreview(m)
                     if (m.media.isNotEmpty()) {
                         val chat = sh.belfry.app.ui.chat.rememberChatState("request-reply:" + m.id)
-                        sh.belfry.app.ui.chat.MediaList(m.media, chat)
+                        androidx.compose.runtime.CompositionLocalProvider(sh.belfry.app.ui.chat.LocalPosted provides sh.belfry.app.ui.chat.Posted(m.pubkey, m.at)) { sh.belfry.app.ui.chat.MediaList(m.media, chat) }
                         chat.viewer?.let { v -> sh.belfry.app.ui.chat.ImageViewer(v) { chat.viewer = null } }
                     }
                 }

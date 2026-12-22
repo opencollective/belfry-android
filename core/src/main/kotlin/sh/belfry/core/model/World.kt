@@ -776,11 +776,15 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
     /** An announcement: tagged `t announcement` by one of the channel's admins. */
     fun isAnnouncement(m: Message, g: Group?): Boolean = Topics.ANNOUNCE in m.topics && g != null && m.pubkey in g.admins
 
-    private val filesCache: ConcurrentHashMap<String, List<Media>> = seeded(prev) { it.filesCache }
+    private val filesCache: ConcurrentHashMap<String, List<PostedFile>> = seeded(prev) { it.filesCache }
 
     /** Every photo and file posted in the channel, newest first. */
-    fun files(groupId: String): List<Media> = filesCache.getOrPut(groupId) {
-        messages(groupId).flatMap { it.media }.filter { it.sealed == null }.reversed() // a sealed file opens from its message only (SPEC 19.88)
+    fun files(groupId: String): List<Media> = postedFiles(groupId).map { it.media }
+
+    /** The same with who posted each, when and in which message (UI-103). */
+    fun postedFiles(groupId: String): List<PostedFile> = filesCache.getOrPut(groupId) {
+        // a sealed file opens from its message only (SPEC 19.88)
+        messages(groupId).flatMap { m -> m.media.filter { it.sealed == null }.map { PostedFile(it, m.pubkey, m.at, m.id) } }.reversed()
     }
 
     internal val pinnedCache: ConcurrentHashMap<String, List<Message>> = seeded(prev) { it.pinnedCache }
