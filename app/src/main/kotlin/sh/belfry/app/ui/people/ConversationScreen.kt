@@ -374,7 +374,8 @@ fun ConversationScreen(conv: String) {
             sh.belfry.app.ui.chat.TypingLine(sh.belfry.core.typing.TypingPlace.dm(conv), faces = peer == null) { lastDm[it] ?: 0L }
         }
         if (notEncryptedOpen) NotSealedSheet(sh.belfry.core.enc.EncText.NOT_ENCRYPTED_WHY) { notEncryptedOpen = false }
-        Hairline()
+        // the box has its own frame (UI-100); what stands in its place gets the line
+        if (newMail || lockedHere || (v1Ui && seal != null && sealState.waitingKeys) || (outside && dms.isRequest(conv))) Hairline()
         if (newMail) {
             BelfryTextField(
                 subject, { subject = it.take(200) }, placeholder = "Subject",

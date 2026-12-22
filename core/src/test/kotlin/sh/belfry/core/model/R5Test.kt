@@ -198,6 +198,35 @@ class R5Test {
         assertEquals("Approved by Anabel", state(b, "Approved by Anabel.").closedLine(me, "Ana"))
     }
 
+    /** MSG-113, channels/actions-waiting*: the line while nobody has decided, and who sees the buttons. */
+    @Test
+    fun waitingForADecision() {
+        val yes = MessageButton("offer-50", "Approve 50%", "primary", Buttons.OFFER_DECIDE)
+        val no = MessageButton("offer-no", "Decline", "", Buttons.OFFER_DECIDE)
+        val close = MessageButton("close", "Close", "", Buttons.REQUEST_CLOSE)
+        val own = MessageButton("ok", "Count me in", "", "")
+        val later = MessageButton("x", "X", "", "belfry:something-new")
+        assertEquals("Waiting for a decision", Waiting.line(listOf(yes, no)))
+        assertEquals("Open", Waiting.line(listOf(close)))
+        assertEquals("Waiting for a decision", Waiting.line(listOf(close, yes)))
+        assertNull(Waiting.line(listOf(own)))
+        assertTrue(Waiting.explains(listOf(yes, no)))
+        assertFalse(Waiting.explains(listOf(later)))
+        assertEquals("A steward of Riverside Commons can approve or decline this:", Waiting.who(listOf(yes, no), "Riverside Commons", true))
+        assertEquals("A steward of Riverside Commons can close this.", Waiting.who(listOf(close), "Riverside Commons", false))
+        val me = "a".repeat(64); val lina = "b".repeat(64); val bot = "c".repeat(64)
+        fun w(admins: Set<String>) = World(emptyList(), emptyList(), WorldContext(me = me, communityAdmins = admins, kinds = mapOf(bot to "agent")))
+        val all = listOf(yes, own)
+        assertEquals(listOf(lina), w(setOf(lina, bot)).deciders())
+        assertEquals(listOf(own), w(setOf(lina)).buttonsForMe(all, listRead = true))
+        // not certain: not read in this run, or nobody in it
+        assertEquals(all, w(setOf(lina)).buttonsForMe(all, listRead = false))
+        assertEquals(all, w(emptySet()).buttonsForMe(all, listRead = true))
+        assertEquals(all, w(setOf(lina, me)).buttonsForMe(all, listRead = true))
+        assertEquals("Public on the web", PublicPlace.line(""))
+        assertEquals("Anyone on the web can read what you write in #requests, also without an account: x.org/requests.", PublicPlace.who("#requests", "x.org/requests"))
+    }
+
     @Test
     fun fixedTextsAreTheVectorsTexts() {
         val f = v["fixed_text"].o()

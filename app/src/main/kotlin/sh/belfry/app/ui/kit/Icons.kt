@@ -52,6 +52,8 @@ object BelfryIcons {
     /** Struck through: nothing from this channel (Xavier, 2026-12-07). */
     val BellOff by lazy { icon("bell-off", BELL, CLAPPER, "M3 3l18 18") }
     val Send by lazy { icon("send", "M21 3 10 14", "M21 3l-7 18-4-7-7-4z") }
+    val ArrowUp by lazy { icon("arrow up", "M12 19V5M6 11l6-6 6 6") }
+    val Info by lazy { icon("info", circle(12f, 12f, 9f), "M12 11v5.5M12 7.5v.01") }
     val Plus by lazy { icon("plus", "M12 5v14M5 12h14") }
     val Reply by lazy { icon("reply", "M9 17 4 12l5-5", "M20 18v-2a4 4 0 0 0-4-4H4") }
     val Thread by lazy { icon("thread", "M4 5h16v10H9l-5 4z", "M8 9h8M8 12h5") }

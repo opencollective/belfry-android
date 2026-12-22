@@ -434,18 +434,9 @@ fun ChannelScreen(
                 }
             }
         }
-        if (!readOnly && kinds.isEmpty() && isPub) {
-            Hairline()
-            Text(
-                // (#requests says no more than any public channel: web 1826857, Xavier 2026-11-23)
-                "🌐 Public: anyone on the web sees this channel.",
-                fontSize = 12.sp, color = c.muted, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp),
-            )
-        }
         // Navigation v2: a channel not in my menu is a preview (nav2/channel-preview)
         if (!readOnly && !embedded) sh.belfry.app.ui.shell.PreviewBar(groupId)
         if (!readOnly && kinds.isEmpty() && (chat.topic != Topics.ANNOUNCE || admin)) {
-            if (!isPub) Hairline()
             if (editing != null) EditingBar(onCancel = { chat.editing = null; composer.clear() })
             Composer(
                 composer,
@@ -476,6 +467,7 @@ fun ChannelScreen(
                 photos = editing == null,
                 onPlus = if (editing == null) ({ chat.plusOpen = true }) else null,
                 groupId = groupId,
+                publicIn = groupId,
                 onInvite = { pk -> inviteSaid(session.inviteMember(groupId, pk)) },
                 typingPlace = sh.belfry.core.typing.TypingPlace.channel(groupId),
             )

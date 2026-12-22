@@ -95,7 +95,6 @@ fun GuestTopicComposer(groupId: String, modifier: Modifier = Modifier) {
                 }
             }
         }
-        Hairline()
         Composer(
             composer,
             placeholder = GuestTopic.PLACEHOLDER,
@@ -103,6 +102,7 @@ fun GuestTopicComposer(groupId: String, modifier: Modifier = Modifier) {
             draftKey = ComposerDraft.channel(groupId),
             photos = true,
             plain = true,
+            publicIn = groupId,
         )
         Row(
             Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 8.dp).testTag("guest-topic-line"),

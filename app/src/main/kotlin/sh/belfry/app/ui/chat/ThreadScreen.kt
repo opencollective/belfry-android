@@ -158,7 +158,6 @@ fun ThreadScreen(
         RecordingBar(groupId, root = root.ev)
         val reading = session.guest.collectAsState().value?.reading == true
         if (reading) sh.belfry.app.ui.people.GuestBar(groupId)
-        if (!reading) Hairline()
         val editing = chat.editing
         if (editing != null && !reading) EditingBar(onCancel = { chat.editing = null; composer.clear() })
         if (!reading) Composer(
@@ -179,6 +178,7 @@ fun ThreadScreen(
             photos = editing == null,
             onPlus = if (editing == null) ({ plusOpen = true }) else null,
             groupId = groupId,
+            publicIn = groupId,
             onInvite = { pk -> inviteSaid(session.inviteMember(groupId, pk)) },
             typingPlace = sh.belfry.core.typing.TypingPlace.thread(groupId, resolvedRootId),
         )

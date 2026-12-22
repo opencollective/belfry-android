@@ -14,6 +14,9 @@ import androidx.compose.foundation.content.ReceiveContentListener
 import androidx.compose.foundation.content.consume
 import androidx.compose.foundation.content.contentReceiver
 import androidx.compose.foundation.content.hasMediaType
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,7 +56,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -89,6 +94,7 @@ import sh.belfry.core.model.Mentions
 import sh.belfry.core.model.channelCandidates
 import sh.belfry.core.model.inChannel
 import sh.belfry.core.model.isGuest
+import sh.belfry.core.model.publicAddress
 
 /** What the person is writing: the text with its caret, picked mentions, attached photos. */
 @Stable
@@ -165,7 +171,7 @@ class ComposerState {
 fun rememberComposerState(key: Any? = null): ComposerState = remember(key) { ComposerState() }
 
 /**
- * The message box: a field that grows to a few lines (Enter adds a line), the @ picker above it,
+ * The message box (UI-100, channels/composer-*: ONE box everywhere a person writes): a field that grows to a few lines (Enter adds a line), the @ picker above it,
  * picked photos as removable thumbnails, and a send button that locks while [onSend] runs, so a
  * double tap never sends twice. [onPlus] shows the ＋ button (the "add" sheet); without it and
  * with [photos], a photo button opens the system picker directly.
@@ -211,6 +217,8 @@ fun Composer(
     channels: Boolean = false,
     /** A to-do or a comment on one: never cut; the count from MAX − 50, past MAX Send is off and a line says by how much. */
     limit: sh.belfry.core.model.TextLimit? = null,
+    /** The channel or group what is written here goes to, when the website may show it: "Public on …" while writing (PRIV-54). */
+    publicIn: String? = null,
 ) {
     val c = Belfry.colors
     val typingSession = LocalSession.current
@@ -295,6 +303,11 @@ fun Composer(
     // people mentioned in the draft who cannot see this channel: said before sending, with Invite
     val outside = if (here != null) state.picked.filter { (name, pk) -> v.text.contains("@$name") && !world.inChannel(here, pk) } else emptyList()
     val overLimit = limit?.error(v.text)
+    var focused by remember { mutableStateOf(false) }
+    // PRIV-54: the sheet outlives the focus it takes from the field
+    val address = publicIn?.let { world.publicAddress(world.group(it)) }
+    var aboutPublic by remember { mutableStateOf(false) }
+    if (aboutPublic && publicIn != null && address != null) PublicSheet(publicIn, address) { aboutPublic = false }
     val canSend = (v.text.isNotBlank() || state.photos.isNotEmpty()) && state.loadingPhotos == 0 && overLimit == null
 
     Column(modifier.fillMaxWidth()) {
@@ -350,64 +363,75 @@ fun Composer(
                 IconAction(BelfryIcons.Close, "Not an announcement", { state.announce = false })
             }
         }
-        if (state.photos.isNotEmpty() || state.loadingPhotos > 0) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = if (compact) 0.dp else 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // At most 6 photos of 52 dp: fits a phone's width without scrolling.
-                state.photos.forEachIndexed { i, p ->
-                    Box(Modifier.size(52.dp)) {
-                        Image(p.thumb, contentDescription = "Photo ${i + 1}", contentScale = ContentScale.Crop, modifier = Modifier.size(48.dp).align(Alignment.BottomStart).clip(RoundedCornerShape(8.dp)))
-                        Box(
-                            Modifier.align(Alignment.TopEnd).size(20.dp).clip(CircleShape).background(c.accent).clickable(role = Role.Button, onClickLabel = "Remove photo ${i + 1}") { state.photos.remove(p) },
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(BelfryIcons.Close, contentDescription = "Remove photo ${i + 1}", tint = c.onAccent, modifier = Modifier.size(12.dp)) }
-                    }
-                }
-                if (state.loadingPhotos > 0) Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) { Spinner() }
-            }
-        }
-        if (linkPreview != null && !plain) ComposerLinkPreview(state, linkPreview, compact)
         state.error?.let { Text(it, fontSize = 13.sp, color = c.danger, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) }
-        Row(Modifier.fillMaxWidth().padding(start = if (compact) 0.dp else 4.dp, end = if (compact) 0.dp else 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
-            if (onPlus != null) {
-                IconAction(BelfryIcons.Plus, "Add to the conversation", onPlus)
-            } else if (photos) {
-                IconAction(BelfryIcons.Image, "Add photos", { state.pickPhotos?.invoke() })
-            } else {
-                Spacer(Modifier.width(8.dp))
+        if (focused && address != null) PublicLine(address) { aboutPublic = true }
+        // UI-100: one tall rounded box with everything in it; ＋ and Send stand beside a line of text, and under it once it is written in
+        val tall = focused || v.text.isNotEmpty() || state.photos.isNotEmpty() || state.loadingPhotos > 0
+        val shape = RoundedCornerShape(28.dp)
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = if (compact) 0.dp else 12.dp, vertical = 6.dp)
+                .clip(shape).background(c.bg).border(if (tint != null) 2.dp else 1.dp, tint ?: if (focused) c.text else c.line, shape)
+                // anywhere in the box writes
+                .pointerInput(Unit) { detectTapGestures { runCatching { focusRequester.requestFocus() } } }
+                .padding(8.dp).testTag("composer-box"),
+        ) {
+            if (state.photos.isNotEmpty() || state.loadingPhotos > 0) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 4.dp, end = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.photos.forEachIndexed { i, p ->
+                        Box(Modifier.size(70.dp)) {
+                            Image(p.thumb, contentDescription = "Photo ${i + 1}", contentScale = ContentScale.Crop, modifier = Modifier.size(64.dp).align(Alignment.BottomStart).clip(RoundedCornerShape(12.dp)))
+                            Box(
+                                Modifier.align(Alignment.TopEnd).size(22.dp).clip(CircleShape).background(c.accent).clickable(role = Role.Button, onClickLabel = "Remove photo ${i + 1}") { state.photos.remove(p) },
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(BelfryIcons.Close, contentDescription = "Remove photo ${i + 1}", tint = c.onAccent, modifier = Modifier.size(12.dp)) }
+                        }
+                    }
+                    if (state.loadingPhotos > 0) Box(Modifier.size(70.dp), contentAlignment = Alignment.Center) { Spinner() }
+                }
             }
-            val shape = RoundedCornerShape(10.dp)
+            if (linkPreview != null && !plain) ComposerLinkPreview(state, linkPreview, compact = true)
             val pickLabels = remember(state.picked.toList(), state.pickedChannels.toList()) {
                 state.picked.map { "@" + it.first } + state.pickedChannels.map { it.first }
             }
             val markRanges = remember(v.text, pickLabels) {
                 if (pickLabels.isEmpty()) emptyList() else PickMarks.marks(v.text, pickLabels)
             }
-            ComposerInput(
-                state, placeholder, Modifier.weight(1f),
-                fieldModifier = Modifier.focusRequester(focusRequester).contentReceiver(receiveContent),
-                tint = tint, marks = markRanges,
+            ComposerPlaces(
+                tall,
+                add = {
+                    if (onPlus != null) RoundAction(BelfryIcons.Plus, "Add to the conversation", onPlus)
+                    else if (photos) RoundAction(BelfryIcons.Image, "Add photos") { state.pickPhotos?.invoke() }
+                },
+                field = {
+                    ComposerInput(
+                        state, placeholder, Modifier.fillMaxWidth(),
+                        fieldModifier = Modifier.focusRequester(focusRequester).onFocusChanged { focused = it.isFocused }.contentReceiver(receiveContent),
+                        marks = markRanges, bare = true,
+                    )
+                },
+                send = {
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(if (canSend || busy.busy) (tint ?: c.accent) else c.surface2), contentAlignment = Alignment.Center) {
+                        BusyIconButton(
+                            BelfryIcons.ArrowUp, "Send",
+                            onClick = {
+                                val text = state.outgoing(state.value.text.trim())
+                                val files = state.photos.map { it.attachment }
+                                if (text.isNotEmpty() || files.isNotEmpty()) {
+                                    onSend(text, files, state.picked.toList(), state.announce)
+                                    typingPlace?.let { typingSession.typingSent(it) }
+                                    state.clear()
+                                }
+                            },
+                            modifier = Modifier.testTag("composer-send"),
+                            enabled = canSend,
+                            tint = if (canSend || busy.busy) (onTint ?: c.onAccent) else c.muted,
+                            busy = busy,
+                            // the text, photos and picks stay in the box (cleared only after onSend returned)
+                            onError = { state.error = (it as? ActionException)?.message ?: "Not saved on this phone. Try again." },
+                        )
+                    }
+                },
             )
-            Spacer(Modifier.width(8.dp))
-            Box(Modifier.size(40.dp).clip(shape).background(if (canSend || busy.busy) (tint ?: c.accent) else c.surface2), contentAlignment = Alignment.Center) {
-                BusyIconButton(
-                    BelfryIcons.Send, "Send",
-                    onClick = {
-                        val text = state.outgoing(state.value.text.trim())
-                        val files = state.photos.map { it.attachment }
-                        if (text.isNotEmpty() || files.isNotEmpty()) {
-                            onSend(text, files, state.picked.toList(), state.announce)
-                            typingPlace?.let { typingSession.typingSent(it) }
-                            state.clear()
-                        }
-                    },
-                    modifier = Modifier.testTag("composer-send"),
-                    enabled = canSend,
-                    tint = if (canSend || busy.busy) (onTint ?: c.onAccent) else c.faint,
-                    busy = busy,
-                    // the text, photos and picks stay in the box (cleared only after onSend returned)
-                    onError = { state.error = (it as? ActionException)?.message ?: "Not saved on this phone. Try again." },
-                )
-            }
         }
         if (limit != null) {
             val count = limit.counter(v.text)
@@ -420,6 +444,47 @@ fun Composer(
                 modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 6.dp).testTag("composer-count")
                     .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
             )
+        }
+    }
+}
+
+/** ＋ in the box: a round grey button. */
+@Composable
+private fun RoundAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    val c = Belfry.colors
+    Box(Modifier.size(40.dp).clip(CircleShape).background(c.surface2).clickable(role = Role.Button, onClickLabel = label, onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = label, tint = c.text, modifier = Modifier.size(22.dp))
+    }
+}
+
+/**
+ * Where the box's three parts stand: on one line (＋ text Send), or, [tall], the text across and the two under it. One
+ * layout for both, so the field stays the same one (its focus, caret and keyboard) when it grows.
+ */
+@Composable
+private fun ComposerPlaces(tall: Boolean, add: @Composable () -> Unit, field: @Composable () -> Unit, send: @Composable () -> Unit) {
+    androidx.compose.ui.layout.Layout(content = { Box { add() }; Box { field() }; Box { send() } }) { parts, box ->
+        val loose = box.copy(minWidth = 0, minHeight = 0)
+        val a = parts[0].measure(loose)
+        val s = parts[2].measure(loose)
+        val gap = if (a.width > 0) 4.dp.roundToPx() else 0
+        val w = box.maxWidth
+        val fieldW = if (tall) w else (w - a.width - s.width - gap - 4.dp.roundToPx()).coerceAtLeast(0)
+        val f = parts[1].measure(loose.copy(minWidth = fieldW, maxWidth = fieldW))
+        if (tall) {
+            val under = maxOf(a.height, s.height)
+            layout(w, f.height + under) {
+                f.placeRelative(0, 0)
+                a.placeRelative(0, f.height + under - a.height)
+                s.placeRelative(w - s.width, f.height + under - s.height)
+            }
+        } else {
+            val h = maxOf(a.height, f.height, s.height)
+            layout(w, h) {
+                a.placeRelative(0, (h - a.height) / 2)
+                f.placeRelative(a.width + gap, (h - f.height) / 2)
+                s.placeRelative(w - s.width, (h - s.height) / 2)
+            }
         }
     }
 }
@@ -488,13 +553,16 @@ fun ComposerInput(
     marks: List<IntRange> = emptyList(),
     minLines: Int = 1,
     maxLines: Int = 6,
+    /** Inside the Composer's box: no frame of its own. */
+    bare: Boolean = false,
 ) {
     val c = Belfry.colors
     val shape = RoundedCornerShape(10.dp)
     val markTint = c.text.copy(alpha = 0.14f)
     val layoutRef = remember { object { var value: TextLayoutResult? = null } }
     Box(
-        modifier.heightIn(min = 40.dp).clip(shape).border(if (tint != null) 2.dp else 1.dp, tint ?: c.line, shape).background(c.bg).padding(horizontal = 12.dp, vertical = 9.dp),
+        modifier.heightIn(min = 40.dp).then(if (bare) Modifier else Modifier.clip(shape).border(if (tint != null) 2.dp else 1.dp, tint ?: c.line, shape).background(c.bg))
+            .padding(horizontal = if (bare) 8.dp else 12.dp, vertical = 9.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         BasicTextField(

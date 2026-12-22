@@ -113,7 +113,6 @@ fun ChannelTodos(groupId: String, modifier: Modifier = Modifier, canAdd: Boolean
             val add: suspend (String, List<sh.belfry.core.engine.NewAttachment>, List<Pair<String, String>>) -> Unit = { text, files, picked ->
                 addChannelTodo(session, world.me, groupId, text, files, picked, on)
             }
-            Hairline()
             sh.belfry.app.ui.chat.Composer(
                 composer,
                 placeholder = sh.belfry.core.model.ConvTodoText.newFor(on, world.me, { world.shortName(it) }, world.group(groupId)?.let { if (it.isPod) it.name else "#" + it.name }),

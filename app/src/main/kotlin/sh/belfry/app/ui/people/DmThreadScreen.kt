@@ -189,7 +189,7 @@ fun DmThreadScreen(conv: String, root: String) {
             // inside a thread, Reply is the box below: the menu has Copy text and the reactions
             if (d == null) acting = null else DmMessageSheet(d, dms.reactionsOf(d.rid), emojiOnly, onClose = { acting = null })
         }
-        Hairline()
+        if (first == null || lockedHere) Hairline()
         if (first == null) {
             Spacer(Modifier.navigationBarsPadding())
         } else if (lockedHere) {

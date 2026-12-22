@@ -83,7 +83,7 @@ object Buttons {
     const val TIMEOUT_S = 20L
 
     /** The `belfry:` actions this app knows (and asks to confirm with its own text). */
-    val KNOWN_ACTIONS: Set<String> = setOf(WEBSITE_PUBLISH, REQUEST_CLOSE)
+    val KNOWN_ACTIONS: Set<String> = setOf(WEBSITE_PUBLISH, REQUEST_CLOSE, OFFER_DECIDE)
 
     private val ID = Regex("^[a-z0-9-]{1,32}$")
 
@@ -108,6 +108,7 @@ object Buttons {
     fun confirmText(action: String, domain: String): String? = when (action) {
         WEBSITE_PUBLISH -> "Publish this version as the website? Everyone will see it at https://$domain."
         REQUEST_CLOSE -> "Close this request? It stays readable, and people can still comment."
+        OFFER_DECIDE -> "Answer this offer? The answer is public in the thread; the code goes privately to them."
         else -> null
     }
 
@@ -121,6 +122,7 @@ object Buttons {
     fun confirmLabel(action: String): String = when (action) {
         WEBSITE_PUBLISH -> "Publish"
         REQUEST_CLOSE -> "Close"
+        OFFER_DECIDE -> "Answer"
         else -> "OK"
     }
 

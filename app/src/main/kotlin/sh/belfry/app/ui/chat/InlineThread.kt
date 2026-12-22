@@ -67,6 +67,7 @@ fun InlineThread(groupId: String, root: Message, chat: ChatState, focus: Boolean
                 autoFocus = focus,
                 onPlus = { plusOpen = true },
                 groupId = groupId,
+                publicIn = groupId,
                 onInvite = { pk -> inviteSaid(session.inviteMember(groupId, pk)) },
                 typingPlace = sh.belfry.core.typing.TypingPlace.thread(groupId, root.ev.id),
                 // the thread's draft, the same as its screen's (UI-84: drafts everywhere)

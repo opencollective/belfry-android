@@ -187,7 +187,6 @@ fun MailThreadScreen(groupId: String, t: InboxThread, onClose: (() -> Unit)? = n
         var plusOpen by remember(t.id) { mutableStateOf(false) }
         var recording by remember(t.id) { mutableStateOf(false) }
         sh.belfry.app.ui.chat.RecordingBar(groupId, root = t.root?.ev)
-        Hairline()
         Composer(
             composer,
             placeholder = "Comment for the team",

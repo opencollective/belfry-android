@@ -487,7 +487,6 @@ private fun TodoComposer(groupId: String, t: Task, plusOpen: Boolean, onPlus: (B
     val world = LocalWorld.current
     val composer = sh.belfry.app.ui.chat.rememberComposerState(t.id)
     Column(Modifier.fillMaxWidth().background(c.bg).navigationBarsPadding().imePadding()) {
-        Hairline()
         sh.belfry.app.ui.chat.Composer(
             composer,
             placeholder = "Comment",

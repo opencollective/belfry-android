@@ -795,6 +795,13 @@ minSdk 26, JDK 17.
   when the press is not known here; opened, the time follows (`ChatFormat.closedAt`). A tap anywhere on a message in a feed opens its thread: `MessageRow(onOpenThread =)` = "this row is in a
   feed"; links, pictures, chips, cards keep their own tap; one still being sent does not open. In direct messages only one with
   buttons would open (the lead), and none shows any here: a tap does nothing. Test `MessageOpenTest`.
+- While nobody has decided a message with `belfry:` buttons says "Waiting for a decision ⓘ" ("Open ⓘ" with only Close), feed and opened, to
+  everyone; ⓘ = `DecidersSheet` (`World.deciders()`: belfry.json `admins` without agents). Its buttons go only when it is certain I can't
+  press (`buttonsForMe`, `Session.stewardsRead`). `belfry:offer-decide` is a known action. Words `Waiting` (core/model/PublicPlace.kt).
+- UI-100 (Xavier, 2026-12-22, channels/composer-*): the Composer is ONE tall rounded box (`composer-box`): pictures and link preview inside, ＋ and
+  Send beside a line of text, under it once written in (`ComposerPlaces`: one layout, so the field never loses its focus). No hairline above.
+- PRIV-54 (channels/public-line*): `Composer(publicIn = group)` says "Public on <address> ⓘ" while the field has the focus, where the website shows
+  it (`World.publicAddress`, as the header). Set for a channel, its threads and a topic guest; not for to-dos or an e-mail's team comments.
 - A title or a one-line preview is `Markdown.plain` of the WHOLE text, cut afterwards (cut first, "**a long title" keeps its marks).
 - Which to-do steps make a channel line, and its words: `vectors/activity.json` (belfry-ios 8d73c55, sha256 e0ec2b2b…; copy as is),
   `Previews.todoVerb` / `words` / `receiver`, `ActivityPreview.to` (a key or `Actions.EVERYBODY`): "Lina gave X to everybody". No

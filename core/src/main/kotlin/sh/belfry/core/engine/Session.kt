@@ -669,6 +669,9 @@ class Session(
     /** belfry.json was read successfully since this session started (a 1 counts for version 1's key events only then). */
     @Volatile private var formatReadThisRun = false
 
+    /** belfry.json was read in this run: its stewards' list is today's, not a copy kept from before. */
+    val stewardsRead: Boolean get() = localOnly || formatReadThisRun
+
     /** Queues a people 8572 (format 3) of message DM under key KEY: it goes once the key's envelopes are out. */
     internal suspend fun enqueueEnc(event: Event, dm: String, key: String): String = withContext(Dispatchers.Default) {
         guard()
