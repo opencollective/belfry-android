@@ -463,15 +463,14 @@ fun ConvTodoScreen(conv: String, id: String) {
         ConvTodoBar(conv, t, onDeleted = { nav.back() })
         // CH-113: ONE feed (its steps and comments by time) under the title; the comment box stays at the foot
         val scroll = rememberScrollState()
-        // the comment box's files; "Add a picture or a file" on the to-do picks into them too
-        val files = remember(id) { PickedFiles() }
-        val addFiles = rememberFilesPicker(files)
+        // the + sheet of the comment box; "Add a picture or a file" on the to-do opens it too
+        var plusOpen by remember(id) { mutableStateOf(false) }
         var seen by remember(id) { mutableStateOf(t.comments.size) }
         LaunchedEffect(t.comments.size) { if (t.comments.size > seen) scroll.animateScrollTo(scroll.maxValue); seen = t.comments.size }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp)) {
-            androidx.compose.runtime.CompositionLocalProvider(sh.belfry.app.ui.chat.LocalPosted provides sh.belfry.app.ui.chat.Posted(t.author, t.at, what = sh.belfry.app.ui.chat.Posted.TODO)) { ConvTodoBody(conv, t, world.agentsOnly(people), onDeleted = { nav.back() }, onAdd = addFiles) }
+            androidx.compose.runtime.CompositionLocalProvider(sh.belfry.app.ui.chat.LocalPosted provides sh.belfry.app.ui.chat.Posted(t.author, t.at, what = sh.belfry.app.ui.chat.Posted.TODO)) { ConvTodoBody(conv, t, world.agentsOnly(people), onDeleted = { nav.back() }, onAdd = { plusOpen = true }) }
         }
-        if (t.moved != null) MovedFoot() else if (!t.pending) ConvTodoComposer(conv, t, files) else Spacer(Modifier.navigationBarsPadding())
+        if (t.moved != null) MovedFoot() else if (!t.pending) ConvTodoComposer(conv, t, plusOpen) { plusOpen = it } else Spacer(Modifier.navigationBarsPadding())
     }
 }
 
@@ -649,29 +648,22 @@ private fun ConvCommentRow(cm: ConvComment, chat: sh.belfry.app.ui.chat.ChatStat
     }
 }
 
-/** The comment box at the foot: + for files (CH-111), the words (2000 at most), Send. */
+/** The comment box at the foot: the one tall Composer (UI-100), + for pictures and files (CH-111); 2000 characters at most. */
 @Composable
-private fun ConvTodoComposer(conv: String, t: ConvTodo, files: PickedFiles) {
+private fun ConvTodoComposer(conv: String, t: ConvTodo, plusOpen: Boolean, onPlus: (Boolean) -> Unit) {
     val c = Belfry.colors
     val session = LocalSession.current
-    var comment by remember(t.id) { mutableStateOf("") }
-    var error by remember(t.id) { mutableStateOf<String?>(null) }
-    val sendBusy = rememberBusy()
+    val composer = sh.belfry.app.ui.chat.rememberComposerState(t.id)
     Column(Modifier.fillMaxWidth().background(c.bg).navigationBarsPadding()) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
-        PickedFilesList(files, enabled = !sendBusy.busy)
-        error?.let { Text(it, color = c.danger, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp)) }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            AddFilesButton(files, enabled = !sendBusy.busy, tag = "conv-todo-comment-files")
-            BelfryTextField(
-                comment, { comment = it }, Modifier.weight(1f).testTag("conv-todo-comment"), placeholder = ConvTodoText.COMMENT_HINT, enabled = !sendBusy.busy, singleLine = false, maxLines = 4,
-                error = sh.belfry.core.model.TextLimit.COMMENT.error(comment), counter = sh.belfry.core.model.TextLimit.COMMENT.counter(comment),
-            )
-            Spacer(Modifier.width(8.dp))
-            BusyButton("Send", onClick = {
-                if (comment.isNotBlank() || files.files.isNotEmpty()) { session.commentConvTodo(conv, t.id, comment, files.files.toList()); comment = ""; files.clear() }
-            }, small = true, enabled = (comment.isNotBlank() || files.files.isNotEmpty()) && sh.belfry.core.model.TextLimit.COMMENT.error(comment) == null, busy = sendBusy, onError = { error = it.message }, modifier = Modifier.testTag("conv-todo-comment-send"))
-        }
+        sh.belfry.app.ui.chat.Composer(
+            composer, placeholder = "Comment", onSend = { text, files, _, _ -> session.commentConvTodo(conv, t.id, text, files) },
+            modifier = Modifier.testTag("conv-todo-comment"), onPlus = { onPlus(true) }, plain = true,
+            draftKey = sh.belfry.core.model.ComposerDraft.todo(t.id), limit = sh.belfry.core.model.TextLimit.COMMENT,
+        )
+    }
+    if (plusOpen) sh.belfry.app.ui.chat.FilesPlusSheet(composer, onClose = { onPlus(false) }) { text, file, _ ->
+        sh.belfry.core.model.TextLimit.COMMENT.error(text)?.let { throw sh.belfry.core.engine.ActionException("too_long", it) }
+        session.commentConvTodo(conv, t.id, text, listOf(file))
     }
 }
 

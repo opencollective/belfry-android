@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import sh.belfry.app.ui.chat.face
+import sh.belfry.app.ui.kit.ActionGroup
 import sh.belfry.app.ui.kit.Avatar
 import sh.belfry.app.ui.kit.BelfryIcons
 import sh.belfry.app.ui.kit.BelfryTextField
@@ -50,6 +51,7 @@ import sh.belfry.app.ui.kit.ConfirmSheet
 import sh.belfry.app.ui.kit.IconAction
 import sh.belfry.app.ui.kit.Keep
 import sh.belfry.app.ui.kit.SectionTitle
+import sh.belfry.app.ui.kit.SwitchRow
 import sh.belfry.app.ui.kit.rememberBusy
 import sh.belfry.app.ui.kit.rememberFormDraft
 import sh.belfry.app.ui.nav.LocalNav
@@ -214,6 +216,8 @@ fun CreateMeetingScreen(from: String) {
     var time by remember { mutableStateOf(first.toLocalTime()) }
     var minutes by remember { mutableIntStateOf(60) }
     var place by remember { mutableStateOf(world.lastPlace()) }
+    // EV-98: a video call, and its link: proposed when the switch is first turned on, kept while it is off
+    var call by remember { mutableStateOf(false) }
     var online by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableIntStateOf(0) } // 1: the date, 2: the time
@@ -232,10 +236,11 @@ fun CreateMeetingScreen(from: String) {
         minutes = kept["minutes"]?.toIntOrNull()?.takeIf { it in Meetings.LENGTHS } ?: minutes
         place = kept["place"] ?: place
         online = kept["online"]?.takeIf { it.isEmpty() || it.startsWith("https://") } ?: online
+        call = online.isNotEmpty()
     }
     draft.Keep(
         "topic" to topic, "people" to people.joinToString(","), "named" to namedToText(named), "date" to date.toString(), "time" to time.toString(),
-        "minutes" to minutes.toString(), "place" to place, "online" to online,
+        "minutes" to minutes.toString(), "place" to place, "online" to if (call) online else "",
     )
 
     CardScreen("New meeting", subtitle = if (posts) where?.let { "From # " + it.name } else null) {
@@ -262,23 +267,20 @@ fun CreateMeetingScreen(from: String) {
                 Gap(8)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (pl in places.filter { it != place }) Chip(pl, icon = BelfryIcons.MapPin, onClick = { place = pl })
-                    if (online.isEmpty()) Chip(
-                        "Add a video link", icon = BelfryIcons.Link,
-                        onClick = { online = Actions.jitsiLink(topic.ifBlank { "meeting" }) },
-                        modifier = Modifier.testTag("meet-video"),
-                    )
+                }
+            }
+            Column {
+                ActionGroup {
+                    SwitchRow("Video call", call, { want -> call = want; if (want && online.isBlank()) online = Actions.jitsiLink(topic.ifBlank { "meeting" }) }, icon = BelfryIcons.Link, modifier = Modifier.testTag("meet-video"))
                 }
                 // EV-93: the belfry's Jitsi link is proposed in a field the person can change (a Zoom or Google Meet link); any https link
-                if (online.isNotEmpty()) {
+                if (call) {
                     Gap(8)
-                    Row(Modifier.fillMaxWidth().testTag("meet-video-link"), verticalAlignment = Alignment.CenterVertically) {
-                        BelfryTextField(
-                            online, { online = it }, Modifier.weight(1f).testTag("meet-video-field"), label = "Video link",
-                            placeholder = "https://…", error = if (videoOk(online)) null else VIDEO_HINT,
+                    BelfryTextField(
+                            online, { online = it }, Modifier.fillMaxWidth().testTag("meet-video-field"), label = "Video call link",
+                            placeholder = "https://…", hint = VIDEO_OWN, error = if (videoOk(online)) null else VIDEO_HINT,
                             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri),
-                        )
-                        IconAction(BelfryIcons.Close, "Remove the video link", { online = "" }, Modifier.testTag("meet-video-remove"))
-                    }
+                    )
                 }
             }
             error?.let { ErrorLine(it) }
@@ -290,14 +292,14 @@ fun CreateMeetingScreen(from: String) {
                         done = true
                         val start = ZonedDateTime.of(date, time, zone).toEpochSecond()
                         // its link is sent in the channel as soon as the meeting is queued (before the people by name are added)
-                        val d = session.events.createMeeting(channel, MeetingForm(topic.trim(), people, named, start, minutes, place.trim(), online.trim(), zone.id), announce = posts)
+                        val d = session.events.createMeeting(channel, MeetingForm(topic.trim(), people, named, start, minutes, place.trim(), if (call) online.trim() else "", zone.id), announce = posts)
                         draft.clear()
                         nav.back()
                         if (!posts) nav.go(Routes.event(d))
                     }
                 },
                 modifier = Modifier.fillMaxWidth().testTag("create-submit"),
-                enabled = topic.isNotBlank() && !done && (online.isBlank() || videoOk(online)),
+                enabled = topic.isNotBlank() && !done && (!call || videoOk(online)),
                 onError = { x ->
                     if (x is sh.belfry.core.engine.MeetingNamedException) {
                         // made, but someone could not be added (UI-76: offline says so at once): the screen closes, the words stay a moment
@@ -499,4 +501,5 @@ internal fun MeetingFaces(e: CalEvent, onOpen: () -> Unit) {
 
 /** EV-93: a meeting's video link is any https address (the belfry's Jitsi link is only proposed). */
 internal fun videoOk(link: String): Boolean = link.trim().let { it.startsWith("https://") && it.length > "https://".length && it.none(Char::isWhitespace) }
+internal const val VIDEO_OWN = "You can put your own Zoom or Google Meet link here."
 internal const val VIDEO_HINT = "A video link starts with https://"

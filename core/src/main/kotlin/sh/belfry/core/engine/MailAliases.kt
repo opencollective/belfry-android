@@ -7,6 +7,7 @@ import sh.belfry.core.net.AliasState
 import sh.belfry.core.net.MailAlias
 import sh.belfry.core.net.MailAliasApi
 import sh.belfry.core.net.MailAliasInfo
+import sh.belfry.core.nostr.bool
 import sh.belfry.core.nostr.obj
 import sh.belfry.core.nostr.parseJsonOrNull
 
@@ -21,6 +22,7 @@ class MailAliasService internal constructor(private val s: Session) {
     private val demo: Boolean get() = s.localOnly
     private val asked: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private val demoCustom = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val demoOff: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     private val _infos = MutableStateFlow(stored())
     /** What the belfry last said per channel (custom or automatic, may I set it). */
@@ -80,6 +82,18 @@ class MailAliasService internal constructor(private val s: Session) {
         }, "mail-alias:$channel", h = channel)
     }
 
+    /** CH-128: reachable by e-mail or not, from the outbox like [queueSet]; what is under it is kept by the belfry. The demo: at once. */
+    suspend fun queueOn(channel: String, on: Boolean) {
+        if (demo) { s.checkWrite(); if (on) demoOff.remove(channel) else demoOff.add(channel); keep(demoInfo(channel)); return }
+        s.queueCall("/mail-alias", kotlinx.serialization.json.buildJsonObject {
+            put("channel", kotlinx.serialization.json.JsonPrimitive(channel))
+            put("on", kotlinx.serialization.json.JsonPrimitive(on))
+        }, "mail-on:$channel", h = channel)
+    }
+
+    /** The switch waiting for the belfry for CHANNEL, else null. */
+    fun pendingOn(channel: String): Boolean? = s.queuedCall("mail-on:$channel")?.body?.let { parseJsonOrNull(it).obj()?.get("on").bool() }
+
     /** The left part waiting for the belfry for CHANNEL ("" = back to automatic), else null. */
     fun pending(channel: String): String? = s.queuedCall("mail-alias:$channel")?.body?.let { b ->
         val o = parseJsonOrNull(b).obj() ?: return@let null
@@ -99,7 +113,7 @@ class MailAliasService internal constructor(private val s: Session) {
         val w = s.world.value
         val custom = demoCustom[channel]
         val alias = custom ?: automatic(channel)
-        return MailAliasInfo(channel, alias, "$alias@${w.ctx.domain}", custom != null, w.isCommunityAdmin)
+        return MailAliasInfo(channel, alias, "$alias@${w.ctx.domain}", custom != null, w.isCommunityAdmin, on = channel !in demoOff, mayTurn = true)
     }
 
     private fun demoCheck(channel: String, raw: String): AliasCheck {

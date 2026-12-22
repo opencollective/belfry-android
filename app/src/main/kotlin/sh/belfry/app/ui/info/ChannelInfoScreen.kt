@@ -255,7 +255,8 @@ fun AboutBody(g: Group, compact: Boolean = false, onMembers: () -> Unit = {}, on
     val address = world.shownMailAddress(g)
     var copied by remember { mutableStateOf(false) }
     // pulled down (compact): no address line (SPEC 19.60: it lives in Settings → E-mail)
-    if (!compact) Text(
+    // CH-128: nor where it can't be reached by e-mail
+    if (!compact && session.mailAlias.infos.collectAsState().value[g.id]?.on != false) Text(
         buildAnnotatedString {
             append(if (world.isInbox(g)) "✉️ Anyone can e-mail " else "✉️ Members can e-mail ")
             withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(address) }
@@ -360,7 +361,12 @@ fun ChannelSettingsForm(g: Group, onClose: () -> Unit, askPublicAtOnce: Boolean 
     val wasAccepts = remember(g.id) { world.webPage(g)?.accepts ?: ChannelPosts.ALL }
     var accepts by remember(g.id) { mutableStateOf(wasAccepts) }
     // E-mail: the channel's address through the belfry (SPEC 19.60)
-    val address = if (g.type == ChannelType.CHANNEL) rememberAddressEdit(g) else null
+    val mail = rememberAddressEdit(g)
+    val address = if (g.type == ChannelType.CHANNEL || mail.info?.on != null) mail else null
+    // CH-128: one switch; null = a belfry that can't turn it off (everything about e-mail shows, as before)
+    val wasOn = remember(mail.info?.on) { session.mailAlias.pendingOn(g.id) ?: mail.info?.on }
+    var turned by remember(g.id) { mutableStateOf<Boolean?>(null) }
+    val reachable = turned ?: wasOn
     var saveError by remember { mutableStateOf<String?>(null) }
     val busy = rememberBusy()
     val kind = if (g.isPod) "group" else "channel"
@@ -480,6 +486,16 @@ fun ChannelSettingsForm(g: Group, onClose: () -> Unit, askPublicAtOnce: Boolean 
     Spacer(Modifier.height(14.dp))
     Hint("E-mail")
     Spacer(Modifier.height(6.dp))
+    if (reachable != null) {
+        ActionGroup {
+            SwitchRow(
+                "Reachable by e-mail", reachable, { turned = it }, icon = BelfryIcons.Mail, enabled = !busy.busy && mail.info?.mayTurn == true,
+                sub = "People can write to this $kind by e-mail", modifier = Modifier.testTag("settings-reachable"),
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+    }
+    if (reachable != false) {
     if (address != null) {
         AddressSection(g, address, enabled = !busy.busy)
         Spacer(Modifier.height(10.dp))
@@ -491,6 +507,7 @@ fun ChannelSettingsForm(g: Group, onClose: () -> Unit, askPublicAtOnce: Boolean 
         )
     }
     if (g.type == ChannelType.CHANNEL) MailForwardRow(g.id)
+    }
     if (pin != null) {
         Spacer(Modifier.height(14.dp))
         pin()
@@ -504,7 +521,8 @@ fun ChannelSettingsForm(g: Group, onClose: () -> Unit, askPublicAtOnce: Boolean 
             val a = about.trim()
             saveError = null
             // the address first: a refusal (taken, reserved…) keeps the form open with its words
-            address?.save(session)
+            if (reachable != false) address?.save(session)
+            turned?.let { if (it != wasOn) session.mailAlias.queueOn(g.id, it) }
             if (g.type == ChannelType.CHANNEL) {
                 // public / members only first, then closed (going closed from public writes both)
                 // one web-settings event for who reads it and its type of post

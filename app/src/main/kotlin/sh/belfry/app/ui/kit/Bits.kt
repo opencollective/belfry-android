@@ -154,6 +154,18 @@ fun CountBadge(
     }
 }
 
+/**
+ * The end of a row in a list with times (UI-104): WHEN on the first line, in one column at the right whether or not something is
+ * new, and how many are new BELOW it, never beside it. Give it `Modifier.align(Alignment.Top)`, so the times stand on the names' line.
+ */
+@Composable
+fun TimeAndCount(time: String?, count: Int, modifier: Modifier = Modifier, color: Color = Belfry.colors.badge, onColor: Color = Belfry.colors.onBadge) {
+    Column(modifier.padding(start = 10.dp, top = 3.dp), horizontalAlignment = Alignment.End) {
+        Text(time.orEmpty(), fontSize = 12.sp, lineHeight = 16.sp, color = Belfry.colors.muted, maxLines = 1, softWrap = false)
+        if (count > 0) CountBadge(count, Modifier.padding(top = 3.dp).testTag("row-count"), color = color, onColor = onColor)
+    }
+}
+
 @Composable
 fun Hairline(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(1.dp).background(Belfry.colors.line))

@@ -2,6 +2,7 @@ package sh.belfry.app.ui.cards
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -68,13 +69,20 @@ fun AppGroupContext(groupId: String) {
             .padding(14.dp).testTag("appgroup-context"),
     ) {
         Text(words, fontSize = 15.sp, lineHeight = 20.sp, color = c.text)
-        if (rec != null && rec.link.isNotEmpty()) {
-            Text(
-                sh.belfry.core.model.AppGroupWords.VIEW_EVENT, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.accent,
-                modifier = Modifier.padding(top = 8.dp).clickable(role = androidx.compose.ui.semantics.Role.Button) { nav.go(sh.belfry.app.ui.nav.Routes.event(rec.link)) }
-                    .padding(vertical = 4.dp).testTag("appgroup-event"),
-            )
-        }
+        if (rec != null && rec.link.isNotEmpty()) LinkLine(sh.belfry.core.model.AppGroupWords.VIEW_EVENT, "appgroup-event") { nav.go(sh.belfry.app.ui.nav.Routes.event(rec.link)) }
+    }
+}
+
+/** CH-129: a link of an application's or hosts' group: a line of its own, a › at its end, never two on a line. */
+@Composable
+private fun LinkLine(words: String, tag: String, onClick: () -> Unit) {
+    val c = Belfry.colors
+    androidx.compose.foundation.layout.Row(
+        Modifier.fillMaxWidth().padding(top = 6.dp).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).padding(vertical = 10.dp).testTag(tag),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        Text(words, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.accent, modifier = Modifier.weight(1f))
+        androidx.compose.material3.Icon(sh.belfry.app.ui.kit.BelfryIcons.Chevron, contentDescription = null, tint = c.muted, modifier = Modifier.size(16.dp))
     }
 }
 

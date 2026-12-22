@@ -73,6 +73,19 @@ class TodoMovesTest {
         s.world.value.movedTasks(Demo.GARDEN).first { it.id == t.id }.let { assertEquals(1 to true, it.comments.size to it.done) }
     }
 
+    /** Everybody's stays everybody's in a channel, open for each person (nobody can carry another's mark); on nobody in mine. */
+    @Test fun everybodysMoves() = runBlocking<Unit> {
+        val s = demo()
+        s.send(Actions.addTask(Demo.GARDEN, "Bring a chair"))
+        val id = until("made") { s.world.value.tasks(Demo.GARDEN).firstOrNull { it.title == "Bring a chair" && !it.pending } }.id
+        s.send(Actions.assignEverybody(Demo.GARDEN, id)); s.send(Actions.taskAction(Demo.GARDEN, id, "done"))
+        val t = until("mine is done") { s.world.value.tasks(Demo.GARDEN).firstOrNull { it.id == id && it.everybody && s.me in it.doneBy } }
+        val r = s.todoMoves.move(TodoPlace.Group(Demo.GARDEN), s.world.value.moveWhat(Demo.GARDEN, t), TodoPlace.Group(Demo.KITCHEN))
+        val there = until("everybody's there") { s.world.value.tasks(Demo.KITCHEN).firstOrNull { it.id == r.id && it.everybody } }
+        assertEquals(emptyMap(), there.doneBy)
+        assertEquals(emptyList(), TodoMove.parts(s.world.value.moveWhat(Demo.KITCHEN, there), TodoMove.Place(Demo.KITCHEN, true), TodoMove.Place()) { true }.state)
+    }
+
     @Test fun toMyselfAndToAConversation() = runBlocking<Unit> {
         val s = demo()
         val t = newTask(s, "Call the plumber")

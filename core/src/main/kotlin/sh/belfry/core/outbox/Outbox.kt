@@ -123,7 +123,7 @@ object Outbox {
         if (item.target != Target.API || now - item.createdAt <= SET_MAX_AGE_S) return false
         if (item.path == "/group-meta") return true
         val key = item.callKey ?: return false
-        return key == "username" || key.startsWith("mail-alias:") || key.startsWith("group-role:")
+        return key == "username" || key.startsWith("mail-alias:") || key.startsWith("mail-on:") || key.startsWith("group-role:")
     }
 
     /** The code of a final refusal (`invalid: http 409 taken` → `taken`), else null. */

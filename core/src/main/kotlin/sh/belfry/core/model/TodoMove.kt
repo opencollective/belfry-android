@@ -51,9 +51,9 @@ object TodoMove {
     data class Place(val group: String? = null, val named: Boolean = false, val personal: Boolean = false)
 
     /** What is moved: the to-do's latest version. IMETA: its files' tags as they are. */
-    data class What(val id: String, val title: String, val due: Long?, val description: String?, val imeta: List<Tag>, val assignee: String?, val done: Boolean, val movedFrom: MovedFrom?)
+    data class What(val id: String, val title: String, val due: Long?, val description: String?, val imeta: List<Tag>, val assignee: String?, val done: Boolean, val movedFrom: MovedFrom?, val everybody: Boolean = false)
 
-    /** What carries over after the new 2100: `assign` (WHO), then `done`. */
+    /** What carries over after the new 2100: `assign` (WHO: a key, or [Actions.EVERYBODY]), then `done`. */
     data class Step(val action: String, val who: String? = null)
 
     /** TAGS: the new 2100's, without its place's own (h + t, or p). */
@@ -68,7 +68,9 @@ object TodoMove {
         val about = t.description?.jsTrim()?.sliceUnits(OneShape.MAX_DESCRIPTION).orEmpty()
         val tags = listOfNotNull(t.due?.let { listOf("due", it.toString()) }, about.takeIf { it.isNotEmpty() }?.let { listOf("description", it) }) +
             t.imeta + listOf(listOf("moved-from", was, first))
-        val state = listOfNotNull(t.assignee?.takeIf(mayRead)?.let { Step("assign", it) }, if (t.done) Step("done") else null)
+        // everybody's stays everybody's in a channel or group (the lead, 2026-12-23), open for each: others signed their own marks
+        val who = if (t.everybody) Actions.EVERYBODY.takeIf { to.group != null } else t.assignee?.takeIf(mayRead)
+        val state = listOfNotNull(who?.let { Step("assign", it) }, if (t.done && !t.everybody) Step("done") else null)
         return Parts(first, t.title.jsTrim().sliceUnits(300), tags, state, t.id, if (to.named && to.group != null) "h:" + to.group else "")
     }
 
@@ -131,5 +133,5 @@ fun World.taskOrMoved(groupId: String, id: String): Task? = tasks(groupId).first
 /** What moving channel to-do T sends: its newest version, its files' tags as they are. */
 fun World.moveWhat(groupId: String, t: Task): TodoMove.What {
     val now: Event? = taskCurrent(groupId, t.id)
-    return TodoMove.What(t.id, t.title, t.due, t.description, now?.tags?.filter { it.firstOrNull() == "imeta" }.orEmpty(), t.assignee, t.done, t.movedFrom)
+    return TodoMove.What(t.id, t.title, t.due, t.description, now?.tags?.filter { it.firstOrNull() == "imeta" }.orEmpty(), t.assignee, t.done, t.movedFrom, t.everybody)
 }

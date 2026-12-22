@@ -315,10 +315,7 @@ private fun NotesRow(row: sh.belfry.core.dm.MessagesRow, dms: DmSnapshot, world:
                 Text(if (locked) sh.belfry.core.model.SealedText.LOCKED_HERE else preview, fontSize = 14.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (last != null) {
-            Spacer(Modifier.width(10.dp))
-            Text(ChatFormat.short(world, last.at, now), fontSize = 12.sp, color = c.muted, maxLines = 1)
-        }
+        if (last != null) sh.belfry.app.ui.kit.TimeAndCount(ChatFormat.short(world, last.at, now), 0, Modifier.align(Alignment.Top))
     }
 }
 
@@ -368,13 +365,6 @@ private fun ThreadRow(t: DmThread, dms: DmSnapshot, world: World, now: Long, typ
                 Text(preview, fontSize = 14.sp, color = if (t.unread > 0) c.text else c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Spacer(Modifier.width(10.dp))
-        Column(horizontalAlignment = Alignment.End) {
-            Text(ChatFormat.short(world, t.last.at, now), fontSize = 12.sp, color = c.muted, maxLines = 1)
-            if (t.unread > 0) {
-                Spacer(Modifier.height(4.dp))
-                sh.belfry.app.ui.kit.CountBadge(t.unread, color = c.orange, onColor = c.bg)
-            }
-        }
+        sh.belfry.app.ui.kit.TimeAndCount(ChatFormat.short(world, t.last.at, now), t.unread, Modifier.align(Alignment.Top), color = c.orange, onColor = c.bg)
     }
 }

@@ -13,12 +13,17 @@ import sh.belfry.core.nostr.s
 //   {"channel": id}                → MailAliasInfo (any member)
 //   {"channel": id, "check": "x"}  → AliasCheck (the channel's admins, the live check)
 //   {"channel": id, "alias": "x"|null} → MailAliasInfo (sets / clears it: the belfry's admins, `may_set`)
+//   {"channel": id, "on": true|false}  → MailAliasInfo (CH-128: reachable by e-mail or not, `may_turn`)
 
-/** The channel's address as the belfry answers it. [custom]: set by an admin (else automatic); [maySet]: I may change it. */
-data class MailAliasInfo(val channel: String, val alias: String, val address: String, val custom: Boolean, val maySet: Boolean) {
+/**
+ * The channel's address as the belfry answers it. [custom]: set by an admin (else automatic); [maySet]: I may change it. [on]:
+ * reachable by e-mail (CH-128; null: an older belfry, which can't turn it off); [mayTurn]: I may turn it on or off.
+ */
+data class MailAliasInfo(val channel: String, val alias: String, val address: String, val custom: Boolean, val maySet: Boolean, val on: Boolean? = null, val mayTurn: Boolean = false) {
     fun toJson(): JsonObject = buildJsonObject {
         put("channel", JsonPrimitive(channel)); put("alias", JsonPrimitive(alias)); put("address", JsonPrimitive(address))
         put("custom", JsonPrimitive(custom)); put("may_set", JsonPrimitive(maySet))
+        if (on != null) { put("on", JsonPrimitive(on)); put("may_turn", JsonPrimitive(mayTurn)) }
     }
 }
 
@@ -54,7 +59,7 @@ object MailAlias {
         val channel = body.s("channel") ?: return null
         val address = body.s("address")?.takeIf { it.contains('@') } ?: return null
         val alias = body.s("alias") ?: address.substringBefore('@')
-        return MailAliasInfo(channel, alias, address, body["custom"].bool() ?: false, body["may_set"].bool() ?: false)
+        return MailAliasInfo(channel, alias, address, body["custom"].bool() ?: false, body["may_set"].bool() ?: false, body["on"].bool(), body["may_turn"].bool() ?: false)
     }
 
     fun parseCheck(body: JsonObject?): AliasCheck? {

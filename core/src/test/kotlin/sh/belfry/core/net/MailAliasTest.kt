@@ -23,6 +23,14 @@ class MailAliasTest {
         assertEquals(MailAliasInfo("x", "soup", "soup@b.example", false, false), MailAlias.parseInfo(j("""{"channel":"x","address":"soup@b.example"}""")))
     }
 
+    /** CH-128: `on` and `may_turn`; an older belfry says neither. */
+    @Test fun reachableOrNot() {
+        val i = MailAlias.parseInfo(j("""{"channel":"x","alias":"x","address":"x@b.example","custom":false,"may_set":false,"on":false,"may_turn":true}"""))!!
+        assertEquals(false to true, i.on to i.mayTurn)
+        assertEquals(i, MailAlias.parseInfo(i.toJson()))
+        assertNull(MailAlias.parseInfo(j("""{"channel":"x","address":"x@b.example"}"""))!!.on)
+    }
+
     @Test fun check() {
         assertEquals(AliasCheck(AliasState.AVAILABLE, "soup"), MailAlias.parseCheck(j("""{"state":"available","alias":"soup"}""")))
         assertEquals(AliasState.TAKEN, MailAlias.parseCheck(j("""{"state":"taken","alias":"x"}"""))!!.state)

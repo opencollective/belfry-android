@@ -39,6 +39,7 @@ import sh.belfry.app.ui.kit.CountBadge
 import sh.belfry.app.ui.kit.EmptyState
 import sh.belfry.app.ui.kit.IconAction
 import sh.belfry.app.ui.kit.PodIcon
+import sh.belfry.app.ui.kit.TimeAndCount
 import sh.belfry.app.ui.kit.TopBar
 import sh.belfry.app.ui.nav.LocalNav
 import sh.belfry.app.ui.nav.LocalSession
@@ -104,7 +105,7 @@ fun GroupsPlace(onMenu: (() -> Unit)? = null, menuBadge: Int = 0) {
                     PlaceCard {
                         list.forEachIndexed { i, g ->
                             if (i > 0) RowDivider()
-                            GroupRow(world, g, Unread.channel(world, read, g.id, now)) { if (sh.belfry.core.model.AppGroups.isAppGroup(g.id)) nav.openChannel(g.id) else nav.go(Routes.pod(g.id)) }
+                            GroupRow(world, g, Unread.channel(world, read, g.id, now), now) { if (sh.belfry.core.model.AppGroups.isAppGroup(g.id)) nav.openChannel(g.id) else nav.go(Routes.pod(g.id)) }
                         }
                     }
                     Spacer(Modifier.height(24.dp))
@@ -116,7 +117,7 @@ fun GroupsPlace(onMenu: (() -> Unit)? = null, menuBadge: Int = 0) {
 }
 
 @Composable
-private fun GroupRow(world: World, g: Group, unread: Int, onClick: () -> Unit) {
+private fun GroupRow(world: World, g: Group, unread: Int, now: Long, onClick: () -> Unit) {
     val c = Belfry.colors
     val mine = world.me in g.members || world.me in g.admins
     val n = g.members.size
@@ -129,15 +130,21 @@ private fun GroupRow(world: World, g: Group, unread: Int, onClick: () -> Unit) {
         g.closed -> "by application"
         else -> "open to join"
     }
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    // home/groups-chips-apps: the last message and when, for a group I read
+    val last = if (mine) remember(world, g.id) { world.messages(g.id).lastOrNull() } else null
+    val said = last?.let { m ->
+        val words = world.activitySnippet(m)
+        if (words.isEmpty()) null else (if (m.pubkey == world.me) "You" else sh.belfry.core.typing.Typing.firstName(world.displayName(m.pubkey))) + ": " + words
+    }
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp).testTag("group-row-" + g.id), verticalAlignment = Alignment.CenterVertically) {
         PodIcon(n, size = 40.dp)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             if (sh.belfry.app.ui.kit.rememberNameLoading(g.named)) sh.belfry.app.ui.kit.NameSkeleton(Modifier.padding(vertical = 3.dp))
             else Text(g.name, fontSize = 16.sp, fontWeight = if (unread > 0) FontWeight.Bold else FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (said != null) Text(said, fontSize = 14.sp, color = if (unread > 0) c.text else c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(listOfNotNull("$n ${if (n == 1) "member" else "members"}", state).joinToString(" · "), fontSize = 14.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (unread > 0) { CountBadge(unread, color = c.surface2, onColor = c.muted); Spacer(Modifier.width(4.dp)) }
-        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = c.faint)
+        TimeAndCount(last?.let { sh.belfry.app.ui.chat.ChatFormat.short(world, it.at, now) }, unread, Modifier.align(Alignment.Top), color = c.surface2, onColor = c.text)
     }
 }

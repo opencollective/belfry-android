@@ -157,7 +157,7 @@ class ConvTodosTest : DemoShots() {
         compose.waitUntil(10_000) { settle(); dms().convTodos[conv]!!.single { it.id == t.id }.comments.any { it.media.size == 1 && !it.pending } }
         compose.setContent { BelfryTheme { InDemo { ConvTodoScreen(conv, t.id) } } }
         compose.onNodeWithTag("conv-todo-media").assertExists()
-        compose.onNodeWithTag("conv-todo-comment-files").assertExists()
+        compose.onNodeWithTag("conv-todo-comment").assertExists()
     }
 
     /** UI-72: with files, it shows at once from the outbox (its file from this device); Discard drops it and its file. */
@@ -190,6 +190,6 @@ class ConvTodosTest : DemoShots() {
         compose.waitForIdle()
         assertTrue("still shown: " + compose.onRoot(useUnmergedTree = true).printToString(),
             compose.onAllNodesWithTag("conv-todo-media", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
-        compose.onNodeWithTag("conv-todo-comment-files").assertExists() // the sent one: the comment box is back
+        compose.onNodeWithTag("conv-todo-comment").assertExists() // the sent one: the comment box is back
     }
 }

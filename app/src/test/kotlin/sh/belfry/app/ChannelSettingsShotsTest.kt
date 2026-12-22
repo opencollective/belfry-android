@@ -67,6 +67,16 @@ class ChannelSettingsShotsTest : DemoShots() {
         }) { ChannelPlaceScreen(Demo.GARDEN, ChannelPlaceKey.SETTINGS) }
     }
 
+    /** channels/settings-email-off: the switch off, nothing else about e-mail. */
+    @Test fun notReachable() {
+        demoShot("settings-email-off", act = {
+            compose.onNodeWithTag("settings-reachable").performScrollTo().performClick()
+            compose.waitForIdle()
+        }) { ChannelPlaceScreen(Demo.GARDEN, ChannelPlaceKey.SETTINGS) }
+        compose.onNodeWithTag("settings-address").assertDoesNotExist()
+        compose.onNodeWithTag("settings-forward").assertDoesNotExist()
+    }
+
     /** channels/settings-townsquare: the pin is one plain line. */
     @Test fun townsquareSettings() {
         demoShot("settings-townsquare", act = {
