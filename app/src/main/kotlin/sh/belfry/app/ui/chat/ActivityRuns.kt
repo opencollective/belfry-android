@@ -217,7 +217,7 @@ private fun RunLine(groupId: String, l: ActivityPreview, lines: ActivityLinesSta
     val c = Belfry.colors
     val world = LocalWorld.current
     val nav = LocalNav.current
-    val task = if (l.kind == PreviewKind.TODO) world.tasks(groupId).firstOrNull { it.id == l.ref }?.forMe(world.me) else null
+    val task = if (l.kind == PreviewKind.TODO) world.taskOrMoved(groupId, l.ref)?.forMe(world.me) else null
     Column(Modifier.fillMaxWidth().testTag("run-item")) {
         Row(
             Modifier.fillMaxWidth()

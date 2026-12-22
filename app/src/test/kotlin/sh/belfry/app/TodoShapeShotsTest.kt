@@ -25,7 +25,9 @@ class TodoShapeShotsTest : DemoShots() {
     @Test fun folded() {
         demoShot("todo-folded") { TodoScreen(Demo.KITCHEN, cable.id) }
         compose.onNodeWithTag("todo-folded").assertExists()
-        compose.onNodeWithTag("todo-due", useUnmergedTree = true).assertExists()
+        // CH-130: when it is due is in the top bar only
+        compose.onNodeWithTag("todo-bar-after", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("todo-due", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag("todo-line-due").assertExists()
         compose.onNodeWithTag("todo-edit-row").assertDoesNotExist()
     }
@@ -47,7 +49,7 @@ class TodoShapeShotsTest : DemoShots() {
         compose.onNodeWithTag("todo-done-day", useUnmergedTree = true).assertExists()
     }
 
-    /** Edited by two people, files on it: the counts in the top bar, the changes in the feed. */
+    /** Edited by two people, files on it: the changes in the feed. */
     @Test fun edited() {
         started()
         val img = listOf("imeta", "url https://files.example.org/9f2c.jpg", "m image/jpeg", "alt gate.jpg")
@@ -62,7 +64,7 @@ class TodoShapeShotsTest : DemoShots() {
         runBlocking { session.send(Actions.editTask(made, made, "Fix the garden gate", null, "The left hinge is loose.")) }
         until { task0(t.id).title == "Fix the garden gate" }
         demoShot("todo-edited") { TodoScreen(Demo.KITCHEN, t.id) }
-        compose.onNodeWithTag("todo-bar-attached", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("todo-media").assertExists()
     }
     /** Before anything is on screen: no Compose clock to wait with. */
     private fun until(ok: () -> Boolean) { repeat(400) { settle(); if (ok()) return; Thread.sleep(25) }; error("timed out") }

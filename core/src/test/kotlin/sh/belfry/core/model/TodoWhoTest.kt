@@ -38,6 +38,10 @@ class TodoWhoTest {
         assertEquals("in Garden crew", TodoWho.inPlace("Garden crew"))
         assertEquals("Nobody yet · in #garden", TodoWho.barLine(TodoWho.NOBODY_YET, "#garden"))
         assertEquals("You · up next", TodoWho.barLine("You · up next", null))
+        // CH-130: who, then when it is due, then where
+        assertEquals("due Fri 25 Dec · in #garden", TodoWho.after("Fri 25 Dec", false, "in #garden"))
+        assertEquals("in #garden", TodoWho.after(null, false, "in #garden"))
+        assertEquals("done · with Lina", TodoWho.after("Fri 25 Dec", true, "with Lina"))
         assertEquals("Everybody · 2 of 4 done", TodoEverybody.line(setOf("a", "b"), 4))
         assertEquals("Everybody · 2 done", TodoEverybody.line(setOf("a", "b")))
         assertEquals(listOf(Choice.TO_ME, Choice.GIVE), TodoWho.menu(null, me, false, false), "nobody")

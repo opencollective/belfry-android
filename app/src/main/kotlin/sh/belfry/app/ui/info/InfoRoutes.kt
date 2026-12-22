@@ -26,6 +26,7 @@ fun NavGraphBuilder.infoRoutes() {
     }
     composable(Routes.CHANNEL_PLACE) { entry -> ChannelPlaceScreen(entry.arg("id"), entry.arg("key")) }
     composable(Routes.TODO) { entry -> TodoScreen(entry.arg("id"), entry.arg("task")) }
+    composable(Routes.TODO_MOVE) { entry -> sh.belfry.app.ui.people.TodoMoveScreen(entry.arg("id"), entry.arg("task")) }
     composable(Routes.TODO_GIVE) { entry -> sh.belfry.app.ui.people.TodoGiveScreen(entry.arg("id"), entry.arg("task")) }
     composable(Routes.INVITE) { entry -> InviteScreen(entry.arg("id")) }
     composable(Routes.TOPICS) { entry -> TopicsScreen(entry.arg("id")) }

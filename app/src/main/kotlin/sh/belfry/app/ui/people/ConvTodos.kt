@@ -81,6 +81,7 @@ import sh.belfry.core.model.ConvTodoRing
 import sh.belfry.core.model.ConvTodoText
 import sh.belfry.core.model.World
 import sh.belfry.core.model.isAgent
+import sh.belfry.core.model.movePlaceName
 import sh.belfry.core.typing.Typing
 
 /*
@@ -455,7 +456,7 @@ fun ConvTodoScreen(conv: String, id: String) {
     val people = sh.belfry.core.model.ConvTodos.people(conv, world.me).orEmpty()
     val session = LocalSession.current
     // a pending to-do (its outbox item's local id) is replaced once sent: the screen follows it
-    val t = dms.convTodos[conv].orEmpty().let { all -> all.firstOrNull { it.id == id } ?: session.sentAs(id)?.let { real -> all.firstOrNull { it.id == real } } }
+    val t = dms.convTodo(conv, id) ?: session.sentAs(id)?.let { dms.convTodo(conv, it) }
     if (t == null) { Page(ConvTodoText.TODO_TITLE) { Hint(ConvTodoText.GONE) }; return }
     // CH-116: "To-do: <title>" and who · how far, every action in ⋯
     Column(Modifier.fillMaxSize().background(Belfry.colors.bg).imePadding()) {
@@ -470,7 +471,7 @@ fun ConvTodoScreen(conv: String, id: String) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp)) {
             ConvTodoBody(conv, t, world.agentsOnly(people), onDeleted = { nav.back() }, onAdd = addFiles)
         }
-        if (!t.pending) ConvTodoComposer(conv, t, files) else Spacer(Modifier.navigationBarsPadding())
+        if (t.moved != null) MovedFoot() else if (!t.pending) ConvTodoComposer(conv, t, files) else Spacer(Modifier.navigationBarsPadding())
     }
 }
 
@@ -484,7 +485,7 @@ private fun ConvTodoBar(conv: String, t: ConvTodo, onDeleted: () -> Unit) {
     val who = t.assignee
     val working = t.onItSince != null
     // a to-do still in the outbox takes no action yet (its files are on their way)
-    val menu = if (t.pending) emptyList() else sh.belfry.core.model.TodoWho.menu(who, world.me, working, t.done)
+    val menu = if (t.pending || t.moved != null) emptyList() else sh.belfry.core.model.TodoWho.menu(who, world.me, working, t.done)
     val items = todoMenuItems(menu, "conv-who-", give = { nav.go(sh.belfry.app.ui.nav.Routes.convTodoGive(conv, t.id)) }) { ch ->
         when (ch) {
             sh.belfry.core.model.TodoWho.Choice.TO_ME -> session.assignConvTodo(conv, t.id, world.me)
@@ -494,13 +495,13 @@ private fun ConvTodoBar(conv: String, t: ConvTodo, onDeleted: () -> Unit) {
             sh.belfry.core.model.TodoWho.Choice.REOPEN -> session.setConvTodoDone(conv, t.id, false)
             else -> session.assignConvTodo(conv, t.id, null, from = who ?: world.me)
         }
-    } + listOfNotNull(if (t.pending || t.author != world.me) null else TodoMenuItem(
+    } + (if (t.pending) emptyList() else todoPlaceItems("conv-todo-", if (t.moved != null) null else sh.belfry.app.ui.nav.Routes.convTodoMove(conv, t.id), session.community.convTodoLink(conv, t.id))) + listOfNotNull(if (t.pending || t.moved != null || t.author != world.me) null else TodoMenuItem(
         ConvTodoText.DELETE, BelfryIcons.Trash, "conv-todo-delete", danger = true,
         work = { session.deleteConvTodo(conv, t.id); onDeleted() },
     ))
     TodoTopBar(
-        t.title, sh.belfry.core.model.TodoWho.whoLine(who, world.me, working, t.done) { world.displayName(it) }, t.whoPending,
-        remember(t) { sh.belfry.core.model.TodoFiles.counts((t.media + t.comments.flatMap { it.media }).distinctBy { it.url }) }, items,
+        t.title, sh.belfry.core.model.TodoWho.title(who, world.me) { world.displayName(it) },
+        sh.belfry.core.model.TodoWho.after(t.due?.let { sh.belfry.core.model.TodoShape.dayLabel(it, world.ctx.zone, session.now()) }, t.done, convPlace(conv)), t.whoPending, items,
         onBack = { nav.back() }, tag = "conv-todo-bar", menuTag = "conv-todo-overflow",
         onFailed = { android.widget.Toast.makeText(context, it.message ?: sh.belfry.core.model.TodoAssign.FAILED, android.widget.Toast.LENGTH_SHORT).show() },
     )
@@ -544,7 +545,7 @@ private fun ConvTodoBody(conv: String, t: ConvTodo, agent: Boolean, onDeleted: (
             // the ring is the tick: tap to mark it done, or to reopen it (no big buttons, CH-113)
             Box(
                 Modifier.clip(androidx.compose.foundation.shape.CircleShape)
-                    .clickable(enabled = !doneBusy.busy, role = Role.Checkbox, onClickLabel = if (t.done) ConvTodoText.REOPEN else ConvTodoText.MARK_DONE) {
+                    .clickable(enabled = !doneBusy.busy && t.moved == null, role = Role.Checkbox, onClickLabel = if (t.done) ConvTodoText.REOPEN else ConvTodoText.MARK_DONE) {
                         error = null
                         doneBusy.run({ error = it.message }) { session.setConvTodoDone(conv, t.id, !t.done) }
                     }
@@ -554,14 +555,27 @@ private fun ConvTodoBody(conv: String, t: ConvTodo, agent: Boolean, onDeleted: (
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f).padding(top = 7.dp)) {
                 Text(t.title, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, color = c.text)
-                t.due?.takeIf { !t.done }?.let { Text("Due " + sh.belfry.core.model.TodoShape.dueLabel(it, world.ctx.zone, session.now()), fontSize = 14.sp, color = c.muted, modifier = Modifier.padding(top = 2.dp)) }
             }
         }
+        MovedBar(t.id, t.moved, rememberMoving(t.id))
+        t.description?.let { sh.belfry.app.ui.kit.MarkdownText(it, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("conv-todo-description"), fontSize = 15.sp) }
         // CH-111: the to-do's own pictures, "Add" at the end of their row, then its other files
-        if (t.media.isNotEmpty()) Column(Modifier.fillMaxWidth().testTag("conv-todo-media")) { MediaWithAdd(t.media, chat, tag = "conv-todo-add-files", onAdd = onAdd) }
+        if (t.moved != null) { if (t.media.isNotEmpty()) Column(Modifier.fillMaxWidth().testTag("conv-todo-media")) { sh.belfry.app.ui.chat.MediaList(t.media, chat) } }
+        else if (t.media.isNotEmpty()) Column(Modifier.fillMaxWidth().testTag("conv-todo-media")) { MediaWithAdd(t.media, chat, tag = "conv-todo-add-files", onAdd = onAdd) }
         else AddToTodoRow(false, tag = "conv-todo-add-files", onAdd = onAdd)
+        // CH-130: mine, my next step is a button here too, not only in ⋯
+        if (t.moved == null && !t.done && t.assignee == world.me) TodoSteps(t.onItSince != null, onFailed = { error = it.message }) { ch ->
+            when (ch) {
+                sh.belfry.core.model.TodoWho.Choice.START -> session.setConvTodoWorking(conv, t.id, true)
+                sh.belfry.core.model.TodoWho.Choice.STOP -> session.setConvTodoWorking(conv, t.id, false)
+                else -> session.setConvTodoDone(conv, t.id, true)
+            }
+        }
         error?.let { Text(it, color = c.danger, fontSize = 13.sp) }
-        val feed = remember(t, world) { sh.belfry.core.model.ConvTodoFeed.of(t, world.me) { world.displayName(it) } }
+        val now = session.now()
+        val feed = remember(t, world, now / 3600) {
+            sh.belfry.core.model.ConvTodoFeed.of(t, world.me, { world.displayName(it) }, { world.movePlaceName(it) }) { sh.belfry.core.model.TodoShape.changes(it.was, it.now, world.ctx.zone, now) }
+        }
         var lastDay: java.time.LocalDate? = null
         Column(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("conv-todo-feed")) {
             for (item in feed) {
@@ -585,7 +599,7 @@ private fun ConvTodoBody(conv: String, t: ConvTodo, agent: Boolean, onDeleted: (
 private fun ConvStepLine(s: sh.belfry.core.model.ConvTodoFeed.Step) {
     val c = Belfry.colors
     val world = LocalWorld.current
-    val icon = when (s.what) { "done" -> BelfryIcons.Check; "undone" -> BelfryIcons.Retry; "made" -> BelfryIcons.Plus; else -> BelfryIcons.User }
+    val icon = when (s.what) { "done" -> BelfryIcons.Check; "undone" -> BelfryIcons.Retry; "made", "moved-here" -> BelfryIcons.Plus; "due" -> BelfryIcons.Calendar; "title", "description" -> BelfryIcons.Edit; "files" -> BelfryIcons.Image; else -> BelfryIcons.User }
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).semantics(mergeDescendants = true) {}.testTag("conv-todo-step-" + s.what), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = c.muted, modifier = Modifier.size(15.dp))
         Spacer(Modifier.width(8.dp))

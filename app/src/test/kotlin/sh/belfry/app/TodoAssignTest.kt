@@ -53,7 +53,8 @@ class TodoAssignTest : DemoShots() {
         shows(TodoWho.topTitle(compost.title))
         // Xavier, 2026-12-22: who and where are the top bar's second line; the tick is the only disc
         compose.onNodeWithTag("todo-bar-sub", useUnmergedTree = true).assertExists()
-        shows(TodoWho.barLine(TodoWho.NOBODY_YET, "#" + world.group(Demo.GARDEN)!!.name))
+        shows(TodoWho.NOBODY_YET)
+        shows("in #" + world.group(Demo.GARDEN)!!.name, substring = true)
         choose()
         compose.onNodeWithTag("todo-who-to_me").assertExists()
         assertTrue(gone("todo-who-done"))

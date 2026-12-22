@@ -14,6 +14,9 @@ object TodoWho {
     const val UP_NEXT = "Up next"
     const val DONE = "Done"
     const val CHOOSE = "Choose who is on it"
+    /** CH-130: my next steps, as buttons on the screen. */
+    const val START = "Start"
+    const val PAUSE = "Pause"
 
     enum class Choice(val label: String, val tag: String) {
         TO_ME("Assign to me", "to_me"),
@@ -53,6 +56,13 @@ object TodoWho {
 
     /** The top bar's second line (Xavier, 2026-12-22): who · how far (WHO, a [whoLine]), then where: "Nobody yet · in #garden". */
     fun barLine(who: String, place: String?): String = listOfNotNull(who, inPlace(place)).joinToString(" · ")
+
+    /**
+     * CH-130, what follows who in the top bar's second line: "due Fri 25 Dec · in #garden", "done · in #garden". DUE: its day in
+     * words; WHERE: "in #garden", "with Lina".
+     */
+    fun after(due: String?, done: Boolean, where: String?): String =
+        listOfNotNull(if (done) "done" else due?.let { "due $it" }, where).joinToString(" · ")
 
     /** CH-116 before the board moved it: who · how far (· where): "Lena · Up next", "Nobody yet · Open". */
     fun topSub(who: String?, me: String, working: Boolean, done: Boolean, place: String?, name: (String) -> String): String =

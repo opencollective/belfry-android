@@ -216,7 +216,7 @@ private fun TodoPreviewCard(groupId: String, taskId: String, fallback: String) {
     val session = LocalSession.current
     val nav = LocalNav.current
     // CH-118: everybody's is ticked as I did it
-    val t = world.tasks(groupId).firstOrNull { it.id == taskId }?.forMe(world.me) ?: return GoneLine("“$fallback” was deleted")
+    val t = world.taskOrMoved(groupId, taskId)?.forMe(world.me) ?: return GoneLine("“$fallback” was deleted")
     val due = world.taskDue(groupId, taskId)
     val busy = rememberBusy()
     PreviewFrame({ nav.go(Routes.todo(groupId, taskId)) }, "preview-todo") {

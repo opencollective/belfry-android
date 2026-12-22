@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -63,13 +64,13 @@ fun todoMenuItems(choices: List<TodoWho.Choice>, prefix: String, give: () -> Uni
     }
 
 /**
- * An open to-do's top bar (CH-116; Xavier 2026-12-22): ‹, "To-do: <beginning of the title>" over SUB (who · how far · where; no
- * face: the tick is the only disc on the screen) and what is ATTACHED (🖼 2 · 📄 1 PDF), ⋯ on the right with every action. SUB is
- * dimmed while a change of who is on its way (CH-115). Tags `<tag>-sub` / `<tag>-sub-pending` / `<tag>-attached`.
+ * An open to-do's top bar (CH-116, CH-130): ‹, "To-do: <beginning of the title>" over WHO · AFTER (when it is due · where it is; no
+ * face: the tick is the only disc on the screen), ⋯ on the right with every action. Short of room, the title is cut, then WHO,
+ * last AFTER. WHO is dimmed while a change of who is on its way (CH-115). Tags `<tag>-sub` / `<tag>-sub-pending` / `<tag>-after`.
  */
 @Composable
 fun TodoTopBar(
-    title: String, sub: String, pending: Boolean, attached: sh.belfry.core.model.TodoFiles.Counts, items: List<TodoMenuItem>, onBack: () -> Unit,
+    title: String, who: String, after: String, pending: Boolean, items: List<TodoMenuItem>, onBack: () -> Unit,
     tag: String, menuTag: String, onFailed: (Throwable) -> Unit,
 ) {
     val c = Belfry.colors
@@ -87,14 +88,12 @@ fun TodoTopBar(
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    sub, fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    who, fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                         .then(if (pending) Modifier.alpha(0.45f).semantics { stateDescription = "Sending" }.testTag("$tag-sub-pending") else Modifier.testTag("$tag-sub")),
                 )
-                if (!attached.none) Row(Modifier.padding(start = 8.dp).testTag("$tag-attached"), verticalAlignment = Alignment.CenterVertically) {
-                    if (attached.pictures > 0) Attached(BelfryIcons.Image, "${attached.pictures}", if (attached.pictures == 1) "1 picture" else "${attached.pictures} pictures")
-                    attached.fileText?.let { Attached(sh.belfry.app.ui.kit.MoreIcons.File, it, "$it attached") }
-                }
+                // at most two thirds of the line, so a long place never pushes the name out
+                if (after.isNotEmpty()) Text(" · $after", fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 230.dp).testTag("$tag-after"))
             }
         }
         if (items.isNotEmpty()) Box {
@@ -114,14 +113,5 @@ fun TodoTopBar(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun Attached(icon: ImageVector, text: String, spoken: String) {
-    val c = Belfry.colors
-    Row(Modifier.padding(end = 6.dp).clearAndSetSemantics { contentDescription = spoken }, verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = c.muted, modifier = Modifier.size(14.dp))
-        Text(text, fontSize = 13.sp, color = c.muted, maxLines = 1, modifier = Modifier.padding(start = 3.dp))
     }
 }

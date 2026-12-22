@@ -1,11 +1,13 @@
 package sh.belfry.core.engine
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -74,7 +76,8 @@ class TodoMoves internal constructor(private val host: Host) {
 
     /** Moves T from FROM to TO. Throws [ActionException] with words for the person. */
     suspend fun move(from: TodoPlace, t: TodoMove.What, to: TodoPlace): MovedTo {
-        val r = lock.withLock { start(from, t, to) }
+        // not cut short when the screen goes: what is queued must also be kept here
+        val r = withContext(NonCancellable) { lock.withLock { start(from, t, to) } }
         if (r.id != null || to !is TodoPlace.Group) return r
         finish()
         // it opens there once its new copy is out (seconds); else the old place says it is moving

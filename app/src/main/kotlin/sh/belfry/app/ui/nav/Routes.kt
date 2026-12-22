@@ -63,6 +63,11 @@ object Routes {
     const val TODO = "todo/{id}/{task}"
     fun todo(channel: String, taskId: String) = "todo/${enc(channel)}/${enc(taskId)}"
     /** CH-112's Other…: Give to, everyone (todo-column/swipe-other-android). */
+    /** CH-109: Move to, a channel's to-do and a conversation's. */
+    const val TODO_MOVE = "todo-move/{id}/{task}"
+    fun todoMove(channel: String, taskId: String) = "todo-move/${enc(channel)}/${enc(taskId)}"
+    const val CONV_TODO_MOVE = "conv-todo-move/{conv}/{id}"
+    fun convTodoMove(conv: String, id: String) = "conv-todo-move/${enc(conv)}/${enc(id)}"
     const val TODO_GIVE = "todo-give/{id}/{task}"
     fun todoGive(channel: String, taskId: String) = "todo-give/${enc(channel)}/${enc(taskId)}"
     /** Invite to a channel. To the belfry itself (the ＋ of Members) it is a sheet, not a route: `InviteToCommunitySheet`. */

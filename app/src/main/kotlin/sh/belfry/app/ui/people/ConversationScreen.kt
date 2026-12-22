@@ -182,9 +182,11 @@ fun ConversationScreen(conv: String) {
     var todosOpen by remember(conv) { mutableStateOf(false) }
     var newTodoOpen by remember(conv) { mutableStateOf(false) }
     var newTodoFor by remember(conv) { mutableStateOf<String?>(null) }
-    val todoLines = remember(convTodos) {
-        val byId = convTodos.associateBy { it.id }
-        sh.belfry.core.model.ConvTodoText.feed(convTodos).mapNotNull { l -> byId[l.todo]?.let { ConvTodoFeed(l, it) } }
+    // CH-109: one moved away keeps the lines it made here (and opens, read-only)
+    val lineTodos = remember(dms, conv, convTodos) { if (todoPeople == null) emptyList() else convTodos + dms.movedTodos[conv].orEmpty() }
+    val todoLines = remember(lineTodos) {
+        val byId = lineTodos.associateBy { it.id }
+        sh.belfry.core.model.ConvTodoText.feed(lineTodos).mapNotNull { l -> byId[l.todo]?.let { ConvTodoFeed(l, it) } }
     }
     val rows: List<Any> = remember(inline, seal, until, firstEnc, format3, v1Shared, todos, todoLines) {
         val bubbles = DmGroups.collapse(inline.filter { it.at < until })
