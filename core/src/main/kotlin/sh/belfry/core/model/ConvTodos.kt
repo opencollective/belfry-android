@@ -229,7 +229,8 @@ object ConvTodoText {
     fun ring(t: ConvTodo): ConvTodoRing = when {
         t.done -> ConvTodoRing.DONE
         t.onItSince != null -> ConvTodoRing.ON_IT
-        t.assignee != null -> ConvTodoRing.UP_NEXT
+        // everybody's waits for each of them; Open is only nobody's (CH-126, the lead 2026-12-22)
+        t.assignee != null || t.everybody -> ConvTodoRing.UP_NEXT
         else -> ConvTodoRing.OPEN
     }
 
@@ -278,12 +279,17 @@ object ConvTodoText {
     /** The key of Nobody's face in a filter. */
     const val NOBODY_KEY = ""
 
+    /** Who has T by name, or had it (a claim, an assign): their face stays when it goes to everybody (CH-126). */
+    fun named(t: ConvTodo): List<String> = listOfNotNull(t.assignee) + t.history.mapNotNull {
+        when (it.what) { "claim" -> it.who; "assign" -> it.to; else -> null }
+    }
+
     fun faces(shown: List<ConvTodo>, people: List<String>, me: String): List<Face> {
         // an everybody's `done` is mine only: on someone else's face it is there until they did it, so always open
         fun done(t: ConvTodo, k: String) = t.done && (k == me || !t.everybody)
         fun face(k: String) = shown.filter { it.assignee == k || (it.everybody && (k == me || k !in it.doneBy)) }
             .let { l -> l.count { done(it, k) }.let { d -> Face(k, Progress(d, l.size), l.size - d) } }
-        val others = (people + shown.mapNotNull { it.assignee }).distinct().filter { it != me }.map(::face)
+        val others = (people + shown.flatMap(::named)).distinct().filter { it != me }.map(::face)
             .sortedWith(compareByDescending<Face> { it.open }.thenByDescending { it.progress.all })
         val nobody = shown.count { !it.done && it.assignee == null && !it.everybody }
         return listOf(Face(null, Progress(0, nobody), nobody), face(me)) + others

@@ -495,11 +495,8 @@ minSdk 26, JDK 17.
   `Task.due` / `doneAt` read in `World.readTasks`. App: `ui/info/TodoScreen.kt` (`TodoLevel` tiny / mid / full,
   `DueSheet` with Material pickers). Screenshots `TodoShapeShotsTest`.
 - To-do assigning (IOS-31; To-dos canvas v6 todos/todo-screen-iphone*, list-swipe-iphone*; wire format SPEC 19.39 / 19.40
-  unchanged): every word and rule in `core/model/TodoAssign.kt` (`TodoAssign.buttons`, `swipe` thresholds, `todoOnItLine`,
-  `todoPeople`, `todoPersonLine`). `TodoScreen`: `WhoIsOnIt` under the header (every level), ⋯ `TodoOverflow` = Unassign / Delete,
-  the description through `MarkdownText`; `AssignSheet` = the people list (Me first, search, a tap locks it: "Assigning…").
-  `TodoListRow` is a `SwipeToDismissBox` that never dismisses: right a little = me, past 60 % = the people list, nothing to the
-  left; the same two as accessibility actions. "Claim" is no longer a word on to-dos. Tests `TodoAssignTest` (core and app),
+  unchanged): words and rules in `core/model/TodoAssign.kt` (`TodoAssign.buttons`, `todoOnItLine`, `todoPeople`). `TodoScreen`: `WhoIsOnIt` under the header (every level), ⋯ `TodoOverflow` = Unassign / Delete,
+  the description through `MarkdownText`. A row's swipe: `TodoSwipeRow` (CH-112). "Claim" is no longer a word on to-dos. Tests `TodoAssignTest` (core and app),
   pictures `TodoAssignShotsTest`.
 - A done to-do (CH-87; To-dos canvas todos/done-android): `TodoScreen` shows `DoneCard` (who marked it done, "Did it on Friday,
   Nov 27") where `WhoIsOnIt` stands, no assign buttons, no Unassign (⋯ = Reopen / Delete), no due date; it opens Full: What we need,
@@ -956,7 +953,9 @@ minSdk 26, JDK 17.
     Its face is `EverybodyFace`, never Nobody's dashed one. Every place that shows who has a to-do handles `Task.everybody` and ticks
     by `forMe` (rows, faces, the card in the feed, activity runs, `personTodos`): a new one must too.
   - CH-126 (Xavier, 2026-12-22): in one person's list (a face picked, To-dos, a profile) the ones given by name come first, then
-    everybody's, inside each section: `ConvTodoText.sections(list, who)`, `World.myTodos` / `myDoneToday` / `personTodos`.
+    everybody's, inside each section: `ConvTodoText.sections(list, who)`, `World.myTodos` / `myDoneToday` / `personTodos`. An open
+    everybody's is Up next (`ring`), Open is only nobody's. A face stays for whoever has or had a to-do shown by name (`named`).
+  - One swipe for every to-do row (UI-84): `TodoSwipeRow` with `channelTodoSwipe`, `TodoListRow` (my To-dos) too; `AssignSheet` is gone.
 - Evening round of 21 Dec (server main 70a3176c, channels.md / events.md / ui-rules.md; canvas boards win on layout):
   - CH-121: every face in a thread opens the profile (`MessageRow` did; to-do comments, conversation to-do comments, request replies too).
   - UI-98: a bare address shows `Links.short` (no scheme, no www., one line, "…" at 34); opening and copying use the full one;

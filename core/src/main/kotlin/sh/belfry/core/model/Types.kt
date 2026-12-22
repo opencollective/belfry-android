@@ -474,6 +474,8 @@ data class TaskStep(
     /** The event that said it (its 2100 or 2101): what a reaction to its activity line points at (CH-86). */
     val id: String = "",
     val kind: Int = 0,
+    /** An `assign` / `unassign` that names a person: them (null: everybody's, or no one named). */
+    val to: String? = null,
 )
 
 /** A to-do's status steps by one person at about the same time, as one line in its thread. */

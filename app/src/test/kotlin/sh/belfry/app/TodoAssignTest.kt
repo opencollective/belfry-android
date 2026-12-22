@@ -2,16 +2,11 @@ package sh.belfry.app
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import kotlinx.coroutines.runBlocking
@@ -19,20 +14,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import sh.belfry.app.ui.info.AssignSheet
 import sh.belfry.app.ui.info.TasksTab
 import sh.belfry.app.ui.info.TodoScreen
 import sh.belfry.app.ui.theme.BelfryTheme
 import sh.belfry.core.engine.Demo
 import sh.belfry.core.model.Actions
 import sh.belfry.core.model.Task
-import sh.belfry.core.model.TodoAssign
 import sh.belfry.core.model.TodoWho
 
 /**
- * Giving a to-do to someone (IOS-31; To-dos canvas v6: todos/todo-screen-iphone, -assigned,
- * list-swipe-iphone*): Who is on it at the top, its buttons, ⋯ Unassign / Delete, the people list,
- * the list's swipe to the right. The wire format is SPEC 19.39 / 19.40 (core TodoAssignTest).
+ * Giving a to-do to someone: who is on it at the top, ⋯ with every action, the list's swipe to the right (CH-112). The wire format is SPEC 19.39 / 19.40 (core TodoAssignTest).
  */
 class TodoAssignTest : DemoShots() {
     private fun task(group: String, title: String): Task = world.tasks(group).first { it.title == title }
@@ -135,31 +126,6 @@ class TodoAssignTest : DemoShots() {
         assertEquals(sh.belfry.app.ui.nav.Routes.todoGive(Demo.GARDEN, t.id), nav.went.last())
     }
 
-    /** Reassign… opens the people list: Me first; it narrows as I type; nobody by that name says so. */
-    @Test fun thePeopleList() {
-        val t = door
-        compose.setContent { BelfryTheme { InDemo { AssignSheet(Demo.GARDEN, t, onDone = {}) } } }
-        waitForTag("todo-assign-sheet")
-        shows(TodoAssign.search(world.group(Demo.GARDEN)?.name))
-        compose.onNodeWithTag("todo-assign-" + session.me.take(8)).assertExists()
-        // Tomás is on it now: his row says so and cannot be chosen
-        compose.onNodeWithTag("todo-assign-" + t.assignee!!.take(8)).assertIsNotEnabled()
-        val field = compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("todo-assign-search")))
-        field.performTextInput("zzzz")
-        waitForTag("todo-assign-none")
-        assertTrue(gone("todo-assign-" + session.me.take(8)))
-    }
-
-    /** A tap in the list gives it to that person and closes the sheet. */
-    @Test fun pickSomeone() {
-        started()
-        val t = compost
-        val aroha = Demo.aroha.pubkey
-        compose.setContent { BelfryTheme { InDemo { AssignSheet(Demo.GARDEN, t, onDone = {}) } } }
-        compose.onNodeWithTag("todo-assign-" + aroha.take(8)).performClick()
-        compose.waitUntil(10_000) { settle(); now(Demo.GARDEN, t.id)?.assignee == aroha }
-    }
-
     /** My own to-do: ⋯ Delete the to-do removes it. */
     @Test fun deleteFromTheMenu() {
         started()
@@ -192,14 +158,30 @@ class TodoAssignTest : DemoShots() {
         compose.onNodeWithTag("todo-row-$id").assertExists()
     }
 
-    /** Further: "Someone else…", and letting go opens the people list. */
+    /** Further, the row stays open on the recent people; Other… is the Give to screen (CH-112; the To-dos column's own swipe). */
     @Test fun swipeFurtherOpensThePeople() {
         val id = compost.id
         compose.setContent { BelfryTheme { InDemo { Column { TasksTab(Demo.GARDEN) } } } }
         compose.onNodeWithTag("todo-row-$id").performTouchInput {
             swipe(Offset(left + 10f, centerY), Offset(right - 4f, centerY), durationMillis = 600)
         }
-        waitForTag("todo-assign-sheet")
+        waitForTag("todo-swipe-other")
         assertNull(now(Demo.GARDEN, id)?.assignee)
+        compose.onNodeWithTag("todo-swipe-other").performClick()
+        assertEquals(sh.belfry.app.ui.nav.Routes.todoGive(Demo.GARDEN, id), nav.went.last())
+    }
+
+    /** My To-dos (Home's tile) has the same swipe, Everybody among its recent choices (the lead, 2026-12-22). */
+    @Test fun myTodosSwipesTheSame() {
+        val id = water.id
+        runBlocking { session.send(Actions.assignEverybody(Demo.GARDEN, compost.id)) }
+        compose.waitUntil(10_000) { world.tasks(Demo.GARDEN).any { it.everybody } }
+        compose.setContent { BelfryTheme { InDemo { sh.belfry.app.ui.places.MyTodosScreen() } } }
+        compose.onNodeWithTag("todo-row-$id").performTouchInput {
+            swipe(Offset(left + 10f, centerY), Offset(right - 4f, centerY), durationMillis = 600)
+        }
+        waitForTag("todo-swipe-give-everybody")
+        compose.onNodeWithTag("todo-swipe-give-everybody").performClick()
+        compose.waitUntil(10_000) { compose.waitForIdle(); now(Demo.GARDEN, id)?.everybody == true }
     }
 }

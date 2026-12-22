@@ -95,16 +95,22 @@ class TodoEverybodyColumnTest {
         fun act(n: Int, at: Long, d: Draft) = ev(n, at, 2101, "", d.tags.filter { it[0] != "t" && it[0] != "h" })
         fun id(n: Int) = n.toString().padStart(64, '0')
         // 1: everybody's, made first; 2: on me, no date; 3: everybody's, the newest, due the soonest
-        val w = World(
-            listOf(
-                Event("9".padStart(64, '0'), a, 1, 9007, listOf(listOf("h", group)), "", ""),
+        val log = listOf(
+                Event("99".padStart(64, '0'), a, 1, 9007, listOf(listOf("h", group)), "", ""),
                 make(1, 100, null), make(2, 200, null), make(3, 300, 400),
                 act(4, 310, Actions.assignEverybody(group, id(1))), act(5, 320, Actions.assignTask(group, id(2), a, b)), act(6, 330, Actions.assignEverybody(group, id(3))),
-            ),
-            emptyList(), WorldContext(me = a),
         )
+        val w = World(log, emptyList(), WorldContext(me = a))
         assertEquals(listOf(id(2), id(1), id(3)), w.myTodos().first.map { it.task.id }, "To-dos")
         assertEquals(id(2), w.personTodos(a, 1000).onIt.first().task.id, "the profile")
+        // everybody's is Up next, after mine; Open is only nobody's; Ben had to-do 7 by name, then it went to everybody: his face stays
+        val w2 = World(log + listOf(make(7, 340, null), act(8, 350, Actions.assignTask(group, id(7), b, a)), act(9, 360, Actions.assignEverybody(group, id(7))), make(10, 370, null)), emptyList(), WorldContext(me = a))
+        val column = w2.tasks(group).map { TodoColumn.of(it, a) }
+        val mine = ConvTodoText.sections(ConvTodoText.only(column, a, a), a)
+        assertEquals(listOf(ConvTodoText.Section.NEXT), mine.map { it.first })
+        assertEquals(listOf(id(2), id(1), id(3), id(7)), mine.single().second.map { it.id })
+        assertEquals(listOf(id(10)), ConvTodoText.sections(column).first { it.first == ConvTodoText.Section.OPEN }.second.map { it.id })
+        assertEquals(listOf(null, a, b), ConvTodoText.faces(column, listOf(a), a).map { it.who })
         // in one section: done by me, everybody's the latest
         fun did(id: String, at: Long, all: Boolean) = ConvTodo(id, id, b, 1, assignee = if (all) null else a, done = true, doneAt = at, everybody = all, doneBy = if (all) setOf(a) else emptySet())
         val done = listOf(did("x", 90, true), did("y", 50, false), did("z", 70, false))

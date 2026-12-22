@@ -40,6 +40,23 @@ class TodoColumnShotsTest : DemoShots() {
         }) { ChannelPlaceScreen(Demo.GARDEN, ChannelPlaceKey.TODOS) }
     }
 
+    /** My To-dos (Home's tile): the same swipe; by name first, then everybody's (CH-126). */
+    @Test fun swipeMyTodos() {
+        val other = world.tasks(Demo.GARDEN).first { !it.done && it.id != mine().id }
+        kotlinx.coroutines.runBlocking { session.send(sh.belfry.core.model.Actions.assignEverybody(Demo.GARDEN, other.id)) }
+        settle()
+        demoShot("todo-column-swipe-my-todos", act = {
+            compose.onNodeWithTag("todo-swipe-" + mine().id).performTouchInput { swipe(centerLeft, center.copy(x = width * 0.8f), 400) }
+        }) { sh.belfry.app.ui.places.MyTodosScreen() }
+    }
+
+    /** CH-126: my face picked: mine by name first, then everybody's, both under Up next. */
+    @Test fun byNameFirst() {
+        for (t in world.tasks(Demo.GARDEN).filter { !it.done && it.id != mine().id }) kotlinx.coroutines.runBlocking { session.send(sh.belfry.core.model.Actions.assignEverybody(Demo.GARDEN, t.id)) }
+        settle()
+        demoShot("todo-column-by-name-first", act = { compose.onNodeWithTag("conv-todos-face-" + world.me.take(8)).performClick() }) { ChannelPlaceScreen(Demo.GARDEN, ChannelPlaceKey.TODOS) }
+    }
+
     /** CH-112, swipe-other-android: Give to. */
     @Test fun giveTo() = demoShot("todo-column-give-to") { sh.belfry.app.ui.people.TodoGiveScreen(Demo.GARDEN, door().id) }
 

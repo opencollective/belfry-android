@@ -62,6 +62,18 @@ class TodoRowSwipe(
     val onOther: () -> Unit,
 )
 
+/** CH-112 for a channel's to-do, wherever its row is (a place's To-dos, my To-dos): one swipe. RECENT = [rememberRecentGiven]. */
+internal fun channelTodoSwipe(
+    session: sh.belfry.core.engine.Session, nav: sh.belfry.app.ui.nav.Nav, me: String, groupId: String,
+    id: String, assignee: String?, everybody: Boolean, recent: List<String>,
+) = TodoRowSwipe(
+    mine = assignee == me,
+    recent = recent.filter { it != if (everybody) Actions.EVERYBODY else assignee },
+    onMe = { session.send(Actions.assignTask(groupId, id, me, me)) },
+    onGive = { pk -> session.send(if (pk == Actions.EVERYBODY) Actions.assignEverybody(groupId, id) else Actions.assignTask(groupId, id, pk, me)) },
+    onOther = { nav.go(sh.belfry.app.ui.nav.Routes.todoGive(groupId, id)) },
+)
+
 /**
  * A to-do row that swipes to the right (CH-112; todo-column/swipe-me-android, -swipe-people-android): released a little = Me
  * (the accent band says it); pulled further, the row stays open on the recent people's faces and Other…; a tap on one gives
@@ -74,9 +86,10 @@ fun TodoSwipeRow(swipe: TodoRowSwipe?, tag: String, content: @Composable () -> U
     val world = LocalWorld.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val offset = remember { Animatable(0f) }
+    // per to-do: a row that takes another's place in the list never opens on that one's faces
+    val offset = remember(tag) { Animatable(0f) }
     var width by remember { mutableIntStateOf(0) }
-    var open by remember { mutableStateOf(false) }
+    var open by remember(tag) { mutableStateOf(false) }
     val busy = rememberBusy()
     val faceW = with(density) { 60.dp.toPx() }
     val openPx = ((swipe.recent.size + 1) * faceW + with(density) { 16.dp.toPx() }).coerceAtMost(width * 0.92f)

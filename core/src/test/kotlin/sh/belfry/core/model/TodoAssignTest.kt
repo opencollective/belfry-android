@@ -100,7 +100,7 @@ class TodoAssignTest {
         assertNull(world(listOf(made)).todoOnItLine(task(emptyList()), t0))
     }
 
-    /** The people list: me first, searchable by name ("me" finds me), and how many open to-dos each has here. */
+    /** The people list: me first, searchable by name ("me" finds me). */
     @Test fun thePeopleList() {
         val inChannel = Event("e".repeat(64), bob, t0 + 1, 9, listOf(listOf("h", g)), "hi")
         val given = signed(Actions.assignTask(g, made.id, bob, ana), ana, t0 + 2)
@@ -110,18 +110,6 @@ class TodoAssignTest {
         assertEquals(listOf(ana), w.todoPeople(g, "me"))
         assertEquals(listOf(bob), w.todoPeople(g, "oka"))
         assertEquals(emptyList(), w.todoPeople(g, "zzzz"))
-        assertEquals("On 1 to-do here", w.todoPersonLine(g, bob))
-        assertNull(w.todoPersonLine(g, ana))
-        assertEquals("On 2 to-dos here", TodoAssign.onTodos(2))
-        assertEquals("Search people in #garden", TodoAssign.search("garden"))
-    }
-
-    /** The list's swipe to the right: under a quarter nothing, then "Me", past 60 % "Someone else…". */
-    @Test fun theSwipe() {
-        assertEquals(TodoAssign.Swipe.NONE, TodoAssign.swipe(20f, 400f))
-        assertEquals(TodoAssign.Swipe.ME, TodoAssign.swipe(150f, 400f))
-        assertEquals(TodoAssign.Swipe.ELSE, TodoAssign.swipe(300f, 400f))
-        assertEquals(TodoAssign.Swipe.NONE, TodoAssign.swipe(300f, 0f))
     }
 
     /** The belfry's groups key posting in the channel (the mail bridge) is never in the people list. */

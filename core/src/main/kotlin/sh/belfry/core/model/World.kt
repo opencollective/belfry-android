@@ -1567,7 +1567,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
             } else if (e.kind != 2102) {
                 val t = tasks[e.t("e") ?: ""] ?: continue
                 if (e.kind == 2103) t.comments.add(TaskComment(e.pubkey, e.content.sliceUnits(2000), e.createdAt))
-                e.t("action")?.let { a -> if (a in setOf("claim", "working", "idle", "done", "undone", "assign", "unassign")) t.history.add(TaskStep(e.createdAt, e.pubkey, a, e.id, e.kind)) }
+                e.t("action")?.let { a -> if (a in setOf("claim", "working", "idle", "done", "undone", "assign", "unassign")) t.history.add(TaskStep(e.createdAt, e.pubkey, a, e.id, e.kind, e.t("p")?.takeIf { sh.belfry.core.crypto.Hex.isKey(it) && (a == "assign" || a == "unassign") })) }
                 // CH-118 (vectors/todo-everybody.json): `assign` with ["each","1"] and no p = everybody's; each person's own
                 // done / undone counts for them only; a p-assign, a claim or an each-unassign ends it (the marks go, it is open)
                 val each = e.t("each") == "1"

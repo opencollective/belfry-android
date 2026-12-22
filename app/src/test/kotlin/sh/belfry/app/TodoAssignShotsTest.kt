@@ -43,7 +43,7 @@ class TodoAssignShotsTest : DemoShots() {
     /** list-swipe-iphone-me: held a little to the right. */
     @Test fun swipeMe() = demoShot("todo-assign-swipe-me", act = { hold(0.4f) }) { Column(Modifier.padding(16.dp)) { TasksTab(Demo.GARDEN) } }
 
-    /** list-swipe-iphone-else: held further. */
+    /** Pulled further: the recent people and Other…. */
     @Test fun swipeElse() = demoShot("todo-assign-swipe-else", act = { hold(0.75f) }) { Column(Modifier.padding(16.dp)) { TasksTab(Demo.GARDEN) } }
 
     private fun hold(share: Float) {
