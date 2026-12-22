@@ -222,10 +222,11 @@ object Demo {
         eventDrafts.forEachIndexed { i, d -> post(aroha, d1 + 6000 + i, d) }
         lists(EVENT_GROUP, d1 + 6001, listOf(listOf("name", "Spring dinner"), listOf("about", "Long table in the courtyard.")), listOf(aroha), listOf(aroha, maya, me, lena))
         Actions.createPod(POD_OPEN, "Reading circle", "One book a month, tea included.", GENERAL, PodAccess()).forEachIndexed { i, d -> post(ines, d1 + 7000 + i, d) }
-        lists(POD_OPEN, d1 + 7001, listOf(listOf("name", "Reading circle"), listOf("about", "One book a month, tea included."), listOf("open")), listOf(ines), listOf(ines, lena, maya, me))
+        // CH-123: tags on the current metadata (the relay's 39000, after the creator's 9002), for the Groups chips
+        lists(POD_OPEN, d1 + 7005, listOf(listOf("name", "Reading circle"), listOf("about", "One book a month, tea included."), listOf("open"), listOf("t", "books"), listOf("t", "culture")), listOf(ines), listOf(ines, lena, maya, me))
         val closed = PodAccess(true, "Why do you want to join, and what would you bring?")
         Actions.createPod(POD_CLOSED, "Finance", "Budgets and the yearly accounts. Members are admitted one by one.", GENERAL, closed).forEachIndexed { i, d -> post(me, d1 + 8000 + i, d) }
-        lists(POD_CLOSED, d1 + 8001, listOf(listOf("name", "Finance"), listOf("about", "Budgets and the yearly accounts. Members are admitted one by one."), listOf("closed"), listOf("prompt", closed.prompt)), listOf(me), listOf(me, lena))
+        lists(POD_CLOSED, d1 + 8005, listOf(listOf("name", "Finance"), listOf("about", "Budgets and the yearly accounts. Members are admitted one by one."), listOf("closed"), listOf("prompt", closed.prompt), listOf("t", "money")), listOf(me), listOf(me, lena))
         post(sam, d1 + 9000, Actions.join(POD_CLOSED, "I keep the books for two associations and would like to help with the yearly accounts."))
         // Private (SPEC 19.59): closed + private, made with its people, no announcement anywhere
         val surprise = "A party for Tomás's 70th. Not a word to him!"
