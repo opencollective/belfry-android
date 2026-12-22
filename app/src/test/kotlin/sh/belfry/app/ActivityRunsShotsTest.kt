@@ -43,4 +43,15 @@ class ActivityRunsShotsTest : DemoShots() {
             compose.waitForIdle()
         }) { ChannelScreen(ActivityRunsFixture.G, onMenu = {}) }
     }
+
+    /** Given to everybody (open: it waits for me) and to a person. */
+    @Test fun gave() {
+        ActivityRunsFixture.gave(session)
+        demoShot("activity-gave") { ChannelScreen(ActivityRunsFixture.G, onMenu = {}) }
+    }
+
+    @Test fun gaveFolded() {
+        ActivityRunsFixture.gave(session)
+        demoShot("activity-gave-folded", act = { compose.onNodeWithText("Maya gave a to-do to everybody").performClick() }) { ChannelScreen(ActivityRunsFixture.G, onMenu = {}) }
+    }
 }

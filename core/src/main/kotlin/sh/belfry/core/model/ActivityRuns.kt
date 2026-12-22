@@ -11,7 +11,7 @@ object ActivityRuns {
     /** A run folds from four lines; one, two or three stay plain lines (the design lead, 2026-11-30). */
     const val FOLD_FROM = 4
 
-    /** The same kind of line by the same person: "Emma finished …" four times, "Dev's agent made a to-do" 27 times. */
+    /** The same kind of line by the same person: "Emma marked … done" four times, "Dev's agent made a to-do" 27 times. */
     fun similar(a: ActivityPreview, b: ActivityPreview): Boolean = a.who == b.who && a.kind == b.kind && a.verb == b.verb
 
     /**
@@ -67,11 +67,11 @@ object ActivityRuns {
             PreviewKind.PROPOSAL -> "proposals"
         }
         return when (p.verb) {
-            "made a to-do" -> "made $n to-dos"
-            "took" -> "took $n to-dos"
-            "assigned" -> "assigned $n to-dos"
-            "finished" -> "marked $n to-dos done"
-            "reopened" -> "reopened $n to-dos"
+            Previews.MADE -> "made $n to-dos"
+            Previews.TOOK -> "took $n to-dos"
+            // to whom does not split a run: people and everybody alike
+            Previews.GAVE -> "gave $n to-dos to others"
+            Previews.DONE -> "marked $n to-dos done"
             "set up an event", "set up a meeting" -> "set up $n $noun"
             "opened a proposal" -> "opened $n proposals"
             "voted" -> "voted on $n proposals"

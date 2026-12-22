@@ -62,6 +62,7 @@ import sh.belfry.core.engine.Session
 import sh.belfry.core.model.Actions
 import sh.belfry.core.model.ActivityPreview
 import sh.belfry.core.model.PreviewKind
+import sh.belfry.core.model.Previews
 import sh.belfry.core.model.World
 import sh.belfry.core.model.needsMyVote
 import sh.belfry.core.model.previews
@@ -156,11 +157,14 @@ fun ActivityPreviewRow(groupId: String, p: ActivityPreview, now: Long, memory: P
             Text(
                 buildAnnotatedString {
                     withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = c.text)) { append(world.firstName(p.who)) }
-                    append(" " + p.verb)
+                    append(" ")
+                    val to = Previews.receiver(p, world.me, world::firstName)
                     // open: the card names the item (a meeting keeps its name, its card is small)
-                    if (!open || p.kind == PreviewKind.MEETING) append(": " + p.title)
+                    if (!open || p.kind == PreviewKind.MEETING) Previews.words(p.verb, to).let { append(it.before + p.title + it.after) }
+                    else append(Previews.shortWords(p.verb, to))
                 },
-                fontSize = 14.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                // a second line where words follow the title: who got it must not be cut off
+                fontSize = 14.sp, color = c.muted, maxLines = if (p.verb == Previews.GAVE || p.verb == Previews.DONE) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(8.dp))
             Text(ChatFormat.time(world, p.at), fontSize = 12.sp, color = c.faint, maxLines = 1)

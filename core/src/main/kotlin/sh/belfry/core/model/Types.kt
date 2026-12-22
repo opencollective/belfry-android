@@ -482,6 +482,8 @@ data class TaskStep(
     val kind: Int = 0,
     /** An `assign` / `unassign` that names a person: them (null: everybody's, or no one named). */
     val to: String? = null,
+    /** An `assign` / `unassign` with `["each","1"]`: everybody's when it names no one ([to] null; CH-118). */
+    val each: Boolean = false,
 )
 
 /** A to-do's status steps by one person at about the same time, as one line in its thread. */

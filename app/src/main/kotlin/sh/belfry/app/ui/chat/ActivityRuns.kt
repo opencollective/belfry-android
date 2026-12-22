@@ -64,6 +64,7 @@ import sh.belfry.core.model.ActivityPreview
 import sh.belfry.core.model.ActivityRuns
 import sh.belfry.core.model.FeedItem
 import sh.belfry.core.model.PreviewKind
+import sh.belfry.core.model.Previews
 import sh.belfry.core.model.Reaction
 import sh.belfry.core.model.World
 
@@ -246,7 +247,7 @@ fun LineReactions(groupId: String, l: ActivityPreview, lines: ActivityLinesState
     )
 }
 
-/** The line as the menu shows it, under the reactions: "Ben finished Fix the gate latch · 10:05". */
+/** The line as the menu shows it, under the reactions: "Ben marked Fix the gate latch done · 10:05". */
 @Composable
 private fun HeldLine(world: World, l: ActivityPreview) {
     val c = Belfry.colors
@@ -256,8 +257,10 @@ private fun HeldLine(world: World, l: ActivityPreview) {
         Text(
             buildAnnotatedString {
                 withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = c.text)) { append(world.firstName(l.who)) }
-                append(" " + l.verb + ": ")
+                val words = Previews.words(l.verb, Previews.receiver(l, world.me, world::firstName))
+                append(" " + words.before)
                 withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(l.title) }
+                append(words.after)
             },
             fontSize = 14.sp, color = c.muted, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
         )

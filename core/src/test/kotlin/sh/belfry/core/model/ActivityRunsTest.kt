@@ -35,7 +35,7 @@ class ActivityRunsTest {
     // ---- folding (pure) ----
 
     @Test fun foldsFromFour() {
-        val four = (1..4).map { line(ana, "finished", it) }
+        val four = (1..4).map { line(ana, Previews.DONE, it) }
         val folded = ActivityRuns.fold(rows(*four.map(::pv).toTypedArray()))
         assertEquals(1, folded.size)
         val run = folded.single().item as FeedItem.Run
@@ -47,7 +47,7 @@ class ActivityRunsTest {
 
     @Test fun oneTwoOrThreeStayPlain() {
         for (k in 1..3) {
-            val lines = (1..k).map { pv(line(ana, "finished", it)) }
+            val lines = (1..k).map { pv(line(ana, Previews.DONE, it)) }
             val out = ActivityRuns.fold(rows(*lines.toTypedArray()))
             assertEquals(k, out.size)
             assertTrue(out.all { it.item is FeedItem.Preview })
@@ -55,9 +55,9 @@ class ActivityRunsTest {
     }
 
     @Test fun anotherAuthorAnotherVerbOrAMessageBreaksARun() {
-        val a = (1..3).map { pv(line(ana, "finished", it)) }
+        val a = (1..3).map { pv(line(ana, Previews.DONE, it)) }
         // Bob's line between: two runs of three, neither folds
-        val broken = ActivityRuns.fold(rows(*(a + pv(line(bob, "finished", 9)) + (4..6).map { pv(line(ana, "finished", it)) }).toTypedArray()))
+        val broken = ActivityRuns.fold(rows(*(a + pv(line(bob, Previews.DONE, 9)) + (4..6).map { pv(line(ana, Previews.DONE, it)) }).toTypedArray()))
         assertEquals(7, broken.size)
         // another verb by the same person is not similar
         val verbs = ActivityRuns.fold(rows(*(a + pv(line(ana, "made a to-do", 9))).toTypedArray()))
@@ -66,7 +66,7 @@ class ActivityRunsTest {
         assertFalse(ActivityRuns.similar(line(ana, "voted", 1, PreviewKind.PROPOSAL), line(ana, "voted", 2, PreviewKind.EVENT)))
         // a message between
         val msg = FeedItem.Join(GuestJoin("j", bob, null, t0, agent = false, unsaved = false, member = false))
-        assertEquals(5, ActivityRuns.fold(rows(*(a.take(2) + msg + a.drop(2) + pv(line(ana, "finished", 7))).toTypedArray())).size)
+        assertEquals(5, ActivityRuns.fold(rows(*(a.take(2) + msg + a.drop(2) + pv(line(ana, Previews.DONE, 7))).toTypedArray())).size)
     }
 
     @Test fun aRunStopsAtANewDayAndLongRunsStayOne() {
@@ -82,7 +82,7 @@ class ActivityRunsTest {
     }
 
     @Test fun findsALineInsideARun() {
-        val four = (1..4).map { line(ana, "finished", it) }
+        val four = (1..4).map { line(ana, Previews.DONE, it) }
         val r = ActivityRuns.fold(rows(FeedItem.Join(GuestJoin("j", bob, null, t0, agent = false, unsaved = false, member = false)), *four.map(::pv).toTypedArray()))
         assertEquals(1, ActivityRuns.indexOf(r, four[2].eventId))
         assertEquals(1, ActivityRuns.indexOf(r, four[2].key))
@@ -95,10 +95,9 @@ class ActivityRunsTest {
     @Test fun words() {
         fun w(verb: String, kind: PreviewKind = PreviewKind.TODO, n: Int = 4, mine: Boolean = false) = ActivityRuns.phrase((1..n).map { line(ana, verb, it, kind) }, mine)
         assertEquals("made 27 to-dos", w("made a to-do", n = 27))
-        assertEquals("marked 4 to-dos done", w("finished"))
+        assertEquals("marked 4 to-dos done", w(Previews.DONE))
         assertEquals("took 4 to-dos", w("took"))
-        assertEquals("assigned 4 to-dos", w("assigned"))
-        assertEquals("reopened 4 to-dos", w("reopened"))
+        assertEquals("gave 4 to-dos to others", w(Previews.GAVE))
         assertEquals("set up 4 events", w("set up an event", PreviewKind.EVENT))
         assertEquals("set up 5 meetings", w("set up a meeting", PreviewKind.MEETING, 5))
         assertEquals("opened 4 proposals", w("opened a proposal", PreviewKind.PROPOSAL))

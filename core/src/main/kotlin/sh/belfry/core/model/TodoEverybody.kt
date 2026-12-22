@@ -8,6 +8,8 @@ package sh.belfry.core.model
 object TodoEverybody {
     const val EVERYBODY = "Everybody"
     const val SUB = "Each person does it for themselves"
+    /** Who a channel's activity line says it was given to. */
+    const val RECEIVER = "everybody"
     const val GAVE = "gave it to everybody"
     const val TOOK_OFF = "took it off everybody"
     const val DID_IT = "did it"

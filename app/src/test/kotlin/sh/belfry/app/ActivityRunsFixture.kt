@@ -39,4 +39,14 @@ object ActivityRunsFixture {
         )
         session.demoAddEvents(todos + thanks + done + shears + reactions)
     }
+
+    /** Two to-dos of Maya's: one given to everybody (Maya's line about it), one to Sam. */
+    fun gave(session: Session) {
+        val rules = post(Demo.maya, AT, Actions.addTask(G, "Read the new house rules"))
+        val latch = post(Demo.maya, AT + 60, Actions.addTask(G, "Fix the gate latch"))
+        session.demoAddEvents(listOf(rules, latch,
+            post(Demo.maya, AT + 120, Actions.assignEverybody(G, rules.id)),
+            post(Demo.maya, AT + 180, Actions.assignTask(G, latch.id, Demo.sam.pubkey, Demo.maya.pubkey)),
+        ))
+    }
 }

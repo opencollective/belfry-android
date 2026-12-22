@@ -45,7 +45,7 @@ class ActivityRunsTest : DemoShots() {
         // two folded runs, each with its caret at the start; no line of theirs shows by itself
         assertEquals(2, count("run-caret-folded"))
         assertEquals(0, count("run-lines"))
-        assertFalse(has("Tomás finished: Plant the garlic"))
+        assertFalse(has("Tomás marked Plant the garlic done"))
         // Aroha's one line stays a plain line
         assertTrue(has(ARoHA))
         // folded: Tomás's lines' reactions added up, read-only
@@ -144,5 +144,14 @@ class ActivityRunsTest : DemoShots() {
         compose.waitForIdle()
         compose.onNodeWithTag("line-menu").assertExists()
         assertTrue(has("Fill the rain barrel", substring = true))
+    }
+
+    /** Given to everybody or to a person: the line says to whom (vectors/activity.json). Everybody's waits for me: it starts open, over its card. */
+    @Test fun whoAToDoWasGivenTo() {
+        F.gave(session)
+        demoShot("activity-gave-test") { ChannelScreen(F.G, onMenu = {}) }
+        assertTrue(has("Maya gave Fix the gate latch to Sam"))
+        compose.onNodeWithText("Maya gave a to-do to everybody").performClick()
+        compose.waitUntil(5_000) { has("Maya gave Read the new house rules to everybody") }
     }
 }

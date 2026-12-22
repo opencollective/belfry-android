@@ -789,6 +789,10 @@ minSdk 26, JDK 17.
   with `thread` and `also`, a queued call keyed per thread; the lists leave it out while it waits, `deletingMail`; the demo
   publishes the 9005). Not built: "Move to #channel". Vectors: `mailthreads.json` "senders" (belfry-ios 1bf18f9, sha256 4c4cc580…; copy as is), `ParityTest.unverifiedSendersVector`. Tests `UnverifiedMailTest` (core and app), pictures
   `UnverifiedShotsTest` (by hand).
+- Which to-do steps make a channel line, and its words: `vectors/activity.json` (belfry-ios 8d73c55, sha256 e0ec2b2b…; copy as is),
+  `Previews.todoVerb` / `words` / `receiver`, `ActivityPreview.to` (a key or `Actions.EVERYBODY`): "Lina gave X to everybody". No
+  line for undone or unassign, no merging. Under an open card the title is left out (`shortWords`). Not built: folding joins
+  ("5 people joined"); Android still shows "can't go". Test `ActivityVectorsTest`.
 - Activity runs and reactions on activity lines (CH-85 / CH-86; Channels canvas v30 channels/activity-folded, -expanded,
   -react, -react-hold, -react-folded): `core/model/ActivityRuns.kt` (`ActivityRuns.fold`: FOUR or more similar lines in a
   row, same author + kind + verb, same day, are one `FeedItem.Run`; 1–3 stay plain; `phrase`, `sum`, `indexOf` / `runOf` for

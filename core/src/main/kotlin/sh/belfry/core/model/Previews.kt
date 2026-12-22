@@ -28,25 +28,62 @@ data class ActivityPreview(
     val eventId: String = "",
     val eventKind: Int = 0,
     val signer: String = "",
+    /** A "gave" line: who it was given to, a key or [Actions.EVERYBODY]. */
+    val to: String? = null,
 )
 
 /** A channel's previews, compared by value ([World.feedKey]: the feed redraws only when one changes). */
 data class PreviewList(val list: List<ActivityPreview>)
 
 object Previews {
-    /** To-do steps that make a line ("working", "idle", "unassign" stay out of the channel). */
-    val TODO_VERBS = mapOf(
-        "created" to "made a to-do", "claim" to "took", "assign" to "assigned", "done" to "finished", "undone" to "reopened",
-    )
+    const val MADE = "made a to-do"
+    const val TOOK = "took"
+    const val GAVE = "gave"
+    const val DONE = "marked done"
+
+    /**
+     * The line a to-do step makes in the channel (vectors/activity.json, the lead's one rule for the three apps), or null:
+     * made, took, gave (to a person, or to everybody: `each` and no `p`), done. Never unassign, working, undone.
+     */
+    fun todoVerb(s: TaskStep): String? = when (s.what) {
+        "created" -> MADE
+        "claim" -> TOOK
+        // given to oneself is taking it
+        "assign" -> if (s.to == s.who) TOOK else if (s.to != null || s.each) GAVE else null
+        "done" -> DONE
+        else -> null
+    }
+
+    /** A line's words after the first name, around the item's title: "gave " + title + " to everybody". */
+    data class Words(val before: String, val after: String)
+
+    /** [to]: the receiver's name in a "gave" line ([receiver]). */
+    fun words(verb: String, to: String?): Words = when (verb) {
+        TOOK -> Words("took ", "")
+        GAVE -> Words("gave ", if (to != null) " to $to" else "")
+        DONE -> Words("marked ", " done")
+        else -> Words("$verb: ", "")
+    }
+
+    /** The words of a line whose item shows right under it: "gave a to-do to everybody", "is going". */
+    fun shortWords(verb: String, to: String?): String = when (verb) {
+        TOOK, GAVE, DONE -> words(verb, to).let { it.before + "a to-do" + it.after }
+        else -> verb
+    }
+
+    /** "everybody", "you", or the person's name as [name] says it. */
+    fun receiver(p: ActivityPreview, me: String, name: (String) -> String): String? = when (p.to) {
+        null -> null
+        Actions.EVERYBODY -> TodoEverybody.RECEIVER
+        me -> "you"
+        else -> name(p.to)
+    }
 
     fun rsvpVerb(r: Rsvp): String = when (r) {
         Rsvp.ACCEPTED -> "is going"
         Rsvp.TENTATIVE -> "might go"
         Rsvp.DECLINED -> "can't go"
     }
-
-    /** Same person, same item, within two minutes: one line (the first), like the thread's step lines. */
-    const val MERGE_S = 120L
 
     /** A card message that becomes a preview (its event / proposal is known): which kind and item. */
     fun cardItem(world: World, m: Message): Pair<PreviewKind, String>? = when (val s = m.special) {
@@ -62,14 +99,12 @@ fun World.previews(groupId: String): PreviewList =
 
 private fun World.readPreviews(groupId: String): List<ActivityPreview> {
     val out = ArrayList<ActivityPreview>()
-    // to-dos: made, taken, assigned, finished, reopened
+    // to-dos: made, taken, given, done: each step its own line, never merged (vectors/activity.json)
     for (t in tasks(groupId)) {
-        var lastWho = ""; var lastAt = Long.MIN_VALUE
         for ((i, s) in t.history.sortedBy { it.at }.withIndex()) {
-            val verb = Previews.TODO_VERBS[s.what] ?: continue
-            if (s.who == lastWho && s.at - lastAt <= Previews.MERGE_S) continue
-            lastWho = s.who; lastAt = s.at
-            out.add(ActivityPreview("pv:${t.id}:$i", PreviewKind.TODO, s.who, verb, t.id, activityTitle(t.title), s.at, s.id, s.kind, s.who))
+            val verb = Previews.todoVerb(s) ?: continue
+            val to = if (verb == Previews.GAVE) s.to ?: Actions.EVERYBODY else null
+            out.add(ActivityPreview("pv:${t.id}:$i", PreviewKind.TODO, s.who, verb, t.id, activityTitle(t.title), s.at, s.id, s.kind, s.who, to))
         }
     }
     // events and proposals announced here by a card: the card itself, then the RSVPs and votes
