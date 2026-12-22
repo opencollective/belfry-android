@@ -87,7 +87,7 @@ class Nip05AnswerTest {
     }
 
     @Test fun convForNeverDowngradesOnNoAnswer() = runBlocking<Unit> {
-        val s = Session(Community.defaults("example.org"), MemoryStore(), LocalSigner.random(), http, scope, false, { 1_800_000_000L }, null, ZoneOffset.UTC)
+        val s = Session(Community.defaults("example.org"), MemoryStore(), LocalSigner.random(), http, scope, false, { 1_800_000_000L }, null, ZoneOffset.UTC).formatKnownForTests()
         mode = "key"
         assertEquals("n:$key", s.convFor("lina@example.org"))
         mode = "none"
@@ -101,7 +101,7 @@ class Nip05AnswerTest {
 
     // Xavier 2026-12-08 (iOS 7060d13, 278247b): any name@domain is looked up first; a bare domain is its "_" name
     @Test fun nip05AnywhereThenEmail() = runBlocking<Unit> {
-        val s = Session(Community.defaults("example.org"), MemoryStore(), LocalSigner.random(), http, scope, false, { 1_800_000_000L }, null, ZoneOffset.UTC)
+        val s = Session(Community.defaults("example.org"), MemoryStore(), LocalSigner.random(), http, scope, false, { 1_800_000_000L }, null, ZoneOffset.UTC).formatKnownForTests()
         assertEquals("n:$xavier", s.convFor("xavier@xavierdamman.com"))
         assertEquals("n:$xavier", s.convFor("XavierDamman.com"))
         assertEquals(null, s.convFor("nobody.example"))
@@ -120,7 +120,7 @@ class Nip05AnswerTest {
         whoisDown = false
         // the belfry's other names count as its own: no answer there is never e-mail
         val doc = parseJsonOrNull("""{"domains":{"primary":"example.org","also":["old.example"]}}""") as kotlinx.serialization.json.JsonObject
-        val t = Session(Community.parse("example.org", doc), MemoryStore(), LocalSigner.random(), http, scope, false, { 1_800_000_000L }, null, ZoneOffset.UTC)
+        val t = Session(Community.parse("example.org", doc), MemoryStore(), LocalSigner.random(), http, scope, false, { 1_800_000_000L }, null, ZoneOffset.UTC).formatKnownForTests()
         val e = assertFailsWith<DmException> { t.convFor("lina@old.example") }
         assertEquals(sh.belfry.core.dm.DirectMessages.CANT_LOOK_UP, e.message)
     }

@@ -103,7 +103,7 @@ class MembersRelayTest {
         val store = MemoryStore()
         val queued = OutboxItem("q1", Target.MAIN, 30078, "{}", listOf(listOf("d", "belfry:pins")), 1_800_000_000L)
         store.putOutbox(queued)
-        val s = Session(old(), store, LocalSigner.random(), http, scope, false, { 1_800_000_000L }, null, ZoneOffset.UTC)
+        val s = Session(old(), store, LocalSigner.random(), http, scope, false, { 1_800_000_000L }, null, ZoneOffset.UTC).formatKnownForTests()
         var saved: Community? = null
         val reopened = AtomicInteger()
         s.onRecordChanged = { c, _ -> saved = c }
@@ -117,7 +117,7 @@ class MembersRelayTest {
         assertEquals(1, reopened.get(), "once per session")
 
         // the new session on the saved community: nothing moved
-        val t = Session(saved!!, store, LocalSigner.random(), http, scope, false, { 1_800_000_000L }, null, ZoneOffset.UTC)
+        val t = Session(saved!!, store, LocalSigner.random(), http, scope, false, { 1_800_000_000L }, null, ZoneOffset.UTC).formatKnownForTests()
         t.onRelaysChanged = { reopened.incrementAndGet() }
         t.refreshCommunity()
         assertEquals(1, reopened.get())
@@ -131,7 +131,7 @@ class MembersRelayTest {
 
     @Test fun aForeignRelayNeverOpensTheAccountAgain() = runBlocking<Unit> {
         doc = """{"relays":{"community":"wss://relay.evil.example","groups":"wss://groups-relay.example.org"}}"""
-        val s = Session(old(), MemoryStore(), LocalSigner.random(), http, scope, false, { 1_800_000_000L }, null, ZoneOffset.UTC)
+        val s = Session(old(), MemoryStore(), LocalSigner.random(), http, scope, false, { 1_800_000_000L }, null, ZoneOffset.UTC).formatKnownForTests()
         var reopened = 0
         s.onRelaysChanged = { reopened++ }
         s.refreshCommunity()
@@ -142,7 +142,7 @@ class MembersRelayTest {
     @Test fun theForegroundReadsBelfryJsonAtMostEveryFiveMinutes() = runBlocking<Unit> {
         doc = """{"relays":{"community":"wss://relay.example.org","groups":"wss://groups-relay.example.org"}}"""
         var now = 1_800_000_000L
-        val s = Session(old(), MemoryStore(), LocalSigner.random(), http, scope, false, { now }, null, ZoneOffset.UTC)
+        val s = Session(old(), MemoryStore(), LocalSigner.random(), http, scope, false, { now }, null, ZoneOffset.UTC).formatKnownForTests()
         s.start()
         s.setOnline(true)
         suspend fun settle(n: Int) { var i = 0; while (asked.get() < n && i++ < 100) delay(50); delay(300) }

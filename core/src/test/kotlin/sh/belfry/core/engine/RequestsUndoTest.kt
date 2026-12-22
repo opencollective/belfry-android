@@ -50,7 +50,7 @@ class RequestsUndoTest {
             apiBase = "http://localhost:9/api/v1", admins = listOf(key.pubkey),
             groupsRelay = "ws://localhost:9", mainRelay = "ws://localhost:9", blossom = "http://localhost:9",
         )
-        return Session(c, store, key, http, scope, false, { 1_800_000_000 }, null, ZoneOffset.UTC).also { sessions.add(it) }
+        return Session(c, store, key, http, scope, false, { 1_800_000_000 }, null, ZoneOffset.UTC).formatKnownForTests().also { sessions.add(it) }
     }
 
     private fun kept(store: Store, vararg r: BelfryRequest) = Kept.put(store, Kept.REQUESTS, Kept.requestsJson(r.toList()))

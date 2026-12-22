@@ -589,7 +589,10 @@ class Session(
     fun encWriteFormat(): Int? = if (localOnly) 1 else encFormat.state().writeFormat(clock())
 
     private suspend fun encFacts(readIfStale: Boolean): sh.belfry.core.enc.EncWrites.Facts {
-        if (readIfStale && !localOnly && encFormat.state().wantsRead(clock())) withTimeoutOrNull(3_000) { readBelfryJson() }
+        val st = encFormat.state()
+        // never read here: no wait (the write is held, its clock shows) and a read now; it goes after the read ([encRead])
+        if (readIfStale && !localOnly && st.neverRead) launchSafely { readBelfryJson() }
+        else if (readIfStale && !localOnly && st.wantsRead(clock())) withTimeoutOrNull(3_000) { readBelfryJson() }
         return sh.belfry.core.enc.EncWrites.Facts(localOnly, _guest.value != null, encWriteFormat())
     }
 
@@ -652,7 +655,8 @@ class Session(
      * written any more (no roster, anchor, device request, hand-over, confirmation, name record, letterbox wrap). Reading
      * version 1 goes on. The demo never.
      */
-    internal fun v1Stopped(): Boolean = !localOnly && encFormat.state().format == 3
+    /** No version-1 key event leaves (8560, 30078 anchors, 8561 … 8564) unless the belfry is KNOWN as format 1. */
+    internal fun v1Stopped(): Boolean = !localOnly && !encFormat.state().v1KeysAllowed
 
     /** Queues a people 8572 (format 3) of message DM under key KEY: it goes once the key's envelopes are out. */
     internal suspend fun enqueueEnc(event: Event, dm: String, key: String): String = withContext(Dispatchers.Default) {
@@ -2108,10 +2112,22 @@ class Session(
     @Volatile var onRelaysChanged: (() -> Unit)? = null
 
     private fun encRead(doc: String) {
+        val before = encFormat.state().format
         val st = encFormat.record(doc, clock())
+        // the first known format: what waited for it goes now (held messages; version 1's set-up only on a 1)
+        if (before == null && st.format != null && !localOnly) launchSafely {
+            if (st.format == 1 && sealed != null) sealedStart()
+            dm.process()
+            requestFlush()
+        }
         enc3?.setFormat3(st.format == 3)
         _format3Here.value = !localOnly && st.format == 3
     }
+
+    /** Tests: this device read belfry.json once already (its `encrypted` was DOC), recorded only: call before [start]. */
+    internal fun formatKnownForTests(doc: String = sh.belfry.core.enc.EncFormatState.DOC_NONE): Session { encFormat.record(doc, clock()); return this }
+    /** Tests: a successful read of belfry.json whose `encrypted` was DOC, as [readBelfryJson] feeds it (what waited goes). */
+    internal fun formatReadForTests(doc: String) = encRead(doc)
 
     private val _format3Here = MutableStateFlow(false)
     /**

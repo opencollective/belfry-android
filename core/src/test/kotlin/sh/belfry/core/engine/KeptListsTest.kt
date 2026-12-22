@@ -59,7 +59,7 @@ class KeptListsTest {
             apiBase = apiBase, admins = listOf(key.pubkey),
             groupsRelay = "ws://localhost:9", mainRelay = "ws://localhost:9", blossom = "http://localhost:9",
         )
-        return Session(c, store, key, http, scope, false, { 1_800_000_000 }, null, ZoneOffset.UTC).also { sessions.add(it) }
+        return Session(c, store, key, http, scope, false, { 1_800_000_000 }, null, ZoneOffset.UTC).formatKnownForTests().also { sessions.add(it) }
     }
 
     private fun json(code: Int, body: String) = MockResponse().setResponseCode(code).setHeader("Content-Type", "application/json").setBody(body)

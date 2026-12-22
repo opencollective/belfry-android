@@ -52,8 +52,8 @@ class EncWritesTest {
     }
 
     @Test fun noObjectEverSeenIsOne() {
-        // the web's P3 (515400d): a belfry that never showed an `encrypted` object writes 1 at once
-        assertEquals(1, EncFormatState().writeFormat(5))
+        // never read here: held (the lead, 2026-12-22); read and no `encrypted` object: 1 at once (the web's P3, 515400d)
+        assertNull(EncFormatState().writeFormat(5), "belfry.json never read here: held")
         val s = EncFormatState().after(EncFormatState.DOC_NONE, 1000)
         assertEquals(1, s.writeFormat(1_000_000))
         // once an object was seen, its absence decides nothing, and a stale 1 holds
@@ -63,6 +63,32 @@ class EncWritesTest {
         val other = EncFormatState().after(EncFormatState.DOC_OTHER, 1000)
         assertTrue(other.seen)
         assertNull(other.writeFormat(1000), "an object with a format this app doesn't know: unknown")
+    }
+
+    /**
+     * Version 1's key events (8560, 30078 anchors, 8561 … 8564) only on a belfry known as 1 (the lead, 2026-12-22): belfry.json
+     * missing or failing = never read (nothing, the message held); then 3 = never; 1 = yes; read with no object = yes.
+     */
+    @Test fun v1KeysOnlyOnAKnownOne() {
+        val never = EncFormatState() // missing or failing: no successful read records anything
+        assertFalse(never.v1KeysAllowed, "never read: no version-1 key event")
+        assertTrue(never.neverRead)
+        assertNull(never.writeFormat(10), "never read: the message waits for the read")
+        assertTrue(never.wantsRead(10))
+        val three = never.after(EncFormatState.DOC_3, 100)
+        assertFalse(three.v1KeysAllowed, "3: never")
+        assertEquals(3, three.writeFormat(100), "the message goes out in format 3")
+        assertFalse(three.after(EncFormatState.DOC_1, 200).v1KeysAllowed, "a 3 stays a 3")
+        assertFalse(three.after(EncFormatState.DOC_NONE, 200).v1KeysAllowed, "a 3 stays a 3")
+        val one = never.after(EncFormatState.DOC_1, 100)
+        assertTrue(one.v1KeysAllowed)
+        assertEquals(1, one.writeFormat(100))
+        val none = never.after(EncFormatState.DOC_NONE, 100)
+        assertTrue(none.v1KeysAllowed, "read, no `encrypted` object (an older server): 1")
+        assertFalse(none.neverRead)
+        assertEquals(1, none.writeFormat(100))
+        val other = never.after(EncFormatState.DOC_OTHER, 100)
+        assertFalse(other.v1KeysAllowed, "a format this app doesn't know: no version-1 key event")
     }
 
     // ---- people conversations (the web's deliver + encryptFor's guest rule) ----------------------------

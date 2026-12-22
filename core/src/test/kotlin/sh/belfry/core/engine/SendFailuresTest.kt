@@ -46,7 +46,7 @@ class SendFailuresTest {
     private fun community(g: FakeRelay, m: FakeRelay): Community =
         Community.defaults("example.org").copy(groupsRelay = g.url, mainRelay = m.url, blossom = "http://localhost:9")
     private fun session(c: Community, store: Store, signer: LocalSigner, clock: () -> Long): Session =
-        Session(c, store, signer, http, scope, false, clock, null, ZoneOffset.UTC).also { sessions.add(it) }
+        Session(c, store, signer, http, scope, false, clock, null, ZoneOffset.UTC).formatKnownForTests().also { sessions.add(it) }
 
     @AfterTest
     fun tearDown() {

@@ -60,7 +60,7 @@ class MailReplyAllTest {
         val store = MemoryStore()
         store.set(Session.K_BRIDGE, bridge.pubkey)
         val c = Community.defaults("example.org").copy(groupsRelay = g.url, mainRelay = m.url, blossom = "http://localhost:9")
-        val s = Session(c, store, me, http, scope, false, { System.currentTimeMillis() / 1000 }, null, ZoneOffset.UTC).also { sessions.add(it) }
+        val s = Session(c, store, me, http, scope, false, { System.currentTimeMillis() / 1000 }, null, ZoneOffset.UTC).formatKnownForTests().also { sessions.add(it) }
         s.start()
 
         val root = "f".repeat(64)

@@ -183,7 +183,7 @@ class PreviewSendTest {
     }
 
     @Test fun offlineNothingIsBuilt() = runBlocking<Unit> {
-        val s = Session(Community.defaults("example.org"), MemoryStore(), LocalSigner.random(), OkHttpClient(), scope, false, { 1_800_000_000L }, null, ZoneOffset.UTC)
+        val s = Session(Community.defaults("example.org"), MemoryStore(), LocalSigner.random(), OkHttpClient(), scope, false, { 1_800_000_000L }, null, ZoneOffset.UTC).formatKnownForTests()
         var asked = 0
         s.linkPreviews.net = object : PreviewNet {
             override suspend fun get(url: String, host: String, addresses: List<InetAddress>, accept: String, maxBytes: Int, timeoutMs: Long): NetAnswer? { asked++; return null }
@@ -196,7 +196,7 @@ class PreviewSendTest {
     }
 
     @Test fun aReaderNeverFetchesFromElsewhere() = runBlocking<Unit> {
-        val s = Session(Community.defaults("example.org"), MemoryStore(), LocalSigner.random(), OkHttpClient(), scope, false, { 1_800_000_000L }, null, ZoneOffset.UTC)
+        val s = Session(Community.defaults("example.org"), MemoryStore(), LocalSigner.random(), OkHttpClient(), scope, false, { 1_800_000_000L }, null, ZoneOffset.UTC).formatKnownForTests()
         val elsewhere = PreviewPicture("https://toolshare.example/og.jpg", "image/jpeg", 1, 1, "0".repeat(64))
         assertNull(s.linkPreviews.picture(elsewhere))
         assertTrue(s.linkPreviews.downloaded.isEmpty(), "never asked")

@@ -29,15 +29,27 @@ data class EncFormatState(val format: Int? = null, val seen: Boolean = false, va
     fun freshOne(now: Long): Boolean = format == 1 && now - readAt < FRESH && readAt - now < FRESH
 
     /**
-     * The format a write uses now: 3 (for good); 1 at once when no `encrypted` object was ever seen here (the
-     * web's P3: an older server has no format 3); a fresh 1; else null (read again first; still null = hold).
+     * The format a write uses now: 3 (for good); null while belfry.json was never read successfully on this device
+     * (held, sent after the read: the lead, 2026-12-22); 1 when it was read and had no `encrypted` object (an older
+     * server, the web's P3); a fresh 1; else null (read again first; still null = hold).
      */
     fun writeFormat(now: Long): Int? = when {
         format == 3 -> 3
+        format == null -> null
         !seen -> 1
         freshOne(now) -> 1
         else -> null
     }
+
+    /**
+     * Version 1's key events (8560 roster, 30078 anchor, 8561 … 8564) only on a belfry KNOWN as format 1 (a read said 1,
+     * or had no `encrypted` object). Known 3: never; unknown (never read here): nothing, tried again after the read
+     * (encrypted.md §12, §17.13; the lead, 2026-12-22, after the web wrote them before its first read).
+     */
+    val v1KeysAllowed: Boolean get() = format == 1
+
+    /** belfry.json was never read successfully on this device (no format known yet). */
+    val neverRead: Boolean get() = format == null && !seen
 
     /** A read of belfry.json could change [writeFormat] (a stale or unknown format after an object was seen). */
     fun wantsRead(now: Long): Boolean = writeFormat(now) == null

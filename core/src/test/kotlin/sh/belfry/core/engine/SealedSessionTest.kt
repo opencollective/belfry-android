@@ -70,9 +70,10 @@ class SealedSessionTest {
         groupsRelay = g.url, mainRelay = m.url, apiBase = api.url("/api").toString().trimEnd('/'),
     )
 
-    private fun session(account: LocalSigner, device: LocalSigner): Session {
+    /** FORMAT: the `encrypted` of a belfry.json this device read before; null = never read here (missing or failing). */
+    private fun session(account: LocalSigner, device: LocalSigner, format: String? = sh.belfry.core.enc.EncFormatState.DOC_NONE): Session {
         live.add(device.pubkey)
-        val s = Session(community, MemoryStore(), account, http, scope, false, { System.currentTimeMillis() / 1000 + skew }, null, ZoneOffset.UTC)
+        val s = Session(community, MemoryStore(), account, http, scope, false, { System.currentTimeMillis() / 1000 + skew }, null, ZoneOffset.UTC).let { if (format != null) it.formatKnownForTests(format) else it }
         s.keyVault = MemoryVault()
         s.deviceKeyOverride = device
         s.sealedPollMs = 300
@@ -170,5 +171,41 @@ class SealedSessionTest {
         val a2 = bob.signNow(Anchor.template(r1.id, r2.id, t + 1))
         m.inject(r2); m.inject(a2) // live only through the subscription that names Bob
         until("Alice's phone follows Bob's new head") { a.sealed?.chainOf(bob.pubkey)?.head?.id == r2.id }
+    }
+
+    private val v1Kinds = setOf(Roster.KIND, Sealing.KEYS, Sealing.REQUEST, Sealing.CONFIRM, Sealing.SHARE)
+    /** Version 1's key events by DEVICE or Alice: 8560 … 8564, and 30078 only as the sealed anchor (`d` belfry:sealed). */
+    private fun v1By(device: LocalSigner) = m.published.filter {
+        (it.pubkey == device.pubkey || it.pubkey == alice.pubkey) &&
+            (it.kind in v1Kinds || (it.kind == Anchor.KIND && it.tags.any { t -> t.size >= 2 && t[0] == "d" && t[1] == Anchor.D }))
+    }
+
+    /**
+     * The lead, 2026-12-22 (encrypted.md §12, §17.13): version 1's key events leave only on a belfry KNOWN as 1. belfry.json
+     * missing or failing (never read here): nothing; then read as 3: still nothing, ever; then a later 1 changes nothing.
+     */
+    @Test fun neverReadOrThreeWritesNoVersionOne() = runBlocking<Unit> {
+        val a = session(alice, phone, format = null)
+        until("connected") { m.authedAs != null }
+        delay(3_000) // the start, its AUTH steps and several polls
+        assertEquals(emptyList<Int>(), v1By(phone).map { it.kind }, "belfry.json never read: no version-1 event")
+        assertEquals(SealedEngine.Mine.UNKNOWN, a.sealed?.mine)
+        a.formatReadForTests(sh.belfry.core.enc.EncFormatState.DOC_3)
+        delay(3_000)
+        assertEquals(emptyList<Int>(), v1By(phone).map { it.kind }, "format 3: no version-1 event")
+        a.formatReadForTests(sh.belfry.core.enc.EncFormatState.DOC_1)
+        delay(2_000)
+        assertEquals(emptyList<Int>(), v1By(phone).map { it.kind }, "a 3 stays a 3")
+    }
+
+    /** Never read, then read as 1 (or with no `encrypted` object): what waited goes, the first roster is made. */
+    @Test fun aFirstReadOfOneStartsVersionOne() = runBlocking<Unit> {
+        val a = session(alice, phone, format = null)
+        until("connected") { m.authedAs != null }
+        delay(2_000)
+        assertEquals(emptyList<Int>(), v1By(phone).map { it.kind }, "nothing before the read")
+        a.formatReadForTests(sh.belfry.core.enc.EncFormatState.DOC_NONE)
+        until("the phone makes the first roster after the read") { a.sealed?.mine == SealedEngine.Mine.IN_HEAD }
+        assertTrue(v1By(phone).any { it.kind == Roster.KIND }, "its roster left")
     }
 }

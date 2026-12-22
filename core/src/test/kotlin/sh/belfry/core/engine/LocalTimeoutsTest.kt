@@ -109,7 +109,7 @@ class LocalTimeoutsTest {
             a().newBuilder().request(chain.request()).build()
         }).build()
         fun status(code: Int, body: String) = { Response.Builder().request(okhttp3.Request.Builder().url("https://x.example/").build()).protocol(Protocol.HTTP_1_1).code(code).message("t").body(body.toResponseBody("application/json".toMediaType())).build() }
-        val s = Session(Community.defaults("example.org"), MemoryStore(), LocalSigner.random(), http, scope, false, { 1_800_000_000L }, null, ZoneOffset.UTC)
+        val s = Session(Community.defaults("example.org"), MemoryStore(), LocalSigner.random(), http, scope, false, { 1_800_000_000L }, null, ZoneOffset.UTC).formatKnownForTests()
         try {
             s.setOnline(false)
             val off = s.events.fetch("garden-day")
@@ -145,7 +145,7 @@ class LocalTimeoutsTest {
         }).build()
         fun status(code: Int, body: String) = { Response.Builder().request(okhttp3.Request.Builder().url("https://x.example/").build()).protocol(Protocol.HTTP_1_1).code(code).message("t").body(body.toResponseBody("application/json".toMediaType())).build() }
         val store = MemoryStore()
-        val first = Session(Community.defaults("example.org"), store, LocalSigner.random(), http, scope, false, { 1_800_000_000L }, null, ZoneOffset.UTC)
+        val first = Session(Community.defaults("example.org"), store, LocalSigner.random(), http, scope, false, { 1_800_000_000L }, null, ZoneOffset.UTC).formatKnownForTests()
         try {
             answer = status(200, json)
             assertEquals("Garden day", first.events.fetch("garden-day").api?.title)
@@ -157,7 +157,7 @@ class LocalTimeoutsTest {
         assertFalse(kept.contains("\"me\""))
         // a later start, offline: the event opens from the device, never "no connection"
         answer = null
-        val later = Session(Community.defaults("example.org"), store, LocalSigner.random(), http, scope, false, { 1_800_000_100L }, null, ZoneOffset.UTC)
+        val later = Session(Community.defaults("example.org"), store, LocalSigner.random(), http, scope, false, { 1_800_000_100L }, null, ZoneOffset.UTC).formatKnownForTests()
         try {
             later.setOnline(false)
             val off = later.events.fetch("garden-day")

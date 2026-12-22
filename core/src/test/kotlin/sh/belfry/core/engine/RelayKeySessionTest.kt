@@ -66,7 +66,7 @@ class RelayKeySessionTest {
             mallory.signNow(EventTemplate(39002, "", listOf(listOf("d", gid), listOf("p", me.pubkey), listOf("p", mallory.pubkey)), t0 + 10)),
         ))
         val c = Community.defaults("example.org").copy(groupsRelay = g.url, mainRelay = m.url, blossom = "http://localhost:9")
-        val s = Session(c, store, me, http, scope, false, { System.currentTimeMillis() / 1000 }, null, ZoneOffset.UTC).also { sessions.add(it) }
+        val s = Session(c, store, me, http, scope, false, { System.currentTimeMillis() / 1000 }, null, ZoneOffset.UTC).formatKnownForTests().also { sessions.add(it) }
         assertFalse(s.world.value.groupMetaTrusted, "never read: not trusted")
         assertEquals("Hijacked", s.world.value.group(gid)?.name, "unknown: shown as before")
         var reads = 0
@@ -79,7 +79,7 @@ class RelayKeySessionTest {
         assertTrue(store.get(RelayKeyCache.K_PREFIX + g.url.trimEnd('/'))?.contains(relayKey.pubkey) == true, "kept in the store")
         // a restart knows it at once, before any read
         s.stop()
-        val s2 = Session(c, store, me, http, scope, false, { System.currentTimeMillis() / 1000 }, null, ZoneOffset.UTC).also { sessions.add(it) }
+        val s2 = Session(c, store, me, http, scope, false, { System.currentTimeMillis() / 1000 }, null, ZoneOffset.UTC).formatKnownForTests().also { sessions.add(it) }
         assertTrue(s2.world.value.groupMetaTrusted)
         assertEquals("Garden", s2.world.value.group(gid)?.name)
     }

@@ -71,7 +71,7 @@ class EngineTest {
         Community.defaults("example.org").copy(groupsRelay = g.url, mainRelay = m.url, blossom = blossom)
 
     private fun session(c: Community, store: Store, signer: LocalSigner, clock: () -> Long = { System.currentTimeMillis() / 1000 }): Session =
-        Session(c, store, signer, http, scope, false, clock, null, ZoneOffset.UTC).also { sessions.add(it) }
+        Session(c, store, signer, http, scope, false, clock, null, ZoneOffset.UTC).formatKnownForTests().also { sessions.add(it) }
 
     @AfterTest
     fun tearDown() {
@@ -564,7 +564,7 @@ class EngineTest {
             }
         }
         val c = Community.defaults("example.org").copy(apiBase = srv.url("/api/v1").toString())
-        val s = Session(c, MemoryStore(), LocalSigner.random(), http, scope, false, { 1_800_000_000 }, GuestInfo("garden", saved = false, reading = true), ZoneOffset.UTC).also { sessions.add(it) }
+        val s = Session(c, MemoryStore(), LocalSigner.random(), http, scope, false, { 1_800_000_000 }, GuestInfo("garden", saved = false, reading = true), ZoneOffset.UTC).formatKnownForTests().also { sessions.add(it) }
         var record: GuestInfo? = null
         s.onRecordChanged = { _, g -> record = g }
         // name and e-mail are required in guest mode, checked before any request

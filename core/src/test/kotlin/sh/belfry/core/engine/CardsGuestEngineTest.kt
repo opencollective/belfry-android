@@ -59,7 +59,7 @@ class CardsGuestEngineTest {
     private fun community(g: FakeRelay, m: FakeRelay): Community =
         Community.defaults("example.org").copy(groupsRelay = g.url, mainRelay = m.url, blossom = "http://localhost:9")
     private fun session(c: Community, store: Store, clock: () -> Long = { System.currentTimeMillis() / 1000 }): Session =
-        Session(c, store, LocalSigner.random(), http, scope, false, clock, null, ZoneOffset.UTC).also { sessions.add(it) }
+        Session(c, store, LocalSigner.random(), http, scope, false, clock, null, ZoneOffset.UTC).formatKnownForTests().also { sessions.add(it) }
 
     @AfterTest
     fun tearDown() {

@@ -106,7 +106,7 @@ class QueuedCallsTest {
         val base = belfry()
         val c = Community.defaults("example.org").copy(groupsRelay = g.url, mainRelay = m.url, blossom = "http://localhost:9", apiBase = base, follows = "$base/me/follows")
         val store = MemoryStore()
-        val s = Session(c, store, LocalSigner.random(), http, scope, false, { System.currentTimeMillis() / 1000 }, null, ZoneOffset.UTC).also { sessions.add(it) }
+        val s = Session(c, store, LocalSigner.random(), http, scope, false, { System.currentTimeMillis() / 1000 }, null, ZoneOffset.UTC).formatKnownForTests().also { sessions.add(it) }
         s.start()
         until("in") { s.status.value.access == AccessState.IN && store.outbox().isEmpty() }
         return Triple(s, store, g to m)
