@@ -327,7 +327,7 @@ private fun OutsideRequestRow(t: DmThread) {
                     Text(name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val nip05 = session.outside.profile(pk)?.nip05
                     Text((nip05 ?: Outside.ON_NOSTR) + " · " + ChatFormat.short(world, t.last.at, session.now()), fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(t.last.text.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty(), fontSize = 14.sp, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(sh.belfry.core.markdown.Markdown.plain(t.last.text), fontSize = 14.sp, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

@@ -789,6 +789,11 @@ minSdk 26, JDK 17.
   with `thread` and `also`, a queued call keyed per thread; the lists leave it out while it waits, `deletingMail`; the demo
   publishes the 9005). Not built: "Move to #channel". Vectors: `mailthreads.json` "senders" (belfry-ios 1bf18f9, sha256 4c4cc580…; copy as is), `ParityTest.unverifiedSendersVector`. Tests `UnverifiedMailTest` (core and app), pictures
   `UnverifiedShotsTest` (by hand).
+- MSG-113 (Xavier, 2026-12-22): a message's buttons are never in a feed, only on the opened message (`MessageButtons(feed)`; once closed,
+  its line of words stays). A tap anywhere on a message in a feed opens its thread: `MessageRow(onOpenThread =)` = "this row is in a
+  feed"; links, pictures, chips, cards keep their own tap; one still being sent does not open. In direct messages only one with
+  buttons would open (the lead), and none shows any here: a tap does nothing. Test `MessageOpenTest`.
+- A title or a one-line preview is `Markdown.plain` of the WHOLE text, cut afterwards (cut first, "**a long title" keeps its marks).
 - Which to-do steps make a channel line, and its words: `vectors/activity.json` (belfry-ios 8d73c55, sha256 e0ec2b2b…; copy as is),
   `Previews.todoVerb` / `words` / `receiver`, `ActivityPreview.to` (a key or `Actions.EVERYBODY`): "Lina gave X to everybody". No
   line for undone or unassign, no merging. Under an open card the title is left out (`shortWords`). "Can't go" makes no line.

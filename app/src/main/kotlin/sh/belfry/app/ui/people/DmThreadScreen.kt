@@ -61,6 +61,7 @@ import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.dm.Dm
 import sh.belfry.core.dm.DmNewFile
 import sh.belfry.core.dm.DmSnapshot
+import sh.belfry.core.markdown.Markdown
 
 /** Who may start a thread on a direct message (docs/one-shape.md 3). */
 internal object DmThreadRules {
@@ -70,7 +71,7 @@ internal object DmThreadRules {
 
     /** The thread's title: the beginning of the message that started it (thread names come later). */
     fun title(root: Dm, dms: DmSnapshot): String {
-        val text = root.text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }?.replace("**", "")?.replace("__", "")
+        val text = root.text.lineSequence().map { Markdown.plain(it) }.firstOrNull { it.isNotEmpty() }
         return text ?: dms.fileLine(root) ?: "Thread"
     }
 

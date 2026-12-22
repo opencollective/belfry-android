@@ -928,7 +928,9 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         // MSG-111: a message folded at its author's `---` is named by what is before the line
         val text = AuthorFold.shown(root.text)
         val base = text.ifEmpty { if (root.media.isNotEmpty()) "a photo" else "" }
-        return plainRefs(base).sliceUnits(80) + if (text.length > 80 || text != root.text) "…" else ""
+        // the marks go before the cut: a bold title longer than 80 would keep its "**" (Xavier's iPhone, 2026-12-22)
+        val plain = sh.belfry.core.markdown.Markdown.plain(plainRefs(base))
+        return plain.sliceUnits(80) + if (plain.length > 80 || text != root.text) "…" else ""
     }
 
     /** Topics a message carries that its text doesn't show (sent inside an open topic), except the open one. */

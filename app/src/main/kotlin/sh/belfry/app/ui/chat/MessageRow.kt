@@ -88,7 +88,7 @@ import androidx.compose.ui.text.withStyle
 /**
  * One message of a feed or a thread: avatar, name and time when it starts a block ([first]),
  * the text (Markdown, mentions, #topics) or its card, photos and files, "edited", reactions,
- * the thread chip, and how its sending goes. A long press opens the message menu.
+ * the thread chip, and how its sending goes. A long press opens the message menu; in a feed a tap opens the message.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -104,6 +104,7 @@ fun MessageRow(
     thread: ThreadInfo? = null,
     threadOpen: Boolean = false,
     onToggleThread: (() -> Unit)? = null,
+    /** In a channel's feed (MSG-113): a tap anywhere on the message opens it, and its buttons wait there. Null: it is opened. */
     onOpenThread: (() -> Unit)? = null,
     /** Pinned as the channel's notice: shows the pin mark. */
     pinned: Boolean = false,
@@ -136,7 +137,9 @@ fun MessageRow(
                 indication = null,
                 onLongClickLabel = "Message actions",
                 onLongClick = { if (session.reading) session.askToJoin() else chat.menu(m) },
-                onClick = {},
+                // one still being sent has no lasting id to open yet
+                onClickLabel = if (onOpenThread != null && pending == null) "Open the message" else null,
+                onClick = { if (pending == null) onOpenThread?.invoke() },
             )
             .padding(start = if (compact) 0.dp else 16.dp, end = if (compact) 0.dp else 16.dp, top = if (first) 8.dp else 1.dp, bottom = 1.dp)
             .testTag("msg-" + m.id),
@@ -204,7 +207,7 @@ fun MessageRow(
             }
             MessageLinkPreview(m) // its sender's preview of its first outside link (SPEC 19.87)
             EventCards(m)
-            MessageButtons(groupId, m)
+            MessageButtons(groupId, m, feed = onOpenThread != null)
             if (!first && m.edited != null) Text("edited", fontSize = 12.sp, color = c.faint)
             val extra = remember(world, m, chat.topic) { world.extraTopics(m, chat.topic) }
             if (extra.isNotEmpty()) {
@@ -313,7 +316,7 @@ private val REPLY_WS = Regex("\\s+")
 /** A reply's text for a one-line preview: without the "@someone" it starts with, on one line. */
 internal fun replyPreview(text: String): String =
     text.replace(REPLY_LEAD_MENTION, "")
-        .replace(REPLY_NOSTR, "@…").replace(REPLY_WS, " ").trim().take(120)
+        .replace(REPLY_NOSTR, "@…").let { sh.belfry.core.markdown.Markdown.plain(it) }.replace(REPLY_WS, " ").trim().take(120)
 
 /** A file (tap: opens its address), a recording, or a picture that couldn't be loaded (its file row, canvas v179). */
 @Composable

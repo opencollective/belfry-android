@@ -15,6 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.belfry.app.ui.chat.ChannelScreen
 import sh.belfry.app.ui.chat.ChatState
+import sh.belfry.app.ui.chat.ThreadScreen
 import sh.belfry.app.ui.info.ChannelPlaceScreen
 import sh.belfry.app.ui.nav.ChannelPlaceKey
 import sh.belfry.app.ui.theme.BelfryTheme
@@ -41,7 +42,7 @@ class R5ShotsTest : DemoShots() {
     /** A belfry action asks first with the app's own words; Publish sends the press; the belfry's answer closes the buttons. */
     @Test fun publishAsksThenCloses() {
         val v4 = open
-        compose.setContent { BelfryTheme { InDemo { ChannelScreen(Demo.WEBSITE, onMenu = {}) } } }
+        compose.setContent { BelfryTheme { InDemo { ThreadScreen(Demo.WEBSITE, v4.id) } } }
         compose.onNode(hasTestTag("button-publish") and hasAnyAncestor(hasTestTag("buttons-" + v4.id)), useUnmergedTree = true).performClick()
         compose.waitUntil(5_000) {
             compose.onAllNodesWithText("Publish this version as the website?").fetchSemanticsNodes().isNotEmpty()
@@ -55,7 +56,7 @@ class R5ShotsTest : DemoShots() {
 
     private val requests: List<Message> get() = world.messages(Demo.REQUESTS).filter { world.buttons(it).isNotEmpty() }
 
-    /** #requests: a plain request closed by Maya (the answer's line in place of the button), one open with Close. */
+    /** #requests: a plain request closed by Maya (the answer's line in place of the button), one open (its Close is on the opened message, MSG-113). */
     @Test fun requestCards() {
         val (closed, open) = requests
         assertTrue(world.buttonState(closed).closed)
@@ -66,10 +67,13 @@ class R5ShotsTest : DemoShots() {
         demoShot("buttons-requests") { ChannelScreen(Demo.REQUESTS, onMenu = {}) }
     }
 
+    /** MSG-113: the same request opened, its Close under it. */
+    @Test fun requestOpened() = demoShot("buttons-request-opened") { ThreadScreen(Demo.REQUESTS, requests.last().id) }
+
     /** Close asks with the app's own words (a question and a line under it), then the belfry's answer replaces the button. */
     @Test fun requestCloseAsksThenCloses() {
         val open = requests.last()
-        compose.setContent { BelfryTheme { InDemo { ChannelScreen(Demo.REQUESTS, onMenu = {}) } } }
+        compose.setContent { BelfryTheme { InDemo { ThreadScreen(Demo.REQUESTS, open.id) } } }
         compose.onNode(hasTestTag("button-close") and hasAnyAncestor(hasTestTag("buttons-" + open.id)), useUnmergedTree = true).performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Close this request?").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("It stays readable, and people can still comment.").assertExists()

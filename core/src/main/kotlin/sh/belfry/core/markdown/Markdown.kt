@@ -83,6 +83,8 @@ object Markdown {
     private val QUOTE = Pattern.compile("^>[$W]?")
     private val PARA_STOP = Pattern.compile("^(#{1,3}[$W]|>[$W]?|[$W]*([-*+]|\\d+[.)])[$W]+)")
     private val NPUB_IN_TEXT = Pattern.compile("nostr:npub1[02-9ac-hj-np-z]+")
+    private val BULLET = Pattern.compile("^[$W]*[-*+][$W]+")
+    private val BREAKS = Pattern.compile("[$W]*\n[$W]*")
     private val MARKS = Pattern.compile("\\*\\*|__|~~|`")
 
     /** How plain text inside the Markdown is shown. */
@@ -252,16 +254,21 @@ object Markdown {
 
     /**
      * One line without Markdown marks, for previews (channel list, thread snippets, notifications):
-     * `**` `__` `~~` and backticks removed, mentions named by [mention] (default "@…"), new lines
-     * as spaces. Same as the previews of the iPhone app; the web strips mentions the same way.
+     * emphasis, headings, quotes, bullets and backticks removed, a link as its words, mentions named by [mention]
+     * (default "@…"), new lines as spaces. Give it the WHOLE text and cut what it returns: a text cut inside `**…**`
+     * keeps a mark without its pair. Same as the previews of the iPhone app; the web strips mentions the same way.
      * Channel references (`nostr:naddr1…`) are named by [channel] (given the bare naddr; the
      * app passes `World.refLabel`). [mention] stays last, so a trailing lambda still names mentions.
      */
     fun plain(text: String, channel: (String) -> String = { "#…" }, mention: (String) -> String = { "@…" }): String {
-        val noMarks = MARKS.matcher(text).replaceAll("")
+        val noMarks = lines(text).joinToString("\n") { l ->
+            val h = HEADING.matcher(l)
+            val bare = if (h.find()) h.group(2) else BULLET.matcher(QUOTE.matcher(l).replaceFirst("")).replaceFirst("")
+            MARKS.matcher(Markdown.text(inline(bare))).replaceAll("")
+        }
         val refs = Js.replace(NADDR_IN_TEXT, noMarks) { m -> channel(m.group(1)) }
         val named = Js.replace(NPUB_IN_TEXT, refs) { m -> mention(m.group().removePrefix("nostr:")) }
-        return Js.trim(named.replace("\r\n", "\n").replace('\r', '\n').replace('\n', ' '))
+        return Js.trim(BREAKS.matcher(named).replaceAll(" "))
     }
 
     // ---- e-mail HTML (markdownHtml in mime.ts): escaped first, links only http(s) and mailto ----

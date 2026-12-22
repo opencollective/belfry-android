@@ -91,6 +91,8 @@ class TextMailOutboxTest {
         // previews
         assertEquals("Hello bold and @Ana code", Markdown.plain("Hello **bold** and nostr:$npub `code`") { "@Ana" })
         assertEquals("one two", Markdown.plain("one\ntwo"))
+        assertEquals("Big news see the page and this one", Markdown.plain("## Big news\n\n> see [the page](https://x.org/a_b)\n- and *this* _one_"))
+        assertEquals("1. first https://x.org/a_b_c", Markdown.plain("1. first https://x.org/a_b_c"))
         assertEquals("a b #t", Markdown.text(Markdown.inline("**a** _b_ #t", Markdown.rich)))
     }
 

@@ -106,7 +106,6 @@ import sh.belfry.app.ui.nav.Routes
 import sh.belfry.app.ui.people.SaveAccountBar
 import sh.belfry.app.ui.people.GuestBar
 import sh.belfry.app.ui.theme.Belfry
-import sh.belfry.core.markdown.Markdown
 import sh.belfry.core.model.FeedItem
 import sh.belfry.core.model.FeedRow
 import sh.belfry.core.model.feedRowsWithPreviews
@@ -560,7 +559,7 @@ private fun FeedRowView(groupId: String, row: FeedRow, chat: ChatState, thread: 
                 // channels/reply-row (web aa4a9a5, as on iOS): the message it answers on one grey line
                 // with an elbow (opens the thread), then the reply as a normal message with its own menu
                 ReplyQuote(item.root, open) { openThread(item.root.id) }
-                MessageRow(groupId, item.last, true, chat)
+                MessageRow(groupId, item.last, true, chat, onOpenThread = { openThread(item.root.id) })
                 if (open) {
                     InlineThread(groupId, item.root, chat, focus = chat.openThreads[key] == true, onHide = { chat.openThreads.remove(key) }, onOpen = { openThread(item.root.id) })
                 }
@@ -746,9 +745,6 @@ fun FilesPlusSheet(composer: ComposerState, onClose: () -> Unit, send: suspend (
     }
 }
 
-/** A snippet without Markdown marks (bold, italics, links stay as their text). */
-private fun unmarked(text: String): String = Markdown.text(Markdown.inline(text))
-
 /** "New to-do": something to get done, on the channel's list; GROUP_ID null = Just me (CH-102, a personal to-do). */
 @Composable
 fun NewTodoContent(groupId: String?, onDone: () -> Unit, initial: String = "", from: String? = null) {
@@ -797,7 +793,7 @@ private val WS_CH = Regex("\\s+")
 private fun ReplyQuote(root: Message, open: Boolean, onOpen: () -> Unit) {
     val c = Belfry.colors
     val world = LocalWorld.current
-    val text = unmarked(world.activitySnippet(root)).replace(WS_CH, " ").trim().ifEmpty { if (root.media.isNotEmpty()) "a photo" else "" }
+    val text = world.activitySnippet(root).replace(WS_CH, " ").trim().ifEmpty { if (root.media.isNotEmpty()) "a photo" else "" }
     Row(
         Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp).clip(RoundedCornerShape(8.dp))
             .background(if (open) c.surface else Color.Transparent)

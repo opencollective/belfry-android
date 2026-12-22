@@ -389,7 +389,7 @@ internal fun MailCard(m: MailItem, whole: Boolean, canMail: Boolean, onReply: ()
             Spacer(Modifier.height(6.dp))
             Text(m.subject.ifEmpty { "(no subject)" }, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text)
             if (whole) MarkdownText(text.ifEmpty { "(no text)" }, fontSize = 15.sp)
-            else Text(text.replace('\n', ' ').ifEmpty { "(no text)" }, fontSize = 15.sp, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            else Text(sh.belfry.core.markdown.Markdown.plain(text).ifEmpty { "(no text)" }, fontSize = 15.sp, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (whole && m.original != null) {
                 Text(
                     "Show the whole e-mail", Modifier.padding(top = 4.dp).clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button, onClick = onFull).padding(vertical = 4.dp),
@@ -561,7 +561,7 @@ private fun MailPreview(m: MailItem, open: Boolean, canMail: Boolean, chat: Chat
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(m.subject.ifEmpty { "(no subject)" }, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(text.ifEmpty { "(no text)" }, fontSize = 14.sp, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(sh.belfry.core.markdown.Markdown.plain(text).ifEmpty { "(no text)" }, fontSize = 14.sp, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     ccLine(m)?.let { Text(it, fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
                 if (canMail) { Spacer(Modifier.width(8.dp)); ReplyAllIcon(onReply) }
@@ -621,7 +621,7 @@ private fun DraftCard(world: World, t: InboxThread, m: Message, onOpen: (() -> U
         }
         Spacer(Modifier.height(4.dp))
         Text(replySubject(t), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(m.text.replace('\n', ' '), fontSize = 14.sp, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(sh.belfry.core.markdown.Markdown.plain(m.text), fontSize = 14.sp, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (onOpen != null) Text("Tap to continue", fontSize = 13.sp, color = c.muted, modifier = Modifier.padding(top = 4.dp))
     }
 }

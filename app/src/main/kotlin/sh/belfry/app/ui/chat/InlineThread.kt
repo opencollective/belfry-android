@@ -53,7 +53,7 @@ fun InlineThread(groupId: String, root: Message, chat: ChatState, focus: Boolean
             shown.forEachIndexed { i, r ->
                 val prev = shown.getOrNull(i - 1)
                 val first = prev == null || prev.pubkey != r.pubkey || r.at - prev.at > 300
-                MessageRow(groupId, r, first, chat, compact = true)
+                MessageRow(groupId, r, first, chat, compact = true, onOpenThread = onOpen)
             }
             var plusOpen by remember(root.id) { mutableStateOf(false) }
             var recording by remember(root.id) { mutableStateOf(false) }

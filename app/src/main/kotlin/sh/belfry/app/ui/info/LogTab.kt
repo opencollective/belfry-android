@@ -62,6 +62,7 @@ import sh.belfry.core.model.LogGo
 import sh.belfry.core.model.LogItem
 import sh.belfry.core.model.channelLog
 import sh.belfry.core.model.logWho
+import sh.belfry.core.model.namedRefs
 import sh.belfry.core.model.prettyJson
 import sh.belfry.core.nostr.Event
 import java.time.Instant
@@ -153,7 +154,7 @@ fun LogTab(g: Group, modifier: Modifier = Modifier, onTab: (Int) -> Unit = {}, d
                                 )
                                 val detail = line.detail
                                 if (!detail.isNullOrEmpty() && !isOpen) {
-                                    Text(ChannelLog.short(detail, 60), fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(ChannelLog.short(sh.belfry.core.markdown.Markdown.plain(world.namedRefs(detail)), 60), fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                             Spacer(Modifier.width(8.dp))

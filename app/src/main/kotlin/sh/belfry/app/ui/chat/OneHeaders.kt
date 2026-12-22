@@ -32,7 +32,6 @@ import sh.belfry.app.ui.kit.rememberBusy
 import sh.belfry.app.ui.nav.LocalSession
 import sh.belfry.app.ui.people.rememberTurnOnNotifications
 import sh.belfry.app.ui.theme.Belfry
-import sh.belfry.core.markdown.Markdown
 import sh.belfry.core.model.CardStatus
 import sh.belfry.core.model.Message
 import sh.belfry.core.model.World
@@ -93,7 +92,7 @@ private val THREAD_TITLE_WS = Regex("\\s+")
 /** A thread's title: the beginning of its first message, on one line (thread names: not in this version). */
 fun threadTitle(world: World, root: Message?): String {
     root ?: return "Thread"
-    val text = Markdown.text(Markdown.inline(world.activitySnippet(root))).replace(THREAD_TITLE_WS, " ").trim()
+    val text = world.activitySnippet(root).replace(THREAD_TITLE_WS, " ").trim()
     return text.ifEmpty { if (root.media.isNotEmpty()) "A photo" else "Thread" }
 }
 

@@ -47,16 +47,18 @@ import sh.belfry.core.model.MessageButton
  * colours for danger. A tap locks them all with a spinner on the one pressed until the handler
  * answers (or 20 s pass: "No answer yet."); the answer to my press shows under them; once a
  * trusted answer closes them they are replaced by its line for everyone.
+ * MSG-113: in a channel's [feed] only that line shows; the buttons are on the opened message.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MessageButtons(groupId: String, m: Message) {
+fun MessageButtons(groupId: String, m: Message, feed: Boolean = false) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val session = LocalSession.current
     val buttons = world.buttons(m)
     if (buttons.isEmpty()) return
     val state = world.buttonState(m)
+    if (feed && !state.closed) return
     val waitingNow = state.myPress != null && state.mine == null && !state.closed
     val now by rememberNow(if (waitingNow) 1_000 else 30_000)
     val busy = rememberBusy()
