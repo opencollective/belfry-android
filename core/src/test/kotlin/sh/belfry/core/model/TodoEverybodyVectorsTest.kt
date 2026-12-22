@@ -16,7 +16,7 @@ import sh.belfry.core.nostr.Event
 
 /**
  * CH-118: a to-do given to everybody. vectors/todo-everybody.json is belfry-ios's file as is (open-belfry/ios branch
- * ios-everybody b950f3a; the lead 2026-12-22): never edit it here, copy a new one and pin its sha256 again.
+ * ios-everybody ec28fd9; the lead 2026-12-22): never edit it here, copy a new one and pin its sha256 again.
  */
 class TodoEverybodyVectorsTest {
     private val file = "todo-everybody.json"
@@ -25,10 +25,10 @@ class TodoEverybodyVectorsTest {
     private val people = listOf("A", "B", "C").map(::key)
 
     @Test fun theFileIsTheOneAgreed() {
-        assertEquals("77335c56e4d41ea57d7183e6f7d0aefda082de081a2b9e7b3d4130ccbc7f651a", sha256Hex(Vectors.file(file).readBytes()))
+        assertEquals("18c97fb769c081067fcd50b10402d99c338f63e3b09f33813586696e17f4c933", sha256Hex(Vectors.file(file).readBytes()))
     }
 
-    /** A case's steps on to-do ID as 2101s; FROM keeps their ids apart between to-dos. */
+    /** A case's steps on to-do ID as 2101s, the first at FROM (also their ids, apart between to-dos). */
     private fun stepEvents(id: String, steps: JsonArray, from: Int): List<Event> = steps.mapIndexed { i, s ->
         val a = s.jsonArray
         val p = a[2].takeIf { it !is JsonNull }?.jsonPrimitive?.content?.let(::key)
@@ -36,21 +36,24 @@ class TodoEverybodyVectorsTest {
             (if (p != null) listOf(listOf("p", p)) else emptyList()) +
             (if (a[3].jsonPrimitive.booleanOrNull == true) listOf(listOf("each", "1")) else emptyList()) +
             listOf(listOf("t", World.listIdFor(group)), listOf("h", group))
-        Event((from + i).toString().padStart(64, '0'), key(a[0].jsonPrimitive.content), 110L + from + i, 2101, tags, "", "")
+        Event((from + i).toString().padStart(64, '0'), key(a[0].jsonPrimitive.content), 0L + from + i, 2101, tags, "", "")
     }
 
     /** "faces": [done, all] under each person's face, the same for every reader. */
     @Test fun facesCases() {
         val cases = Vectors.load(file)["faces"]!!.jsonArray
-        assertEquals(4, cases.size)
+        assertEquals(5, cases.size)
         for (c in cases.map { it.jsonObject }) for (me in people) {
+            // the start of the reader's day: what was done before it has left the day of whoever did it
+            val dayStart = c["day_start"]?.jsonPrimitive?.content?.toLong() ?: 0
+            val keep = { t: ConvTodo -> !t.done || (t.doneAt ?: 0) >= dayStart }
             val name = c["name"]!!.jsonPrimitive.content
             val events = c["todos"]!!.jsonArray.flatMapIndexed { n, s ->
                 val todo = Event("e$n".padStart(64, 'f'), key("A"), 100L + n, 2100, listOf(listOf("t", World.listIdFor(group)), listOf("h", group)), "to-do $n", "")
-                listOf(todo) + stepEvents(todo.id, s.jsonArray, 10 * (n + 1))
+                listOf(todo) + stepEvents(todo.id, s.jsonArray, 200 + 10 * n)
             }
             val column = World(events, emptyList(), WorldContext(me = me)).tasks(group).map { TodoColumn.of(it, me) }
-            val faces = ConvTodoText.faces(column, people, me).filter { it.who != null }.associate { it.who!! to listOf(it.progress.done, it.progress.all) }
+            val faces = ConvTodoText.faces(column.filter(keep), people, me, column, keep).filter { it.who != null }.associate { it.who!! to listOf(it.progress.done, it.progress.all) }
             val want = c["counts"]!!.jsonObject.entries.associate { (k, v) -> key(k) to v.jsonArray.map { it.jsonPrimitive.content.toInt() } }
             assertEquals(want, faces, "$name, read by ${me.take(1)}")
         }
@@ -63,7 +66,7 @@ class TodoEverybodyVectorsTest {
         for (c in cases.map { it.jsonObject }) {
             val name = c["name"]!!.jsonPrimitive.content
             val todo = Event("f".repeat(64), key("A"), 100, 2100, listOf(listOf("t", World.listIdFor(group)), listOf("h", group)), "Water the beds", "")
-            val steps = stepEvents(todo.id, c["steps"]!!.jsonArray, 0)
+            val steps = stepEvents(todo.id, c["steps"]!!.jsonArray, 110)
             val t = World(listOf(todo) + steps, emptyList(), WorldContext(me = key("A"))).tasks(group).single()
             fun keys(n: String) = c[n]!!.jsonArray.map { key(it.jsonPrimitive.content) }.toSet()
             fun one(n: String) = c[n]!!.takeIf { it !is JsonNull }?.jsonPrimitive?.content?.let(::key)

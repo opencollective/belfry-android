@@ -935,7 +935,7 @@ minSdk 26, JDK 17.
   - CH-118 Everybody: 2101 `assign` with `["each","1"]` and no `p` (`Actions.assignEverybody`, off = `unassignEverybody`; a choice
     of the list = `Actions.giveTask`). Read in `World.readTasks`: `Task.everybody / doneBy / assignedBy`, `openFor(people)`,
     `doneForPlace(people)`; a person's own done / undone is theirs only; a p-assign, a claim or an each-unassign ends it. **Screens
-    read `Task.forMe(me)`** (done = I did it). `vectors/todo-everybody.json` = belfry-ios's file as is (sha256 77335c56…, pinned in
+    read `Task.forMe(me)`** (done = I did it). `vectors/todo-everybody.json` = belfry-ios's file as is (sha256 18c97fb7…, pinned in
     `TodoEverybodyVectorsTest`). Words `core/model/TodoEverybody.kt`. No "done for everyone".
   - CH-120: the drawer shows five groups / channels per section, then "Show more" (`MenuFold`; unread or open ones first). App
     groups (`pod-apply-…`, `pod-hosts-…`) are named from their records only (`core/model/AppGroups.kt`, a port of iOS: "Hosts of X",
