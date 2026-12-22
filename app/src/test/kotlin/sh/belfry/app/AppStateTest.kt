@@ -3,6 +3,7 @@ package sh.belfry.app
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
@@ -32,17 +33,23 @@ import java.time.ZoneOffset
  * exist and every HTTP call is refused.
  */
 class AppStateTest {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /**
+     * One thread, as the app's main thread: [AppState] works on it and so does each test's body. On several, a test could look
+     * between two lines of `enter` (the session open, the phase not yet), which nothing on a phone can.
+     */
+    private val main = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "main-of-the-test").apply { isDaemon = true } }.asCoroutineDispatcher()
+    private val scope = CoroutineScope(SupervisorJob() + main)
     private val http = OkHttpClient.Builder().addInterceptor(Interceptor { throw IOException("no network in tests") }).build()
     private val vault = MemoryVault()
     private val stores = MemoryStores()
     private val onboarding = Onboarding(vault, stores, http, scope, { 1_800_000_000L }, ZoneOffset.UTC)
     private val state = AppState(onboarding, scope)
 
-    @After fun tearDown() { state.session.value?.stop(); scope.cancel() }
+    @After fun tearDown() { state.session.value?.stop(); scope.cancel(); main.close() }
 
-    private fun until(what: String, test: () -> Boolean) {
-        repeat(400) { if (test()) return; Thread.sleep(25) }
+    /** Waits without holding the thread: the app's own work goes on meanwhile. */
+    private suspend fun until(what: String, test: () -> Boolean) {
+        repeat(400) { if (test()) return; kotlinx.coroutines.delay(25) }
         throw AssertionError("never: $what")
     }
 
@@ -63,7 +70,7 @@ class AppStateTest {
     }
 
     @Test
-    fun addingSwitchingAndSigningOut() = runBlocking<Unit> {
+    fun addingSwitchingAndSigningOut() = runBlocking<Unit>(main) {
         state.boot()
         until("signed out") { state.phase.value is Phase.SignedOut }
         state.demo()
@@ -103,7 +110,7 @@ class AppStateTest {
 
     /** SPEC 19.71: a guest told "This event is for members" signs in over the app; the event opens in the new session. */
     @Test
-    fun aGuestsWayInKeepsTheEvent() = runBlocking<Unit> {
+    fun aGuestsWayInKeepsTheEvent() = runBlocking<Unit>(main) {
         state.boot()
         until("signed out") { state.phase.value is Phase.SignedOut }
         state.demo()
@@ -126,7 +133,7 @@ class AppStateTest {
     }
 
     @Test
-    fun aGuestLinkFindsItsAccount() = runBlocking<Unit> {
+    fun aGuestLinkFindsItsAccount() = runBlocking<Unit>(main) {
         threeAccounts()
         state.boot()
         until("the open account") { state.session.value?.accountId == id(2, "two.example") }
@@ -163,7 +170,7 @@ class AppStateTest {
     }
 
     @Test
-    fun aTappedNotificationOpensItsAccount() = runBlocking<Unit> {
+    fun aTappedNotificationOpensItsAccount() = runBlocking<Unit>(main) {
         threeAccounts()
         // tapped before the app started: boot opens that account
         state.onPushOpen(PushOpen.Dms, id(1, "one.example"))
@@ -189,7 +196,7 @@ class AppStateTest {
     }
 
     @Test
-    fun aNotificationForAMissingAccountNeverFiresOnTheWrongServer() = runBlocking<Unit> {
+    fun aNotificationForAMissingAccountNeverFiresOnTheWrongServer() = runBlocking<Unit>(main) {
         threeAccounts()
         // notification targets an account that no longer exists on this phone
         state.onPushOpen(PushOpen.Channel("secret", null), id(99, "gone.example"))
@@ -201,7 +208,7 @@ class AppStateTest {
     }
 
     @Test
-    fun aScannedHomepageOpensThatBelfrysStart() = runBlocking<Unit> {
+    fun aScannedHomepageOpensThatBelfrysStart() = runBlocking<Unit>(main) {
         // the lead, 2026-12-14: https://chat.<domain>/start = the domain, as if typed. From the camera before the app has
         // booted: held until it knows there is no account, then the Find screen looks it up
         state.onHomeLink("one.example")
@@ -214,7 +221,7 @@ class AppStateTest {
     }
 
     @Test
-    fun aScannedHomepageWhileSignedIn() = runBlocking<Unit> {
+    fun aScannedHomepageWhileSignedIn() = runBlocking<Unit>(main) {
         threeAccounts()
         state.boot()
         until("the open account") { state.session.value?.accountId == id(2, "two.example") }
