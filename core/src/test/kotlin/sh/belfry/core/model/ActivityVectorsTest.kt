@@ -67,25 +67,51 @@ class ActivityVectorsTest {
     private fun line(who: String, verb: String, i: Int, kind: PreviewKind = PreviewKind.TODO) =
         ActivityPreview("k$i", kind, who, verb, "t$i", "Title $i", 1000L + i, "e$i", 2101, who)
 
-    /** "5 people joined" is left out: Android does not fold joins (yet). */
     @Test fun theWordsOfARun() {
-        for (c in cases("run_words").filter { it.s("kind") == "line" }) {
+        for (c in cases("run_words")) {
+            if (c.s("kind") == "join") {
+                val (count, rest) = ActivityRuns.joined(FeedItem.Joins((1..c["n"]!!.jsonPrimitive.int).map(::join)))
+                assertEquals(c.s("bold"), count)
+                assertEquals(c.s("line"), count + rest)
+                continue
+            }
             val kind = when (c.s("verb")) { "going", "maybe" -> PreviewKind.EVENT; "voted" -> PreviewKind.PROPOSAL; else -> PreviewKind.TODO }
             val run = (1..c["n"]!!.jsonPrimitive.int).map { line("x", verbs.getValue(c.s("verb")!!), it, kind) }
             assertEquals(c.s("line"), c.s("who") + " " + ActivityRuns.phrase(run))
         }
     }
 
+    /** A guest of the channel, or someone new in the belfry: joins alike. */
+    private fun join(i: Int): FeedItem =
+        if (i % 2 == 0) FeedItem.Join(GuestJoin("$i", "p$i", null, 1000L + i, agent = false, unsaved = false, member = false))
+        else FeedItem.BelfryJoined(BelfryJoin("$i", "p$i", "Person $i", agent = false, at = 1000L + i))
+
+    /** A link to one of the folded joins still finds its place. */
+    @Test fun aJoinInsideARunIsFound() {
+        val rows = ActivityRuns.fold((1..4).map { FeedRow(join(it), false, false) })
+        assertEquals(1, rows.size)
+        assertEquals(0, ActivityRuns.indexOf(rows, join(3).key))
+    }
+
+    @Test fun onlyGoingAndMaybeMakeALine() {
+        assertEquals(listOf("is going", "might go", null), listOf(Rsvp.ACCEPTED, Rsvp.TENTATIVE, Rsvp.DECLINED).map(Previews::rsvpVerb))
+    }
+
     @Test fun folding() {
-        val all = cases("fold").filter { it.s("name") != "joins by anyone fold" } // not built, as above
-        assertEquals(7, all.size)
+        val all = cases("fold")
+        assertEquals(8, all.size)
         for (c in all) {
             val rows = c["feed"]!!.jsonArray.map { it.jsonObject }.mapIndexed { i, f ->
-                val item = if (f.s("t") == "line") FeedItem.Preview(line(f.s("who")!!, verbs.getValue(f.s("verb")!!), i))
-                    else FeedItem.Join(GuestJoin("j$i", f.s("who") ?: "m", null, 1000L + i, agent = false, unsaved = false, member = false)) // a message: any other row
+                val item = when (f.s("t")) {
+                    "line" -> FeedItem.Preview(line(f.s("who")!!, verbs.getValue(f.s("verb")!!), i))
+                    "join" -> join(i)
+                    else -> FeedItem.Answer("m", Rsvp.ACCEPTED, 1000L + i) // a message: any row that never folds
+                }
                 FeedRow(item, f["new_day"]?.jsonPrimitive?.booleanOrNull == true, false)
             }
-            val got = ActivityRuns.fold(rows).map { r -> (r.item as? FeedItem.Run)?.let { "run:" + it.lines.size } ?: "row" }
+            val got = ActivityRuns.fold(rows).map { r ->
+                when (val i = r.item) { is FeedItem.Run -> "run:" + i.lines.size; is FeedItem.Joins -> "run:" + i.rows.size; else -> "row" }
+            }
             assertEquals(c["expect"]!!.jsonArray.map { it.jsonPrimitive.content }, got, c.s("name"))
         }
     }

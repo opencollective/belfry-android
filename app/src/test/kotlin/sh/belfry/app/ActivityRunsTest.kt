@@ -154,4 +154,17 @@ class ActivityRunsTest : DemoShots() {
         compose.onNodeWithText("Maya gave a to-do to everybody").performClick()
         compose.waitUntil(5_000) { has("Maya gave Read the new house rules to everybody") }
     }
+
+    /** Four or more joins in a row are one line; opened, each has its own. */
+    @Test fun joinsFold() {
+        F.joined(session)
+        demoShot("activity-joins-test") { ChannelScreen(F.G, onMenu = {}) }
+        assertFalse(has("Noor joined as", substring = true))
+        compose.onNodeWithText("5 people joined").performClick()
+        compose.waitForIdle()
+        for (n in F.JOINED) assertTrue(n, has("$n joined as a guest, invited by Maya", substring = true))
+        compose.onNodeWithText("5 people joined").performClick()
+        compose.waitForIdle()
+        assertEquals(0, count("run-lines"))
+    }
 }

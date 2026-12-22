@@ -104,7 +104,6 @@ class ActivityRunsTest {
         assertEquals("voted on 4 proposals", w("voted", PreviewKind.PROPOSAL))
         assertEquals("is going to 4 events", w("is going", PreviewKind.EVENT))
         assertEquals("are going to 4 events", w("is going", PreviewKind.EVENT, mine = true))
-        assertEquals("can't go to 4 meetings", w("can't go", PreviewKind.MEETING))
     }
 
     @Test fun reactionsAddedUp() {

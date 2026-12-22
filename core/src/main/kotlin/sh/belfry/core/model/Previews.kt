@@ -79,10 +79,11 @@ object Previews {
         else -> name(p.to)
     }
 
-    fun rsvpVerb(r: Rsvp): String = when (r) {
+    /** An answer's line in the channel; "can't go" makes none (vectors/activity.json): it shows on the event itself. */
+    fun rsvpVerb(r: Rsvp): String? = when (r) {
         Rsvp.ACCEPTED -> "is going"
         Rsvp.TENTATIVE -> "might go"
-        Rsvp.DECLINED -> "can't go"
+        Rsvp.DECLINED -> null
     }
 
     /** A card message that becomes a preview (its event / proposal is known): which kind and item. */
@@ -129,7 +130,8 @@ private fun World.readPreviews(groupId: String): List<ActivityPreview> {
         val kind = if (e.meeting) PreviewKind.MEETING else PreviewKind.EVENT
         for ((pk, r) in e.rsvps) {
             val ev = e.rsvpEvents[pk] ?: continue
-            out.add(ActivityPreview("pv:rsvp:${ev.id}", kind, pk, Previews.rsvpVerb(r), e.coord, activityTitle(e.title), ev.createdAt, ev.id, ev.kind, ev.pubkey))
+            val verb = Previews.rsvpVerb(r) ?: continue
+            out.add(ActivityPreview("pv:rsvp:${ev.id}", kind, pk, verb, e.coord, activityTitle(e.title), ev.createdAt, ev.id, ev.kind, ev.pubkey))
         }
     }
     for (p in proposalsIn(groupId)) {

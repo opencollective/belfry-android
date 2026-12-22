@@ -518,9 +518,7 @@ fun ChannelScreen(
 
 @Composable
 private fun FeedRowView(groupId: String, row: FeedRow, chat: ChatState, thread: sh.belfry.core.model.ThreadInfo?, highlight: Boolean, now: Long, ownBlock: Boolean, pinned: Boolean, todo: Task?, openThread: (String) -> Unit, lines: ActivityLinesState) {
-    val c = Belfry.colors
     val world = LocalWorld.current
-    val nav = LocalNav.current
     Column(Modifier.fillMaxWidth()) {
         if (row.newDay) DaySeparator(ChatFormat.day(world, row.item.at, now))
         when (val item = row.item) {
@@ -543,23 +541,7 @@ private fun FeedRowView(groupId: String, row: FeedRow, chat: ChatState, thread: 
                     InlineThread(groupId, m, chat, focus = chat.openThreads[m.id] == true, onHide = { chat.openThreads.remove(m.id) }, onOpen = { openThread(m.id) })
                 }
             }
-            is FeedItem.Join -> {
-                val j = item.j
-                // a member's own agent: "<owner>'s agent" (its owner, else who brought it)
-                val own = j.agent && j.member && j.by != null
-                val owner = world.agentOwner(j.pubkey) ?: j.by
-                val what = if (own) (if (owner == world.me) "your agent" else "${world.displayName(owner!!)}'s agent") else if (j.agent) "an agent" else "a guest"
-                val by = if (own) "" else j.by?.let { ", invited by ${world.displayName(it)}" } ?: ""
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(BelfryIcons.User, contentDescription = null, tint = c.faint, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        "${world.displayName(j.pubkey)} joined as $what$by", fontSize = 13.sp, color = c.muted,
-                        modifier = Modifier.weight(1f).clickable(role = Role.Button) { nav.go(Routes.profile(j.pubkey)) },
-                    )
-                    Text(ChatFormat.time(world, j.at), fontSize = 12.sp, color = c.faint)
-                }
-            }
+            is FeedItem.Join -> GuestJoinRow(item.j)
             is FeedItem.BelfryJoined -> BelfryJoinRow(item.j)
             // the iPhone's swipes on a thread row (Xavier 2026-12-08): the swipe row owns the tap and the long press
             is FeedItem.MailThread -> MailSwipeRow(groupId, item.t, onOpen = { openThread(item.t.id) }) {
@@ -567,6 +549,9 @@ private fun FeedRowView(groupId: String, row: FeedRow, chat: ChatState, thread: 
             }
             is FeedItem.Preview -> ActivityPreviewRow(groupId, item.p, now, lines = lines)
             is FeedItem.Run -> ActivityRunRow(groupId, item, lines)
+            is FeedItem.Joins -> JoinsRunRow(item, lines) { j ->
+                if (j is FeedItem.Join) GuestJoinRow(j.j) else if (j is FeedItem.BelfryJoined) BelfryJoinRow(j.j)
+            }
             is FeedItem.Answer -> sh.belfry.app.ui.cards.AnswerLine(item)
             is FeedItem.EncLine -> sh.belfry.app.ui.people.GroupLineRow(groupId, item.line)
             is FeedItem.Activity -> {
@@ -581,6 +566,28 @@ private fun FeedRowView(groupId: String, row: FeedRow, chat: ChatState, thread: 
                 }
             }
         }
+    }
+}
+
+/** "Priya Nair joined as a guest, invited by Lena": opens their profile. */
+@Composable
+private fun GuestJoinRow(j: sh.belfry.core.model.GuestJoin) {
+    val c = Belfry.colors
+    val world = LocalWorld.current
+    val nav = LocalNav.current
+    // a member's own agent: "<owner>'s agent" (its owner, else who brought it)
+    val own = j.agent && j.member && j.by != null
+    val owner = world.agentOwner(j.pubkey) ?: j.by
+    val what = if (own) (if (owner == world.me) "your agent" else "${world.displayName(owner!!)}'s agent") else if (j.agent) "an agent" else "a guest"
+    val by = if (own) "" else j.by?.let { ", invited by ${world.displayName(it)}" } ?: ""
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(BelfryIcons.User, contentDescription = null, tint = c.faint, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(
+            "${world.displayName(j.pubkey)} joined as $what$by", fontSize = 13.sp, color = c.muted,
+            modifier = Modifier.weight(1f).clickable(role = Role.Button) { nav.go(Routes.profile(j.pubkey)) },
+        )
+        Text(ChatFormat.time(world, j.at), fontSize = 12.sp, color = c.faint)
     }
 }
 

@@ -16,26 +16,34 @@ object ActivityRuns {
 
     /**
      * ROWS with every run of [from] or more similar activity lines in a row (nothing between them, the same day) as
-     * one [FeedItem.Run] at its first line's place. Shorter runs and everything else are left as they are.
+     * one [FeedItem.Run] at its first line's place, and as many joins in a row, by anyone, as one [FeedItem.Joins]. A
+     * private group's lines (who can read from here) never fold: each says something of its own. Shorter runs and everything else are left as they are.
      */
     fun fold(rows: List<FeedRow>, from: Int = FOLD_FROM): List<FeedRow> {
         val out = ArrayList<FeedRow>(rows.size)
         var i = 0
         while (i < rows.size) {
-            val first = (rows[i].item as? FeedItem.Preview)?.p
-            if (first == null) { out.add(rows[i]); i++; continue }
+            val first = rows[i].item
+            if (first !is FeedItem.Preview && !isJoin(first)) { out.add(rows[i]); i++; continue }
             var j = i + 1
-            while (j < rows.size) {
-                val q = (rows[j].item as? FeedItem.Preview)?.p ?: break
-                if (rows[j].newDay || !similar(first, q)) break
-                j++
+            while (j < rows.size && !rows[j].newDay && sameRun(first, rows[j].item)) j++
+            if (j - i >= from) {
+                val run = rows.subList(i, j).map { it.item }
+                out.add(FeedRow(if (first is FeedItem.Preview) FeedItem.Run(run.map { (it as FeedItem.Preview).p }) else FeedItem.Joins(run), rows[i].newDay, false))
             }
-            if (j - i >= from) out.add(FeedRow(FeedItem.Run(rows.subList(i, j).map { (it.item as FeedItem.Preview).p }), rows[i].newDay, false))
             else for (k in i until j) out.add(rows[k])
             i = j
         }
         return out
     }
+
+    private fun isJoin(i: FeedItem): Boolean = i is FeedItem.Join || i is FeedItem.BelfryJoined
+
+    private fun sameRun(a: FeedItem, b: FeedItem): Boolean =
+        if (a is FeedItem.Preview) b is FeedItem.Preview && similar(a.p, b.p) else isJoin(a) && isJoin(b)
+
+    /** A folded run of joins: "5 people", then " joined". */
+    fun joined(run: FeedItem.Joins): Pair<String, String> = "${run.rows.size} people" to " joined"
 
     /** Does LINE answer to ID: its feed key (a card message's id) or its event (a link copied from its menu). */
     fun names(line: ActivityPreview, id: String): Boolean = line.key == id || (line.eventId.isNotEmpty() && line.eventId == id)
@@ -45,6 +53,7 @@ object ActivityRuns {
         when (val it = r.item) {
             is FeedItem.Preview -> names(it.p, id)
             is FeedItem.Run -> r.item.key == id || it.lines.any { l -> names(l, id) }
+            is FeedItem.Joins -> it.key == id || it.rows.any { j -> j.key == id }
             else -> it.key == id
         }
     }
@@ -77,7 +86,6 @@ object ActivityRuns {
             "voted" -> "voted on $n proposals"
             "is going" -> (if (mine) "are going" else "is going") + " to $n $noun"
             "might go" -> "might go to $n $noun"
-            "can't go" -> "can't go to $n $noun"
             else -> "${p.verb}: $n $noun"
         }
     }

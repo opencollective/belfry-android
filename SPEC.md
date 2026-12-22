@@ -2398,7 +2398,7 @@ Nothing new on the wire. Behaviour:
 - **Activity previews** (`core/model/Previews.kt`): in a channel's whole feed (not a topic), one
   line per to-do step (`vectors/activity.json`, one rule for the three apps: made, took, gave … to
   a person or, with `["each","1"]` and no `p`, to everybody, marked … done; never unassign, working
-  or undone; no merging), per RSVP to an event announced there (or a meeting made
+  or undone; no merging), per RSVP (going or maybe; never can't go) to an event announced there (or a meeting made
   there), per voter's latest vote on its proposals, and per event / meeting / proposal card (the
   card message becomes its line, keyed by the message id). Collapsed by default; the newest line
   about an item that needs me (a to-do on me, an upcoming event I haven't answered and don't

@@ -791,8 +791,9 @@ minSdk 26, JDK 17.
   `UnverifiedShotsTest` (by hand).
 - Which to-do steps make a channel line, and its words: `vectors/activity.json` (belfry-ios 8d73c55, sha256 e0ec2b2b…; copy as is),
   `Previews.todoVerb` / `words` / `receiver`, `ActivityPreview.to` (a key or `Actions.EVERYBODY`): "Lina gave X to everybody". No
-  line for undone or unassign, no merging. Under an open card the title is left out (`shortWords`). Not built: folding joins
-  ("5 people joined"); Android still shows "can't go". Test `ActivityVectorsTest`.
+  line for undone or unassign, no merging. Under an open card the title is left out (`shortWords`). "Can't go" makes no line.
+  Four or more joins in a row (`FeedItem.Join`, `BelfryJoined`) are one `FeedItem.Joins`, "5 people joined" (`JoinsRunRow`); a
+  private group's `EncLine`s never fold. Test `ActivityVectorsTest`.
 - Activity runs and reactions on activity lines (CH-85 / CH-86; Channels canvas v30 channels/activity-folded, -expanded,
   -react, -react-hold, -react-folded): `core/model/ActivityRuns.kt` (`ActivityRuns.fold`: FOUR or more similar lines in a
   row, same author + kind + verb, same day, are one `FeedItem.Run`; 1–3 stay plain; `phrase`, `sum`, `indexOf` / `runOf` for

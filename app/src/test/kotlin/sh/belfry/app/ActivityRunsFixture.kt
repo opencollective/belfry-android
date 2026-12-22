@@ -49,4 +49,12 @@ object ActivityRunsFixture {
             post(Demo.maya, AT + 180, Actions.assignTask(G, latch.id, Demo.sam.pubkey, Demo.maya.pubkey)),
         ))
     }
+
+    /** Five people let into #garden one after the other, as the belfry writes it. */
+    val JOINED = listOf("Noor", "Emil", "Hana", "Luca", "Wren")
+    fun joined(session: Session) = session.demoAddEvents(JOINED.mapIndexed { i, name ->
+        val guest = LocalSigner((i + 1).toString().repeat(64))
+        post(Demo.groups, AT + i * 60, Draft(sh.belfry.core.model.Target.GROUPS, 9000, tags = listOf(
+            listOf("h", G), listOf("p", guest.pubkey, "member"), listOf("name", name), listOf("guest", "2099-12-31"), listOf("invited-by", Demo.maya.pubkey))))
+    })
 }

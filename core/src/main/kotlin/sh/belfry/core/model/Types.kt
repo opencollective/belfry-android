@@ -290,6 +290,11 @@ sealed interface FeedItem {
         override val at get() = lines.first().at
         override val key get() = "run:" + lines.first().key
     }
+    /** Four or more joins in a row, by anyone, as one line ("5 people joined"): [rows] are [Join]s and [BelfryJoined]s. */
+    data class Joins(val rows: List<FeedItem>) : FeedItem {
+        override val at get() = rows.first().at
+        override val key get() = "run:" + rows.first().key
+    }
     /** In an event's chat: someone's answer to the event, at its time ("Lina Moreau is going"; one shape). */
     data class Answer(val pubkey: String, val status: Rsvp, override val at: Long) : FeedItem {
         override val key get() = "rsvp:" + pubkey

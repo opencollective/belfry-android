@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
@@ -81,8 +82,8 @@ class ActivityLinesState {
     val open = mutableStateMapOf<String, Boolean>()
     var held by mutableStateOf<ActivityPreview?>(null)
 
-    fun isOpen(run: FeedItem.Run): Boolean = open[run.key] == true
-    fun toggle(run: FeedItem.Run) { if (isOpen(run)) open.remove(run.key) else open[run.key] = true }
+    fun isOpen(run: FeedItem): Boolean = open[run.key] == true
+    fun toggle(run: FeedItem) { if (isOpen(run)) open.remove(run.key) else open[run.key] = true }
 }
 
 /** One per channel: a new channel (or coming back to this one) starts with every run folded. */
@@ -115,10 +116,49 @@ private fun openWord(k: PreviewKind) = when (k) {
 fun ActivityRunRow(groupId: String, run: FeedItem.Run, lines: ActivityLinesState) {
     val c = Belfry.colors
     val world = LocalWorld.current
-    val open = lines.isOpen(run)
     val first = run.lines.first()
     val name = world.firstName(first.who)
     val words = ActivityRuns.phrase(run.lines, mine = first.who == world.me)
+    RunFold(
+        run, lines, first.kind.lineIcon(),
+        buildAnnotatedString {
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = c.text)) { append(name) }
+            append(" ")
+            append(words)
+        },
+        folded = {
+            val sums = ActivityRuns.sum(run.lines.map { world.reactionsOf(groupId, it.eventId) })
+            if (sums.isNotEmpty()) SummedChips(sums, Modifier.padding(start = 64.dp, end = 16.dp, bottom = 4.dp))
+        },
+    ) {
+        Column(Modifier.fillMaxWidth().padding(start = 52.dp, end = 8.dp, bottom = 4.dp).testTag("run-lines")) {
+            for (l in run.lines) RunLine(groupId, l, lines)
+        }
+    }
+}
+
+/** Folded joins, "5 people joined": opened, each as its own line ([row]). */
+@Composable
+fun JoinsRunRow(run: FeedItem.Joins, lines: ActivityLinesState, row: @Composable (FeedItem) -> Unit) {
+    val c = Belfry.colors
+    val (count, rest) = ActivityRuns.joined(run)
+    RunFold(
+        run, lines, BelfryIcons.Users,
+        buildAnnotatedString {
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = c.text)) { append(count) }
+            append(rest)
+        },
+    ) {
+        Column(Modifier.fillMaxWidth().padding(start = 24.dp, bottom = 4.dp).testTag("run-lines")) { for (j in run.rows) row(j) }
+    }
+}
+
+/** A run's line, › folded / ⌄ open, with the first one's time; under it [folded] or [opened]. */
+@Composable
+private fun RunFold(run: FeedItem, lines: ActivityLinesState, icon: ImageVector, words: AnnotatedString, folded: @Composable () -> Unit = {}, opened: @Composable () -> Unit) {
+    val c = Belfry.colors
+    val world = LocalWorld.current
+    val open = lines.isOpen(run)
     Column(Modifier.fillMaxWidth().testTag("run-${run.key}")) {
         Row(
             Modifier.fillMaxWidth()
@@ -135,27 +175,16 @@ fun ActivityRunRow(groupId: String, run: FeedItem.Run, lines: ActivityLinesState
                 modifier = Modifier.size(20.dp).testTag(if (open) "run-caret-open" else "run-caret-folded"),
             )
             Spacer(Modifier.width(4.dp))
-            Icon(first.kind.lineIcon(), contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
+            Icon(icon, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(10.dp))
             Text(
-                buildAnnotatedString {
-                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = c.text)) { append(name) }
-                    append(" ")
-                    append(words)
-                },
+                words,
                 fontSize = 14.sp, color = c.muted, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(8.dp))
-            Text(ChatFormat.time(world, first.at), fontSize = 12.sp, color = c.faint, maxLines = 1)
+            Text(ChatFormat.time(world, run.at), fontSize = 12.sp, color = c.faint, maxLines = 1)
         }
-        if (!open) {
-            val sums = ActivityRuns.sum(run.lines.map { world.reactionsOf(groupId, it.eventId) })
-            if (sums.isNotEmpty()) SummedChips(sums, Modifier.padding(start = 64.dp, end = 16.dp, bottom = 4.dp))
-        } else {
-            Column(Modifier.fillMaxWidth().padding(start = 52.dp, end = 8.dp, bottom = 4.dp).testTag("run-lines")) {
-                for (l in run.lines) RunLine(groupId, l, lines)
-            }
-        }
+        if (open) opened() else folded()
     }
 }
 

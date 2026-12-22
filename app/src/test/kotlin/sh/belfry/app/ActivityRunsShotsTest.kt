@@ -54,4 +54,15 @@ class ActivityRunsShotsTest : DemoShots() {
         ActivityRunsFixture.gave(session)
         demoShot("activity-gave-folded", act = { compose.onNodeWithText("Maya gave a to-do to everybody").performClick() }) { ChannelScreen(ActivityRunsFixture.G, onMenu = {}) }
     }
+
+    /** Five joins folded, then opened. */
+    @Test fun joins() {
+        ActivityRunsFixture.joined(session)
+        demoShot("activity-joins") { ChannelScreen(ActivityRunsFixture.G, onMenu = {}) }
+    }
+
+    @Test fun joinsOpen() {
+        ActivityRunsFixture.joined(session)
+        demoShot("activity-joins-open", act = { compose.onNodeWithText("5 people joined").performClick() }) { ChannelScreen(ActivityRunsFixture.G, onMenu = {}) }
+    }
 }
