@@ -1292,7 +1292,7 @@ class Session(
      */
     private fun buildWorld(prev: World? = null): World {
         val queued = store.outbox()
-        val outAs = queued.mapNotNull { o -> if (o.signed != null || o.status != OutboxStatus.QUEUED) null else sentAs(o.localId)?.let { o.localId to it } }.toMap()
+        val outAs = queued.mapNotNull { o -> if (o.signed != null || o.status != OutboxStatus.QUEUED) null else outId(o)?.let { o.localId to it } }.toMap()
         val (events, box) = synchronized(logLock) {
             ArrayList(log) to if (outAs.isEmpty()) queued else queued.filter { o -> outAs[o.localId]?.let { it in logIds } != true }
         }
@@ -2527,8 +2527,16 @@ class Session(
         if (outIds.isEmpty()) tags else tags.map { t -> if (t.size > 1 && (t[0] == "e" || t[0] == "q")) outIds[t[1]]?.let { listOf(t[0], it) + t.drop(2) } ?: t else t }
     }
 
+    /** The id ITEM was signed as, once known (kept with it before it is published, and in [outIds]). */
+    private fun outId(item: OutboxItem): String? = item.signedOnce?.id ?: sentAs(item.localId)
+
+    /** The event ITEM went out as, when the log has it: only a relay's OK or its own echo puts it there. */
+    private fun outAlready(item: OutboxItem): Event? = outId(item)?.let { id -> synchronized(logLock) { if (id in logIds) log.lastOrNull { it.id == id } else null } }
+
     private suspend fun sendOne(item: OutboxItem, signedNow: MutableMap<String, Event>, signedPlain: MutableMap<String, Event>? = null, step: (String) -> Unit = {}): SendOutcome {
         if (item.target == Target.API) { step(SendState.STEP_SIGN); return sendApi(item) }
+        // out already: its event is in the log (the app was killed before the item left the outbox, or the relay echoed it): never again
+        if (item.signed == null) outAlready(item)?.let { signedNow[item.localId] = it; return SendOutcome.Ok(it) }
         envelopesFirst(item)?.let { return it }
         if (item.kind == DmFiles.KIND && item.dm != null && item.signed == null) return sendDmFile(item, step)
         if (item.signed == null && item.tags.any { it.size >= 2 && it[0] == "_conv" }) return sendConvTodoFiles(item, step)

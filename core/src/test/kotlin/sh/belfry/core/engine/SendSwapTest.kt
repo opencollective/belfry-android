@@ -82,4 +82,57 @@ class SendSwapTest {
         s.flush()
         assertTrue(store.mem.outbox().none { it.localId == "late-1" }, "sent by the pass that was ending")
     }
+
+    /** A store that stops writing at a given moment, as when Android kills the app. */
+    private class Killed(val mem: MemoryStore, val text: String, val logFirst: Boolean) : Store by mem {
+        @Volatile var dead = false
+        override fun addEvents(events: List<Event>): List<Event> {
+            if (dead) return emptyList()
+            if (events.none { it.kind == 9 && it.content == text }) return mem.addEvents(events)
+            val out = if (logFirst) mem.addEvents(events) else emptyList()
+            dead = true
+            return out
+        }
+        override fun putOutbox(item: OutboxItem) { if (!dead) mem.putOutbox(item) }
+        override fun dropOutbox(localId: String) { if (!dead) mem.dropOutbox(localId) }
+        override fun set(key: String, value: String) { if (!dead) mem.set(key, value) }
+        override fun remove(key: String) { if (!dead) mem.remove(key) }
+        override fun deleteEvents(ids: List<String>) { if (!dead) mem.deleteEvents(ids) }
+    }
+
+    /** Killed right after the relay took it, with or without its event in the log: the next start sends no new event and shows it once. */
+    @Test fun killedOnTheWayOutItIsNeitherSentNorShownTwice() = runBlocking<Unit> {
+        for (logFirst in listOf(true, false)) {
+            val text = "Killed, log first: $logFirst"
+            val g = sh.belfry.core.FakeRelay(false).also { it.expect(6) }
+            val m = sh.belfry.core.FakeRelay(false).also { it.expect(6) }
+            val community = Community.defaults("example.org").copy(groupsRelay = g.url, mainRelay = m.url, blossom = "http://localhost:9")
+            val signer = sh.belfry.core.nostr.LocalSigner.random()
+            val mem = MemoryStore()
+            fun session(store: Store) = Session(community, store, signer, OkHttpClient(), scope, false, { System.currentTimeMillis() / 1000 }, null, ZoneOffset.UTC).formatKnownForTests().also { sessions.add(it) }
+            suspend fun until(what: String, cond: () -> Boolean) {
+                val end = System.currentTimeMillis() + 10_000
+                while (!cond()) { if (System.currentTimeMillis() > end) kotlin.test.fail("timed out waiting for: $what ($logFirst)"); delay(20) }
+            }
+            val store = Killed(mem, text, logFirst)
+            val first = session(store)
+            first.start()
+            until("general exists") { g.published.any { it.kind == 9002 } && mem.outbox().isEmpty() }
+            first.postMessage("general", text)
+            until("killed") { store.dead }
+            first.stop()
+            assertEquals(1, mem.outbox().count { it.content == text }, "still in the outbox, as a kill leaves it")
+            assertEquals(logFirst, mem.allEvents().any { it.content == text })
+            // the next start
+            val next = session(mem)
+            assertEquals(1, next.world.value.messages("general").count { it.text == text }, "shown once at once")
+            next.start()
+            until("gone from the outbox") { mem.outbox().none { it.content == text } }
+            next.settle()
+            assertEquals(1, next.world.value.messages("general").count { it.text == text }, "shown once")
+            assertEquals(1, g.published.filter { it.kind == 9 && it.content == text }.map { it.id }.toSet().size, "one event, whatever was sent again")
+            next.stop()
+            for (r in listOf(g, m)) try { r.server.shutdown() } catch (e: Exception) { /* sockets still open */ }
+        }
+    }
 }
