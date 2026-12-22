@@ -968,6 +968,13 @@ minSdk 26, JDK 17.
     (board home/groups-chips). An application's group carries none (EV-94).
   - EV-97: an application's or hosts' group is "in <event title>" from its record (`AppGroupWords.place`), else nothing; World
     no longer gives them the parent `general`.
+- The v1 gate (the lead, 2026-12-22; encrypted.md §12, §17.13; iPhone and the web the same): version 1's KEY events (8560,
+  the 30078 anchor, 8561 … 8564, the device name) leave only when a read of belfry.json IN THIS RUN said 1 or had no `encrypted`
+  object (`Session.v1Stopped`, `formatReadThisRun`, `EncFormatState.v1KeysAllowed`); a kept 3 stops them without a read. A
+  message waits (held, its Why?) while the format is unknown or a kept 1 not confirmed this run (`encWriteFormat`), never sent
+  the old way before the read; `readSoon` reads in the background; `encRead` wakes what waited. On a 3 only the owed 8563s go
+  (`SealedEngine.dropWaitingKeyWrites`); a person's message is never dropped. Tests can't read belfry.json: every non-demo
+  Session in core tests starts with `formatKnownForTests()`; `formatReadForTests(doc)` is a read.
 
 ## UI rules (the owner's, not negotiable)
 

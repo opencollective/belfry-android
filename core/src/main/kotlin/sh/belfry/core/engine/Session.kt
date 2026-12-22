@@ -656,11 +656,6 @@ class Session(
     fun privateOnScreen(): () -> Unit = connections.privateOnScreen()
 
     /**
-     * Format 3 (SPEC 19.83; docs/encrypted.md §12): this device knows the belfry as format 3, so nothing of version 1 is
-     * written any more (no roster, anchor, device request, hand-over, confirmation, name record, letterbox wrap). Reading
-     * version 1 goes on. The demo never.
-     */
-    /**
      * No version-1 key event leaves (8560, 30078 anchors, 8561 … 8564) unless the belfry is KNOWN as format 1 FROM A READ
      * OF THIS RUN: a 1 kept in the vault can be old (a phone last opened before the belfry switched); a kept 3 needs no read.
      */
