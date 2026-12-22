@@ -19,6 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,8 +58,13 @@ internal fun PublicSheet(groupId: String, address: String, onClose: () -> Unit) 
     val c = Belfry.colors
     val g = LocalWorld.current.group(groupId)
     val place = g?.let { if (it.isPod) it.name else "#" + it.name } ?: "this channel"
-    BelfrySheet(onDismiss = onClose, title = PublicPlace.TITLE) {
+    BelfrySheet(onDismiss = onClose) {
         Column(Modifier.fillMaxWidth().padding(bottom = 16.dp).testTag("public-sheet")) {
+            Row(Modifier.padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(BelfryIcons.Globe, contentDescription = null, tint = c.text, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(PublicPlace.TITLE, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.text, modifier = Modifier.semantics { heading() })
+            }
             Text(PublicPlace.who(place, address), fontSize = 16.sp, lineHeight = 22.sp, color = c.text)
             Spacer(Modifier.height(12.dp))
             Text(PublicPlace.WARNING, fontSize = 16.sp, lineHeight = 22.sp, color = c.text)

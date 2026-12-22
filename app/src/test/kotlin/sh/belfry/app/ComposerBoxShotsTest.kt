@@ -1,11 +1,16 @@
 package sh.belfry.app
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import sh.belfry.app.ui.chat.ChannelScreen
+import sh.belfry.app.ui.chat.ComposerState
+import sh.belfry.app.ui.chat.Photos
 import sh.belfry.app.ui.chat.ThreadScreen
 import sh.belfry.core.engine.Demo
 import sh.belfry.core.model.Actions
@@ -34,6 +39,20 @@ class ComposerBoxShotsTest : DemoShots() {
             compose.onNodeWithTag("public-info").performClick()
             compose.waitForIdle(); Thread.sleep(300); compose.waitForIdle()
         }) { ChannelScreen(Demo.HELLO, onMenu = {}) }
+    }
+    @Test fun publicThread() {
+        public("hello")
+        val m = myMessage("Is anyone at the front desk on Friday?", Demo.HELLO)
+        demoShot("box-public-thread", act = { write("Leave it by the door, thanks!") }) { ThreadScreen(Demo.HELLO, m.id) }
+    }
+    @Test fun attach() {
+        val composer = ComposerState()
+        for (green in listOf(150, 110)) {
+            val b = Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888)
+            Canvas(b).drawColor(Color.rgb(110, green, 80))
+            composer.photos.add(Photos.fromBitmap(b, "gutter-$green.jpg"))
+        }
+        demoShot("box-attach", act = { write("Pictures of the gutter") }) { ChannelScreen(Demo.GARDEN, onMenu = {}, composer = composer) }
     }
     @Test fun waiting() = demoShot("waiting-feed") { ChannelScreen(Demo.WEBSITE, onMenu = {}) }
     @Test fun waitingOpen() = demoShot("waiting-open") { ThreadScreen(Demo.WEBSITE, world.messages(Demo.WEBSITE).last { world.buttons(it).size == 2 }.id) }
