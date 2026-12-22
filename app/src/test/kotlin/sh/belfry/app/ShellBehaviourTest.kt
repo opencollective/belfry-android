@@ -207,7 +207,11 @@ class ShellBehaviourTest : DemoShots() {
         val image = ViewerImage(null, ImageBitmap(40, 30), "Harvest.jpg", original = { asked++; full })
         compose.setContent { BelfryTheme { InDemo { ImageViewerContent(image) { } } } }
         compose.onNodeWithTag("viewer-save").performClick()
-        compose.waitUntil(10_000) { org.robolectric.shadows.ShadowToast.getTextOfLatestToast() != null }
+        // the save goes on in its own scope on the main thread: nothing on screen to wait for, so the looper is run here
+        compose.waitUntil(10_000) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            org.robolectric.shadows.ShadowToast.getTextOfLatestToast() != null
+        }
         assertEquals(PictureSave.SAVED, org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
         assertEquals("the full file was asked for", 1, asked)
         val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
