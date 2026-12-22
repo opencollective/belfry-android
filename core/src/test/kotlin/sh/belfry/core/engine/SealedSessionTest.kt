@@ -224,10 +224,11 @@ class SealedSessionTest {
         val a = session(alice, phone)
         until("the phone makes the first roster") { a.sealed?.mine == SealedEngine.Mine.IN_HEAD }
         val bob = LocalSigner.random()
-        val rid = a.sendDm("n:${bob.pubkey}", "Still here")
+        val conv = "n:${bob.pubkey}"
+        a.sendDm(conv, "Still here") // returns the conversation, not the message
         a.formatReadForTests(sh.belfry.core.enc.EncFormatState.DOC_3)
-        until("the message left or waits, never dropped", 15_000, seen = { a.dms.value.items.firstOrNull { it.rid == rid }.toString() }) {
-            val item = a.dms.value.items.firstOrNull { it.rid == rid }
+        until("the message left or waits, never dropped", 15_000, seen = { a.dms.value.items.filter { it.conv == conv }.toString() }) {
+            val item = a.dms.value.items.firstOrNull { it.conv == conv && it.text == "Still here" }
             item != null && item.failed == null && (m.published.any { it.kind == 1059 } || item.heldSince != null)
         }
         val before = v1By(phone).size
