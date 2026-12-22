@@ -221,7 +221,7 @@ private fun DecidersSheet(title: String, buttons: List<MessageButton>, opened: B
                 Icon(BelfryIcons.Chevron, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
             }
             if (world.me in people) Text(
-                Waiting.INCLUDES_YOU + if (opened) "" else " " + Waiting.OPEN_TO_DECIDE, fontSize = 15.sp, lineHeight = 21.sp, color = c.text,
+                Waiting.includesYou(buttons, opened), fontSize = 15.sp, lineHeight = 21.sp, color = c.text,
                 modifier = Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surface).padding(12.dp),
             )
         }

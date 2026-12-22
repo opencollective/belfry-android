@@ -29,7 +29,6 @@ object Waiting {
     const val DECISION = "Waiting for a decision"
     const val OPEN = "Open"
     const val INCLUDES_YOU = "That includes you."
-    const val OPEN_TO_DECIDE = "Open the message to decide."
 
     /** The line under a message with these BUTTONS; null: none of them is the belfry's. */
     fun line(buttons: List<MessageButton>): String? {
@@ -42,6 +41,10 @@ object Waiting {
 
     fun who(buttons: List<MessageButton>, community: String, listed: Boolean): String =
         "A steward of $community can " + (if (onlyClose(buttons)) "close" else "approve or decline") + " this" + if (listed) ":" else "."
+
+    /** What a steward reads under the names; OPENED: the message is open already. */
+    fun includesYou(buttons: List<MessageButton>, opened: Boolean): String =
+        INCLUDES_YOU + if (opened) "" else " Open the message to " + if (onlyClose(buttons)) "close it." else "decide."
 
     private fun onlyClose(buttons: List<MessageButton>) = buttons.all { it.action == Buttons.REQUEST_CLOSE }
 }

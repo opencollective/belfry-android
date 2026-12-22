@@ -445,7 +445,7 @@ fun ChannelScreen(
                     composer.announce || chat.topic == Topics.ANNOUNCE -> "Announcement"
                     chat.topic != null -> "Message #${chat.topic}"
                     sh.belfry.core.model.PostKind.MESSAGE !in accepts -> "Start a thread"
-                    else -> "Message ${g?.name ?: "this channel"}"
+                    else -> "Message " + (g?.let { if (it.type == sh.belfry.core.model.ChannelType.CHANNEL) "#" + it.name else it.name } ?: "this channel")
                 },
                 onSend = { text, files, picked, announce ->
                     if (editing != null) {
