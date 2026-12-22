@@ -995,10 +995,10 @@ minSdk 26, JDK 17.
     a link with its own words is unchanged.
   - UI-99: a screen pushed from a channel's pull-down menu leaves the menu open (`ChannelMenu.go` no longer closes it; the screen
     keeps `lineKept` saveable and reopens it); `newestTick` only scrolls on a NEW tick, so coming back keeps the feed's place.
-  - CH-122: `FilesScreen` / `FilesTab`: chips All · Images · Files, an edge-to-edge 3-column square grid with 1 dp gaps, the viewer
+  - CH-122: `FilesScreen` / `FilesTab`: chips Images · Files (CH-127: no All, no list of drop box links), an edge-to-edge 3-column square grid with 1 dp gaps, the viewer
     gets every picture (`ViewerImage.more`) to swipe; the drop box is in the ⋯ (`FilesMenu`: New drop box link, Drop box links).
     Photos (`ChannelPlaceKey.PHOTOS`) is the same page on Images. In the info tab `FilesTab(scroll = false)`.
-  - EV-93: a meeting's video link is a field (Jitsi proposed), any https link (`videoOk`); same storage as before.
+  - EV-93: a meeting's video link is a field (Jitsi proposed), any https link (`videoOk`); same storage as before. EV-98: behind one switch, "Video call"; the link typed is kept while it is off.
   - CH-123: a group's hashtags = `["t", w]` on its current 9002 / 39000 (`Group.tags`, `core/model/GroupTags.kt`: lower case, no #,
     spaces -, 30 chars, 10 at most). **Every 9002 goes through `Actions.groupMeta`, which keeps them** (`tagsNew` changes them); a
     steward by role sends `/group-meta` `tags`. Settings field "Tags", hint "Every member can see these tags." Groups chips:
@@ -1018,6 +1018,21 @@ minSdk 26, JDK 17.
     editing a conversation's to-do (its rumor 1010s are not read here yet).
   - CH-118: an everybody's to-do is under "On you" on Home until I did it (`World.myTodos` reads `Task.forMe`).
   - A face always passes `picture = world.profiles[pk]?.picture`; `Avatar(pk, name)` alone shows only the letter.
+- Xavier's answers of 22 December 2026 (server channels.md CH-109, CH-127 … 130, ui-rules UI-103, UI-104, EV-98):
+  - **Moving a to-do** (CH-109, SPEC 19.96): `core/model/TodoMove.kt` is the rule and every word (vectors/todo-move.json, the web's own
+    file), `core/engine/TodoMoves.kt` sends: new 2100, its state (`["moved","1"]`: counts, no line), then the old place's `moved`. Into a
+    channel or group the move is KEPT (store `todo-moves`) until the new 2100 is OUT, so a refused one can be taken back and one cut by a
+    restart ends. A moved to-do is in no list: `World.tasks` / `DmSnapshot.convTodos` are the living ones, `movedTasks` / `movedTodos` the
+    others; a screen or a line that may show either reads `taskOrMoved` / `convTodo`. Not FROM Just me (no screen for a personal to-do).
+  - A conversation's to-do reads its edits (1010) and description (vectors/dm-todo-edits.json); builds before dropped them, so the
+    copies are read once more (`K_TODO_EDITS_REREAD`). Editing one is still not here.
+  - The open to-do (CH-130): the bar is who · due · where (`TodoWho.after`; short of room the title is cut, then who); mine has Start, or
+    Pause and Done (`TodoSteps`), channel and conversation alike; both comment boxes are the one Composer.
+  - **One picture viewer** (UI-103): `ImageViewer` takes a list of `ViewerPicture`, each with `Posted` (who, when, the way there). Whatever
+    draws pictures says whose they are with `LocalPosted`; never a second viewer.
+  - `TimeAndCount` (UI-104) ends every row of a list with times: the time on the name's line, the count under it.
+  - "Reachable by e-mail" (CH-128): `/mail-alias` answers `on` / `may_turn`; no `on` = an older belfry, the settings as before. Off:
+    `World.mailReachable` hides the address and the e-mail reply.
 - "Save picture" (Xavier, 2026-12-22): ⤓ next to ✕ in the full-screen viewer (`PictureSave`): the ORIGINAL file into
   Pictures/Belfry (MediaStore, no permission; Android 8 / 9: the system's "save as"). A `ViewerImage` shown from a bitmap (sealed,
   DM, mail, local) passes `original`, or only the shrunken bitmap could be saved.

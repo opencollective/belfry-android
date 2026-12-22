@@ -4002,3 +4002,15 @@ skips it when its own length fold cuts earlier; Android has no length fold: the 
 one-line snippet (a thread's header, activity lines) is the text before the line, then "…". In
 channels, threads, a reply shown in the feed, conversations, and a message link's box (its excerpt is the text before the
 line). Not in e-mail bodies. `core/model/AuthorFold.kt` (iOS's cases, `AuthorFoldTest`); `ui/kit/AuthorFoldText.kt`.
+
+### 19.96 A to-do moves to another place (CH-109; server channels.md; the web's chat 9f24085; vectors/todo-move.json)
+
+No new kind. A place is `h:<group id>` (named only when it is neither private nor closed), `private` (in `moved-from` only) or
+`""`. New place: a 2100 with the latest version (title, `due`, `description`, `imeta` as they are) and `["moved-from", <place>,
+<first id>]` (moved twice keeps the FIRST id), then 2101 `assign` (when that person reads the new place; everybody's as
+`["each","1"]`, into a channel or group only, open for each) and `done`, each with `["moved","1"]`: they count, without a line.
+Old place: a 2101 `["action","moved"]`, `["moved-to", <place>, <new id>]`, both `""` when the place isn't named. The earliest valid
+one wins (date, then id); every 2101 / 2103 / 1010 of that to-do dated AFTER it is ignored there (the same second counts). An
+invalid tag makes an ordinary to-do. Order: new 2100, state, old place; into a channel or group the state and the old place wait
+until the 2100 is out. Leaving an encrypted place for one with other readers asks first. `core/model/TodoMove.kt`,
+`core/engine/TodoMoves.kt`; tests `TodoMoveVectorsTest`, `TodoMovesTest`, app `TodoMoveTest`.

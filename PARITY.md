@@ -263,7 +263,7 @@ Web changes of 2026-11-11 and 12 (up to c6579a0), each checked against the web's
 | Members map (Leaflet) | not yet | A list with each person's place instead (per channel and community-wide, grouped by country). |
 | Todos: add, tick, take / let go, comments, delete own | done | Screenshots only, no driven test (adding one from the pull-down is driven). |
 | Log: everything that happened in the channel | done | See "Web changes of 2026-11-11 and 12". |
-| Files: photos grid, files, drop box links | partial | Photos open in the viewer; other files open in the browser (no in-app download). |
+| Files: Images or Files (CH-127); a drop box link from ⋯ | partial | Photos open in the one viewer (UI-103); other files open in the browser (no in-app download). |
 | Settings (admins): name, description, pod open/closed + question, "E-mails from anyone" | done | Behind the gear in the top bar (and "Settings" under the pull-down pulled all the way). |
 | Join / ask to join / leave a pod; admit / decline applications | done | |
 | Invite: member link, QR, copy, share | done | System share sheet. |

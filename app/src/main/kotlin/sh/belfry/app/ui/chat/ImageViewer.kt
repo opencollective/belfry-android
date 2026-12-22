@@ -21,9 +21,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,6 +39,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -103,7 +107,8 @@ fun ImageViewerContent(image: ViewerImage, onClose: () -> Unit) {
         HorizontalPager(pager, Modifier.fillMaxSize().testTag("viewer-pager"), beyondViewportPageCount = if (pictures.size > 1) 1 else 0) { i ->
             ZoomablePhoto(onClose, { if (i == at) pull = it }, tag = if (i == at) "viewer-photo" else "viewer-photo-beside") { ViewerPage(pictures[i]) }
         }
-        Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // white on a bright picture must still be seen: the top darkens, as the bottom does
+        Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent))).statusBarsPadding().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconAction(BelfryIcons.Close, "Close", onClose, tint = Color.White, modifier = Modifier.testTag("viewer-close"))
             Text(
                 if (pictures.size > 1) "${at + 1} of ${pictures.size}" else "", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
@@ -112,9 +117,19 @@ fun ImageViewerContent(image: ViewerImage, onClose: () -> Unit) {
             SaveAction(shown.url, shown.bitmap, shown.name, shown.original)
         }
         // the same as a swipe, for who can't (or on a slow e-ink screen won't) swipe
-        if (at > 0) IconAction(BelfryIcons.Back, "The picture before", { scope.launch { pager.animateScrollToPage(at - 1) } }, tint = Color.White, modifier = Modifier.align(Alignment.CenterStart).testTag("viewer-before"))
-        if (at < pictures.size - 1) IconAction(BelfryIcons.Chevron, "The next picture", { scope.launch { pager.animateScrollToPage(at + 1) } }, tint = Color.White, modifier = Modifier.align(Alignment.CenterEnd).testTag("viewer-next"))
+        if (at > 0) Turn("The picture before", back = true, Modifier.align(Alignment.CenterStart).testTag("viewer-before")) { scope.launch { pager.animateScrollToPage(at - 1) } }
+        if (at < pictures.size - 1) Turn("The next picture", back = false, Modifier.align(Alignment.CenterEnd).testTag("viewer-next")) { scope.launch { pager.animateScrollToPage(at + 1) } }
         shown.posted?.let { PostedBy(it, onClose, Modifier.align(Alignment.BottomStart)) }
+    }
+}
+
+/** ‹ or › on a dark disc, seen on any picture (48 dp to touch). */
+@Composable
+private fun Turn(label: String, back: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.padding(4.dp).size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = label, onClick = onClick), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(36.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
+            Icon(BelfryIcons.Chevron, contentDescription = label, tint = Color.White, modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = if (back) 180f else 0f })
+        }
     }
 }
 
