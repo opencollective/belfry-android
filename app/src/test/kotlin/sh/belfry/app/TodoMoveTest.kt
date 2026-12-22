@@ -103,7 +103,7 @@ class TodoMoveTest : DemoShots() {
 }
 
 /** The pictures (only with -Pshots): the open to-do (CH-130), Move to, the old and the new place (CH-109). */
-class TodoMoveShotsTest : DemoShots() {
+class Answers22TodoShotsTest : DemoShots() {
     private val mine get() = world.tasks(Demo.GARDEN).first { it.assignee == session.me && !it.done }
     private fun until(ok: () -> Boolean) { repeat(400) { settle(); if (ok()) return; Thread.sleep(25) }; error("timed out") }
 

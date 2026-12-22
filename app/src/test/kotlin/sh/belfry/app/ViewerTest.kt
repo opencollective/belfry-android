@@ -41,7 +41,7 @@ class ViewerTest : DemoShots() {
 }
 
 /** The picture of it (only with -Pshots). */
-class ViewerShotsTest : DemoShots() {
+class Answers22ViewerShotsTest : DemoShots() {
     @Test fun viewer() {
         val m = world.messages(Demo.GARDEN).first { it.pubkey != session.me }
         val by = Posted(m.pubkey, m.at, Routes.thread(Demo.GARDEN, m.id))
