@@ -38,6 +38,22 @@ class TodoSwipeTest {
         assertEquals(listOf(all, ben), TodoSwipe.recent(w.todoAssignments(), me))
     }
 
+    /** Given with no connection: the queued 2101 alone makes the to-do everybody's, Everybody a recent choice, and the counts follow. */
+    @Test fun aQueuedOneCountsAtOnce() {
+        val add = Actions.addTask("garden", "Water the beds")
+        val made = sh.belfry.core.nostr.Event("1".padStart(64, '0'), ben, 100, add.kind, add.tags, add.content)
+        val give = Actions.assignEverybody("garden", made.id)
+        val queued = sh.belfry.core.outbox.OutboxItem("local-1", give.target, give.kind, give.content, give.tags, 200)
+        val w = World(listOf(made), listOf(queued), WorldContext(me = me))
+        val t = w.tasks("garden").single()
+        assertEquals(true, t.everybody && w.isPending("local-1"))
+        assertEquals(listOf(Actions.EVERYBODY), TodoSwipe.recent(w.todoAssignments(), me))
+        val row = TodoColumn.of(t, me, pending = w::isPending)
+        assertEquals(true, row.whoPending, "dimmed until it is there")
+        assertEquals("Everybody · Open", ConvTodoText.line(row, me, false, { it }) { "" })
+        assertEquals(listOf("0", "0/1", "0/1"), ConvTodoText.faces(listOf(row), listOf(me, ben), me).map { ConvTodoText.faceCount(it) })
+    }
+
     @Test fun theLevels() {
         assertEquals(TodoSwipe.Level.NONE, TodoSwipe.level(10f, 400f, mine = false))
         assertEquals(TodoSwipe.Level.ME, TodoSwipe.level(100f, 400f, mine = false))

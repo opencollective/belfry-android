@@ -146,10 +146,10 @@ class TodoColumnTest : DemoShots() {
     }
 
     /**
-     * Xavier 2026-12-22: Everybody is one of the recent choices, from the local record (the session is not started: nothing leaves
-     * the outbox), and giving to everybody changes the row's words and the faces' counts at once.
+     * Xavier 2026-12-22: Everybody is one of the recent choices, from the local record (a queued one: core
+     * `TodoSwipeTest.aQueuedOneCountsAtOnce`; the demo's belfry answers too fast to see it here), and giving to everybody changes the row's words and the faces' counts at once.
      */
-    @Test fun everybodyIsARecentChoiceBeforeTheBelfryAnswers() {
+    @Test fun everybodyIsARecentChoiceAndTheCountsFollow() {
         val t = door()
         val other = world.tasks(Demo.GARDEN).first { !it.done && !it.everybody && it.id != t.id }
         fun mine() = compose.onNodeWithTag("conv-todos-face-" + world.me.take(8)).fetchSemanticsNode()
@@ -160,10 +160,9 @@ class TodoColumnTest : DemoShots() {
         compose.onNodeWithTag("conv-todos-face-nobody").performClick() // everything
         assertTrue("not before it was used", "Give to everybody" !in labels(other.id))
         val before = mine()
-        val id = runBlocking { session.send(sh.belfry.core.model.Actions.assignEverybody(Demo.GARDEN, t.id)) }
+        runBlocking { session.send(sh.belfry.core.model.Actions.assignEverybody(Demo.GARDEN, t.id)) }
         compose.waitUntil(10_000) { compose.waitForIdle(); world.tasks(Demo.GARDEN).first { it.id == t.id }.everybody }
         compose.waitUntil(10_000) { compose.waitForIdle(); "Give to everybody" in labels(other.id) }
-        assertTrue("still in the outbox", world.isPending(id))
         assertTrue("not on one that is everybody's already", "Give to everybody" !in labels(t.id))
         shows("Everybody · Open")
         assertTrue("my count changed at once: $before", mine() != before)
