@@ -102,6 +102,14 @@ object Buttons {
         else -> "OK"
     }
 
+    /** MSG-113: my press of BUTTON failed, in the feed, without the reason (that is on the opened message). */
+    fun failedLine(button: MessageButton?): String = when {
+        button?.action == WEBSITE_PUBLISH -> "Couldn't publish"
+        button?.action == REQUEST_CLOSE -> "Couldn't close"
+        button != null -> "“${button.label}” didn't work"
+        else -> "That didn't work"
+    }
+
     /** The buttons of a message's tags, in order; tags that break a rule are left out, at most [MAX]. */
     fun parse(tags: List<Tag>): List<MessageButton> {
         val out = ArrayList<MessageButton>()

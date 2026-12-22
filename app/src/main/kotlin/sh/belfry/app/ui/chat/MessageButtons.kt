@@ -47,7 +47,8 @@ import sh.belfry.core.model.MessageButton
  * colours for danger. A tap locks them all with a spinner on the one pressed until the handler
  * answers (or 20 s pass: "No answer yet."); the answer to my press shows under them; once a
  * trusted answer closes them they are replaced by its line for everyone.
- * MSG-113: in a channel's [feed] only that line shows; the buttons are on the opened message.
+ * MSG-113: in a channel's [feed] only that line shows, or that my own press failed ("Couldn't publish"); the buttons, the
+ * reason and another try are on the opened message.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -58,7 +59,14 @@ fun MessageButtons(groupId: String, m: Message, feed: Boolean = false) {
     val buttons = world.buttons(m)
     if (buttons.isEmpty()) return
     val state = world.buttonState(m)
-    if (feed && !state.closed) return
+    if (feed && !state.closed) {
+        if (state.mine?.ok == false) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp, bottom = 2.dp).testTag("buttons-failed")) {
+            Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = c.danger, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(Buttons.failedLine(buttons.firstOrNull { it.id == state.pressedButton }), fontSize = 14.sp, color = c.danger)
+        }
+        return
+    }
     val waitingNow = state.myPress != null && state.mine == null && !state.closed
     val now by rememberNow(if (waitingNow) 1_000 else 30_000)
     val busy = rememberBusy()
