@@ -87,7 +87,18 @@ class CardsGuestEngineTest {
         assertTrue(s.guestTopic(Demo.GARDEN))
         assertFalse(s.guestTopic(Demo.GENERAL))
         // everything of mine, sent or waiting (the demo's outbox sends by itself: never count the outbox alone)
-        suspend fun mine(): Int { s.flush(); s.settle(); return s.world.value.all.count { it.pubkey == s.me } }
+        // counted only once nothing is queued and two readings 150 ms apart agree: an item leaving the outbox may be missing from one snapshot
+        suspend fun mine(): Int {
+            var last = -1
+            repeat(60) {
+                s.flush(); s.settle()
+                val n = s.world.value.all.count { it.pubkey == s.me }
+                if (n == last && s.store.outbox().none { it.status == sh.belfry.core.outbox.OutboxStatus.QUEUED }) return n
+                last = n
+                delay(150)
+            }
+            return last
+        }
         val before = mine()
 
         // the composer's message: through the outbox like any other, kind 9 with [[h, T]] and the client tag only
