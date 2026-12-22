@@ -106,7 +106,7 @@ class SendSwapTest {
             val text = "Killed, log first: $logFirst"
             val g = sh.belfry.core.FakeRelay(false).also { it.expect(6) }
             val m = sh.belfry.core.FakeRelay(false).also { it.expect(6) }
-            val community = Community.defaults("example.org").copy(groupsRelay = g.url, mainRelay = m.url, blossom = "http://localhost:9")
+            val community = sh.belfry.core.net.Community.defaults("example.org").copy(groupsRelay = g.url, mainRelay = m.url, blossom = "http://localhost:9")
             val signer = sh.belfry.core.nostr.LocalSigner.random()
             val mem = MemoryStore()
             fun session(store: Store) = Session(community, store, signer, OkHttpClient(), scope, false, { System.currentTimeMillis() / 1000 }, null, ZoneOffset.UTC).formatKnownForTests().also { sessions.add(it) }
