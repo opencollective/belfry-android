@@ -2812,12 +2812,10 @@ class Session(
             "/mail-alias" -> mailAlias.took(answer)
             "/notifications" -> if (answer != null) {
                 // the belfry's word, with what is still queued on top of it
-                var got = try { sh.belfry.core.push.NotificationSettings.parse(answer) } catch (e: Exception) { null }
+                val got = try { sh.belfry.core.push.NotificationSettings.parse(answer) } catch (e: Exception) { null }
                 if (got != null) {
-                    for (o in store.outbox()) if (o.localId != item.localId && o.callKey?.startsWith("notifications:") == true) {
-                        parseJsonOrNull(o.body ?: "").obj()?.get("set").obj()?.let { got = got!!.merged(it) }
-                    }
-                    try { store.set(K_NOTIF_SETTINGS, got!!.toJson().toString()) } catch (e: Exception) { }
+                    notificationsTurn++
+                    keepNotifications(withQueuedNotifications(got, except = item.localId))
                 }
             }
             "/me/follows" -> {
@@ -3797,6 +3795,27 @@ class Session(
 
     private var demoNotifications = sh.belfry.core.push.NotificationSettings()
 
+    private val _notifications by lazy { MutableStateFlow(keptNotificationSettings()) }
+    /** My notification settings as they stand here, live: a change shows everywhere at once (the bell; Xavier, 2026-12-22). */
+    val notificationsNow: StateFlow<sh.belfry.core.push.NotificationSettings?> get() = _notifications
+    /** Counts the changes made or answered here: a read that began before one is out of date. */
+    @Volatile private var notificationsTurn = 0
+
+    private fun keepNotifications(n: sh.belfry.core.push.NotificationSettings) {
+        if (localOnly) demoNotifications = n
+        else try { store.set(K_NOTIF_SETTINGS, n.toJson().toString()) } catch (e: Exception) { }
+        _notifications.value = n
+    }
+
+    /** GOT with my changes still in the outbox on top (not [except]'s: it was just answered). */
+    private fun withQueuedNotifications(got: sh.belfry.core.push.NotificationSettings, except: String? = null): sh.belfry.core.push.NotificationSettings {
+        var out = got
+        for (o in store.outbox()) if (o.localId != except && o.callKey?.startsWith("notifications:") == true) {
+            parseJsonOrNull(o.body ?: "").obj()?.get("set").obj()?.let { out = out.merged(it) }
+        }
+        return out
+    }
+
     /** Registers this phone (FCM [token], device key, name) for push. Throws [ActionException]. */
     suspend fun registerPush(token: String, keyB64: String, name: String): String {
         if (localOnly) return "demo"
@@ -3813,9 +3832,11 @@ class Session(
     suspend fun notificationSettings(): sh.belfry.core.push.NotificationSettings {
         if (localOnly) return demoNotifications
         return try {
+            val turn = notificationsTurn
             val got = call { api -> spaced(community.apiBase + "/notifications") { api.notifications(signer) } }
-            try { store.set(K_NOTIF_SETTINGS, got.toJson().toString()) } catch (e: Exception) { }
-            got
+            // changed here meanwhile: the answer may be from before it
+            val kept = if (turn != notificationsTurn) keptNotificationSettings() else null
+            kept ?: withQueuedNotifications(got).also { keepNotifications(it) }
         } catch (e: ActionException) {
             val cached = parseJsonOrNull(store.get(K_NOTIF_SETTINGS) ?: "").obj()?.let { sh.belfry.core.push.NotificationSettings.parse(it) }
             if (e.code == "network" && cached != null) cached else throw e
@@ -3829,10 +3850,11 @@ class Session(
     /** Changes them ([set]: one switch or one channel's level) and returns them as now. Throws [ActionException]. */
     suspend fun setNotifications(set: kotlinx.serialization.json.JsonObject): sh.belfry.core.push.NotificationSettings {
         guard()
-        if (localOnly) { demoNotifications = demoNotifications.merged(set); return demoNotifications }
+        if (localOnly) return demoNotifications.merged(set).also { keepNotifications(it) }
         // UI-73: recorded at once (the kept copy), sent from the outbox; the belfry's answer is kept when it comes
         val next = (keptNotificationSettings() ?: sh.belfry.core.push.NotificationSettings()).merged(set)
-        try { store.set(K_NOTIF_SETTINGS, next.toJson().toString()) } catch (e: Exception) { }
+        notificationsTurn++
+        keepNotifications(next)
         queueCall("/notifications", buildJsonObject { put("set", set) }, notificationsKey(set))
         return next
     }

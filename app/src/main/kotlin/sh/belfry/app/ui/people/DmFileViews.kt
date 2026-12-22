@@ -134,6 +134,7 @@ fun DmFileParts(files: List<Dm>, pending: Boolean, modifier: Modifier = Modifier
 @Composable
 private fun RowCell(d: Dm, side: Int, box: Modifier, onRatio: (Float) -> Unit) {
     val c = Belfry.colors
+    val session = LocalSession.current
     val (failed, bmp) = rememberPicture(d, side)
     var open by remember { mutableStateOf(false) }
     LaunchedEffect(bmp) { bmp?.let { if (it.width > 0 && it.height > 0) onRatio(it.width.toFloat() / it.height) } }
@@ -145,7 +146,7 @@ private fun RowCell(d: Dm, side: Int, box: Modifier, onRatio: (Float) -> Unit) {
             else -> Image(bmp, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().background(c.surface).testTag("dm-picture"))
         }
     }
-    if (open && bmp != null) ImageViewer(ViewerImage(null, bmp, null)) { open = false }
+    if (open && bmp != null) ImageViewer(ViewerImage(null, bmp, d.file?.name, original = { session.dmFile(d) })) { open = false }
 }
 
 /** "PDF · 1.2 MB" */

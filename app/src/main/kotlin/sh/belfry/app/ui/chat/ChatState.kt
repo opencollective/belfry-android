@@ -15,7 +15,11 @@ import sh.belfry.core.model.Message
  * A photo to show full screen. [more]: the addresses of every picture of the same message, in
  * order, with this one at [index]: the viewer swipes through them (web lightbox, 2026-11-11).
  */
-class ViewerImage(val url: String?, val bitmap: ImageBitmap?, val name: String?, val more: List<String> = emptyList(), val index: Int = 0)
+class ViewerImage(
+    val url: String?, val bitmap: ImageBitmap?, val name: String?, val more: List<String> = emptyList(), val index: Int = 0,
+    /** The full file of a picture shown from [bitmap] (decrypted or on this device), for "Save picture"; null: [url]'s. */
+    val original: (suspend () -> ByteArray?)? = null,
+)
 
 /** What is open in one channel (or one thread screen): unfolded threads, sheets, the edit in progress. */
 @Stable

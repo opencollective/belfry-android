@@ -128,7 +128,7 @@ fun FilesTab(groupId: String, modifier: Modifier = Modifier, start: FilesChip = 
                 photos.chunked(3).forEachIndexed { r, row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
                         row.forEachIndexed { i, m ->
-                            Thumb(m, Modifier.weight(1f)) { one -> viewer = ViewerImage(one.url, one.bitmap, one.name, urls, r * 3 + i) }
+                            Thumb(m, Modifier.weight(1f)) { one -> viewer = ViewerImage(one.url, one.bitmap, one.name, urls, r * 3 + i, one.original) }
                         }
                         repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
@@ -163,7 +163,7 @@ private fun Thumb(m: Media, modifier: Modifier, onOpen: (ViewerImage) -> Unit) {
         modifier
             .aspectRatio(1f)
             .background(c.surface2)
-            .clickable(onClickLabel = "Open the picture") { onOpen(ViewerImage(m.url, local, m.name)) }
+            .clickable(onClickLabel = "Open the picture") { onOpen(ViewerImage(m.url, local, m.name, original = if (local != null) ({ session.localBlob(m.url) }) else null)) }
             .testTag("files-thumb"),
         contentAlignment = Alignment.Center,
     ) {

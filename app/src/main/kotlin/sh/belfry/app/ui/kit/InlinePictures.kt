@@ -79,18 +79,18 @@ fun InlinePictures(key: Any, count: Int, names: List<String?>, load: suspend () 
         }
         val shown = list.indices.filter { list[it] != null }
         PictureRowView(shown.map { val b = list[it]!!; sh.belfry.core.model.PictureRow.ratio(b.width, b.height) }, rowH = sh.belfry.core.model.PictureRow.ROW_H_DM, edge = 12.dp) { i, box ->
-            InlineCell(list[shown[i]]!!, names.getOrNull(shown[i]), box)
+            InlineCell(list[shown[i]]!!, names.getOrNull(shown[i]), box) { load().getOrNull(shown[i]) }
         }
         for (i in list.indices) if (list[i] == null) fallback(i)
     }
 }
 
 @Composable
-private fun InlineCell(bmp: ImageBitmap, name: String?, box: Modifier) {
+private fun InlineCell(bmp: ImageBitmap, name: String?, box: Modifier, original: suspend () -> ByteArray?) {
     var open by remember { mutableStateOf(false) }
     Image(
         bmp, contentDescription = null, contentScale = ContentScale.Fit,
         modifier = box.background(Belfry.colors.surface).clickable(role = Role.Button, onClickLabel = "Open the picture") { open = true }.testTag("inline-picture"),
     )
-    if (open) ImageViewer(ViewerImage(null, bmp, name)) { open = false }
+    if (open) ImageViewer(ViewerImage(null, bmp, name, original = original)) { open = false }
 }

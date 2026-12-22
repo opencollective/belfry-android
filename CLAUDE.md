@@ -953,7 +953,7 @@ minSdk 26, JDK 17.
     or private group (39002 members, `TodoEverybody.total`), "2 done" in an open channel.
 - Evening round of 21 Dec (server main 70a3176c, channels.md / events.md / ui-rules.md; canvas boards win on layout):
   - CH-121: every face in a thread opens the profile (`MessageRow` did; to-do comments, conversation to-do comments, request replies too).
-  - UI-98: a bare address shows `Links.short` (no scheme, no www., one line, "…" at 38); opening and copying use the full one;
+  - UI-98: a bare address shows `Links.short` (no scheme, no www., one line, "…" at 34); opening and copying use the full one;
     a link with its own words is unchanged.
   - UI-99: a screen pushed from a channel's pull-down menu leaves the menu open (`ChannelMenu.go` no longer closes it; the screen
     keeps `lineKept` saveable and reopens it); `newestTick` only scrolls on a NEW tick, so coming back keeps the feed's place.
@@ -968,6 +968,11 @@ minSdk 26, JDK 17.
     (board home/groups-chips). An application's group carries none (EV-94).
   - EV-97: an application's or hosts' group is "in <event title>" from its record (`AppGroupWords.place`), else nothing; World
     no longer gives them the parent `general`.
+- The channel's bell follows `Session.notificationsNow` (Xavier, 2026-12-22): every change and answer goes through
+  `keepNotifications`; a read never undoes a change still in the outbox (`withQueuedNotifications`, `notificationsTurn`).
+- "Save picture" (Xavier, 2026-12-22): ⤓ next to ✕ in the full-screen viewer (`PictureSave`): the ORIGINAL file into
+  Pictures/Belfry (MediaStore, no permission; Android 8 / 9: the system's "save as"). A `ViewerImage` shown from a bitmap (sealed,
+  DM, mail, local) passes `original`, or only the shrunken bitmap could be saved.
 - The v1 gate (the lead, 2026-12-22; encrypted.md §12, §17.13; iPhone and the web the same): version 1's KEY events (8560,
   the 30078 anchor, 8561 … 8564, the device name) leave only when a read of belfry.json IN THIS RUN said 1 or had no `encrypted`
   object (`Session.v1Stopped`, `formatReadThisRun`, `EncFormatState.v1KeysAllowed`); a kept 3 stops them without a read. A

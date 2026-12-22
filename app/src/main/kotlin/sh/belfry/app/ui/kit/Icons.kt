@@ -104,6 +104,7 @@ object BelfryIcons {
     }
     val Inbox by lazy { icon("inbox", "M4 13l2.5-8h11L20 13v6H4z", "M4 13h5a3 3 0 0 0 6 0h5") }
     /** Drop box / upload. */
+    val Download by lazy { icon("download", "M12 4v12M7 11l5 5 5-5", "M4 16v4h16v-4") }
     val Upload by lazy { icon("upload", "M12 16V4M7 9l5-5 5 5", "M4 16v4h16v-4") }
     val Shield by lazy { icon("shield", "M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z") }
     val At by lazy { icon("at", circle(12f, 12f, 4f), "M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8") }

@@ -408,8 +408,9 @@ private fun RowPicture(media: Media, session: Session, chat: ChatState, urls: Li
     LaunchedEffect(image) { image?.let { if (it.width > 0 && it.height > 0) onRatio(it.width.toFloat() / it.height) } }
     val network = media.sealed == null && image == null && LocalNetworkImages.current && media.url.startsWith("https://")
     PhotoBox(box, media.name, onClick = {
-        val v = if (media.sealed != null) image?.let { ViewerImage(null, it, media.name) }
-            else ViewerImage(media.url.takeIf { image == null }, image, media.name, urls, urls.indexOf(media.url).coerceAtLeast(0))
+        val v = if (media.sealed != null) image?.let { ViewerImage(null, it, media.name, original = { session.sealedMedia(media) }) }
+            else ViewerImage(media.url.takeIf { image == null }, image, media.name, urls, urls.indexOf(media.url).coerceAtLeast(0),
+                original = if (image != null) ({ session.localBlob(media.url) }) else null)
         if (v != null) chat.viewer = v
     }) {
         if (image != null) {
@@ -487,7 +488,7 @@ private fun PendingAttachments(list: List<Attachment>, session: Session, chat: C
         val a = list[i]
         val bitmap = rememberLocalImage(a.blobKey) { session.blob(a.blobKey) }
         LaunchedEffect(bitmap) { bitmap?.let { if (it.width > 0 && it.height > 0) loaded[a.blobKey] = it.width.toFloat() / it.height } }
-        PhotoBox(box, a.name, onClick = { bitmap?.let { chat.viewer = ViewerImage(null, it, a.name) } }) {
+        PhotoBox(box, a.name, onClick = { bitmap?.let { chat.viewer = ViewerImage(null, it, a.name, original = { session.blob(a.blobKey) }) } }) {
             bitmap?.let { Image(it, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
         }
     }

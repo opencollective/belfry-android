@@ -24,6 +24,11 @@ import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.runtime.CompositionLocalProvider
+import sh.belfry.app.ui.kit.LocalNetworkImages
+import sh.belfry.app.ui.chat.PictureSave
 import sh.belfry.app.ui.cards.CreateChannelScreen
 import sh.belfry.app.ui.chat.ImageViewerContent
 import sh.belfry.app.ui.chat.ViewerImage
@@ -176,6 +181,46 @@ class ShellBehaviourTest : DemoShots() {
         compose.waitUntil(5_000) { compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Whole")).fetchSemanticsNodes().isNotEmpty() }
         photo.performTouchInput { swipeDown() }
         compose.waitUntil(5_000) { closed == 1 }
+    }
+
+    /** Files page, a message with several: a swipe sideways goes to the next picture and back. */
+    @Test
+    fun aSwipeGoesToTheNextPicture() {
+        val urls = (1..3).map { "https://pictures.invalid/$it.jpg" }
+        compose.setContent { BelfryTheme { InDemo {
+            CompositionLocalProvider(LocalNetworkImages provides true) { ImageViewerContent(ViewerImage(urls[0], null, "One", urls, 0)) { } }
+        } } }
+        compose.onNodeWithText("1 / 3").assertExists()
+        compose.onNodeWithTag("viewer-pager").performTouchInput { swipeLeft() }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("2 / 3").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("viewer-pager").performTouchInput { swipeRight() }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("1 / 3").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** ⤓ saves the full file (not the bitmap on screen) into the phone's Pictures/Belfry, and says so. */
+    @Test
+    fun aPictureIsSavedFromTheViewer() {
+        val full = java.io.ByteArrayOutputStream().also {
+            android.graphics.Bitmap.createBitmap(80, 60, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }.toByteArray()
+        var asked = 0
+        val image = ViewerImage(null, ImageBitmap(40, 30), "Harvest.jpg", original = { asked++; full })
+        compose.setContent { BelfryTheme { InDemo { ImageViewerContent(image) { } } } }
+        compose.onNodeWithTag("viewer-save").performClick()
+        compose.waitUntil(10_000) { org.robolectric.shadows.ShadowToast.getTextOfLatestToast() != null }
+        assertEquals(PictureSave.SAVED, org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        assertEquals("the full file was asked for", 1, asked)
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val row = org.robolectric.Shadows.shadowOf(app.contentResolver).insertStatements.last().contentValues
+        assertEquals("Harvest.png", row.getAsString("_display_name"))
+        assertEquals("Pictures/Belfry", row.getAsString("relative_path"))
+    }
+
+    @Test
+    fun aSavedPicturesName() {
+        assertEquals("Plan.jpg", PictureSave.fileName("Plan.PNG", "image/jpeg"))
+        assertEquals("a_b.webp", PictureSave.fileName("a/b", "image/webp"))
+        assertEquals("Belfry picture.png", PictureSave.fileName(null, "image/png"))
     }
 
     @Test

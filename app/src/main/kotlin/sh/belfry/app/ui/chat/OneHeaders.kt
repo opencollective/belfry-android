@@ -15,7 +15,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -39,7 +38,6 @@ import sh.belfry.core.model.Message
 import sh.belfry.core.model.World
 import sh.belfry.core.model.mailShown
 import sh.belfry.core.model.channelCounts
-import sh.belfry.core.push.NotificationSettings
 import sh.belfry.core.push.PushLevel
 
 // The one-shape headers' rows (docs/one-shape.md 2, canvas one-shape/anatomy): each item left out
@@ -103,19 +101,20 @@ fun threadTitle(world: World, root: Message?): String {
  * The bell at a channel's top right (CH-61 as changed, board channels/bell-android): it opens the "Notify me about #x"
  * sheet (the same as the pull-down's Notifications row) and never toggles by itself. It always draws the stored level
  * (Xavier, 2026-12-07; iOS SPEC 19.73): filled = Everything (`all`), struck through = Nothing (`off`), outline = the rest
- * (when it's for me). The glyph changes, not only its colour (e-ink). The level is read again when the sheet closes.
+ * (when it's for me). The glyph changes, not only its colour (e-ink). It follows
+ * [sh.belfry.core.engine.Session.notificationsNow], so a level picked in any sheet shows at once (Xavier, 2026-12-22).
  */
 @Composable
-fun ChannelBell(groupId: String, channelName: String, modifier: Modifier = Modifier, initial: NotificationSettings? = null) {
+fun ChannelBell(groupId: String, channelName: String, modifier: Modifier = Modifier) {
     val c = Belfry.colors
     val session = LocalSession.current
     val context = LocalContext.current
     // UI-72: the settings as last read here at once; asked again behind them
-    var level by remember(groupId) { mutableStateOf((initial ?: session.keptNotificationSettings())?.level(groupId)) }
+    val settings by session.notificationsNow.collectAsState()
+    val level = settings?.level(groupId)
     var open by remember { mutableStateOf(false) }
-    var round by remember { mutableIntStateOf(0) }
-    LaunchedEffect(groupId, round) {
-        if (round > 0 || initial == null) try { level = session.notificationSettings().level(groupId) } catch (e: CancellationException) { throw e } catch (e: Exception) { }
+    LaunchedEffect(groupId) {
+        try { session.notificationSettings() } catch (e: CancellationException) { throw e } catch (e: Exception) { }
     }
     IconButton(
         onClick = { open = true },
@@ -126,7 +125,7 @@ fun ChannelBell(groupId: String, channelName: String, modifier: Modifier = Modif
     ) {
         Icon(bellIcon(level), contentDescription = null, tint = c.text, modifier = Modifier.size(22.dp))
     }
-    if (open) sh.belfry.app.ui.info.NotifySheet(groupId, onDismiss = { open = false; round++ })
+    if (open) sh.belfry.app.ui.info.NotifySheet(groupId, onDismiss = { open = false })
     LaunchedEffect(Unit) { AndroidPush.refreshState(context, session) }
 }
 

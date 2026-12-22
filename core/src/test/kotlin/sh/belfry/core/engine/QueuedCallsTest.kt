@@ -281,6 +281,23 @@ class QueuedCallsTest {
         assertEquals(listOf("""{"set":{"dms":false}}""", """{"set":{"dms":true}}"""), bodyOf("/notifications"))
     }
 
+    /** The channel's bell (Xavier, 2026-12-22): a read of the settings never undoes a change still in the outbox. */
+    @Test
+    fun aReadKeepsAChangeThatIsStillQueued() = runBlocking<Unit> {
+        val (s, store, _) = started()
+        answers["/notifications"] = 503 to "{}"
+        s.setNotifications(dms(false))
+        assertEquals(false, s.notificationsNow.value?.dms, "live at once")
+        until("tried once") { requestsTo("/notifications") >= 1 }
+        delay(100)
+        assertTrue(store.call("notifications:dms") != null, "still queued")
+        answers["/notifications"] = 200 to """{"dms":true,"mentions":false}""" // the belfry doesn't have it yet
+        val read = s.notificationSettings()
+        assertEquals(false, read.dms, "my change stays")
+        assertEquals(false, read.mentions, "the rest is the belfry's")
+        assertEquals(false, s.notificationsNow.value?.dms)
+    }
+
     @Test
     fun aCallDiscardedWhileItsSendIsInFlightAndFailsStaysDiscarded() = runBlocking<Unit> {
         val (s, store, _) = started()
