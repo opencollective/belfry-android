@@ -611,7 +611,7 @@ private fun Attachments(d: Dm) {
                     .padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (saving == i) Spinner(size = 16.dp) else Icon(BelfryIcons.Upload, contentDescription = null, tint = c.muted, modifier = Modifier.size(16.dp))
+                if (saving == i) Spinner(size = 16.dp) else Icon(sh.belfry.app.ui.kit.MoreIcons.File, contentDescription = null, tint = c.muted, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(a.name.ifEmpty { "attachment" }, fontSize = 14.sp, color = c.text, maxLines = 1, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(8.dp))

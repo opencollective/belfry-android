@@ -333,7 +333,7 @@ private fun MediaView(media: Media, session: Session, chat: ChatState, failedPic
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(BelfryIcons.Upload, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
+        Icon(sh.belfry.app.ui.kit.MoreIcons.File, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text(media.name ?: if (failedPicture) "Picture" else "File", fontSize = 14.sp, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         if (failedPicture) {
