@@ -577,6 +577,31 @@ class Enc3GroupsTest {
         assertTrue(plain.contentEquals(DmFiles.open(sealed.tags(), f.ciphertext)!!))
     }
 
+    /** The relay kept the message, its OK was lost, the app was killed: tried again, the message inside is the same one, read once. */
+    @Test fun aFileSentAgainAfterALostOkIsTheSameMessage() = runBlocking<Unit> {
+        val (a, b) = setUp()
+        val store = sh.belfry.core.store.MemoryStore()
+        val plain = "a picture".toByteArray()
+        var uploads = 0
+        val tags = ArrayList<Tag>()
+        suspend fun tryOnce() {
+            // each try as after a restart: nothing remembered but the store
+            val (url, f) = SealedUploads(store).once("blob-1", plain) { ct -> uploads++; "https://f.example/" + sh.belfry.core.crypto.sha256Hex(ct) }
+            tags.add(listOf("imeta", "url $url", "m image/png", "x ${f.x}", "ox ${f.ox}", "encryption-algorithm ${DmFiles.ALGORITHM}", "decryption-key ${f.key}", "decryption-nonce ${f.nonce}"))
+        }
+        tryOnce(); tryOnce()
+        assertEquals(1, uploads, "encrypted and uploaded once")
+        assertEquals(tags[0], tags[1], "the same address and the same key")
+        val (s1, o1) = a.send("Look", 9, listOf(listOf("h", g), tags[0]))
+        val (s2, o2) = a.send("Look", 9, listOf(listOf("h", g), tags[1]))
+        assertEquals(s1.rumor.id, s2.rumor.id, "one message, whatever carries it")
+        assertTrue(o1.last().id != o2.last().id)
+        b.receive(o1); b.receive(o2)
+        assertEquals(1, World(b.opened.distinctBy { it.id }, emptyList(), WorldContext(me = bob.pubkey, zone = ZoneOffset.UTC)).messages(g).size)
+        SealedUploads(store).forget("blob-1")
+        assertEquals(null, store.get("sealed-upload:blob-1"), "gone once it is out")
+    }
+
     @Test fun aGroupFileIsSealedAndOpensFromItsImeta() {
         val plain = "a picture".toByteArray()
         val s = DmFiles.seal(plain)

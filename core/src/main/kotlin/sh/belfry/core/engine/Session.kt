@@ -1165,8 +1165,8 @@ class Session(
     @Volatile private var groupsFullAsked = false
 
     private val uploaded = HashMap<String, String>() // blobKey → URL, so a retry does not upload twice
-    /** SPEC 19.88: a private group's file, encrypted and uploaded once: its URL and what opens it (a retry reuses both). */
-    private val sealedUploads = HashMap<String, Pair<String, DmFiles.Sealed>>()
+    /** SPEC 19.88: a private group's file, encrypted and uploaded once, kept over a restart (a retry reuses both). */
+    private val sealedUploads = SealedUploads(store)
     private val demoFollows = HashMap<String, String>()
 
     init {
@@ -2300,7 +2300,7 @@ class Session(
         } ?: return@withContext
         syncLog.cancelled(item, clock())
         trace.forget(item.dm ?: item.localId)
-        item.attachments.forEach { store.dropBlob(it.blobKey) }
+        item.attachments.forEach { store.dropBlob(it.blobKey); sealedUploads.forget(it.blobKey) }
         rebuild()
         if (item.tags.any { it.size >= 2 && it[0] == "_conv" }) dm.pendingTodosChanged()
     }
@@ -2506,7 +2506,7 @@ class Session(
         liveDiag.sent(item.localId)
         if (item.kind == sh.belfry.core.enc.Enc.KEY) item.signed?.let { enc3?.envelopeSent(it.id) } // format 3: confirmed out
         // a direct message's file stays on the device: it is what my message shows (never uploaded in clear)
-        if (!localOnly && item.kind != DmFiles.KIND) item.attachments.forEach { store.dropBlob(it.blobKey); synchronized(uploaded) { uploaded.remove(it.blobKey) } }
+        if (!localOnly && item.kind != DmFiles.KIND) item.attachments.forEach { store.dropBlob(it.blobKey); sealedUploads.forget(it.blobKey); synchronized(uploaded) { uploaded.remove(it.blobKey) } }
         dm.onSent(item)
         if (!item.isReceipt) markDirty()
     }
@@ -2577,9 +2577,9 @@ class Session(
             var sealedFile: DmFiles.Sealed? = null
             val url = if (localOnly) LOCAL_BLOB + a.blobKey else try {
                 if (plan != null) {
-                    val (u, sf) = synchronized(uploaded) { sealedUploads[a.blobKey] } ?: DmFiles.seal(bytes).let { sf ->
-                        api().upload(signer, sf.ciphertext, a.name, "application/octet-stream") { sent, total -> step(SendState.uploading(sent, total)) } to sf
-                    }.also { u -> synchronized(uploaded) { sealedUploads[a.blobKey] = u } }
+                    val (u, sf) = sealedUploads.once(a.blobKey, bytes) { ct ->
+                        api().upload(signer, ct, a.name, "application/octet-stream") { sent, total -> step(SendState.uploading(sent, total)) }
+                    }
                     sealedFile = sf
                     u
                 } else
