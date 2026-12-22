@@ -100,6 +100,7 @@ fun ChannelTodos(groupId: String, modifier: Modifier = Modifier, canAdd: Boolean
             shown, listOf(world.me), agent = false,
             onOpen = { nav.go(sh.belfry.app.ui.nav.Routes.todo(groupId, it.id)) },
             modifier = Modifier.weight(1f), title = false, emptySub = sh.belfry.core.model.TodoColumn.EMPTY_CHANNEL, onlyState = only,
+            all = rememberAllChannelTodos(groupId),
             // CH-112: Me, then the recent people (Everybody among them) and Other… (the Give to screen)
             swipe = if (!canAdd) null else { t -> sh.belfry.app.ui.people.channelTodoSwipe(session, nav, world.me, groupId, t.id, t.assignee, t.everybody, recent) },
         )
@@ -150,9 +151,16 @@ internal suspend fun addChannelTodo(
 fun rememberChannelTodos(groupId: String): List<sh.belfry.core.model.ConvTodo> {
     val world = LocalWorld.current
     val now by rememberNow(60_000)
-    val all = remember(world, groupId) { world.tasks(groupId).let { ts ->
-        val of = sh.belfry.core.model.TodoEverybody.total(world.group(groupId))
-        ts.map { sh.belfry.core.model.TodoColumn.of(it, world.me, of, world::isPending) }
-    } }
+    val all = rememberAllChannelTodos(groupId)
     return remember(all, now / 60) { sh.belfry.core.model.ConvTodoText.shown(all, now, world.ctx.zone) }
+}
+
+/** Every to-do of a channel as I have it, the ones done before today too. */
+@Composable
+private fun rememberAllChannelTodos(groupId: String): List<sh.belfry.core.model.ConvTodo> {
+    val world = LocalWorld.current
+    return remember(world, groupId) {
+        val of = sh.belfry.core.model.TodoEverybody.total(world.group(groupId))
+        world.tasks(groupId).map { sh.belfry.core.model.TodoColumn.of(it, world.me, of, world::isPending) }
+    }
 }

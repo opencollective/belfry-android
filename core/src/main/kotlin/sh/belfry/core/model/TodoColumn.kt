@@ -22,7 +22,7 @@ object TodoColumn {
         comments = t.comments.map { ConvComment(it.author, it.text, it.at) }, due = t.due,
         history = t.history.filter { it.what != "created" }.map { ConvTodoStep(it.who, it.what, it.at, it.to, pending = it.id.isNotEmpty() && pending(it.id)) },
         doneAt = if (t.everybody) me?.let { t.doneBy[it] } else t.doneAt,
-        media = t.media, everybody = t.everybody, doneBy = t.doneBy.keys, everybodyOf = everybodyOf,
+        media = t.media, everybody = t.everybody, doneBy = t.doneBy, everybodyOf = everybodyOf,
     )
 
     /** "#garden · 8 people with to-dos" (todo-column/many). */

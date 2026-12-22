@@ -260,12 +260,16 @@ fun ConvTodosColumn(
     title: Boolean = true,
     /** CH-112: what a row's swipe to the right offers (null: no swipe; a done row never swipes). */
     swipe: ((ConvTodo) -> TodoRowSwipe?)? = null,
+    /** With the ones done before today too: everybody's that I did may still be someone else's to do (a face's list and count). */
+    all: List<ConvTodo> = shown,
 ) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val ownOnly = remember { mutableStateOf<String?>(ConvTodoText.FIRST_PICK) }
     var only by (onlyState ?: ownOnly)
-    val list = ConvTodoText.only(shown, only, world.me)
+    val nowHere = LocalSession.current.now()
+    val keep = { t: ConvTodo -> ConvTodoText.keeps(t, nowHere, world.ctx.zone) }
+    val list = if (only == null) shown else ConvTodoText.only(all, only).filter(keep)
     val total = ConvTodoText.progress(shown)
     val green = DONE
     Column(modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(top = 12.dp).testTag("conv-todos-sheet")) {
@@ -290,7 +294,7 @@ fun ConvTodosColumn(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                val faces = ConvTodoText.faces(shown, people, world.me)
+                val faces = ConvTodoText.faces(shown, people, world.me, all, keep)
                 items(faces.size) { i ->
                     val f = faces[i]
                     val who = f.who

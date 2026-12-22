@@ -16,7 +16,7 @@ import sh.belfry.core.nostr.Event
 
 /**
  * CH-118: a to-do given to everybody. vectors/todo-everybody.json is belfry-ios's file as is (open-belfry/ios branch
- * ios-round1221 154bb01; the lead 2026-12-21): never edit it here, copy a new one and pin its sha256 again.
+ * ios-everybody b950f3a; the lead 2026-12-22): never edit it here, copy a new one and pin its sha256 again.
  */
 class TodoEverybodyVectorsTest {
     private val file = "todo-everybody.json"
@@ -25,7 +25,35 @@ class TodoEverybodyVectorsTest {
     private val people = listOf("A", "B", "C").map(::key)
 
     @Test fun theFileIsTheOneAgreed() {
-        assertEquals("fc493a815ae1f83b8f3afec0cdb99facc99e0d919d955d30f27031ac3a5c18b2", sha256Hex(Vectors.file(file).readBytes()))
+        assertEquals("77335c56e4d41ea57d7183e6f7d0aefda082de081a2b9e7b3d4130ccbc7f651a", sha256Hex(Vectors.file(file).readBytes()))
+    }
+
+    /** A case's steps on to-do ID as 2101s; FROM keeps their ids apart between to-dos. */
+    private fun stepEvents(id: String, steps: JsonArray, from: Int): List<Event> = steps.mapIndexed { i, s ->
+        val a = s.jsonArray
+        val p = a[2].takeIf { it !is JsonNull }?.jsonPrimitive?.content?.let(::key)
+        val tags = listOf(listOf("e", id), listOf("action", a[1].jsonPrimitive.content)) +
+            (if (p != null) listOf(listOf("p", p)) else emptyList()) +
+            (if (a[3].jsonPrimitive.booleanOrNull == true) listOf(listOf("each", "1")) else emptyList()) +
+            listOf(listOf("t", World.listIdFor(group)), listOf("h", group))
+        Event((from + i).toString().padStart(64, '0'), key(a[0].jsonPrimitive.content), 110L + from + i, 2101, tags, "", "")
+    }
+
+    /** "faces": [done, all] under each person's face, the same for every reader. */
+    @Test fun facesCases() {
+        val cases = Vectors.load(file)["faces"]!!.jsonArray
+        assertEquals(4, cases.size)
+        for (c in cases.map { it.jsonObject }) for (me in people) {
+            val name = c["name"]!!.jsonPrimitive.content
+            val events = c["todos"]!!.jsonArray.flatMapIndexed { n, s ->
+                val todo = Event("e$n".padStart(64, 'f'), key("A"), 100L + n, 2100, listOf(listOf("t", World.listIdFor(group)), listOf("h", group)), "to-do $n", "")
+                listOf(todo) + stepEvents(todo.id, s.jsonArray, 10 * (n + 1))
+            }
+            val column = World(events, emptyList(), WorldContext(me = me)).tasks(group).map { TodoColumn.of(it, me) }
+            val faces = ConvTodoText.faces(column, people, me).filter { it.who != null }.associate { it.who!! to listOf(it.progress.done, it.progress.all) }
+            val want = c["counts"]!!.jsonObject.entries.associate { (k, v) -> key(k) to v.jsonArray.map { it.jsonPrimitive.content.toInt() } }
+            assertEquals(want, faces, "$name, read by ${me.take(1)}")
+        }
     }
 
     @Test fun readerCases() {
@@ -35,15 +63,7 @@ class TodoEverybodyVectorsTest {
         for (c in cases.map { it.jsonObject }) {
             val name = c["name"]!!.jsonPrimitive.content
             val todo = Event("f".repeat(64), key("A"), 100, 2100, listOf(listOf("t", World.listIdFor(group)), listOf("h", group)), "Water the beds", "")
-            val steps = c["steps"]!!.jsonArray.mapIndexed { i, s ->
-                val a = s.jsonArray
-                val p = a[2].takeIf { it !is JsonNull }?.jsonPrimitive?.content?.let(::key)
-                val tags = listOf(listOf("e", todo.id), listOf("action", a[1].jsonPrimitive.content)) +
-                    (if (p != null) listOf(listOf("p", p)) else emptyList()) +
-                    (if (a[3].jsonPrimitive.booleanOrNull == true) listOf(listOf("each", "1")) else emptyList()) +
-                    listOf(listOf("t", World.listIdFor(group)), listOf("h", group))
-                Event(i.toString().padStart(64, '0'), key(a[0].jsonPrimitive.content), 110L + i, 2101, tags, "", "")
-            }
+            val steps = stepEvents(todo.id, c["steps"]!!.jsonArray, 0)
             val t = World(listOf(todo) + steps, emptyList(), WorldContext(me = key("A"))).tasks(group).single()
             fun keys(n: String) = c[n]!!.jsonArray.map { key(it.jsonPrimitive.content) }.toSet()
             fun one(n: String) = c[n]!!.takeIf { it !is JsonNull }?.jsonPrimitive?.content?.let(::key)
@@ -106,15 +126,15 @@ class TodoEverybodyColumnTest {
         // everybody's is Up next, after mine; Open is only nobody's; Ben had to-do 7 by name, then it went to everybody: his face stays
         val w2 = World(log + listOf(make(7, 340, null), act(8, 350, Actions.assignTask(group, id(7), b, a)), act(9, 360, Actions.assignEverybody(group, id(7))), make(10, 370, null)), emptyList(), WorldContext(me = a))
         val column = w2.tasks(group).map { TodoColumn.of(it, a) }
-        val mine = ConvTodoText.sections(ConvTodoText.only(column, a, a), a)
+        val mine = ConvTodoText.sections(ConvTodoText.only(column, a), a)
         assertEquals(listOf(ConvTodoText.Section.NEXT), mine.map { it.first })
         assertEquals(listOf(id(2), id(1), id(3), id(7)), mine.single().second.map { it.id })
         assertEquals(listOf(id(10)), ConvTodoText.sections(column).first { it.first == ConvTodoText.Section.OPEN }.second.map { it.id })
         assertEquals(listOf(null, a, b), ConvTodoText.faces(column, listOf(a), a).map { it.who })
         // in one section: done by me, everybody's the latest
-        fun did(id: String, at: Long, all: Boolean) = ConvTodo(id, id, b, 1, assignee = if (all) null else a, done = true, doneAt = at, everybody = all, doneBy = if (all) setOf(a) else emptySet())
+        fun did(id: String, at: Long, all: Boolean) = ConvTodo(id, id, b, 1, assignee = if (all) null else a, done = true, doneAt = at, everybody = all, doneBy = if (all) mapOf(a to at) else emptyMap())
         val done = listOf(did("x", 90, true), did("y", 50, false), did("z", 70, false))
-        assertEquals(listOf("z", "y", "x"), ConvTodoText.sections(ConvTodoText.only(done, a, a), a).single().second.map { it.id })
+        assertEquals(listOf("z", "y", "x"), ConvTodoText.sections(ConvTodoText.only(done, a), a).single().second.map { it.id })
         assertEquals(listOf("x", "z", "y"), ConvTodoText.sections(done).single().second.map { it.id }, "no face picked")
         assertEquals(listOf("x", "z", "y"), ConvTodoText.sections(done, ConvTodoText.NOBODY_KEY).single().second.map { it.id }, "Nobody")
     }
@@ -127,13 +147,16 @@ class TodoEverybodyColumnTest {
         assertEquals(true, bens.done, "Ben has, for himself")
         assertEquals(120L, bens.doneAt)
         assertEquals(listOf(mine), ConvTodoText.only(listOf(mine), a), "in my list")
-        assertEquals(emptyList<ConvTodo>(), ConvTodoText.only(listOf(mine), b), "not in Ben's any more")
+        assertEquals(listOf(bens), ConvTodoText.only(listOf(mine), b), "in Ben's, done by his own mark")
         assertEquals(emptyList<ConvTodo>(), ConvTodoText.only(listOf(mine), ConvTodoText.NOBODY_KEY), "never Nobody's")
         // my done is mine only: on Ben's face, while he hasn't, it stays open
         val iDid = TodoColumn.of(t.copy(doneBy = mapOf(a to 130L)), me = a)
         assertEquals(listOf("0", "1/1", "0/1"), ConvTodoText.faces(listOf(iDid), listOf(a, b), a).map { ConvTodoText.faceCount(it) })
-        assertEquals(listOf(true), ConvTodoText.only(listOf(iDid), a, a).map { it.done }, "mine: under Done today")
-        assertEquals(listOf(false), ConvTodoText.only(listOf(iDid), b, a).map { it.done }, "Ben's: still to do")
+        assertEquals(listOf(true), ConvTodoText.only(listOf(iDid), a).map { it.done }, "mine: under Done today")
+        assertEquals(listOf(false), ConvTodoText.only(listOf(iDid), b).map { it.done }, "Ben's: still to do")
+        // I did it days ago: gone from my list today, still under Ben's face
+        val keep = { t: ConvTodo -> !t.done || (t.doneAt ?: 0) >= 1000 }
+        assertEquals(listOf("0", "0/0", "0/1"), ConvTodoText.faces(listOf(iDid).filter(keep), listOf(a, b), a, listOf(iDid), keep).map { ConvTodoText.faceCount(it) })
         assertEquals("Everybody · 1 done", ConvTodoText.line(mine, a, false, { it }) { "" })
         assertEquals("Everybody · 1 done", ConvTodoText.line(bens, b, false, { it }) { "" }, "Ben too: the tick says he did it")
     }

@@ -34,9 +34,9 @@ data class ConvTodo(
     val media: List<Media> = emptyList(),
     /** Still in the outbox (a to-do with files, CH-111): its id is the item's local id; shown with the clock, Discard. */
     val pending: Boolean = false,
-    /** CH-118 (a channel's): given to everybody; [done] is the viewer's own; [doneBy] who did it for themselves. */
+    /** CH-118 (a channel's): given to everybody; [done] is the viewer's own; [doneBy] who did it for themselves → when. */
     val everybody: Boolean = false,
-    val doneBy: Set<String> = emptySet(),
+    val doneBy: Map<String, Long> = emptyMap(),
     /** CH-118: how many it is for (a closed or private group's members), else null. */
     val everybodyOf: Int? = null,
 ) {
@@ -57,6 +57,9 @@ data class ConvTodo(
      * new person (or Nobody), dimmed until it has.
      */
     val whoPending: Boolean get() = history.lastOrNull { it.what in WHO_STEPS }?.pending == true
+
+    /** As K reads it: everybody's has K's own mark (vectors/todo-everybody.json "faces"), any other is as it is. */
+    fun seenBy(k: String): ConvTodo = if (!everybody) this else copy(done = k in doneBy, doneAt = doneBy[k])
 
     private fun lastTakenAt(): Long = history.lastOrNull { (it.what == "assign" && it.to == assignee) || (it.what == "claim" && it.who == assignee) }?.at ?: 0
 }
@@ -242,7 +245,9 @@ object ConvTodoText {
 
     /** What the lists show (CH-104): the open ones and the ones done since the viewer's midnight; the feed and a to-do's own sheet keep the rest. */
     fun shown(todos: List<ConvTodo>, now: Long, zone: java.time.ZoneId): List<ConvTodo> =
-        todos.filter { !it.done || DoneToday.keeps(it.doneAt, now, zone) }
+        todos.filter { keeps(it, now, zone) }
+
+    fun keeps(t: ConvTodo, now: Long, zone: java.time.ZoneId): Boolean = !t.done || DoneToday.keeps(t.doneAt, now, zone)
 
     /**
      * The header's item (Messages canvas, Xavier 2026-12-16: "just the todo icon and number of open ones"): the to-do icon and
@@ -284,11 +289,9 @@ object ConvTodoText {
         when (it.what) { "claim" -> it.who; "assign" -> it.to; else -> null }
     }
 
-    fun faces(shown: List<ConvTodo>, people: List<String>, me: String): List<Face> {
-        // an everybody's `done` is mine only: on someone else's face it is there until they did it, so always open
-        fun done(t: ConvTodo, k: String) = t.done && (k == me || !t.everybody)
-        fun face(k: String) = shown.filter { it.assignee == k || (it.everybody && (k == me || k !in it.doneBy)) }
-            .let { l -> l.count { done(it, k) }.let { d -> Face(k, Progress(d, l.size), l.size - d) } }
+    /** ALL: also the ones the viewer did before today (another may still have them to do); KEEP: which show today, as [shown]. */
+    fun faces(shown: List<ConvTodo>, people: List<String>, me: String, all: List<ConvTodo> = shown, keep: (ConvTodo) -> Boolean = { true }): List<Face> {
+        fun face(k: String) = only(all, k).filter(keep).let { l -> Face(k, progress(l), l.count { !it.done }) }
         val others = (people + shown.flatMap(::named)).distinct().filter { it != me }.map(::face)
             .sortedWith(compareByDescending<Face> { it.open }.thenByDescending { it.progress.all })
         val nobody = shown.count { !it.done && it.assignee == null && !it.everybody }
@@ -305,13 +308,12 @@ object ConvTodoText {
     const val NOBODY_EMPTY = "Every to-do here has someone on it."
 
 
-    /** A face tapped: only that person's to-dos ([NOBODY_KEY]: the open ones nobody took), the same ones [faces] counts. */
-    fun only(shown: List<ConvTodo>, key: String?, me: String? = null): List<ConvTodo> = when (key) {
+    /** A face tapped: only that person's to-dos ([NOBODY_KEY]: the open ones nobody took), as THEY have them (the lead 2026-12-22), the ones [faces] counts. */
+    fun only(shown: List<ConvTodo>, key: String?): List<ConvTodo> = when (key) {
         null -> shown
         NOBODY_KEY -> shown.filter { !it.done && it.assignee == null && !it.everybody }
-        // CH-118: everybody's is in each person's list until they did it (mine: then under Done today); not done there because I did it
-        else -> shown.filter { it.assignee == key || (it.everybody && (key == me || key !in it.doneBy)) }
-            .map { if (it.everybody && key != me && it.done) it.copy(done = false, doneAt = null) else it }
+        // CH-118: everybody's is in each person's list, open or done by their own mark
+        else -> shown.filter { it.assignee == key || it.everybody }.map { it.seenBy(key) }
     }
 
     /** The column's sections, in order, each only when it has rows. */
@@ -367,7 +369,7 @@ object ConvTodoText {
 
     /** A row's second line: who · state ("Lina · on it since 10:12", "You · up next", "Nobody yet", "Lina · done 9:30"). */
     fun line(t: ConvTodo, me: String, agent: Boolean, name: (String) -> String, time: (Long) -> String): String {
-        if (t.everybody) return TodoEverybody.line(t.doneBy, t.everybodyOf)
+        if (t.everybody) return TodoEverybody.line(t.doneBy.keys, t.everybodyOf)
         val who = t.assignee?.let { if (it == me) "You" else name(it) }
         return when (ring(t)) {
             ConvTodoRing.DONE -> {

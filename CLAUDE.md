@@ -935,7 +935,7 @@ minSdk 26, JDK 17.
   - CH-118 Everybody: 2101 `assign` with `["each","1"]` and no `p` (`Actions.assignEverybody`, off = `unassignEverybody`; a choice
     of the list = `Actions.giveTask`). Read in `World.readTasks`: `Task.everybody / doneBy / assignedBy`, `openFor(people)`,
     `doneForPlace(people)`; a person's own done / undone is theirs only; a p-assign, a claim or an each-unassign ends it. **Screens
-    read `Task.forMe(me)`** (done = I did it). `vectors/todo-everybody.json` = belfry-ios's file as is (sha256 fc493a81…, pinned in
+    read `Task.forMe(me)`** (done = I did it). `vectors/todo-everybody.json` = belfry-ios's file as is (sha256 77335c56…, pinned in
     `TodoEverybodyVectorsTest`). Words `core/model/TodoEverybody.kt`. No "done for everyone".
   - CH-120: the drawer shows five groups / channels per section, then "Show more" (`MenuFold`; unread or open ones first). App
     groups (`pod-apply-…`, `pod-hosts-…`) are named from their records only (`core/model/AppGroups.kt`, a port of iOS: "Hosts of X",
@@ -955,6 +955,7 @@ minSdk 26, JDK 17.
   - CH-126 (Xavier, 2026-12-22): in one person's list (a face picked, To-dos, a profile) the ones given by name come first, then
     everybody's, inside each section: `ConvTodoText.sections(list, who)`, `World.myTodos` / `myDoneToday` / `personTodos`. An open
     everybody's is Up next (`ring`), Open is only nobody's. A face stays for whoever has or had a to-do shown by name (`named`).
+    A face's count and list read everybody's by THAT person's own mark (`ConvTodo.seenBy`), done before today by me included (`all`).
   - One swipe for every to-do row (UI-84): `TodoSwipeRow` with `channelTodoSwipe`, `TodoListRow` (my To-dos) too; `AssignSheet` is gone.
 - Evening round of 21 Dec (server main 70a3176c, channels.md / events.md / ui-rules.md; canvas boards win on layout):
   - CH-121: every face in a thread opens the profile (`MessageRow` did; to-do comments, conversation to-do comments, request replies too).
