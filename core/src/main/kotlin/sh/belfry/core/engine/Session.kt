@@ -3717,7 +3717,8 @@ class Session(
     internal fun launchBg(block: suspend () -> Unit) { scope.launch(Dispatchers.Default) { block() } }
     internal suspend fun decideOutside(key: String, state: sh.belfry.core.dm.Outside.State, upto: Long?) = receipts.settings.decideOutside(key, state, upto)
     /** belfry.json, my decisions or a profile changed: the Messages screens get the outside view again. */
-    internal fun outsideChanged() { dm.setOutside(outside.view(receipts.settings.outsidePeople.value)) }
+    // read and handed over in one go: a view read before a decision, handed over after it, brought an accepted request back
+    internal fun outsideChanged() { synchronized(dm) { dm.setOutside(outside.view(receipts.settings.outsidePeople.value)) } }
     /** An answer to someone outside, or a message to them (New message): the usual send ([sendDm]) on `x:<key>`. */
     fun outsideConv(key: String): String = sh.belfry.core.dm.Outside.conv(key)
 

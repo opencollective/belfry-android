@@ -975,6 +975,8 @@ minSdk 26, JDK 17.
 - A sent item goes into the log BEFORE it leaves the outbox (`Session.sent`), and `buildWorld` reads the outbox before the log, both under
   `rebuildLock`; one in both shows once (`outIds`). The other way round it was gone from the screen for a moment (2026-12-22, found through
   "flaky" tests: `SendSwapTest`). A flaky test is a question about the app first.
+- What several threads compute and hand over (`Session.outsideChanged`) is read and handed over under one lock, or an older answer lands last
+  (an accepted message request came back; `OutsideDecisionTest`, found through `OutsideTest`, 2026-12-22).
 - The menu's order (nav2/drawer, as iPhone): Today, Messages, Mentions, Calendar, Members, Charter, the channels, Archived.
 - CH-124 (Xavier, 2026-12-22): groups are on the Groups screen only, never in the menu (its badge without them); the bar's Groups (a wide
   window's row) counts the groups with something new. `World.pods(channel)` = created from it or shared in it (`Group.sharedIn`, a kind 9
