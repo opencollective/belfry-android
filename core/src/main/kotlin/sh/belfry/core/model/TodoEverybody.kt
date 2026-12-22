@@ -11,6 +11,7 @@ object TodoEverybody {
     const val GAVE = "gave it to everybody"
     const val TOOK_OFF = "took it off everybody"
     const val DID_IT = "did it"
+    const val TOOK_BACK = "took back their done"
 
     /**
      * Under the title and in a row. In a closed or private group, of its members (TOTAL, its 39002): "Everybody · 2 of 4 done";

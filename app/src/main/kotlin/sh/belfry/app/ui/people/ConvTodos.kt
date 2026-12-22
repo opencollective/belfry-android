@@ -154,7 +154,7 @@ fun ConvTodoFaces(people: List<String>, shown: List<ConvTodo>) {
         for (k in others) {
             val n = ConvTodoText.openOn(shown, k)
             Box(Modifier.size(34.dp).semantics { contentDescription = world.displayName(k) + if (n > 0) ", $n open to-do" + (if (n == 1) "" else "s") else "" }) {
-                Avatar(k, world.displayName(k), size = 30.dp)
+                Avatar(k, world.displayName(k), picture = world.profiles[k]?.picture, size = 30.dp)
                 if (n > 0) Box(
                     Modifier.align(Alignment.BottomEnd).size(16.dp).clip(androidx.compose.foundation.shape.CircleShape).background(c.bg).padding(1.5.dp)
                         .clip(androidx.compose.foundation.shape.CircleShape).background(c.accent).testTag("conv-todo-badge-" + k.take(8)),
@@ -219,7 +219,7 @@ private fun ConvTodoRow(t: ConvTodo, agent: Boolean, face: Boolean = false, line
         if (face) {
             Spacer(Modifier.width(8.dp))
             val who = t.assignee
-            if (who != null) Avatar(who, world.displayName(who), size = 24.dp)
+            if (who != null) Avatar(who, world.displayName(who), picture = world.profiles[who]?.picture, size = 24.dp)
             else if (!t.done) DashedFace(24.dp) // a done one nobody held: no face (To-dos column canvas)
             else Spacer(Modifier.size(24.dp))
         } else Icon(BelfryIcons.Chevron, null, tint = c.muted, modifier = Modifier.size(16.dp))
@@ -349,7 +349,7 @@ private fun FaceRing(who: String, fraction: Float, color: Color, size: Dp) {
     val world = LocalWorld.current
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         sh.belfry.app.ui.kit.ProgressRing(fraction, color, size, stroke = 3.dp)
-        Avatar(who, world.displayName(who), size = size - 10.dp)
+        Avatar(who, world.displayName(who), picture = world.profiles[who]?.picture, size = size - 10.dp)
     }
 }
 
@@ -428,7 +428,7 @@ private fun PickWho(people: List<String>, current: String?, onPick: (String?) ->
                 ActionRow(
                     if (k == world.me) ConvTodoText.ME else world.displayName(k), onClick = { onPick(k) },
                     sub = if (k == world.me) world.displayName(k) else null,
-                    leading = { Avatar(k, world.displayName(k), size = 32.dp) },
+                    leading = { Avatar(k, world.displayName(k), picture = world.profiles[k]?.picture, size = 32.dp) },
                     trailing = if (current == k) ({ Icon(BelfryIcons.Check, null, tint = Belfry.colors.accent) }) else null,
                 )
             }
@@ -494,7 +494,8 @@ private fun ConvTodoBar(conv: String, t: ConvTodo, onDeleted: () -> Unit) {
         work = { session.deleteConvTodo(conv, t.id); onDeleted() },
     ))
     TodoTopBar(
-        t.title, items,
+        t.title, sh.belfry.core.model.TodoWho.whoLine(who, world.me, working, t.done) { world.displayName(it) }, t.whoPending,
+        remember(t) { sh.belfry.core.model.TodoFiles.counts((t.media + t.comments.flatMap { it.media }).distinctBy { it.url }) }, items,
         onBack = { nav.back() }, tag = "conv-todo-bar", menuTag = "conv-todo-overflow",
         onFailed = { android.widget.Toast.makeText(context, it.message ?: sh.belfry.core.model.TodoAssign.FAILED, android.widget.Toast.LENGTH_SHORT).show() },
     )
@@ -533,7 +534,8 @@ private fun ConvTodoBody(conv: String, t: ConvTodo, agent: Boolean, onDeleted: (
         return
     }
     Column(Modifier.fillMaxWidth().testTag("conv-todo-screen")) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // the one disc, level with the title's first line (Xavier, 2026-12-22); who is on it is in the top bar
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
             // the ring is the tick: tap to mark it done, or to reopen it (no big buttons, CH-113)
             Box(
                 Modifier.clip(androidx.compose.foundation.shape.CircleShape)
@@ -545,13 +547,9 @@ private fun ConvTodoBody(conv: String, t: ConvTodo, agent: Boolean, onDeleted: (
                 contentAlignment = Alignment.Center,
             ) { if (doneBusy.busy) Spinner(size = 26.dp) else ConvTodoRingView(ConvTodoText.ring(t), 26.dp) }
             Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f)) {
-                Text(t.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.text)
-                // who is on it under the whole title (board todo-column/phone-todo), dimmed on its way (CH-115); then the due date
-                Spacer(Modifier.height(6.dp))
-                val due = t.due?.takeIf { !t.done }?.let { "Due " + sh.belfry.core.model.TodoShape.dueLabel(it, world.ctx.zone, session.now()) }
-                TodoWhoLine(t.assignee, sh.belfry.core.model.TodoWho.whoLine(t.assignee, world.me, t.onItSince != null, t.done) { world.displayName(it) },
-                    t.whoPending, "conv-todo-bar", due)
+            Column(Modifier.weight(1f).padding(top = 7.dp)) {
+                Text(t.title, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, color = c.text)
+                t.due?.takeIf { !t.done }?.let { Text("Due " + sh.belfry.core.model.TodoShape.dueLabel(it, world.ctx.zone, session.now()), fontSize = 14.sp, color = c.muted, modifier = Modifier.padding(top = 2.dp)) }
             }
         }
         // CH-111: the to-do's own pictures, "Add" at the end of their row, then its other files
@@ -606,7 +604,7 @@ private fun ConvCommentRow(cm: ConvComment, chat: sh.belfry.app.ui.chat.ChatStat
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("conv-todo-comment-row"), verticalAlignment = Alignment.Top) {
         val nav = sh.belfry.app.ui.nav.LocalNav.current
         // CH-121: a tap on a face opens the profile
-        Avatar(cm.author, world.displayName(cm.author), size = 32.dp, modifier = Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Open the profile") { nav.go(sh.belfry.app.ui.nav.Routes.profile(cm.author)) }.testTag("comment-face"))
+        Avatar(cm.author, world.displayName(cm.author), picture = world.profiles[cm.author]?.picture, size = 32.dp, modifier = Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Open the profile") { nav.go(sh.belfry.app.ui.nav.Routes.profile(cm.author)) }.testTag("comment-face"))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

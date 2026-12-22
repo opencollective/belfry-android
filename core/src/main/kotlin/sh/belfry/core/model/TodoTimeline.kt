@@ -9,7 +9,7 @@ import java.util.Locale
 // show the ability to reassign, instead, just show the timeline (when was it created / edited /
 // assigned / done)"). The screen shows a "Done" card (who did it, the day) where "Who is on it"
 // stood, and the to-do's timeline, newest first. Read from the to-do's own events: its kind 2100,
-// the 2101 actions (SPEC 19.39 / 19.40) and its author's kind 1010 edits. Every word is here.
+// the 2101 actions (SPEC 19.39 / 19.40) and its kind 1010 edits. Every word is here.
 
 /** One step of a to-do's timeline. [to] is who it was given to (an "assign"). */
 data class TodoTimelineStep(val id: String, val what: What, val who: String, val at: Long, val to: String? = null) {
@@ -55,7 +55,7 @@ object TodoTimeline {
 
     /**
      * The timeline, newest first, from a to-do's events: TASK (its 2100), ACTIONS (2101s naming it, any
-     * order), EDITS (1010s naming it; only its author's count, as for the to-do itself). Only the steps
+     * order), EDITS (1010s naming it, by anyone: CH-106). Only the steps
      * that happened: made, edited, assigned (to someone else), taken (a claim, or an assign to oneself),
      * unassigned (an unassign, or letting go: by who did it; the web's chat 50c7084, canvas To-dos v9),
      * done, reopened, all by their time. Heartbeats and deleting make no step.
@@ -64,7 +64,7 @@ object TodoTimeline {
         val out = ArrayList<TodoTimelineStep>()
         out.add(TodoTimelineStep(task.id, TodoTimelineStep.What.MADE, task.pubkey, task.createdAt))
         for (e in edits) {
-            if (e.kind != World.EDIT_KIND || e.t("e") != task.id || e.pubkey != task.pubkey) continue
+            if (e.kind != World.EDIT_KIND || e.t("e") != task.id) continue
             out.add(TodoTimelineStep(e.id, TodoTimelineStep.What.EDITED, e.pubkey, e.createdAt))
         }
         for (e in actions) {
@@ -94,8 +94,7 @@ data class TodoTimelineLine(val id: String, val what: TodoTimelineStep.What, val
 fun World.todoTimeline(groupId: String, taskId: String): List<TodoTimelineStep> {
     val task = taskEvent(groupId, taskId) ?: return emptyList()
     val actions = taskEventsOf(groupId).filter { it.kind == 2101 && it.t("e") == taskId && it.id !in deleted }
-    val edits = editEvents().filter { it.t("e") == taskId && it.id !in deleted }
-    return TodoTimeline.of(task, actions, edits)
+    return TodoTimeline.of(task, actions, todoEdits(groupId, taskId))
 }
 
 /** The timeline in words: "Done by Chloé Martin" · "Friday, Nov 27 at 18:20" (me = "you"). */

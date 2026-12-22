@@ -13,6 +13,8 @@ object TodoAssign {
     const val TO_SOMEONE = "Assign to…"
     const val TAKE_OVER = "Take it over"
     const val REASSIGN = "Reassign…"
+    const val EDIT = "Edit the to-do"
+    const val EDIT_NOTE = "Everyone sees who changed what, and every earlier version."
     const val DELETE = "Delete the to-do"
     const val PICKER_TITLE = "Assign to"
     const val ASSIGNING = "Assigning…"

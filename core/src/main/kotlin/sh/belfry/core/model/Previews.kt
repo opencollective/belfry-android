@@ -108,7 +108,7 @@ private fun World.readPreviews(groupId: String): List<ActivityPreview> {
 
 /** Does the item of [p] wait for me: a to-do on me, an event I haven't answered, a vote I haven't cast. */
 fun World.previewNeedsMe(groupId: String, p: ActivityPreview, now: Long): Boolean = when (p.kind) {
-    PreviewKind.TODO -> tasks(groupId).firstOrNull { it.id == p.ref }?.let { it.assignee == me && !it.done } == true
+    PreviewKind.TODO -> tasks(groupId).firstOrNull { it.id == p.ref }?.let { (it.assignee == me || it.everybody) && !it.doneFor(me) } == true
     PreviewKind.EVENT, PreviewKind.MEETING -> calEvent(p.ref)?.let { e ->
         e.status != EventStatus.CANCELLED && !isPast(e, now) && e.rsvps[me] == null && me !in e.hosts &&
             (!e.meeting || me in e.invited)

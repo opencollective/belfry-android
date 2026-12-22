@@ -124,7 +124,7 @@ private fun GiveTo(title: String?, everyone: List<String>, place: String?, curre
                     else if (pk == Actions.EVERYBODY) Box(Modifier.size(32.dp).clip(CircleShape).background(c.surface), contentAlignment = Alignment.Center) {
                         Icon(BelfryIcons.Users, null, tint = c.text, modifier = Modifier.size(18.dp))
                     }
-                    else Avatar(pk, world.displayName(pk), size = 32.dp)
+                    else Avatar(pk, world.displayName(pk), picture = world.profiles[pk]?.picture, size = 32.dp)
                 },
                 modifier = Modifier.testTag("todo-give-" + (if (pk == Actions.EVERYBODY) "everybody" else pk?.take(8) ?: "nobody")),
             )

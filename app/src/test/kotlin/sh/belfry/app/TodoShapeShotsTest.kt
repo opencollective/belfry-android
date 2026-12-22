@@ -8,63 +8,65 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.belfry.app.ui.info.DueSheet
-import sh.belfry.app.ui.info.TodoLevel
 import sh.belfry.app.ui.info.TodoScreen
 import sh.belfry.app.ui.theme.BelfryTheme
 import sh.belfry.core.engine.Demo
 import sh.belfry.core.model.Actions
 import sh.belfry.core.model.Task
+import sh.belfry.core.model.editTask
+import sh.belfry.core.model.taskEvent
 
 /** The to-do in one shape (canvas one-shape/todo-conversation, -mid, -pulled, -done; SPEC 19.54). */
 class TodoShapeShotsTest : DemoShots() {
     private fun task(group: String, title: String): Task = world.tasks(group).first { it.title == title }
     private val cable get() = task(Demo.KITCHEN, "Bring the extension cable")
 
-    /** Folded (tiny): the two-line header, then the conversation with its quiet lines. */
-    @Test fun conversation() {
-        demoShot("todo-conversation") { TodoScreen(Demo.KITCHEN, cable.id, startLevel = TodoLevel.Tiny) }
-        compose.onNodeWithTag("todo-mid").assertDoesNotExist()
-        compose.onNodeWithTag("todo-line-due").assertExists()
-    }
-
-    /** On me and open: it opens mid (due date, two lines of the description, More). */
-    @Test fun mid() {
-        demoShot("todo-mid") { TodoScreen(Demo.KITCHEN, cable.id) }
-        compose.onNodeWithTag("todo-mid").assertExists()
+    /** Folded: who, where and what is attached in the top bar; the to-do, Show more, then its feed. */
+    @Test fun folded() {
+        demoShot("todo-folded") { TodoScreen(Demo.KITCHEN, cable.id) }
+        compose.onNodeWithTag("todo-folded").assertExists()
         compose.onNodeWithTag("todo-due", useUnmergedTree = true).assertExists()
-        compose.onNodeWithTag("todo-more").assertExists()
+        compose.onNodeWithTag("todo-line-due").assertExists()
+        compose.onNodeWithTag("todo-edit-row").assertDoesNotExist()
     }
 
-    /** Pulled down: the to-do itself on top (due, description, the message it came from, its rows). */
-    @Test fun pulled() {
-        demoShot("todo-pulled") { TodoScreen(Demo.KITCHEN, cable.id, startLevel = TodoLevel.Full) }
+    /** Open: the message it came from, Edit, the due date. */
+    @Test fun open() {
+        demoShot("todo-open") { TodoScreen(Demo.KITCHEN, cable.id, startOpen = true) }
         compose.onNodeWithTag("todo-full").assertExists()
         compose.onNodeWithTag("todo-source").assertExists()
+        compose.onNodeWithTag("todo-edit-row").assertExists()
     }
 
-    /** More goes all the way down. */
-    @Test fun moreOpensFull() {
-        compose.setContent { BelfryTheme { InDemo { TodoScreen(Demo.KITCHEN, cable.id) } } }
-        compose.onNodeWithTag("todo-more").performClick()
-        compose.onNodeWithTag("todo-full").assertExists()
-    }
-
-    /** Done (by Sam): the tick filled with a check, the title struck, "Done <day>" in the row; it opens tiny. */
+    /** Done (by Sam): the tick filled with a check, the title struck, "Done <day>". */
     @Test fun done() {
         val rice = task(Demo.KITCHEN, "Buy rice and lentils")
         assertTrue(rice.done)
         demoShot("todo-done") { TodoScreen(Demo.KITCHEN, rice.id) }
-        compose.onNodeWithTag("todo-mid").assertDoesNotExist()
         compose.onNodeWithTag("todo-line-done").assertExists()
-        compose.onNodeWithTag("row-item-lead", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("todo-done-day", useUnmergedTree = true).assertExists()
     }
 
-    /** Nobody on it: "Unassigned" in grey; it opens mid (it needs me). */
-    @Test fun unassigned() {
-        val compost = task(Demo.GARDEN, "Empty the left compost bin")
-        demoShot("todo-unassigned") { TodoScreen(Demo.GARDEN, compost.id) }
-        compose.onNodeWithTag("todo-mid").assertExists()
+    /** Edited by two people, files on it: the counts in the top bar, the changes in the feed. */
+    @Test fun edited() {
+        started()
+        val img = listOf("imeta", "url https://files.example.org/9f2c.jpg", "m image/jpeg", "alt gate.jpg")
+        val pdf = listOf("imeta", "url https://files.example.org/plan.pdf", "m application/pdf", "alt plan.pdf")
+        runBlocking {
+            val d = Actions.addTask(Demo.KITCHEN, "Fix the gate")
+            session.send(d.copy(content = d.content + "\nhttps://files.example.org/9f2c.jpg\nhttps://files.example.org/plan.pdf", tags = d.tags + listOf(img, pdf)))
+        }
+        until { world.tasks(Demo.KITCHEN).any { it.title == "Fix the gate" && !it.pending } }
+        val t = task(Demo.KITCHEN, "Fix the gate")
+        val made = world.taskEvent(Demo.KITCHEN, t.id)!!
+        runBlocking { session.send(Actions.editTask(made, made, "Fix the garden gate", null, "The left hinge is loose.")) }
+        until { task0(t.id).title == "Fix the garden gate" }
+        demoShot("todo-edited") { TodoScreen(Demo.KITCHEN, t.id) }
+        compose.onNodeWithTag("todo-bar-attached", useUnmergedTree = true).assertExists()
     }
+    /** Before anything is on screen: no Compose clock to wait with. */
+    private fun until(ok: () -> Boolean) { repeat(400) { settle(); if (ok()) return; Thread.sleep(25) }; error("timed out") }
+    private fun task0(id: String) = world.tasks(Demo.KITCHEN).first { it.id == id }
 
     /** The due date sheet: a real day and time (Material pickers), Save, Remove. */
     @Test fun dueSheet() {

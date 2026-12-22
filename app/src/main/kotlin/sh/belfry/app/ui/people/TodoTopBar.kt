@@ -1,7 +1,6 @@
 package sh.belfry.app.ui.people
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.DropdownMenu
@@ -28,6 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -63,12 +63,13 @@ fun todoMenuItems(choices: List<TodoWho.Choice>, prefix: String, give: () -> Uni
     }
 
 /**
- * An open to-do's top bar (CH-116; board todo-column/phone-todo): ‹, "To-do: <beginning of the title>" left aligned, ⋯ on the right
- * with every action. Who is on it is NOT here: `TodoWhoLine` under the whole title. Nothing opens from a tap on the title.
+ * An open to-do's top bar (CH-116; Xavier 2026-12-22): ‹, "To-do: <beginning of the title>" over SUB (who · how far · where; no
+ * face: the tick is the only disc on the screen) and what is ATTACHED (🖼 2 · 📄 1 PDF), ⋯ on the right with every action. SUB is
+ * dimmed while a change of who is on its way (CH-115). Tags `<tag>-sub` / `<tag>-sub-pending` / `<tag>-attached`.
  */
 @Composable
 fun TodoTopBar(
-    title: String, items: List<TodoMenuItem>, onBack: () -> Unit,
+    title: String, sub: String, pending: Boolean, attached: sh.belfry.core.model.TodoFiles.Counts, items: List<TodoMenuItem>, onBack: () -> Unit,
     tag: String, menuTag: String, onFailed: (Throwable) -> Unit,
 ) {
     val c = Belfry.colors
@@ -79,11 +80,22 @@ fun TodoTopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BackButton(onBack)
-        Box(Modifier.weight(1f).padding(start = 4.dp).testTag(tag)) {
+        Column(Modifier.weight(1f).padding(start = 4.dp, top = 6.dp, bottom = 6.dp).testTag(tag)) {
             Text(
                 TodoWho.topTitle(title), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() }.testTag("$tag-title"),
             )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    sub, fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                        .then(if (pending) Modifier.alpha(0.45f).semantics { stateDescription = "Sending" }.testTag("$tag-sub-pending") else Modifier.testTag("$tag-sub")),
+                )
+                if (!attached.none) Row(Modifier.padding(start = 8.dp).testTag("$tag-attached"), verticalAlignment = Alignment.CenterVertically) {
+                    if (attached.pictures > 0) Attached(BelfryIcons.Image, "${attached.pictures}", if (attached.pictures == 1) "1 picture" else "${attached.pictures} pictures")
+                    attached.fileText?.let { Attached(sh.belfry.app.ui.kit.MoreIcons.File, it, "$it attached") }
+                }
+            }
         }
         if (items.isNotEmpty()) Box {
             IconButton(onClick = { open = true }, enabled = !busy.busy, modifier = Modifier.testTag(menuTag)) {
@@ -105,37 +117,11 @@ fun TodoTopBar(
     }
 }
 
-/**
- * Who is on it, under the open to-do's whole title (board todo-column/phone-todo): their face (dashed for nobody) and
- * "Ben Okafor · working on it"; dimmed while a change of who is on its way (CH-115). Tags `<tag>-sub` / `<tag>-sub-pending`.
- */
 @Composable
-fun TodoWhoLine(
-    who: String?, words: String, pending: Boolean, tag: String, under: String? = null, everybody: Boolean = false,
-    /** A tap on UNDER (its due date) changes the date: its author only. */
-    onUnder: (() -> Unit)? = null, underTag: String = "$tag-place",
-) {
+private fun Attached(icon: ImageVector, text: String, spoken: String) {
     val c = Belfry.colors
-    val world = sh.belfry.app.ui.nav.LocalWorld.current
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = if (pending) Modifier.alpha(0.45f).semantics(mergeDescendants = true) { stateDescription = "Sending" }.testTag("$tag-sub-pending")
-                else Modifier.semantics(mergeDescendants = true) {}.testTag("$tag-sub"),
-        ) {
-            when {
-                everybody -> Icon(BelfryIcons.Users, null, tint = c.text, modifier = Modifier.size(20.dp))
-                who == null -> DashedFace(20.dp)
-                else -> sh.belfry.app.ui.kit.Avatar(who, world.displayName(who), size = 20.dp)
-            }
-            androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
-            Text(words, fontSize = 15.sp, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (under != null) Text(
-            under, fontSize = 14.sp, color = c.muted,
-            modifier = Modifier.padding(top = 2.dp)
-                .then(if (onUnder != null) Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Change the due date", onClick = onUnder) else Modifier)
-                .testTag(underTag),
-        )
+    Row(Modifier.padding(end = 6.dp).clearAndSetSemantics { contentDescription = spoken }, verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = c.muted, modifier = Modifier.size(14.dp))
+        Text(text, fontSize = 13.sp, color = c.muted, maxLines = 1, modifier = Modifier.padding(start = 3.dp))
     }
 }

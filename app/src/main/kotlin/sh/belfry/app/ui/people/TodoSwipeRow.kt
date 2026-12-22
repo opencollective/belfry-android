@@ -98,7 +98,7 @@ fun TodoSwipeRow(swipe: TodoRowSwipe?, tag: String, content: @Composable () -> U
                         .clickable(enabled = open && !busy.busy) { give(pk) }.testTag("todo-swipe-give-" + pk.take(8)),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
-                    Avatar(pk, world.displayName(pk), size = 28.dp)
+                    Avatar(pk, world.displayName(pk), picture = world.profiles[pk]?.picture, size = 28.dp)
                     Text(world.shortName(pk), fontSize = 11.sp, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Column(

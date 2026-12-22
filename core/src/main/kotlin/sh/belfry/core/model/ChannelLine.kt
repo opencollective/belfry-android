@@ -115,12 +115,14 @@ enum class TextLimit(val max: Int) {
 /** What a to-do's mark on its message reads. */
 fun World.todoChip(t: Task): String = when {
     t.done -> "Done"
+    t.everybody -> if (me in t.doneBy) "Done by you" else "To do · " + TodoEverybody.EVERYBODY
     t.assignee != null -> "To do · " + displayName(t.assignee!!)
     else -> "To do"
 }
 
 /** Who is on a to-do, as the pull-down says it; with NOW, also whether they are working on it right now and for how long. */
 fun World.todoWho(t: Task, now: Long = 0): String {
+    if (t.everybody) return TodoEverybody.line(t.doneBy.keys, me)
     val a = t.assignee ?: return "Nobody on it yet"
     val busy = now > 0 && t.isWorking(now)
     val time = if (busy) " · " + Task.stretch(now - (t.since ?: now)) else ""
@@ -383,7 +385,7 @@ fun World.todoParts(groupId: String, now: Long): TodoParts? {
     val midnight = java.time.Instant.ofEpochSecond(now).atZone(ctx.zone).toLocalDate().atStartOfDay(ctx.zone).toEpochSecond()
     val all = tasks(groupId)
     val p = TodoParts(
-        unclaimed = all.count { !it.done && (it.assignee == null || (it.upNext && !UP_NEXT_PART)) },
+        unclaimed = all.count { !it.done && !it.everybody && (it.assignee == null || (it.upNext && !UP_NEXT_PART)) },
         upNext = if (UP_NEXT_PART) all.count { it.upNext } else 0,
         inProgress = all.count { it.inProgress },
         closedToday = all.count { t -> t.done && (t.history.lastOrNull { it.what == "done" }?.at ?: 0) >= midnight },

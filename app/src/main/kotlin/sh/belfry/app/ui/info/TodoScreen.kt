@@ -1,9 +1,6 @@
 package sh.belfry.app.ui.info
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.heightIn
@@ -22,17 +19,14 @@ import androidx.compose.ui.text.withStyle
 import sh.belfry.app.ui.chat.ChatFormat
 import sh.belfry.app.ui.kit.BusyButton
 import sh.belfry.app.ui.kit.Hairline
-import sh.belfry.app.ui.kit.IconRow
-import sh.belfry.app.ui.kit.RowItem
 import sh.belfry.core.model.TodoLine
 import sh.belfry.core.model.TodoShape
-import sh.belfry.core.model.World
-import sh.belfry.core.model.attachmentCounts
-import sh.belfry.core.model.setTaskDue
+import sh.belfry.core.model.editTask
+import sh.belfry.core.model.taskCurrent
+import sh.belfry.core.model.todoVersions
 import sh.belfry.core.model.taskEvent
 import sh.belfry.core.model.todoDescription
 import sh.belfry.core.model.todoLines
-import sh.belfry.core.model.todoNeedsMe
 import sh.belfry.core.model.todoSourceAuthor
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -250,215 +244,128 @@ fun TodoListRow(groupId: String, t: Task, sub: String? = null) {
     if (picking) AssignSheet(groupId, t, onDone = { picking = false })
 }
 
-/** How much of the to-do shows above its conversation (one shape: tiny, mid, full). */
-enum class TodoLevel { Tiny, Mid, Full }
-
 /**
- * One to-do in one shape (canvas one-shape/todo-*): the header (the tick + the title, then the
- * icon row: who is on it, comments, files, photos), the to-do itself above the conversation
- * (mid: its due date and two lines of its description; full: everything, with its rows), then the
- * conversation (comments and quiet lines) and a comment field. It opens mid while it needs me
- * (open and on me or on nobody), tiny after. Tap the title or drag the header to change levels.
+ * One to-do (Xavier, 2026-12-22): the top bar says its title, who is on it, where, and what is attached; under it ONE list that
+ * scrolls whole: the to-do (one disc, its tick, level with the title's first line; its due date; its text, folded behind "Show
+ * more"), then its feed (who made it, gave it, did it, changed it, and the comments, by time); the comment box at the foot.
+ * No drawer over the conversation. OPEN: everything shown (its rows too).
  */
 @Composable
-fun TodoScreen(groupId: String, taskId: String, startLevel: TodoLevel? = null, startDueSheet: Boolean = false) {
+fun TodoScreen(groupId: String, taskId: String, startOpen: Boolean = false, startDueSheet: Boolean = false) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val nav = LocalNav.current
+    val now by rememberNow()
     val t = world.tasks(groupId).firstOrNull { it.id == taskId }?.forMe(world.me)
     var dueSheet by remember { mutableStateOf(startDueSheet) }
+    var editSheet by remember { mutableStateOf(false) }
     // the + sheet of the comment box; "Add a picture or a file" on the to-do opens it too (CH-111)
     var plusOpen by remember(taskId) { mutableStateOf(false) }
-    // a done to-do opens whole (CH-87: the Done card, what we need, its timeline)
-    var level by rememberSaveable(taskId) { mutableStateOf(startLevel ?: if (t != null && t.done) TodoLevel.Full else if (t != null && world.todoNeedsMe(t)) TodoLevel.Mid else TodoLevel.Tiny) }
+    var open by rememberSaveable(taskId) { mutableStateOf(startOpen) }
     Column(Modifier.fillMaxSize().background(c.bg).testTag("todo-screen")) {
         if (t == null) {
             TopBar("To-do", subtitle = world.group(groupId)?.name, navigation = { BackButton { nav.back() } })
             EmptyState("This to-do is gone", text = "It was deleted, or it hasn't arrived on this device yet.", icon = BelfryIcons.Check)
             return@Column
         }
-        // CH-116: "To-do: <title>" and who · how far, every action in ⋯
-        TodoHeader(groupId, t, level, onLevel = { level = it }, onDue = { dueSheet = true })
-        // done: the feed says who marked it done and when (CH-113 drops the Done card of CH-87)
-        if (level != TodoLevel.Tiny) TodoItself(groupId, t, level, onLevel = { level = it }, onDue = { dueSheet = true }, onAdd = { plusOpen = true })
+        // CH-113 (Xavier 2026-12-20): one feed, done or not: what happened and the comments, by time
+        val lines = remember(world, t.id, t.done, now / 3600) { world.todoLines(groupId, t.id, now) }
+        TodoBar(groupId, t, lines, now, onEdit = { editSheet = true })
         Hairline()
-        TodoConversation(groupId, t, Modifier.weight(1f))
+        TodoFeed(groupId, t, lines, now, Modifier.weight(1f)) {
+            TodoItself(groupId, t, now, open, onOpen = { open = it }, onDue = { dueSheet = true }, onEdit = { editSheet = true }, onAdd = { plusOpen = true })
+        }
         TodoComposer(groupId, t, plusOpen, onPlus = { plusOpen = it })
     }
     if (dueSheet && t != null) DueSheet(groupId, t, onDone = { dueSheet = false })
+    if (editSheet && t != null) TodoEditSheet(groupId, t, onDone = { editSheet = false })
 }
 
-/**
- * The top bar (CH-113, todo-column/todo-who): ‹ · who is on it (face, name, "Working on it · Garden crew") · ⋯; under it the
- * tick and the title with its icon row. Tap the title or drag the header to show more or less; tap who to choose.
- */
+/** The to-do at the top of its list: the tick and the title, its date, its text and files; OPEN also its rows. */
 @Composable
-private fun TodoHeader(groupId: String, t: Task, level: TodoLevel, onLevel: (TodoLevel) -> Unit, onDue: () -> Unit) {
+private fun TodoItself(groupId: String, t: Task, now: Long, open: Boolean, onOpen: (Boolean) -> Unit, onDue: () -> Unit, onEdit: () -> Unit, onAdd: () -> Unit) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val nav = LocalNav.current
-    val now by rememberNow()
-    var drag by remember { mutableStateOf(0f) }
-    val dragState = rememberDraggableState { drag += it }
-    val more = level != TodoLevel.Full
-    Column(
-        Modifier.fillMaxWidth().background(c.bg)
-            .draggable(dragState, Orientation.Vertical, onDragStarted = { drag = 0f }, onDragStopped = {
-                if (drag > 40f) onLevel(if (level == TodoLevel.Tiny) TodoLevel.Mid else TodoLevel.Full)
-                else if (drag < -40f) onLevel(if (level == TodoLevel.Full) TodoLevel.Mid else TodoLevel.Tiny)
-            }),
-    ) {
-        TodoBar(groupId, t)
-        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    val zone = world.ctx.zone
+    val description = remember(world, t.id) { world.todoDescription(groupId, t) }
+    val body = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+    Column(Modifier.fillMaxWidth().padding(bottom = 4.dp).testTag(if (open) "todo-full" else "todo-folded")) {
+        // the tick's 44 dp target puts its disc's middle 22 dp down: the title's first line (22 dp high) starts 11 dp down
+        Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 16.dp), verticalAlignment = Alignment.Top) {
             TodoTick(groupId, t)
-            Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
-                    .clickable(role = Role.Button, onClickLabel = if (more) "Show the to-do" else "Show less") {
-                        onLevel(if (more) TodoLevel.Full else TodoLevel.Tiny)
-                    }
-                    .padding(horizontal = 4.dp, vertical = 6.dp)
-                    .testTag("todo-header"),
-            ) {
+            Column(Modifier.weight(1f).padding(start = 4.dp, top = 11.dp, bottom = 6.dp)) {
                 Text(
-                    t.title, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    t.title, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold,
                     color = if (t.done) c.muted else c.text, textDecoration = if (t.done) TextDecoration.LineThrough else null,
                     modifier = Modifier.testTag("todo-title"),
                 )
-                Spacer(Modifier.height(6.dp))
-                TodoWhoUnder(groupId, t, now, onDue)
-                val row = todoRow(world, t, now)
-                if (row.isNotEmpty()) { Spacer(Modifier.height(3.dp)); IconRow(row, Modifier.testTag("todo-who")) }
-            }
-        }
-        // the pull handle: decorative for the eye, a real control for touch and screen readers
-        Box(
-            Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = if (more) "Show more" else "Show less") {
-                onLevel(when (level) { TodoLevel.Tiny -> TodoLevel.Mid; TodoLevel.Mid -> TodoLevel.Full; TodoLevel.Full -> TodoLevel.Tiny })
-            }.padding(top = 2.dp, bottom = 6.dp).testTag("todo-handle"),
-            contentAlignment = Alignment.Center,
-        ) { Box(Modifier.size(width = 36.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(c.line)) }
-    }
-}
-
-/** Who is on it, under the whole title (board todo-column/phone-todo), then where: "in #garden". */
-@Composable
-private fun TodoWhoUnder(groupId: String, t: Task, now: Long, onDue: () -> Unit) {
-    val world = LocalWorld.current
-    val g = world.group(groupId)
-    val place = g?.let { if (it.isPod) it.name else "#" + it.name }
-    // "Due <day> · in <place>" (board phone-todo, the lead 2026-12-21); done: no due date (CH-87)
-    val due = t.due?.takeIf { !t.done }?.let { TodoShape.dueLabel(it, world.ctx.zone, now) }
-    val pending = sh.belfry.core.model.TodoColumn.of(t, world.me, pending = world::isPending).whoPending
-    val words = if (t.everybody) sh.belfry.core.model.TodoEverybody.line(t.doneBy.keys, world.me, sh.belfry.core.model.TodoEverybody.total(g))
-        else TodoWho.whoLine(t.assignee, world.me, t.isWorking(now), t.done) { world.displayName(it) }
-    sh.belfry.app.ui.people.TodoWhoLine(
-        t.assignee, words, pending, "todo-bar", TodoWho.dueAndPlace(due, place), everybody = t.everybody,
-        onUnder = if (due != null && t.author == world.me) onDue else null, underTag = if (due != null) "todo-due" else "todo-bar-place",
-    )
-}
-
-/** The title's icon row: ✓ Done <day> (when done) · 💬 · 📁 · 🖼 (each left out at 0); who is on it is the top bar. */
-private fun todoRow(world: World, t: Task, now: Long): List<RowItem> {
-    val out = ArrayList<RowItem>()
-    if (t.done) {
-        val day = t.doneAt?.let { TodoShape.dayLabel(it, world.ctx.zone, now) }
-        out.add(RowItem("lead", BelfryIcons.Check, if (day != null) "Done $day" else "Done", if (day != null) "Done on $day" else "Done", strong = true))
-    }
-    // who is on it: the top bar says it (CH-113), not this row
-    val n = t.comments.size
-    if (n > 0) out.add(RowItem("comments", BelfryIcons.Thread, "$n", if (n == 1) "1 comment" else "$n comments"))
-    val (photos, files) = t.attachmentCounts()
-    if (files > 0) out.add(RowItem("files", BelfryIcons.Upload, "$files", if (files == 1) "1 file" else "$files files"))
-    if (photos > 0) out.add(RowItem("photos", BelfryIcons.Image, "$photos", if (photos == 1) "1 photo" else "$photos photos"))
-    return out
-}
-
-/** The to-do itself, above its conversation: due date, description (mid: two lines + More), the message it came from, its rows. */
-@Composable
-private fun TodoItself(groupId: String, t: Task, level: TodoLevel, onLevel: (TodoLevel) -> Unit, onDue: () -> Unit, onAdd: () -> Unit) {
-    val c = Belfry.colors
-    val world = LocalWorld.current
-    val nav = LocalNav.current
-    val now by rememberNow()
-    val full = level == TodoLevel.Full
-    val mineToEdit = t.author == world.me
-    val description = remember(world, t.id) { world.todoDescription(groupId, t) }
-    val body = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-    Column(
-        Modifier.fillMaxWidth().heightIn(max = if (full) 520.dp else 220.dp).verticalScroll(rememberScrollState())
-            .padding(bottom = 10.dp).testTag(if (full) "todo-full" else "todo-mid"),
-    ) {
-        if (full && !(t.done && description == null)) Text(if (t.done) TodoTimeline.WHAT_WE_NEED else "The to-do", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.muted, modifier = body.padding(bottom = 6.dp))
-        val due = t.due
-        // done: the due date is no longer shown (CH-87)
-        // a due date is on the line under who is on it (board phone-todo); here only "Add a due date" for its author
-        if (!t.done && due == null && full && mineToEdit) {
-            val label = "Add a due date"
-            Row(
-                body.then(if (mineToEdit) Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button, onClickLabel = if (due != null) "Change the due date" else "Set a due date", onClick = onDue) else Modifier)
-                    .padding(vertical = 4.dp).testTag("todo-due"),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(BelfryIcons.Calendar, null, tint = c.muted, modifier = Modifier.size(15.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(label, fontSize = 14.sp, color = c.muted)
+                val due = t.due
+                if (t.done) Text(
+                    t.doneAt?.let { "Done " + TodoShape.dayLabel(it, zone, now) } ?: "Done", fontSize = 14.sp, color = c.muted,
+                    modifier = Modifier.padding(top = 2.dp).testTag("todo-done-day"),
+                ) else if (due != null) Text(
+                    "Due " + TodoShape.dueLabel(due, zone, now), fontSize = 14.sp, color = c.muted,
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button, onClickLabel = "Change the due date", onClick = onDue)
+                        .padding(vertical = 4.dp).testTag("todo-due"),
+                )
             }
         }
         if (description != null) {
-            // the to-do's text as Markdown (the messages' renderer); mid: about its first two lines
+            // the to-do's text as Markdown (the messages' renderer); folded: about its first four lines
+            val fold = !open && TodoShape.isLong(description)
             MarkdownText(
-                description,
-                modifier = body.padding(top = 4.dp).then(if (full) Modifier else Modifier.heightIn(max = 46.dp).clipToBounds()).testTag("todo-description"),
-                fontSize = 15.sp, maxLines = if (full) Int.MAX_VALUE else 2,
+                description, modifier = body.padding(top = 2.dp).then(if (fold) Modifier.heightIn(max = 88.dp).clipToBounds() else Modifier).testTag("todo-description"),
+                fontSize = 15.sp, maxLines = if (fold) 4 else Int.MAX_VALUE,
             )
         }
-        // CH-111: the to-do's own pictures and files (its 2100's imeta), as a message's; "Add" first (a comment with files)
-        // its pictures, "Add" at the end of their row (canvas 2026-12-17), then its other files
+        // CH-111: the to-do's own pictures and files, as a message's; open: "Add" at the end of its pictures
         if (t.media.isNotEmpty()) Column(body.testTag("todo-media")) {
             val chat = sh.belfry.app.ui.chat.rememberChatState("todo-media:" + t.id)
-            sh.belfry.app.ui.people.MediaWithAdd(t.media, chat, tag = "todo-add-files", onAdd = onAdd)
+            if (open) sh.belfry.app.ui.people.MediaWithAdd(t.media, chat, tag = "todo-add-files", onAdd = onAdd)
+            else sh.belfry.app.ui.chat.MediaList(t.media, chat)
             chat.viewer?.let { v -> sh.belfry.app.ui.chat.ImageViewer(v) { chat.viewer = null } }
-        } else if (full) Box(body) { sh.belfry.app.ui.people.AddToTodoRow(false, tag = "todo-add-files", onAdd = onAdd) }
-        if (!full) {
-            Text(
-                "More", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.text, textDecoration = TextDecoration.Underline,
-                modifier = Modifier.padding(start = 12.dp, top = 2.dp).clip(RoundedCornerShape(6.dp))
-                    .clickable(role = Role.Button, onClickLabel = "Show the whole to-do") { onLevel(TodoLevel.Full) }
-                    .padding(horizontal = 4.dp, vertical = 6.dp).testTag("todo-more"),
-            )
-            return@Column
         }
-        val source = t.source
-        if (source != null) {
-            val from = world.todoSourceAuthor(groupId, t)
-            Text(
-                (if (from != null) "From ${if (from == world.me) "your" else world.displayName(from) + "'s"} message" else "From a message") + " ›",
-                fontSize = 13.sp, color = c.muted,
-                modifier = Modifier.padding(start = 12.dp, top = 4.dp).clip(RoundedCornerShape(6.dp))
-                    .clickable(role = Role.Button, onClickLabel = "Open the message it came from") { nav.go(Routes.thread(groupId, source)) }
-                    .padding(horizontal = 4.dp, vertical = 6.dp).testTag("todo-source"),
-            )
-        }
-        // who is on it is the panel above; Unassign and Delete are in ⋯
-        if (mineToEdit && !t.done) {
-            Spacer(Modifier.height(10.dp))
+        if (open) {
+            if (t.media.isEmpty()) Box(body) { sh.belfry.app.ui.people.AddToTodoRow(false, tag = "todo-add-files", onAdd = onAdd) }
+            val source = t.source
+            if (source != null) {
+                val from = world.todoSourceAuthor(groupId, t)
+                Text(
+                    (if (from != null) "From ${if (from == world.me) "your" else world.displayName(from) + "'s"} message" else "From a message") + " ›",
+                    fontSize = 14.sp, color = c.muted,
+                    modifier = Modifier.padding(start = 12.dp, top = 4.dp).clip(RoundedCornerShape(6.dp))
+                        .clickable(role = Role.Button, onClickLabel = "Open the message it came from") { nav.go(Routes.thread(groupId, source)) }
+                        .padding(horizontal = 4.dp, vertical = 6.dp).testTag("todo-source"),
+                )
+            }
+            // CH-106: anyone who may do it changes it; every change is a line in the feed
+            Spacer(Modifier.height(8.dp))
             ActionGroup(body) {
-                ActionRow(if (t.due == null) "Set a due date" else "Change the due date", onClick = onDue, icon = BelfryIcons.Calendar, chevron = true, modifier = Modifier.testTag("todo-due-row"))
+                ActionRow(TodoAssign.EDIT, onClick = onEdit, icon = BelfryIcons.Edit, chevron = true, modifier = Modifier.testTag("todo-edit-row"))
+                if (!t.done) ActionRow(if (t.due == null) "Set a due date" else "Change the due date", onClick = onDue, icon = BelfryIcons.Calendar, chevron = true, modifier = Modifier.testTag("todo-due-row"))
             }
         }
+        Text(
+            if (open) "Show less" else "Show more", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.text, textDecoration = TextDecoration.Underline,
+            modifier = Modifier.padding(start = 12.dp, top = 2.dp).clip(RoundedCornerShape(6.dp))
+                .clickable(role = Role.Button, onClickLabel = if (open) "Show less of the to-do" else "Show the whole to-do") { onOpen(!open) }
+                .padding(horizontal = 4.dp, vertical = 8.dp).testTag("todo-more"),
+        )
+        Hairline()
     }
 }
 
-/** The conversation about the to-do: its comments, with its activity woven in as quiet lines, by day. */
+/** The one list: HEAD (the to-do), then what happened and what was said, by day. */
 @Composable
-private fun TodoConversation(groupId: String, t: Task, modifier: Modifier) {
+private fun TodoFeed(groupId: String, t: Task, lines: List<TodoLine>, now: Long, modifier: Modifier, head: @Composable () -> Unit) {
     val c = Belfry.colors
     val world = LocalWorld.current
-    val now by rememberNow()
-    // CH-113 (Xavier 2026-12-20): one feed, done or not: what happened and the comments, by time
-    val lines = remember(world, t.id, t.done, now / 3600) { world.todoLines(groupId, t.id, now) }
+    var version by remember(t.id) { mutableStateOf<String?>(null) }
+    // a version can be opened once there is more than one
+    val versions = remember(world, t.id) { world.todoVersions(groupId, t.id) }
     // the rows: a day label before each new day, then the lines (a day label is a String, a line a TodoLine)
-    val rows: List<Any> = remember(lines) {
+    val rows: List<Any> = remember(lines, now / 3600) {
         val out = ArrayList<Any>()
         var lastDay: java.time.LocalDate? = null
         for (l in lines) {
@@ -468,23 +375,103 @@ private fun TodoConversation(groupId: String, t: Task, modifier: Modifier) {
         }
         out
     }
-    val state = rememberLazyListState(initialFirstVisibleItemIndex = (rows.size - 1).coerceAtLeast(0))
-    LaunchedEffect(rows.size) { if (rows.isNotEmpty()) state.scrollToItem(rows.size - 1) }
-    LazyColumn(modifier.fillMaxWidth().testTag("todo-feed"), state = state, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+    // it opens at the top; a new line shows itself when it is mine or I was at the end
+    val state = rememberLazyListState()
+    var had by remember(t.id) { mutableStateOf(rows.size) }
+    LaunchedEffect(rows.size) {
+        val atEnd = (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= had
+        if (rows.size > had && (atEnd || lines.lastOrNull()?.who == world.me)) state.animateScrollToItem(rows.size)
+        had = rows.size
+    }
+    LazyColumn(modifier.fillMaxWidth().testTag("todo-feed"), state = state, contentPadding = PaddingValues(bottom = 8.dp)) {
+        item(key = "todo") { head() }
         for ((i, r) in rows.withIndex()) {
-            if (r is TodoLine) item(key = r.id + r.what) { if (r.comment != null) TodoComment(r) else TodoQuietLine(r) }
+            if (r is TodoLine) item(key = r.id + r.what) {
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    if (r.comment != null) TodoComment(r)
+                    else TodoQuietLine(r, onOpen = if (versions.size > 1 && versions.any { it.id == r.id }) ({ version = r.id }) else null)
+                }
+            }
             else item(key = "day-$i") {
                 Text(r.toString(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
             }
         }
-        if (lines.size <= 1) item(key = "empty") {
-            Text("No comments yet. Say something about it below.", fontSize = 14.sp, color = c.muted, modifier = Modifier.padding(vertical = 12.dp))
+        if (lines.none { it.comment != null }) item(key = "empty") {
+            Text("No comments yet. Say something about it below.", fontSize = 14.sp, color = c.muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
         }
+    }
+    versions.firstOrNull { it.id == version }?.let { VersionSheet(it, first = it.id == t.id, now) { version = null } }
+}
+
+/** One version of a to-do as it stood (CH-106: anyone can see any of them). */
+@Composable
+private fun VersionSheet(v: sh.belfry.core.model.TodoVersion, first: Boolean, now: Long, onClose: () -> Unit) {
+    val c = Belfry.colors
+    val world = LocalWorld.current
+    BelfrySheet(onDismiss = onClose, title = if (first) "As it was made" else "This version", modifier = Modifier.testTag("todo-version")) {
+        val who = if (v.who == world.me) "You" else world.displayName(v.who)
+        Text(who + " · " + TodoTimeline.dayAndTime(v.at, world.ctx.zone, now), fontSize = 14.sp, color = c.muted, modifier = Modifier.padding(bottom = 12.dp))
+        Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+            Text(v.title, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, color = c.text, modifier = Modifier.testTag("todo-version-title"))
+            Text(v.due?.let { "Due " + TodoShape.dueLabel(it, world.ctx.zone, now) } ?: "No due date", fontSize = 14.sp, color = c.muted, modifier = Modifier.padding(top = 4.dp))
+            v.description?.let { MarkdownText(it, modifier = Modifier.padding(top = 8.dp), fontSize = 15.sp) }
+            if (v.media.isNotEmpty()) {
+                val chat = sh.belfry.app.ui.chat.rememberChatState("todo-version:" + v.id)
+                sh.belfry.app.ui.chat.MediaList(v.media, chat)
+                chat.viewer?.let { x -> sh.belfry.app.ui.chat.ImageViewer(x) { chat.viewer = null } }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+/** Edit the to-do (CH-106, CH-108): its title and its description, by anyone who may do it; Save sends a new version (1010). */
+@Composable
+internal fun TodoEditSheet(groupId: String, t: Task, onDone: () -> Unit) {
+    val c = Belfry.colors
+    val world = LocalWorld.current
+    val session = LocalSession.current
+    // what shows as its text may be the message it came from: it becomes the to-do's own only when it is changed
+    val shown = remember(t.id) { world.todoDescription(groupId, t).orEmpty() }
+    var title by rememberSaveable(t.id) { mutableStateOf(t.title) }
+    var text by rememberSaveable(t.id) { mutableStateOf(shown) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val busy = rememberBusy()
+    val max = sh.belfry.core.model.OneShape.MAX_DESCRIPTION
+    val limit = sh.belfry.core.model.TextLimit.TODO
+    val changed = title.trim() != t.title || text.trim() != shown.trim()
+    BelfrySheet(onDismiss = { if (!busy.busy) onDone() }, title = TodoAssign.EDIT, modifier = Modifier.testTag("todo-edit-sheet")) {
+        BelfryTextField(
+            title, { title = it }, Modifier.fillMaxWidth().testTag("todo-edit-title"), label = "Title", singleLine = false, maxLines = 4, enabled = !busy.busy,
+            error = limit.error(title), counter = limit.counter(title),
+        )
+        Spacer(Modifier.height(12.dp))
+        BelfryTextField(
+            text, { text = it }, Modifier.fillMaxWidth().testTag("todo-edit-text"), label = "Description", singleLine = false, minLines = 3, maxLines = 8, enabled = !busy.busy,
+            hint = TodoAssign.EDIT_NOTE, error = if (text.trim().length > max) "${text.trim().length - max} too long. A description holds $max characters." else null,
+        )
+        Spacer(Modifier.height(12.dp))
+        BusyButton(
+            "Save", {
+                val w = session.world.value
+                val made = w.taskEvent(groupId, t.id) ?: throw IllegalStateException("not here")
+                val now = w.taskCurrent(groupId, t.id) ?: made
+                // only what I changed: the rest as it stands now
+                val description = if (text.trim() != shown.trim()) text else sh.belfry.core.model.OneShape.description(now.tags)
+                val name = if (title.trim() != t.title) title else sh.belfry.core.model.TodoFiles.read(now.content, now.tags).first
+                session.send(Actions.editTask(made, now, name, sh.belfry.core.model.OneShape.due(now.tags), description)); onDone()
+            },
+            modifier = Modifier.fillMaxWidth().testTag("todo-edit-save"), busy = busy,
+            enabled = changed && title.isNotBlank() && limit.error(title) == null && text.trim().length <= max,
+            onError = { error = "That did not work. Try again." },
+        )
+        error?.let { Text(it, color = c.danger, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp)) }
+        Spacer(Modifier.height(12.dp))
     }
 }
 
 @Composable
-private fun TodoQuietLine(l: TodoLine) {
+private fun TodoQuietLine(l: TodoLine, onOpen: (() -> Unit)? = null) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val icon = when (l.what) {
@@ -492,11 +479,17 @@ private fun TodoQuietLine(l: TodoLine) {
         "done" -> BelfryIcons.Check
         "undone" -> BelfryIcons.Retry
         "created" -> BelfryIcons.Plus
+        "title", "description" -> BelfryIcons.Edit
+        "files" -> BelfryIcons.Image
         "claim", "assign", "unassign", "unclaim" -> BelfryIcons.User
         else -> BelfryIcons.Check
     }
     val name = world.displayName(l.who)
-    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).testTag("todo-line-" + l.what), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().then(if (onOpen != null) Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button, onClickLabel = "See this version", onClick = onOpen) else Modifier)
+            .padding(vertical = 5.dp).testTag("todo-line-" + l.what),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Icon(icon, null, tint = c.muted, modifier = Modifier.size(15.dp))
         Spacer(Modifier.width(8.dp))
         Text(
@@ -508,6 +501,7 @@ private fun TodoQuietLine(l: TodoLine) {
         )
         Spacer(Modifier.width(8.dp))
         Text(ChatFormat.time(world, l.at), fontSize = 12.sp, color = c.faint)
+        if (onOpen != null) Icon(BelfryIcons.Chevron, null, tint = c.muted, modifier = Modifier.padding(start = 4.dp).size(14.dp))
     }
 }
 
@@ -584,8 +578,8 @@ private fun TodoComposer(groupId: String, t: Task, plusOpen: Boolean, onPlus: (B
 }
 
 /**
- * The due date (its author only): a real date and time (Material's pickers), saved as the author's
- * kind 1010 edit of the to-do with every other tag kept; "Remove the due date" sends one without.
+ * The due date (anyone who may do it, CH-106): a real date and time (Material's pickers), saved as a new
+ * version of the to-do (kind 1010) with everything else kept; "Remove the due date" sends one without.
  */
 @Composable
 internal fun DueSheet(groupId: String, t: Task, onDone: () -> Unit) {
@@ -613,11 +607,15 @@ internal fun DueSheet(groupId: String, t: Task, onDone: () -> Unit) {
         Text("Due " + TodoShape.dueLabel(chosen, zone, now), fontSize = 14.sp, color = c.muted, modifier = Modifier.padding(horizontal = 4.dp).testTag("due-preview"))
         Spacer(Modifier.height(12.dp))
         val ev = world.taskEvent(groupId, t.id)
+        suspend fun save(due: Long?) {
+            val w = session.world.value
+            val made = w.taskEvent(groupId, t.id) ?: throw IllegalStateException("not here")
+            val now1 = w.taskCurrent(groupId, t.id) ?: made
+            session.send(Actions.editTask(made, now1, sh.belfry.core.model.TodoFiles.read(now1.content, now1.tags).first, due, sh.belfry.core.model.OneShape.description(now1.tags)))
+            onDone()
+        }
         BusyButton(
-            "Save", {
-                val e = ev ?: return@BusyButton
-                session.send(Actions.setTaskDue(e, t.title, chosen)); onDone()
-            },
+            "Save", { save(chosen) },
             modifier = Modifier.fillMaxWidth().testTag("due-save"), enabled = ev != null && chosen != t.due, busy = busy,
             onError = { error = "That did not work. Try again." },
         )
@@ -625,7 +623,7 @@ internal fun DueSheet(groupId: String, t: Task, onDone: () -> Unit) {
             Spacer(Modifier.height(12.dp))
             ActionGroup {
                 BusyRow(
-                    "Remove the due date", { val e = ev ?: return@BusyRow; session.send(Actions.setTaskDue(e, t.title, null)); onDone() },
+                    "Remove the due date", { save(null) },
                     icon = BelfryIcons.Close, danger = true, busy = busy, enabled = ev != null, modifier = Modifier.testTag("due-remove"),
                     onError = { error = "That did not work. Try again." },
                 )
@@ -694,15 +692,14 @@ internal fun AssignSheet(groupId: String, t: Task, onDone: () -> Unit) {
 }
 
 /**
- * The top bar (CH-116, iOS and Android): ‹ · "To-do: <title>" over who · how far · where (dimmed while a change of who is on its
- * way, CH-115) · ⋯ with every action (`TodoWho.menu`), then Delete for its author.
+ * The top bar (CH-116, iOS and Android; Xavier 2026-12-22): ‹ · "To-do: <title>" over who · how far · where (dimmed while a change
+ * of who is on its way, CH-115) and what is attached · ⋯ with every action (`TodoWho.menu`), Edit, then Delete for its author.
  */
 @Composable
-private fun TodoBar(groupId: String, t: Task) {
+private fun TodoBar(groupId: String, t: Task, lines: List<TodoLine>, now: Long, onEdit: () -> Unit) {
     val world = LocalWorld.current
     val session = LocalSession.current
     val nav = LocalNav.current
-    val now by rememberNow()
     val context = androidx.compose.ui.platform.LocalContext.current
     val who = t.assignee
     val working = t.isWorking(now)
@@ -718,12 +715,18 @@ private fun TodoBar(groupId: String, t: Task) {
                 else -> Actions.giveTask(groupId, t, null, world.me) ?: return@todoMenuItems
             },
         )
-    } + listOfNotNull(if (t.author != world.me) null else sh.belfry.app.ui.people.TodoMenuItem(
+    } + sh.belfry.app.ui.people.TodoMenuItem(TodoAssign.EDIT, BelfryIcons.Edit, "todo-edit", go = onEdit) + listOfNotNull(if (t.author != world.me) null else sh.belfry.app.ui.people.TodoMenuItem(
         TodoAssign.DELETE, BelfryIcons.Trash, "todo-delete", danger = true,
         work = { session.send(Actions.taskAction(groupId, t.id, "delete")); nav.back() },
     ))
+    val g = world.group(groupId)
+    val whoLine = if (t.everybody) sh.belfry.core.model.TodoEverybody.line(t.doneBy.keys, world.me, sh.belfry.core.model.TodoEverybody.total(g))
+        else TodoWho.whoLine(who, world.me, working, t.done) { world.displayName(it) }
     sh.belfry.app.ui.people.TodoTopBar(
-        t.title, items, onBack = { nav.back() },
+        t.title, TodoWho.barLine(whoLine, g?.let { if (it.isPod) it.name else "#" + it.name }),
+        pending = sh.belfry.core.model.TodoColumn.of(t, world.me, pending = world::isPending).whoPending,
+        attached = remember(t.media, lines) { sh.belfry.core.model.TodoFiles.counts(sh.belfry.core.model.todoAttachments(t.media, lines)) },
+        items, onBack = { nav.back() },
         tag = "todo-bar", menuTag = "todo-overflow",
         onFailed = { android.widget.Toast.makeText(context, TodoAssign.FAILED, android.widget.Toast.LENGTH_SHORT).show() },
     )

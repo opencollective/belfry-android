@@ -44,7 +44,7 @@ class TodoColumnShotsTest : DemoShots() {
 
     /** CH-113, phone-todo: the channel's to-do open whole, "Add a picture or a file", then one feed. */
     @Test fun feed() = demoScreenShot("todo-column-feed") {
-        sh.belfry.app.ui.info.TodoScreen(Demo.GARDEN, door().id, startLevel = sh.belfry.app.ui.info.TodoLevel.Full)
+        sh.belfry.app.ui.info.TodoScreen(Demo.GARDEN, door().id, startOpen = true)
     }
 
     /** CH-113, phone-todo: a conversation's to-do, its steps and comments by time; no big buttons. */

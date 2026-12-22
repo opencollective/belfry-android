@@ -12,15 +12,16 @@ data class TodoRef(val group: String, val task: Task)
 /** Calendar's lists (members: mine, invited, discover; guests: public events). */
 enum class CalendarList(val title: String) { MINE("My calendar"), INVITED("Invited"), DISCOVER("Discover"), PUBLIC("Public events") }
 
-/** To-dos in the channels and groups I'm in: on me first, then open ones nobody took. */
+/** To-dos in the channels and groups I'm in: on me first (everybody's too until I did it, CH-118), then open ones nobody took. */
 fun World.myTodos(): Pair<List<TodoRef>, List<TodoRef>> {
     val onMe = ArrayList<TodoRef>()
     val open = ArrayList<TodoRef>()
     for (g in groups) {
         if (Charter.hidden(g.id) || !inChannel(g, me)) continue
-        for (t in tasks(g.id)) {
+        for (raw in tasks(g.id)) {
+            val t = raw.forMe(me)
             if (t.done) continue
-            if (t.assignee == me) onMe.add(TodoRef(g.id, t)) else if (t.assignee == null) open.add(TodoRef(g.id, t))
+            if (t.assignee == me || t.everybody) onMe.add(TodoRef(g.id, t)) else if (t.assignee == null) open.add(TodoRef(g.id, t))
         }
     }
     return onMe to open
@@ -31,9 +32,10 @@ fun World.myDoneToday(now: Long): List<TodoRef> {
     val out = ArrayList<TodoRef>()
     for (g in groups) {
         if (Charter.hidden(g.id) || !inChannel(g, me)) continue
-        for (t in tasks(g.id)) {
+        for (raw in tasks(g.id)) {
+            val t = raw.forMe(me)
             if (!t.done || !DoneToday.keeps(t.doneAt, now, ctx.zone)) continue
-            if (t.assignee == me || t.history.lastOrNull { it.what == "done" }?.who == me) out.add(TodoRef(g.id, t))
+            if (t.everybody || t.assignee == me || t.history.lastOrNull { it.what == "done" }?.who == me) out.add(TodoRef(g.id, t))
         }
     }
     return out.sortedByDescending { it.task.doneAt }

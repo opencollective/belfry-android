@@ -35,7 +35,7 @@ class TodoTimelineTest {
     private fun board(): Pair<List<Event>, Event> {
         val made = signed(Actions.addTask(g, "Order compost for the beds"), dev, at(11, 23, 17, 2))
         val edited = signed(Actions.setTaskDue(made, made.content, at(11, 28, 9, 0)), dev, at(11, 23, 20, 38))
-        val byOther = signed(Actions.setTaskDue(made, made.content, null), ana, at(11, 23, 20, 39)) // not the author's: no step
+        val byOther = signed(Actions.setTaskDue(made, made.content, null), ana, at(11, 23, 20, 39)) // CH-106: anyone's edit is a step
         val given = signed(Actions.assignTask(g, made.id, chloe, me = ana), ana, at(11, 23, 20, 41))
         val taken = signed(Actions.assignTask(g, made.id, chloe, me = chloe), chloe, at(11, 24, 9, 5))
         val working = signed(Actions.taskAction(g, made.id, "working"), chloe, at(11, 24, 9, 6))
@@ -47,13 +47,14 @@ class TodoTimelineTest {
     @Test fun theBoardsTimelineNewestFirst() {
         val (events, made) = board()
         val w = world(events, me = "e".repeat(64))
-        assertEquals(listOf(W.DONE, W.TAKEN, W.ASSIGNED, W.EDITED, W.MADE), w.todoTimeline(g, made.id).map { it.what })
+        assertEquals(listOf(W.DONE, W.TAKEN, W.ASSIGNED, W.EDITED, W.EDITED, W.MADE), w.todoTimeline(g, made.id).map { it.what })
         val lines = w.todoTimelineLines(g, made.id, now)
         assertEquals(
             listOf(
                 "Done by Chloé Martin · Friday, Nov 27 at 18:20",
                 "Taken by Chloé Martin · Tuesday, Nov 24 at 9:05",
                 "Assigned to Chloé Martin by Ana Silva · Monday, Nov 23 at 20:41",
+                "Edited by Ana Silva · Monday, Nov 23 at 20:39",
                 "Edited by Dev's agent · Monday, Nov 23 at 20:38",
                 "Made by Dev's agent · Monday, Nov 23 at 17:02",
             ),

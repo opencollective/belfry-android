@@ -56,15 +56,13 @@ class TodoAssignTest : DemoShots() {
     /** CH-116: every action is in the top bar's ⋯. */
     private fun choose() { compose.onNodeWithTag("todo-overflow").performClick(); waitForTag("todo-who-give") }
 
-    /** CH-116, nobody on it: the top bar says "To-do: <title>"; under the whole title "Nobody yet", "in <place>"; ⋯ = Assign to me · Give to someone…. */
+    /** CH-116, nobody on it: the top bar says "To-do: <title>" over "Nobody yet · in <place>"; ⋯ = Assign to me · Give to someone…. */
     @Test fun nobodyOnIt() {
         screen(Demo.GARDEN, compost.id)
         shows(TodoWho.topTitle(compost.title))
-        shows(TodoWho.NOBODY_YET)
-        compose.onNodeWithTag("todo-bar-sub").assertExists()
-        // the line under it: "in <place>", with "Due <day> · " first when it has a date
-        compose.onNodeWithTag(if (compost.due != null) "todo-due" else "todo-bar-place", useUnmergedTree = true).assertExists()
-        shows("in #", substring = true)
+        // Xavier, 2026-12-22: who and where are the top bar's second line; the tick is the only disc
+        compose.onNodeWithTag("todo-bar-sub", useUnmergedTree = true).assertExists()
+        shows(TodoWho.barLine(TodoWho.NOBODY_YET, "#" + world.group(Demo.GARDEN)!!.name))
         choose()
         compose.onNodeWithTag("todo-who-to_me").assertExists()
         assertTrue(gone("todo-who-done"))

@@ -1547,7 +1547,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
 
     private fun readTasks(groupId: String): List<Task> {
         val listId = listIdFor(groupId)
-        class T(val id: String, val title: String, val author: String, val pending: Boolean, val source: String?) {
+        class T(val id: String, var title: String, val author: String, val pending: Boolean, val source: String?) {
             var assignee: String? = null; var done = false; val comments = ArrayList<TaskComment>(); val history = ArrayList<TaskStep>()
             var lastBeat = 0L; var beat: Long? = null; var due: Long? = null; var doneAt: Long? = null; var description: String? = null
             var media: List<Media> = emptyList()
@@ -1597,9 +1597,13 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
             }
         }
         for ((p, b) in beats) { val t = tasks[b.first]; if (t != null && t.assignee == p) t.beat = b.second }
-        // one shape (docs/one-shape.md 3): the author's newest kind 1010 edit replaces the tags, so its
-        // due wins and an edit without one clears it
-        for ((id, x) in TodoShape.newestEdits(ofKind(EDIT_KIND), tasks.mapValues { it.value.author }, deleted)) tasks[id]?.let { it.due = OneShape.due(x.tags); it.description = OneShape.description(x.tags) }
+        // CH-106: the newest kind 1010 edit, by anyone who may do it, replaces the title, the files, the due date and the
+        // description (one without a due clears it)
+        for ((id, versions) in TodoShape.edits(ofKind(EDIT_KIND), tasks.keys, groupId, deleted)) tasks[id]?.let {
+            val x = versions.last()
+            val (title, files) = TodoFiles.read(x.content, x.tags)
+            it.title = title; it.media = files; it.due = OneShape.due(x.tags); it.description = OneShape.description(x.tags)
+        }
         return tasks.values.map {
             Task(
                 it.id, it.title, it.author, it.assignee, it.done, it.pending, it.comments, it.source, it.history, it.beat,

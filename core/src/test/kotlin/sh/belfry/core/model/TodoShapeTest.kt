@@ -58,14 +58,14 @@ class TodoShapeTest {
         assertFalse(clear.tags.any { it[0] == "due" })
     }
 
-    @Test fun dueReadFromTheAuthorsNewestEdit() {
+    @Test fun dueReadFromTheNewestEditByAnyone() {
         assertNull(task(emptyList()).due)
         val e1 = signed(Actions.setTaskDue(made, made.content, sat9), ana, t0 + 10)
         assertEquals(sat9, task(listOf(e1)).due)
-        // someone else's edit does not count
+        // CH-106: anyone's edit counts
         val bobs = signed(Actions.setTaskDue(made, made.content, sat9 + 3600), bob, t0 + 20)
-        assertEquals(sat9, task(listOf(e1, bobs)).due)
-        // the author's newer edit without a due clears it
+        assertEquals(sat9 + 3600, task(listOf(e1, bobs)).due)
+        // a newer edit without a due clears it
         val e2 = signed(Actions.setTaskDue(made, made.content, null), ana, t0 + 30)
         assertNull(task(listOf(e1, bobs, e2)).due)
         // order of arrival does not matter: newest created_at wins
@@ -165,26 +165,55 @@ class TodoShapeTest {
         assertEquals("gave it to you", world(evs, me = bob).todoLines(g, made.id, t0)[2].words)
     }
 
-    @Test fun opensMidWhileItNeedsMe() {
-        val w = world(listOf(made))
-        assertTrue(w.todoNeedsMe(task(emptyList())))
-        assertFalse(w.todoNeedsMe(task(listOf(signed(Actions.assignTask(g, made.id, bob, ana), ana, t0 + 1)))))
-        assertTrue(w.todoNeedsMe(task(listOf(signed(Actions.assignTask(g, made.id, ana, ana), ana, t0 + 1)))))
-        assertFalse(w.todoNeedsMe(task(listOf(signed(Actions.taskAction(g, made.id, "done"), ana, t0 + 1)))))
-    }
-
     @Test fun logLine() {
         val e = signed(Actions.setTaskDue(made, made.content, sat9), ana, t0 + 10)
-        assertEquals("set a to-do's due date", ChannelLog.item(e, emptyMap()) { "x" }?.text)
+        assertEquals("edited a to-do", ChannelLog.item(e, emptyMap()) { "x" }?.text)
     }
-}
 
-class TodoAttachmentsTest {
-    @Test fun counts() {
-        val t = Task("x", "T", "a", null, false, false, listOf(
-            TaskComment("a", "see https://x.example/a/plugs.JPG and https://x.example/b.pdf?dl=1", 1),
-            TaskComment("a", "https://x.example/page and https://x.example/c.webp.", 2),
-        ))
-        assertEquals(2 to 1, t.attachmentCounts())
+    /** CH-106: anyone edits it; the newest version shows, what isn't changed is kept, every version can be seen and is in the feed. */
+    @Test fun anyoneEditsAndEveryVersionStays() {
+        val img = listOf("imeta", "url https://files.example.org/9f2c.jpg", "m image/jpeg", "alt gate.jpg")
+        val first = signed(Draft(sh.belfry.core.outbox.Target.GROUPS, 2100, "Fix the gate\nhttps://files.example.org/9f2c.jpg", Actions.addTask(g, "x").tags + listOf(img)), ana, t0)
+        val e1 = signed(Actions.editTask(first, first, "Fix the gate", sat9, "The left hinge."), bob, t0 + 10)
+        val w1 = world(listOf(first, e1))
+        val e2 = signed(Actions.editTask(first, w1.taskCurrent(g, first.id)!!, "Fix the garden gate", sat9, "The left hinge."), ana, t0 + 20)
+        assertEquals(1, e2.tags.count { it[0] == "e" }); assertEquals(1, e2.tags.count { it[0] == "k" })
+        val w = world(listOf(first, e2, e1))
+        val t = w.tasks(g).single()
+        assertEquals("Fix the garden gate", t.title)
+        assertEquals("The left hinge.", t.description)
+        assertEquals(sat9, t.due)
+        assertEquals(listOf("https://files.example.org/9f2c.jpg"), t.media.map { it.url })
+        assertEquals(listOf("Fix the gate", "Fix the gate", "Fix the garden gate"), w.todoVersions(g, t.id).map { it.title })
+        assertEquals(
+            listOf("made this to-do", "changed the description", "set the due date to Sat 28 Nov, 9 AM", "renamed it"),
+            w.todoLines(g, t.id, t0).map { it.words },
+        )
+        assertEquals(listOf(ana, bob, bob, ana), w.todoLines(g, t.id, t0).map { it.who })
+        // an edit sent from another place changes nothing
+        val foreign = signed(Draft(sh.belfry.core.outbox.Target.GROUPS, 1010, "Taken over", listOf(listOf("h", "elsewhere"), listOf("e", t.id), listOf("k", "2100"))), bob, t0 + 30)
+        assertEquals("Fix the garden gate", world(listOf(first, e1, e2, foreign)).tasks(g).single().title)
+    }
+
+    /** CH-118: everybody's says who did it and when, also after it was given to one person. */
+    @Test fun everybodysDonesInTheFeed() {
+        val evs = listOf(
+            made, signed(Actions.assignEverybody(g, made.id), ana, t0 + 10),
+            signed(Actions.taskAction(g, made.id, "done"), bob, t0 + 20), signed(Actions.taskAction(g, made.id, "undone"), bob, t0 + 30),
+            signed(Actions.taskAction(g, made.id, "done"), ana, t0 + 40), signed(Actions.assignTask(g, made.id, bob, ana), ana, t0 + 50),
+            signed(Actions.taskAction(g, made.id, "done"), bob, t0 + 60),
+        )
+        val words = world(evs, me = "c".repeat(64)).todoLines(g, made.id, t0).map { it.words }
+        assertEquals(listOf(TodoEverybody.GAVE, TodoEverybody.DID_IT, TodoEverybody.TOOK_BACK, TodoEverybody.DID_IT), words.subList(1, 5))
+        assertEquals("marked it done", words.last())
+    }
+
+    @Test fun whatIsAttached() {
+        fun m(url: String, mime: String, name: String? = null) = Media(url, mime, name)
+        val c = TodoFiles.counts(listOf(m("https://x.example/a.jpg", "image/jpeg"), m("https://x.example/b.pdf", "application/pdf"), m("https://x.example/c.png", "image/png")))
+        assertEquals(2, c.pictures); assertEquals("1 PDF", c.fileText)
+        assertEquals("2 pictures and a file", TodoFiles.words(listOf(m("https://x.example/a.jpg", "image/jpeg"), m("https://x.example/b.pdf", "application/pdf"), m("https://x.example/c.png", "image/png"))))
+        val lines = listOf(TodoLine("1", ana, 1, null, "see https://x.example/a.jpg", "comment"), TodoLine("2", ana, 2, null, "", "comment", listOf(m("https://x.example/b.pdf", "application/pdf"))))
+        assertEquals(listOf("https://x.example/b.pdf", "https://x.example/a.jpg"), todoAttachments(listOf(m("https://x.example/b.pdf", "application/pdf")), lines).map { it.url })
     }
 }

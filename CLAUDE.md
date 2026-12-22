@@ -970,6 +970,16 @@ minSdk 26, JDK 17.
     no longer gives them the parent `general`.
 - The channel's bell follows `Session.notificationsNow` (Xavier, 2026-12-22): every change and answer goes through
   `keepNotifications`; a read never undoes a change still in the outbox (`withQueuedNotifications`, `notificationsTurn`).
+- The open to-do (Xavier, 2026-12-22; replaces the drawer, `TodoLevel` and the who line under the title): the top bar's second line
+  is who · how far · where (`TodoWho.barLine`) and what is attached (`TodoFiles.counts` of `todoAttachments`), no face: **the tick
+  is the only disc on the screen**, level with the title's first line. Under it ONE LazyColumn (`TodoFeed`): the to-do, "Show more"
+  / "Show less", then the feed. A conversation's to-do has the same bar.
+  - CH-106: ANYONE who may do a channel's to-do edits it (title, description, due date): `Actions.editTask` (kind 1010 from the
+    newest version, `World.taskCurrent`; the web's wire, chat 6bb87df), read by `TodoShape.edits` (any author, this place only).
+    Each change is a feed line (`TodoShape.changes`); a tap shows that version (`World.todoVersions`). Not built: removing files,
+    editing a conversation's to-do (its rumor 1010s are not read here yet).
+  - CH-118: an everybody's to-do is under "On you" on Home until I did it (`World.myTodos` reads `Task.forMe`).
+  - A face always passes `picture = world.profiles[pk]?.picture`; `Avatar(pk, name)` alone shows only the letter.
 - "Save picture" (Xavier, 2026-12-22): ⤓ next to ✕ in the full-screen viewer (`PictureSave`): the ORIGINAL file into
   Pictures/Belfry (MediaStore, no permission; Android 8 / 9: the system's "save as"). A `ViewerImage` shown from a bitmap (sealed,
   DM, mail, local) passes `original`, or only the shrunken bitmap could be saved.
