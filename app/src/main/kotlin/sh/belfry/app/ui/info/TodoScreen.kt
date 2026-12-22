@@ -105,7 +105,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.rememberSwipeToDismissBoxState
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -313,11 +312,8 @@ private fun TodoItself(groupId: String, t: Task, now: Long, open: Boolean, onOpe
         }
         if (description != null) {
             // the to-do's text as Markdown (the messages' renderer); folded: about its first four lines
-            val fold = !open && TodoShape.isLong(description)
-            MarkdownText(
-                description, modifier = body.padding(top = 2.dp).then(if (fold) Modifier.heightIn(max = 88.dp).clipToBounds() else Modifier).testTag("todo-description"),
-                fontSize = 15.sp, maxLines = if (fold) 4 else Int.MAX_VALUE,
-            )
+            val short = remember(description) { TodoShape.folded(description) }
+            MarkdownText(if (open) description else short ?: description, modifier = body.padding(top = 2.dp).testTag("todo-description"), fontSize = 15.sp)
         }
         // CH-111: the to-do's own pictures and files, as a message's; open: "Add" at the end of its pictures
         if (t.media.isNotEmpty()) Column(body.testTag("todo-media")) {

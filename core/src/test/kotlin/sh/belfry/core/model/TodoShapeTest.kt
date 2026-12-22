@@ -208,6 +208,21 @@ class TodoShapeTest {
         assertEquals("marked it done", words.last())
     }
 
+    @Test fun aLongDescriptionFoldsAtAWord() {
+        assertNull(TodoShape.folded("The left hinge."))
+        val link = "https://app.example.org/p/" + "a".repeat(200)
+        assertNull(TodoShape.folded("Meeting notes of today\n" + link.take(95)))
+        // eight steps of two rows: the first whole, the next cut after a word
+        val step = "turn the heap, take out what has not rotted, and put it back in the bin on the right."
+        val f = TodoShape.folded((1..8).joinToString("\n\n") { "Step $it: $step" })!!
+        assertEquals("Step 1: $step", f.lines().first())
+        assertTrue(f.endsWith(" …") && f.lines().last().removeSuffix(" …").let { ("Step 3: $step").startsWith(it) || ("Step 2: $step").startsWith(it) }, f)
+        // an address is never cut
+        assertEquals("$link …", TodoShape.folded("$link and more"))
+        assertEquals("a\nb\nc\nd …", TodoShape.folded("a\nb\nc\nd\ne"))
+        assertNull(TodoShape.folded("a\nb\nc\nd"))
+    }
+
     @Test fun whatIsAttached() {
         fun m(url: String, mime: String, name: String? = null) = Media(url, mime, name)
         val c = TodoFiles.counts(listOf(m("https://x.example/a.jpg", "image/jpeg"), m("https://x.example/b.pdf", "application/pdf"), m("https://x.example/c.png", "image/png")))

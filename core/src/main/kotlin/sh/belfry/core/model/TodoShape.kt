@@ -49,8 +49,30 @@ object TodoShape {
         }.sortedWith(World.BY_TIME).groupBy { it.t("e")!! }
     }
 
-    /** Is a description long enough to fold (about four lines on a phone)? */
-    fun isLong(text: String): Boolean = text.length > 180 || text.trim().lines().size > 4
+    private const val FOLD_ROWS = 4
+    private const val ROW = 48
+
+    /**
+     * A long description folded: about its first four rows on a phone, cut after a whole word with "…" (never through a line of
+     * text, nor inside a link's address); null when it is short enough to show whole.
+     */
+    fun folded(text: String): String? {
+        val out = ArrayList<String>()
+        var rows = FOLD_ROWS
+        val lines = text.trim().lines()
+        for ((i, line) in lines.withIndex()) {
+            if (line.isBlank()) { out.add(line); continue }
+            val need = (line.length + ROW - 1) / ROW
+            if (need <= rows) { out.add(line); rows -= need; if (rows == 0 && lines.drop(i + 1).any { it.isNotBlank() }) { out[out.size - 1] = "$line …"; return out.joinToString("\n") }; continue }
+            // the words that fit; at least one, whole
+            val words = line.split(' ')
+            var cut = words.first()
+            for (w in words.drop(1)) { if (cut.length + 1 + w.length > rows * ROW) break; cut += " $w" }
+            out.add(if (cut.length < line.trimEnd().length) "$cut …" else cut)
+            return if (cut.length < line.trimEnd().length || lines.drop(i + 1).any { it.isNotBlank() }) out.joinToString("\n") else null
+        }
+        return null
+    }
 
     /** What changed between two versions, one (what, words after the name) per field. */
     fun changes(was: TodoVersion, now: TodoVersion, zone: ZoneId, at: Long): List<Pair<String, String>> {
