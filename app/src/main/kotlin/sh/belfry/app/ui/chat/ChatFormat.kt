@@ -15,6 +15,8 @@ import java.util.Locale
 object ChatFormat {
     private val TIME = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
     private val DAY = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
+    private val DATE = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
+    private val DATE_YEAR = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
     private val DAY_YEAR = DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.ENGLISH)
 
     fun time(world: World, at: Long): String = TIME.format(Instant.ofEpochSecond(at).atZone(world.ctx.zone))
@@ -29,6 +31,13 @@ object ChatFormat {
             d.year == today.year -> DAY.format(d)
             else -> DAY_YEAR.format(d)
         }
+    }
+
+    /** When an action was finished: "09:02" today, else "14 Dec, 09:02", with the year for other years. */
+    fun closedAt(world: World, at: Long, now: Long): String {
+        val d = world.dayOf(at)
+        val today = world.dayOf(now)
+        return (if (d == today) "" else (if (d.year == today.year) DATE else DATE_YEAR).format(d) + ", ") + time(world, at)
     }
 
     /** Time today, else the day and the time. */

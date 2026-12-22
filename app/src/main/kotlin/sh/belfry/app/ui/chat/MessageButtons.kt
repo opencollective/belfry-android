@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -27,10 +26,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import sh.belfry.app.ui.kit.BelfryIcons
 import sh.belfry.app.ui.kit.Spinner
 import sh.belfry.app.ui.kit.rememberBusy
 import sh.belfry.app.ui.kit.rememberNow
@@ -38,9 +39,14 @@ import sh.belfry.app.ui.nav.LocalSession
 import sh.belfry.app.ui.nav.LocalWorld
 import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.engine.ActionException
+import sh.belfry.core.model.ButtonMark
 import sh.belfry.core.model.Buttons
 import sh.belfry.core.model.Message
 import sh.belfry.core.model.MessageButton
+
+/** The boards' green of an approval (channels/actions-feed, -dark). */
+private val DONE_LIGHT = Color(0xFF248A3D)
+private val DONE_DARK = Color(0xFF30D158)
 
 /**
  * The buttons under a message (SPEC 19.36): filled for primary, outlined for plain, error
@@ -77,9 +83,18 @@ fun MessageButtons(groupId: String, m: Message, feed: Boolean = false) {
     Column(Modifier.padding(top = 6.dp, bottom = 2.dp).testTag("buttons-" + m.id)) {
         if (state.closed) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("buttons-closed")) {
-                Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = c.muted, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(state.closedText.orEmpty(), fontSize = 14.sp, color = c.muted)
+                // docs/actions.md: green ✓, grey ×, or grey words alone (e-ink: the mark's shape says it, not the colour)
+                val color = if (state.mark == ButtonMark.DONE) (if (c.isDark) DONE_DARK else DONE_LIGHT) else c.muted
+                if (state.mark != ButtonMark.UNKNOWN) {
+                    val done = state.mark == ButtonMark.DONE
+                    Icon(if (done) BelfryIcons.Check else BelfryIcons.Close, contentDescription = null, tint = color, modifier = Modifier.size(16.dp).testTag(if (done) "buttons-mark-done" else "buttons-mark-refused"))
+                    Spacer(Modifier.width(6.dp))
+                }
+                val at = state.closedAt
+                Text(
+                    state.closedLine(world.me, world.realName(world.me)) + if (feed || at == null) "" else " · " + ChatFormat.closedAt(world, at, now),
+                    fontSize = 14.sp, color = color,
+                )
             }
             return@Column
         }

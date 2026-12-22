@@ -51,7 +51,7 @@ class R5ShotsTest : DemoShots() {
         compose.onNodeWithTag("button-confirm").performClick()
         compose.waitUntil(10_000) { world.buttonState(v4).closed }
         assertEquals(session.me, world.buttonState(v4).myPress?.pubkey)
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("Published by ${Demo.DEFAULT_NAME}.").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Published by you", substring = true).fetchSemanticsNodes().isNotEmpty() }
     }
 
     private val requests: List<Message> get() = world.messages(Demo.REQUESTS).filter { world.buttons(it).isNotEmpty() }
@@ -70,6 +70,9 @@ class R5ShotsTest : DemoShots() {
     /** MSG-113: the same request opened, its Close under it. */
     @Test fun requestOpened() = demoShot("buttons-request-opened") { ThreadScreen(Demo.REQUESTS, requests.last().id) }
 
+    /** The finished one opened: the same words, with when. */
+    @Test fun requestClosedOpened() = demoShot("buttons-request-closed-opened") { ThreadScreen(Demo.REQUESTS, requests.first().id) }
+
     /** Close asks with the app's own words (a question and a line under it), then the belfry's answer replaces the button. */
     @Test fun requestCloseAsksThenCloses() {
         val open = requests.last()
@@ -80,7 +83,7 @@ class R5ShotsTest : DemoShots() {
         captureScreenRoboImage("${Shots.DIR}/buttons-request-close-confirm.png")
         compose.onNodeWithTag("button-confirm").performClick()
         compose.waitUntil(10_000) { world.buttonState(open).closed }
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("Closed by ${Demo.DEFAULT_NAME}.").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Closed by you", substring = true).fetchSemanticsNodes().isNotEmpty() }
         captureScreenRoboImage("${Shots.DIR}/buttons-request-closed.png")
     }
 

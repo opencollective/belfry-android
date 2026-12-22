@@ -174,6 +174,30 @@ class R5Test {
         }
     }
 
+    /** docs/actions.md, "How a finished action looks": by the button whose press was answered, never by the words. */
+    @Test
+    fun howAFinishedActionLooks() {
+        val me = "a".repeat(64); val ana = "b".repeat(64)
+        fun state(b: MessageButton, text: String, by: String = me, known: Boolean = true): ButtonState {
+            val press = Event("p1", by, 200, 1985, Buttons.press("m", ana, "g", b.id).tags, "")
+            val done = Event("r1", if (b.belfry) "G" else ana, 205, 1985, listOf(listOf("L", Buttons.RESULT_NS), listOf("l", "ok", Buttons.RESULT_NS), listOf("e", "m"), listOf("press", "p1"), listOf("closed", "1")), text)
+            return Buttons.state("m", ana, listOf(b), me, if (known) listOf(press, done) else listOf(done), "B", "G")
+        }
+        fun mark(id: String, style: String, action: String, known: Boolean = true) = state(MessageButton(id, "X", style, action), "Done.", known = known).mark
+        assertEquals(ButtonMark.REFUSED, mark("no", "danger", ""))
+        assertEquals(ButtonMark.REFUSED, mark("close", "", Buttons.REQUEST_CLOSE))
+        assertEquals(ButtonMark.REFUSED, mark("offer-no", "", Buttons.OFFER_DECIDE))
+        assertEquals(ButtonMark.DONE, mark("offer-50", "", Buttons.OFFER_DECIDE))
+        assertEquals(ButtonMark.DONE, mark("publish", "primary", Buttons.WEBSITE_PUBLISH))
+        assertEquals(ButtonMark.DONE, mark("ok", "", ""))
+        assertEquals(ButtonMark.UNKNOWN, mark("close", "", Buttons.REQUEST_CLOSE, known = false))
+        val b = MessageButton("ok", "Approve", "primary", "")
+        assertEquals(205L, state(b, "x").closedAt)
+        assertEquals("Approved by you: 75% off", state(b, "Approved by Ana Silva: 75% off.").closedLine(me, "Ana Silva"))
+        assertEquals("Approved by Ana Silva", state(b, "Approved by Ana Silva.", by = ana).closedLine(me, "Ana Silva"))
+        assertEquals("Approved by Anabel", state(b, "Approved by Anabel.").closedLine(me, "Ana"))
+    }
+
     @Test
     fun fixedTextsAreTheVectorsTexts() {
         val f = v["fixed_text"].o()

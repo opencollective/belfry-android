@@ -35,7 +35,23 @@ data class ButtonState(
     val closedText: String? = null,
     val myPress: Event? = null,
     val mine: ButtonAnswer? = null,
+    /** The press that closed it, when this device knows it, and its button; when the closing answer came. */
+    val closedPress: Event? = null,
+    val closedButton: MessageButton? = null,
+    val closedAt: Long? = null,
 ) {
+    /** How the finished action looks (docs/actions.md, the end): by the button pressed, never by the words. */
+    val mark: ButtonMark get() = closedButton.let { if (it == null) ButtonMark.UNKNOWN else if (Buttons.refuses(it)) ButtonMark.REFUSED else ButtonMark.DONE }
+
+    /** The closing words as one line, with no full stop: "Approved by you", "Closed by Maya Okafor". NAME = mine, as the belfry writes it. */
+    fun closedLine(me: String, name: String): String {
+        val said = closedText.orEmpty().removeSuffix(".")
+        if (name.isEmpty() || closedPress?.pubkey != me) return said
+        val i = said.indexOf("by $name")
+        val end = i + 3 + name.length
+        return if (i < 0 || said.getOrNull(end)?.isLetterOrDigit() == true) said else said.substring(0, i) + "by you" + said.substring(end)
+    }
+
     /** My latest press has no answer yet and is younger than [Buttons.TIMEOUT_S]: the buttons stay locked. */
     fun waiting(now: Long): Boolean = !closed && myPress != null && mine == null && now - myPress.createdAt < Buttons.TIMEOUT_S
 
@@ -50,6 +66,9 @@ data class ButtonState(
     }
 }
 
+/** Green with a check, grey with a cross, or grey words alone (the press is not known here). */
+enum class ButtonMark { DONE, REFUSED, UNKNOWN }
+
 object Buttons {
     const val NS = "belfry/action"
     const val RESULT_NS = "belfry/action-result"
@@ -57,6 +76,9 @@ object Buttons {
     const val WEBSITE_PUBLISH = "belfry:website-publish"
     /** An admin closes a plain request from its card in the requests channel (collective-belfry docs/actions.md §4, requests.md §4b). */
     const val REQUEST_CLOSE = "belfry:request-close"
+    /** An admin answers an offer in kind: the button's id says how much, or no ([OFFER_NO]). */
+    const val OFFER_DECIDE = "belfry:offer-decide"
+    const val OFFER_NO = "offer-no"
     const val MAX = 4
     const val TIMEOUT_S = 20L
 
@@ -101,6 +123,9 @@ object Buttons {
         REQUEST_CLOSE -> "Close"
         else -> "OK"
     }
+
+    /** A button that says no, or puts an end to it: finished, it is grey with a cross. */
+    fun refuses(b: MessageButton): Boolean = b.danger || b.action == REQUEST_CLOSE || (b.action == OFFER_DECIDE && b.id == OFFER_NO)
 
     /** MSG-113: my press of BUTTON failed, in the feed, without the reason (that is on the opened message). */
     fun failedLine(button: MessageButton?): String = when {
@@ -202,7 +227,13 @@ object Buttons {
             if (status == "ok" && e.t("closed") == "1" && (closing == null || later(e, closing))) closing = e
             if (myPress != null && pressId == myPress.id && (mine == null || later(e, mine))) mine = e
         }
-        if (closing != null) return ButtonState(true, Js.trim(closing.content).ifEmpty { "Done." }, myPress, mine?.let(::answer))
+        if (closing != null) {
+            val press = closing.t("press")?.let { presses[it] }
+            return ButtonState(
+                true, Js.trim(closing.content).ifEmpty { "Done." }, myPress, mine?.let(::answer),
+                closedPress = press, closedButton = press?.let { pressedId(it) }?.let { byId[it] }, closedAt = closing.createdAt,
+            )
+        }
         return ButtonState(false, null, myPress, mine?.let(::answer))
     }
 
