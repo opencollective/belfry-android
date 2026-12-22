@@ -86,8 +86,9 @@ fun GuestTopicComposer(groupId: String, modifier: Modifier = Modifier) {
                     BusyButton(
                         GuestTopic.NOT_NOW,
                         onClick = {
-                            withContext(Dispatchers.IO) { session.store.set(GuestTopic.laterKey(groupId), "1") }
+                            // gone at once; the card (and this button's work) leaves the screen with it, the note is still written
                             later = true
+                            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { session.store.set(GuestTopic.laterKey(groupId), "1") }
                         },
                         modifier = Modifier.weight(1f).testTag("guest-topic-later"), kind = ButtonKind.Ghost,
                     )

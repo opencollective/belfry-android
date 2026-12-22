@@ -109,7 +109,7 @@ class GuestTopicTest : DemoShots() {
         // Not now: gone, for this topic on this device; the composer and the line stay
         compose.onNodeWithTag("guest-topic-later").performClick()
         compose.waitUntil(10_000) { none("guest-topic-save") }
-        assertEquals("1", session.store.get(GuestTopic.laterKey(Demo.GARDEN)))
+        compose.waitUntil(10_000) { session.store.get(GuestTopic.laterKey(Demo.GARDEN)) == "1" }
         compose.onNodeWithTag("composer-field").assertExists()
         compose.onNodeWithTag("guest-topic-line").assertExists()
     }

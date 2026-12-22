@@ -107,6 +107,8 @@ class SendFailuresTest {
         until("waiting for the belfry") { s.dms.value.mailState(emailId, now) == MailConfirm.State.WAITING }
         val d = s.dms.value.thread(conv).first { it.mine }
         assertEquals("Sent to the belfry, waiting for its answer", s.dms.value.stateLine(d))
+        // WAITING starts with the belfry's copy; mine may still wait for its OK, and only what went out goes again
+        until("both copies accepted") { store.outbox().isEmpty() }
         // no answer within 2 minutes
         now += 121
         assertEquals(MailConfirm.State.UNCONFIRMED, s.dms.value.mailState(emailId, now))

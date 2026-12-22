@@ -1138,6 +1138,21 @@ class Session(
     private val flushLock = Mutex()
     @Volatile private var again = false
     // declared before init: the first world is built there
+
+    /**
+     * An item queued right after another that names it (a new to-do, then its assign: `["e", <local id>]`) names the local
+     * id, the only one known then; once the first is signed its real id is noted here (store `outbox-ids`, 300 kept) and
+     * a later item is sent naming that (`relinked`). Without it the assign pointed at nothing once the to-do was out.
+     */
+    private val OUT_IDS = "outbox-ids"
+    private val outIds: LinkedHashMap<String, String> by lazy {
+        val m = LinkedHashMap<String, String>()
+        try {
+            store.get(OUT_IDS)?.let { (kotlinx.serialization.json.Json.parseToJsonElement(it) as? kotlinx.serialization.json.JsonObject)?.forEach { (k, v) -> (v as? kotlinx.serialization.json.JsonPrimitive)?.content?.let { m[k] = it } } }
+        } catch (e: Exception) { }
+        m
+    }
+
     /** The register's answers this session (key → member | agent | guest). */
     private val kinds = java.util.concurrent.ConcurrentHashMap<String, String>()
     /** Each channel's e-mail address as the belfry answered it (`POST /mail-alias`, SPEC 19.60); kept in the store. */
@@ -1270,9 +1285,17 @@ class Session(
         markDirty()
     }
 
-    /** The next snapshot; what PREV worked out for the channels nothing arrived in is taken over (see [World]). */
-    private fun buildWorld(prev: World? = null, box: List<OutboxItem> = store.outbox()): World {
-        val events = synchronized(logLock) { ArrayList(log) }
+    /**
+     * The next snapshot; what PREV worked out for the channels nothing arrived in is taken over (see [World]).
+     * The outbox is read BEFORE the log, and a sent item goes into the log before it leaves the outbox ([sent]): no snapshot is
+     * without it. One in both (just sent, or its relay echoed it before saying OK) shows once, as the sent event ([outIds]).
+     */
+    private fun buildWorld(prev: World? = null): World {
+        val queued = store.outbox()
+        val outAs = queued.mapNotNull { o -> if (o.signed != null || o.status != OutboxStatus.QUEUED) null else sentAs(o.localId)?.let { o.localId to it } }.toMap()
+        val (events, box) = synchronized(logLock) {
+            ArrayList(log) to if (outAs.isEmpty()) queued else queued.filter { o -> outAs[o.localId]?.let { it in logIds } != true }
+        }
         // §17.2 (SPEC 19.88): a signed event in a private group after its first key, outside §16.9's clear list, never counts
         val g = enc3Groups
         val ids = if (g != null) enc3?.encGroups().orEmpty() else emptyList()
@@ -1288,7 +1311,8 @@ class Session(
         val now = clock()
         for (o in box) syncLog.waiting(o, now)
         syncLog.saveIfDue(now)
-        val w = synchronized(rebuildLock) { buildWorld(_world.value, box).also { _world.value = it } }
+        // everything is read under the lock: an older reading must never be shown after a newer one
+        val w = synchronized(rebuildLock) { buildWorld(_world.value).also { _world.value = it } }
         countOutbox(box)
         askWhoisAbout(w)
         privateGroupsMoved(w)
@@ -2364,8 +2388,13 @@ class Session(
 
     /** One run of the flush loop (normally triggered by itself; public for tests and "send now"). */
     suspend fun flush() {
-        if (stopped) return
-        if (!flushLock.tryLock()) { again = true; return }
+        again = true
+        // asked while another run is ending: that run looks at [again] once more after it let go of the lock, so no ask is lost
+        while (!stopped && again && flushLock.tryLock()) flushLocked()
+    }
+
+    /** With [flushLock] held; lets go of it. */
+    private suspend fun flushLocked() {
         try {
             val stalledTargets = HashSet<Target>()
             do {
@@ -2468,31 +2497,18 @@ class Session(
     private fun held(item: OutboxItem): Boolean = localOnly && item.tags.any { it.size >= 2 && it[0] == "demo" && it[1] == "hold" }
 
     private fun sent(item: OutboxItem, event: Event?) {
+        // into the log first, then out of the outbox: between the two it is in both, never in neither ([buildWorld])
+        if (item.signed == null && event != null) {
+            addToLog(listOf(event))
+            if (localOnly) synthesizeRelayEvents(event)
+        }
         store.dropOutbox(item.localId)
         liveDiag.sent(item.localId)
         if (item.kind == sh.belfry.core.enc.Enc.KEY) item.signed?.let { enc3?.envelopeSent(it.id) } // format 3: confirmed out
         // a direct message's file stays on the device: it is what my message shows (never uploaded in clear)
         if (!localOnly && item.kind != DmFiles.KIND) item.attachments.forEach { store.dropBlob(it.blobKey); synchronized(uploaded) { uploaded.remove(it.blobKey) } }
-        if (item.signed == null && event != null) {
-            addToLog(listOf(event))
-            if (localOnly) synthesizeRelayEvents(event)
-        }
         dm.onSent(item)
         if (!item.isReceipt) markDirty()
-    }
-
-    /**
-     * An item queued right after another that names it (a new to-do, then its assign: `["e", <local id>]`) names the local
-     * id, the only one known then; once the first is signed its real id is noted here (store `outbox-ids`, 300 kept) and
-     * a later item is sent naming that (`relinked`). Without it the assign pointed at nothing once the to-do was out.
-     */
-    private val OUT_IDS = "outbox-ids"
-    private val outIds: LinkedHashMap<String, String> by lazy {
-        val m = LinkedHashMap<String, String>()
-        try {
-            store.get(OUT_IDS)?.let { (kotlinx.serialization.json.Json.parseToJsonElement(it) as? kotlinx.serialization.json.JsonObject)?.forEach { (k, v) -> (v as? kotlinx.serialization.json.JsonPrimitive)?.content?.let { m[k] = it } } }
-        } catch (e: Exception) { }
-        m
     }
 
     private fun noteOutId(localId: String, id: String) {

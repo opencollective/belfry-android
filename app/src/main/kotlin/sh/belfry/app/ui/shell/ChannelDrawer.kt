@@ -156,6 +156,13 @@ fun ChannelDrawer(shell: ShellState, actions: DrawerActions, modifier: Modifier 
             }
             item(key = "<calendar>") { PlaceRow(Icons.Outlined.CalendarMonth, PlaceNames.CALENDAR, on = shell.place == ShellState.Place.CALENDAR, badge = counts.invitedNew, tag = "drawer-calendar", onClick = { actions.place(ShellState.Place.CALENDAR) }) }
             if (wide && !guest) item(key = "<groups-place>") { PlaceRow(Icons.Outlined.Groups, PlaceNames.GROUPS, on = shell.place == ShellState.Place.GROUPS, badge = counts.groups, tag = "drawer-groups", onClick = { actions.place(ShellState.Place.GROUPS) }) }
+            // Members and the Charter with the places, Archived after the channels (nav2/drawer, as the iPhone; the lead 2026-12-22)
+            if (!guest) {
+                item(key = "<members>") { PlaceRow(BelfryIcons.Users, PlaceNames.MEMBERS, badge = counts.requests, tag = "drawer-members", onClick = { actions.go(Routes.MEMBERS) }) }
+                if (world.showsCharter() && (world.charterGroup != null || world.isCommunityAdmin)) {
+                    item(key = "<charter>") { PlaceRow(Icons.Outlined.Description, PlaceNames.CHARTER, badge = counts.toAgree, tag = "drawer-charter", onClick = { actions.go(Routes.CHARTER) }) }
+                }
+            }
             if (guest) guestRows(world, current, read, now, actions) else memberRows(world, current, read, now, counts, actions, townList, channelsAll)
             if (BuildConfig.DEBUG) {
                 item(key = "<kit>") {
@@ -231,12 +238,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.memberRows(
     sh.belfry.core.model.MenuFold.more(channels.size, channelsAll.value)?.let { w ->
         item(key = "<channels-more>") { MoreRow(w, "drawer-channels-more") { channelsAll.value = !channelsAll.value } }
     }
-    // what the town had in this menu before Navigation v2: quiet rows under the channels
     item(key = "<town-rows>") { Spacer(Modifier.height(8.dp)) }
-    item(key = "<members>") { PlaceRow(BelfryIcons.Users, PlaceNames.MEMBERS, badge = counts.requests, muted = true, tag = "drawer-members", onClick = { actions.go(Routes.MEMBERS) }) }
-    if (world.showsCharter() && (world.charterGroup != null || world.isCommunityAdmin)) {
-        item(key = "<charter>") { PlaceRow(Icons.Outlined.Description, PlaceNames.CHARTER, badge = counts.toAgree, muted = true, tag = "drawer-charter", onClick = { actions.go(Routes.CHARTER) }) }
-    }
     if (world.myArchived().isNotEmpty()) {
         item(key = "<archived>") { PlaceRow(Icons.Outlined.Archive, PlaceNames.ARCHIVED, muted = true, tag = "drawer-archived", onClick = { actions.go(Routes.ARCHIVED) }) }
     }
