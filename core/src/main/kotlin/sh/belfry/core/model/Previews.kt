@@ -101,7 +101,8 @@ fun World.previews(groupId: String): PreviewList =
 private fun World.readPreviews(groupId: String): List<ActivityPreview> {
     val out = ArrayList<ActivityPreview>()
     // to-dos: made, taken, given, done: each step its own line, never merged (vectors/activity.json)
-    for (t in tasks(groupId)) {
+    // (CH-109: one moved away keeps the lines it made here)
+    for (t in tasks(groupId) + movedTasks(groupId)) {
         for ((i, s) in t.history.sortedBy { it.at }.withIndex()) {
             val verb = Previews.todoVerb(s) ?: continue
             val to = if (verb == Previews.GAVE) s.to ?: Actions.EVERYBODY else null

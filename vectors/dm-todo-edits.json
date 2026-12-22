@@ -1,0 +1,2164 @@
+{
+ "about": "To-dos in any private conversation (open-belfry/server CH-103, docs/encrypted.md §30b), extending personal-todos.json (a conversation of one). Written by belfry-webapp 2026-12-16, CH-101/CH-106 cases 2026-12-17, from src/core/convtodos.ts for web, iPhone and Android. The usual 2100 (content = title) / 2101 (e, action = claim | unclaim | working | idle | done | undone | assign | unassign | delete) / 2103 (e, content = comment) as RUMORS of a people conversation (format 3: one 8572 copy per person), p = every participant of the conversation (exactly that set), no h, no t. assign / unassign carry [\"to\", <account>]: exactly one, a participant. A rumor is dropped when its author is not a participant, its p are not exactly the conversation’s people, it has h or t, its to is missing, repeated or outside, its action is unknown, or its title or comment is empty. Kept rumors apply in date order (the same second: by id): any participant adds, claims, assigns, unassigns and updates; claim = the claimer becomes the assignee; unclaim / unassign only clear the assignee when it is that person; only the author deletes (a delete by anyone else changes nothing). header = {open, assigned (of the open), done}. A 2100 may carry [\"due\", <unix seconds>] as on a channel’s to-do: one tag of digits gives the to-do its due date (shown in after as due, absent when none); anything else is ignored and the to-do kept. CH-101: a 2100 may carry imeta tags (NIP-92: url, m, size, x, dim, alt …; encrypted.md §23 adds ox, encryption-algorithm, decryption-key, decryption-nonce for an encrypted file); after.files lists the imeta tags with an https url (absent when none). CH-106: anyone who may do the to-do (a participant) edits it with a kind 1010 rumor (e = the to-do, same p, no h): its content is the new title and its due and imeta tags the new ones (no due = cleared, no imeta = no files); kept 1010s apply in date order like the rest, so the latest wins; a 1010 without a title, without one e, or by a non-participant is dropped; after.edits lists the edits that changed something: who, at, changed (title, due, files), with added and removed (files by url) when files changed and due (the new one, null when cleared) when due changed. Edits are silent on every copy. CH-108 (Xavier 17 Dec): a to-do’s description is one [\"description\", text] tag on the 2100 and on each 1010 version, the first such tag, trimmed, cut to 2000 UTF-16 units; absent or empty = none; an edit carries the kept description like the kept imeta. An app builds an edit from the to-do’s LATEST version (its current title, due and imeta, never the 2100’s tags) and changes only what the person changed: a title-only or due-only edit carries the kept imeta, and an edit without imeta removes the files (step ‘b edits it again’). Outer [\"silent\",\"1\"] on every copy except the copy to the person an assign gives the to-do to, when that person is not its sender. Keys: me = pubkey of 32 bytes of 0x01 (as personal-todos.json), b = 0x02…, c = 0x03…, x = 0x04… (outside). Ids are NIP-01 hashes of the rumor (no sig). drop = null means kept; a dropped rumor’s drop is a reason in words for people, apps compare only kept (null) or dropped (non-null).",
+ "keys": {
+  "me": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+  "b": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+  "c": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+  "x": "462779ad4aad39514614751a71085f2f10e1c7a593e4e030efb5b8721ce55b0b"
+ },
+ "one_to_one": {
+  "people": [
+   "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+   "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+  ],
+  "steps": [
+   {
+    "name": "me adds a to-do",
+    "rumor": {
+     "pubkey": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+     "created_at": 1797400000,
+     "kind": 2100,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ]
+     ],
+     "content": "Book the train to Ghent",
+     "id": "145f3ce0511a2d86a6480418c184801fedd1ecf91def8787368f29d872a40e8e"
+    },
+    "drop": null,
+    "after": {
+     "title": "Book the train to Ghent",
+     "done": false,
+     "assignee": null,
+     "comments": 0
+    },
+    "header": {
+     "open": 1,
+     "assigned": 0,
+     "done": 0
+    }
+   },
+   {
+    "name": "b assigns it to me (to = me)",
+    "rumor": {
+     "pubkey": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+     "created_at": 1797400060,
+     "kind": 2101,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "e",
+       "145f3ce0511a2d86a6480418c184801fedd1ecf91def8787368f29d872a40e8e"
+      ],
+      [
+       "action",
+       "assign"
+      ],
+      [
+       "to",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ]
+     ],
+     "content": "",
+     "id": "051d016cbd6cbf5c2cc80810017433062c9de57ccba0e3b6591caae569940603"
+    },
+    "drop": null,
+    "after": {
+     "title": "Book the train to Ghent",
+     "done": false,
+     "assignee": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+     "comments": 0
+    },
+    "header": {
+     "open": 1,
+     "assigned": 1,
+     "done": 0
+    }
+   },
+   {
+    "name": "b comments",
+    "rumor": {
+     "pubkey": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+     "created_at": 1797400120,
+     "kind": 2103,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "e",
+       "145f3ce0511a2d86a6480418c184801fedd1ecf91def8787368f29d872a40e8e"
+      ]
+     ],
+     "content": "The 9:12 has seats",
+     "id": "1da7f3d13bcb6bda998407c2b7084cbb5ee858307fa0ab20c61ed35b7c8e9538"
+    },
+    "drop": null,
+    "after": {
+     "title": "Book the train to Ghent",
+     "done": false,
+     "assignee": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+     "comments": 1
+    },
+    "header": {
+     "open": 1,
+     "assigned": 1,
+     "done": 0
+    }
+   },
+   {
+    "name": "b tries to delete it: only the author deletes (nothing changes)",
+    "rumor": {
+     "pubkey": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+     "created_at": 1797400150,
+     "kind": 2101,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "e",
+       "145f3ce0511a2d86a6480418c184801fedd1ecf91def8787368f29d872a40e8e"
+      ],
+      [
+       "action",
+       "delete"
+      ]
+     ],
+     "content": "",
+     "id": "1937c2320bf91a0db3270b2cce4c5fbe3b93ff32acc007ab0fe075aae8cbd1c0"
+    },
+    "drop": null,
+    "after": {
+     "title": "Book the train to Ghent",
+     "done": false,
+     "assignee": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+     "comments": 1
+    },
+    "header": {
+     "open": 1,
+     "assigned": 1,
+     "done": 0
+    }
+   },
+   {
+    "name": "me marks it done",
+    "rumor": {
+     "pubkey": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+     "created_at": 1797400180,
+     "kind": 2101,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "e",
+       "145f3ce0511a2d86a6480418c184801fedd1ecf91def8787368f29d872a40e8e"
+      ],
+      [
+       "action",
+       "done"
+      ]
+     ],
+     "content": "",
+     "id": "c3c2b95da1a8ea31482de99084aeba7aa4e92d7154e6f55dd235837ec1f64c61"
+    },
+    "drop": null,
+    "after": {
+     "title": "Book the train to Ghent",
+     "done": true,
+     "assignee": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+     "comments": 1
+    },
+    "header": {
+     "open": 0,
+     "assigned": 0,
+     "done": 1
+    }
+   },
+   {
+    "name": "b undoes it (any participant updates)",
+    "rumor": {
+     "pubkey": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+     "created_at": 1797400240,
+     "kind": 2101,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "e",
+       "145f3ce0511a2d86a6480418c184801fedd1ecf91def8787368f29d872a40e8e"
+      ],
+      [
+       "action",
+       "undone"
+      ]
+     ],
+     "content": "",
+     "id": "c8d8feeea9232ca300372cfaa2677a405b1de22b818f9625814f0557e00c3d99"
+    },
+    "drop": null,
+    "after": {
+     "title": "Book the train to Ghent",
+     "done": false,
+     "assignee": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+     "comments": 1
+    },
+    "header": {
+     "open": 1,
+     "assigned": 1,
+     "done": 0
+    }
+   },
+   {
+    "name": "me, its author, deletes it",
+    "rumor": {
+     "pubkey": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+     "created_at": 1797400300,
+     "kind": 2101,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "e",
+       "145f3ce0511a2d86a6480418c184801fedd1ecf91def8787368f29d872a40e8e"
+      ],
+      [
+       "action",
+       "delete"
+      ]
+     ],
+     "content": "",
+     "id": "498404859d50cc6f44be38f9c6384b3f5c09191ad7e795fc1dda2b5021d04647"
+    },
+    "drop": null,
+    "after": null,
+    "header": {
+     "open": 0,
+     "assigned": 0,
+     "done": 0
+    }
+   }
+  ]
+ },
+ "group": {
+  "people": [
+   "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+   "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+   "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+  ],
+  "steps": [
+   {
+    "name": "c adds a to-do",
+    "rumor": {
+     "pubkey": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+     "created_at": 1797401000,
+     "kind": 2100,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ]
+     ],
+     "content": "Bring the projector",
+     "id": "821c6b94e846911f8214e1c6f7c649e06c9fa7ed2dbed8a259023b1e486f2566"
+    },
+    "drop": null,
+    "after": {
+     "title": "Bring the projector",
+     "done": false,
+     "assignee": null,
+     "comments": 0
+    },
+    "header": {
+     "open": 1,
+     "assigned": 0,
+     "done": 0
+    }
+   },
+   {
+    "name": "me adds another",
+    "rumor": {
+     "pubkey": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+     "created_at": 1797401010,
+     "kind": 2100,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ]
+     ],
+     "content": "Print the badges",
+     "id": "431d3da2e5a6889cd93066272468e9604b590dded6353d9b5eb8a958fa417fbc"
+    },
+    "drop": null,
+    "after": {
+     "title": "Print the badges",
+     "done": false,
+     "assignee": null,
+     "comments": 0
+    },
+    "header": {
+     "open": 2,
+     "assigned": 0,
+     "done": 0
+    }
+   },
+   {
+    "name": "me assigns c’s to-do to b",
+    "rumor": {
+     "pubkey": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+     "created_at": 1797401060,
+     "kind": 2101,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "821c6b94e846911f8214e1c6f7c649e06c9fa7ed2dbed8a259023b1e486f2566"
+      ],
+      [
+       "action",
+       "assign"
+      ],
+      [
+       "to",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ]
+     ],
+     "content": "",
+     "id": "dc88fdabb88c645b1212beee5fd4db228998f904237f916515a1aba70a3e6d92"
+    },
+    "drop": null,
+    "after": {
+     "title": "Bring the projector",
+     "done": false,
+     "assignee": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+     "comments": 0
+    },
+    "header": {
+     "open": 2,
+     "assigned": 1,
+     "done": 0
+    }
+   },
+   {
+    "name": "c claims it (takes it from b)",
+    "rumor": {
+     "pubkey": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+     "created_at": 1797401120,
+     "kind": 2101,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "821c6b94e846911f8214e1c6f7c649e06c9fa7ed2dbed8a259023b1e486f2566"
+      ],
+      [
+       "action",
+       "claim"
+      ]
+     ],
+     "content": "",
+     "id": "3d13a3fde85127c7493c1c4fc6cebae9ee3f85cef0adaf6d795db1ddf1bce5cf"
+    },
+    "drop": null,
+    "after": {
+     "title": "Bring the projector",
+     "done": false,
+     "assignee": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+     "comments": 0
+    },
+    "header": {
+     "open": 2,
+     "assigned": 1,
+     "done": 0
+    }
+   },
+   {
+    "name": "b unassigns b: not the assignee any more, nothing changes",
+    "rumor": {
+     "pubkey": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+     "created_at": 1797401180,
+     "kind": 2101,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "821c6b94e846911f8214e1c6f7c649e06c9fa7ed2dbed8a259023b1e486f2566"
+      ],
+      [
+       "action",
+       "unassign"
+      ],
+      [
+       "to",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ]
+     ],
+     "content": "",
+     "id": "c71d77e39803db7cc9c0b31fdc02f5c5139da849baad5708f010a0d17fb3bb70"
+    },
+    "drop": null,
+    "after": {
+     "title": "Bring the projector",
+     "done": false,
+     "assignee": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+     "comments": 0
+    },
+    "header": {
+     "open": 2,
+     "assigned": 1,
+     "done": 0
+    }
+   },
+   {
+    "name": "me unassigns c",
+    "rumor": {
+     "pubkey": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+     "created_at": 1797401240,
+     "kind": 2101,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "821c6b94e846911f8214e1c6f7c649e06c9fa7ed2dbed8a259023b1e486f2566"
+      ],
+      [
+       "action",
+       "unassign"
+      ],
+      [
+       "to",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ]
+     ],
+     "content": "",
+     "id": "a59368cec0e2db52d5a3cb5d5208872aea0c3c84a3937cbe5721865c41bae211"
+    },
+    "drop": null,
+    "after": {
+     "title": "Bring the projector",
+     "done": false,
+     "assignee": null,
+     "comments": 0
+    },
+    "header": {
+     "open": 2,
+     "assigned": 0,
+     "done": 0
+    }
+   },
+   {
+    "name": "b marks the second done",
+    "rumor": {
+     "pubkey": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+     "created_at": 1797401300,
+     "kind": 2101,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "431d3da2e5a6889cd93066272468e9604b590dded6353d9b5eb8a958fa417fbc"
+      ],
+      [
+       "action",
+       "done"
+      ]
+     ],
+     "content": "",
+     "id": "10a2c6992a80a91d0a0a2ad3baa69dc740f97e3bc648dd62b2517180d7818f5a"
+    },
+    "drop": null,
+    "after": {
+     "title": "Print the badges",
+     "done": true,
+     "assignee": null,
+     "comments": 0
+    },
+    "header": {
+     "open": 1,
+     "assigned": 0,
+     "done": 1
+    }
+   },
+   {
+    "name": "b adds a to-do with a due date",
+    "rumor": {
+     "pubkey": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+     "created_at": 1797401400,
+     "kind": 2100,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "due",
+       "1798004800"
+      ]
+     ],
+     "content": "Send the invoices",
+     "id": "d5c7eb669da326dedbeec4d2978fc8e879b1fb49f28bb8066a2a11b65f36343a"
+    },
+    "drop": null,
+    "after": {
+     "title": "Send the invoices",
+     "done": false,
+     "assignee": null,
+     "comments": 0,
+     "due": 1798004800
+    },
+    "header": {
+     "open": 2,
+     "assigned": 0,
+     "done": 1
+    }
+   },
+   {
+    "name": "a due tag that isn’t a number: the to-do is kept, without a due date",
+    "rumor": {
+     "pubkey": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+     "created_at": 1797401500,
+     "kind": 2100,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "due",
+       "friday"
+      ]
+     ],
+     "content": "Water the plants",
+     "id": "9b45e17b0cc8a0e061e17c242d305d4f7616e84dca3a59a64490a9887016c568"
+    },
+    "drop": null,
+    "after": {
+     "title": "Water the plants",
+     "done": false,
+     "assignee": null,
+     "comments": 0
+    },
+    "header": {
+     "open": 3,
+     "assigned": 0,
+     "done": 1
+    }
+   }
+  ]
+ },
+ "drop": {
+  "people": [
+   "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+   "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+   "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+  ],
+  "cases": [
+   {
+    "why": "an author outside the conversation",
+    "rumor": {
+     "pubkey": "462779ad4aad39514614751a71085f2f10e1c7a593e4e030efb5b8721ce55b0b",
+     "created_at": 1797402000,
+     "kind": 2100,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ]
+     ],
+     "content": "Sneaky",
+     "id": "a5220a1d8b5bb059f146eae8857b1d6b5284712471226ec4d7161ade62384345"
+    },
+    "drop": "its author is not a participant"
+   },
+   {
+    "why": "to names someone outside the conversation",
+    "rumor": {
+     "pubkey": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+     "created_at": 1797402010,
+     "kind": 2101,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "821c6b94e846911f8214e1c6f7c649e06c9fa7ed2dbed8a259023b1e486f2566"
+      ],
+      [
+       "action",
+       "assign"
+      ],
+      [
+       "to",
+       "462779ad4aad39514614751a71085f2f10e1c7a593e4e030efb5b8721ce55b0b"
+      ]
+     ],
+     "content": "",
+     "id": "c97bc97f196410a58c642d1cd5a9ea5fc83d789b4177e3e384464963fcbae66e"
+    },
+    "drop": "to names someone outside the conversation"
+   },
+   {
+    "why": "assign without to",
+    "rumor": {
+     "pubkey": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+     "created_at": 1797402020,
+     "kind": 2101,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "821c6b94e846911f8214e1c6f7c649e06c9fa7ed2dbed8a259023b1e486f2566"
+      ],
+      [
+       "action",
+       "assign"
+      ]
+     ],
+     "content": "",
+     "id": "9b4fe9daa995351b70291ccfe9ac4ff7d5820c9ae611b3e375bae20358a7c804"
+    },
+    "drop": "assign / unassign without one to"
+   },
+   {
+    "why": "two to",
+    "rumor": {
+     "pubkey": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+     "created_at": 1797402030,
+     "kind": 2101,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "821c6b94e846911f8214e1c6f7c649e06c9fa7ed2dbed8a259023b1e486f2566"
+      ],
+      [
+       "action",
+       "assign"
+      ],
+      [
+       "to",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "to",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ]
+     ],
+     "content": "",
+     "id": "86b550af37da7c76791f17433994f1d3614f16d0e44e0a5005cea7337c7d83ef"
+    },
+    "drop": "assign / unassign without one to"
+   },
+   {
+    "why": "p missing a participant",
+    "rumor": {
+     "pubkey": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+     "created_at": 1797402040,
+     "kind": 2100,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ]
+     ],
+     "content": "Only two of three",
+     "id": "c20c5e8b31a5f4d5c1dbb6135728151db4eb192b5c4371041410e002f11cf3a9"
+    },
+    "drop": "its p are not the conversation’s people"
+   },
+   {
+    "why": "p with someone outside",
+    "rumor": {
+     "pubkey": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+     "created_at": 1797402050,
+     "kind": 2100,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "462779ad4aad39514614751a71085f2f10e1c7a593e4e030efb5b8721ce55b0b"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ]
+     ],
+     "content": "One too many",
+     "id": "cf00a888fc53abdde67e969c63a645fbced501d0a0920c4d83f1c0d3004c4021"
+    },
+    "drop": "its p are not the conversation’s people"
+   },
+   {
+    "why": "an h tag (a channel’s to-do)",
+    "rumor": {
+     "pubkey": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+     "created_at": 1797402060,
+     "kind": 2100,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "h",
+       "general"
+      ],
+      [
+       "t",
+       "0123456789abcdef"
+      ]
+     ],
+     "content": "Channel",
+     "id": "996ab173f1d6754822e2ce715733cdbfd39d299e3c37ea42b9ef172826610e39"
+    },
+    "drop": "an h or t tag: a channel’s to-do"
+   },
+   {
+    "why": "an unknown action",
+    "rumor": {
+     "pubkey": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+     "created_at": 1797402070,
+     "kind": 2101,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "821c6b94e846911f8214e1c6f7c649e06c9fa7ed2dbed8a259023b1e486f2566"
+      ],
+      [
+       "action",
+       "archive"
+      ]
+     ],
+     "content": "",
+     "id": "eb9bf398747930b2859df7c6e777bddab4b49a235719c03b652f177a49d7445d"
+    },
+    "drop": "an unknown action"
+   },
+   {
+    "why": "an empty title",
+    "rumor": {
+     "pubkey": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+     "created_at": 1797402080,
+     "kind": 2100,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ]
+     ],
+     "content": "   ",
+     "id": "29ecfffab143149a979f8f21483ddf459a9e5e446a7a933cc91598b071e45eb2"
+    },
+    "drop": "no title"
+   },
+   {
+    "why": "an edit by someone outside the conversation",
+    "rumor": {
+     "pubkey": "462779ad4aad39514614751a71085f2f10e1c7a593e4e030efb5b8721ce55b0b",
+     "created_at": 1797402090,
+     "kind": 1010,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "821c6b94e846911f8214e1c6f7c649e06c9fa7ed2dbed8a259023b1e486f2566"
+      ]
+     ],
+     "content": "Taken over",
+     "id": "d896a8ed2a0cc6a62697f70804e86114ff7c33b07aebae96fe8d8725683bedfd"
+    },
+    "drop": "its author is not a participant"
+   },
+   {
+    "why": "an edit without a title",
+    "rumor": {
+     "pubkey": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+     "created_at": 1797402091,
+     "kind": 1010,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "821c6b94e846911f8214e1c6f7c649e06c9fa7ed2dbed8a259023b1e486f2566"
+      ]
+     ],
+     "content": "  ",
+     "id": "110042e216324574e97f55b939587ea93c743f3f74699b4f07bcfbdaeed15a63"
+    },
+    "drop": "an edit without a title"
+   },
+   {
+    "why": "an edit naming no to-do (no e)",
+    "rumor": {
+     "pubkey": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+     "created_at": 1797402092,
+     "kind": 1010,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ]
+     ],
+     "content": "Which one?",
+     "id": "5fd199718f9ff4ebdf4404bcb0fb921e5a4d3bbc3fe180eb43f6ce787a62dc8b"
+    },
+    "drop": "no single e"
+   }
+  ]
+ },
+ "edits": {
+  "people": [
+   "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+   "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+   "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+  ],
+  "steps": [
+   {
+    "name": "b adds a to-do with a picture (plain imeta, NIP-92)",
+    "rumor": {
+     "pubkey": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+     "created_at": 1797404000,
+     "kind": 2100,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "imeta",
+       "url https://blossom.example/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1.jpg",
+       "m image/jpeg",
+       "size 48213",
+       "x a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+       "dim 1200x900",
+       "alt seeds.jpg"
+      ]
+     ],
+     "content": "Label the seed boxes",
+     "id": "cd98c7ba9f23d23044c896ccfb9c0b81684dec1edb7ad152a6d22ed03d654091"
+    },
+    "drop": null,
+    "after": {
+     "title": "Label the seed boxes",
+     "done": false,
+     "assignee": null,
+     "comments": 0,
+     "files": [
+      [
+       "imeta",
+       "url https://blossom.example/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1.jpg",
+       "m image/jpeg",
+       "size 48213",
+       "x a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+       "dim 1200x900",
+       "alt seeds.jpg"
+      ]
+     ]
+    },
+    "header": {
+     "open": 1,
+     "assigned": 0,
+     "done": 0
+    }
+   },
+   {
+    "name": "me adds one with an encrypted picture (encrypted.md §23 imeta) and a due date",
+    "rumor": {
+     "pubkey": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+     "created_at": 1797404100,
+     "kind": 2100,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "imeta",
+       "url https://blossom.example/b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+       "m image/jpeg",
+       "size 51002",
+       "x b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+       "ox c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+       "encryption-algorithm aes-gcm",
+       "decryption-key d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
+       "decryption-nonce e5e5e5e5e5e5e5e5e5e5e5e5",
+       "dim 1200x900"
+      ],
+      [
+       "due",
+       "1797659200"
+      ]
+     ],
+     "content": "Fix the shed door",
+     "id": "83855d644f6f35d67c5eb6b66387029d2df47a6245c35256739b05aee63cffda"
+    },
+    "drop": null,
+    "after": {
+     "title": "Fix the shed door",
+     "done": false,
+     "assignee": null,
+     "comments": 0,
+     "due": 1797659200,
+     "files": [
+      [
+       "imeta",
+       "url https://blossom.example/b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+       "m image/jpeg",
+       "size 51002",
+       "x b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+       "ox c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+       "encryption-algorithm aes-gcm",
+       "decryption-key d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
+       "decryption-nonce e5e5e5e5e5e5e5e5e5e5e5e5",
+       "dim 1200x900"
+      ]
+     ]
+    },
+    "header": {
+     "open": 2,
+     "assigned": 0,
+     "done": 0
+    }
+   },
+   {
+    "name": "c, not its author, renames b’s to-do (1010: the whole new version, picture kept)",
+    "rumor": {
+     "pubkey": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+     "created_at": 1797404200,
+     "kind": 1010,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "cd98c7ba9f23d23044c896ccfb9c0b81684dec1edb7ad152a6d22ed03d654091"
+      ],
+      [
+       "imeta",
+       "url https://blossom.example/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1.jpg",
+       "m image/jpeg",
+       "size 48213",
+       "x a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+       "dim 1200x900",
+       "alt seeds.jpg"
+      ]
+     ],
+     "content": "Label the seed boxes by Friday",
+     "id": "9e46ff2c0f6642ce83fdd9f7fd329511d24cd9c832e95fb8c9053284c720fa05"
+    },
+    "drop": null,
+    "after": {
+     "title": "Label the seed boxes by Friday",
+     "done": false,
+     "assignee": null,
+     "comments": 0,
+     "files": [
+      [
+       "imeta",
+       "url https://blossom.example/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1.jpg",
+       "m image/jpeg",
+       "size 48213",
+       "x a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+       "dim 1200x900",
+       "alt seeds.jpg"
+      ]
+     ],
+     "edits": [
+      {
+       "who": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+       "at": 1797404200,
+       "changed": [
+        "title"
+       ]
+      }
+     ]
+    },
+    "header": {
+     "open": 2,
+     "assigned": 0,
+     "done": 0
+    }
+   },
+   {
+    "name": "b edits it again: due date added, picture removed (latest wins)",
+    "rumor": {
+     "pubkey": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+     "created_at": 1797404300,
+     "kind": 1010,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "cd98c7ba9f23d23044c896ccfb9c0b81684dec1edb7ad152a6d22ed03d654091"
+      ],
+      [
+       "due",
+       "1797832000"
+      ]
+     ],
+     "content": "Label the seed boxes by Friday",
+     "id": "5f156d586bd1b79bfb8bb02d1de64284d8b517334f09f7af12b7b2a735f75adf"
+    },
+    "drop": null,
+    "after": {
+     "title": "Label the seed boxes by Friday",
+     "done": false,
+     "assignee": null,
+     "comments": 0,
+     "due": 1797832000,
+     "edits": [
+      {
+       "who": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+       "at": 1797404200,
+       "changed": [
+        "title"
+       ]
+      },
+      {
+       "who": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+       "at": 1797404300,
+       "changed": [
+        "due",
+        "files"
+       ],
+       "added": 0,
+       "removed": 1,
+       "due": 1797832000
+      }
+     ]
+    },
+    "header": {
+     "open": 2,
+     "assigned": 0,
+     "done": 0
+    }
+   },
+   {
+    "name": "c changes nothing (same version): kept, no edit line",
+    "rumor": {
+     "pubkey": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+     "created_at": 1797404400,
+     "kind": 1010,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "cd98c7ba9f23d23044c896ccfb9c0b81684dec1edb7ad152a6d22ed03d654091"
+      ],
+      [
+       "due",
+       "1797832000"
+      ]
+     ],
+     "content": "Label the seed boxes by Friday",
+     "id": "d3399b850315ba3fa9e01dc45b88f4e9b8d91cc00e9d4b891d96140a50be44ca"
+    },
+    "drop": null,
+    "after": {
+     "title": "Label the seed boxes by Friday",
+     "done": false,
+     "assignee": null,
+     "comments": 0,
+     "due": 1797832000,
+     "edits": [
+      {
+       "who": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+       "at": 1797404200,
+       "changed": [
+        "title"
+       ]
+      },
+      {
+       "who": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+       "at": 1797404300,
+       "changed": [
+        "due",
+        "files"
+       ],
+       "added": 0,
+       "removed": 1,
+       "due": 1797832000
+      }
+     ]
+    },
+    "header": {
+     "open": 2,
+     "assigned": 0,
+     "done": 0
+    }
+   },
+   {
+    "name": "b clears the due date of me’s to-do and keeps its encrypted picture",
+    "rumor": {
+     "pubkey": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+     "created_at": 1797404500,
+     "kind": 1010,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "83855d644f6f35d67c5eb6b66387029d2df47a6245c35256739b05aee63cffda"
+      ],
+      [
+       "imeta",
+       "url https://blossom.example/b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+       "m image/jpeg",
+       "size 51002",
+       "x b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+       "ox c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+       "encryption-algorithm aes-gcm",
+       "decryption-key d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
+       "decryption-nonce e5e5e5e5e5e5e5e5e5e5e5e5",
+       "dim 1200x900"
+      ]
+     ],
+     "content": "Fix the shed door",
+     "id": "bd1bc70c5062bed1f6be74fcef9374e7e46ce18b3ca500909b042d6c03980663"
+    },
+    "drop": null,
+    "after": {
+     "title": "Fix the shed door",
+     "done": false,
+     "assignee": null,
+     "comments": 0,
+     "files": [
+      [
+       "imeta",
+       "url https://blossom.example/b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+       "m image/jpeg",
+       "size 51002",
+       "x b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+       "ox c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+       "encryption-algorithm aes-gcm",
+       "decryption-key d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
+       "decryption-nonce e5e5e5e5e5e5e5e5e5e5e5e5",
+       "dim 1200x900"
+      ]
+     ],
+     "edits": [
+      {
+       "who": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+       "at": 1797404500,
+       "changed": [
+        "due"
+       ],
+       "due": null
+      }
+     ]
+    },
+    "header": {
+     "open": 2,
+     "assigned": 0,
+     "done": 0
+    }
+   },
+   {
+    "name": "b assigns me’s to-do to c (anyone changes who is on it)",
+    "rumor": {
+     "pubkey": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+     "created_at": 1797404600,
+     "kind": 2101,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "83855d644f6f35d67c5eb6b66387029d2df47a6245c35256739b05aee63cffda"
+      ],
+      [
+       "action",
+       "assign"
+      ],
+      [
+       "to",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ]
+     ],
+     "content": "",
+     "id": "d1ae7f845f2b52bb87b7f3dbe516c009bd5c1e9a5220a781cbda7303b9152ee2"
+    },
+    "drop": null,
+    "after": {
+     "title": "Fix the shed door",
+     "done": false,
+     "assignee": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+     "comments": 0,
+     "files": [
+      [
+       "imeta",
+       "url https://blossom.example/b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+       "m image/jpeg",
+       "size 51002",
+       "x b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+       "ox c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+       "encryption-algorithm aes-gcm",
+       "decryption-key d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
+       "decryption-nonce e5e5e5e5e5e5e5e5e5e5e5e5",
+       "dim 1200x900"
+      ]
+     ],
+     "edits": [
+      {
+       "who": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+       "at": 1797404500,
+       "changed": [
+        "due"
+       ],
+       "due": null
+      }
+     ]
+    },
+    "header": {
+     "open": 2,
+     "assigned": 1,
+     "done": 0
+    }
+   },
+   {
+    "name": "an edit dated before the two edits above arrives late: applied in date order, the later version stays",
+    "rumor": {
+     "pubkey": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+     "created_at": 1797404250,
+     "kind": 1010,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "cd98c7ba9f23d23044c896ccfb9c0b81684dec1edb7ad152a6d22ed03d654091"
+      ]
+     ],
+     "content": "Label the boxes",
+     "id": "817d0c9b6195a841d9a23e6f6cc084529193a3a70b94ffdd040cf4b6712cd71e"
+    },
+    "drop": null,
+    "after": {
+     "title": "Label the seed boxes by Friday",
+     "done": false,
+     "assignee": null,
+     "comments": 0,
+     "due": 1797832000,
+     "edits": [
+      {
+       "who": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+       "at": 1797404200,
+       "changed": [
+        "title"
+       ]
+      },
+      {
+       "who": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+       "at": 1797404250,
+       "changed": [
+        "title",
+        "files"
+       ],
+       "added": 0,
+       "removed": 1
+      },
+      {
+       "who": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+       "at": 1797404300,
+       "changed": [
+        "title",
+        "due"
+       ],
+       "due": 1797832000
+      }
+     ]
+    },
+    "header": {
+     "open": 2,
+     "assigned": 1,
+     "done": 0
+    }
+   },
+   {
+    "name": "me adds a to-do with a description (CH-108: trimmed)",
+    "rumor": {
+     "pubkey": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+     "created_at": 1797404700,
+     "kind": 2100,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "description",
+       "  The hinge is loose.\n\nScrews in the blue box.  "
+      ]
+     ],
+     "content": "Fix the gate",
+     "id": "411780457df96fa77e3c842f102012a95b827055c0c6309d59025181e08fd1c3"
+    },
+    "drop": null,
+    "after": {
+     "title": "Fix the gate",
+     "done": false,
+     "assignee": null,
+     "comments": 0,
+     "description": "The hinge is loose.\n\nScrews in the blue box."
+    },
+    "header": {
+     "open": 3,
+     "assigned": 1,
+     "done": 0
+    }
+   },
+   {
+    "name": "c changes its description (1010 shaped as iOS sends it: e, k 2100, the description; title kept)",
+    "rumor": {
+     "pubkey": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+     "created_at": 1797404800,
+     "kind": 1010,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "411780457df96fa77e3c842f102012a95b827055c0c6309d59025181e08fd1c3"
+      ],
+      [
+       "k",
+       "2100"
+      ],
+      [
+       "description",
+       "The top hinge is loose. A new hinge is in the blue box."
+      ]
+     ],
+     "content": "Fix the gate",
+     "id": "38c0b8cc46de2f9bbca1f51a6d4a7b507d8e8cba9d1df669eec64c01e28cc493"
+    },
+    "drop": null,
+    "after": {
+     "title": "Fix the gate",
+     "done": false,
+     "assignee": null,
+     "comments": 0,
+     "description": "The top hinge is loose. A new hinge is in the blue box.",
+     "edits": [
+      {
+       "who": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+       "at": 1797404800,
+       "changed": [
+        "description"
+       ]
+      }
+     ]
+    },
+    "header": {
+     "open": 3,
+     "assigned": 1,
+     "done": 0
+    }
+   },
+   {
+    "name": "b renames it and carries the description over: only the title changed",
+    "rumor": {
+     "pubkey": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+     "created_at": 1797404900,
+     "kind": 1010,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "411780457df96fa77e3c842f102012a95b827055c0c6309d59025181e08fd1c3"
+      ],
+      [
+       "k",
+       "2100"
+      ],
+      [
+       "description",
+       "The top hinge is loose. A new hinge is in the blue box."
+      ]
+     ],
+     "content": "Fix the garden gate",
+     "id": "0260c7e9867cf6c4cbff7222c24350e9077fb6fef179f917ff35af34bc8b9d5a"
+    },
+    "drop": null,
+    "after": {
+     "title": "Fix the garden gate",
+     "done": false,
+     "assignee": null,
+     "comments": 0,
+     "description": "The top hinge is loose. A new hinge is in the blue box.",
+     "edits": [
+      {
+       "who": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+       "at": 1797404800,
+       "changed": [
+        "description"
+       ]
+      },
+      {
+       "who": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+       "at": 1797404900,
+       "changed": [
+        "title"
+       ]
+      }
+     ]
+    },
+    "header": {
+     "open": 3,
+     "assigned": 1,
+     "done": 0
+    }
+   },
+   {
+    "name": "me sends a version without the tag: the description is removed",
+    "rumor": {
+     "pubkey": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+     "created_at": 1797405000,
+     "kind": 1010,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "411780457df96fa77e3c842f102012a95b827055c0c6309d59025181e08fd1c3"
+      ],
+      [
+       "k",
+       "2100"
+      ]
+     ],
+     "content": "Fix the garden gate",
+     "id": "999d4def2ab493f5126f486d144b6932c3f3aa45b4deecae0ef8926af9c8bc71"
+    },
+    "drop": null,
+    "after": {
+     "title": "Fix the garden gate",
+     "done": false,
+     "assignee": null,
+     "comments": 0,
+     "edits": [
+      {
+       "who": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+       "at": 1797404800,
+       "changed": [
+        "description"
+       ]
+      },
+      {
+       "who": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+       "at": 1797404900,
+       "changed": [
+        "title"
+       ]
+      },
+      {
+       "who": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+       "at": 1797405000,
+       "changed": [
+        "description"
+       ],
+       "cleared": true
+      }
+     ]
+    },
+    "header": {
+     "open": 3,
+     "assigned": 1,
+     "done": 0
+    }
+   },
+   {
+    "name": "a description of spaces is none; one over 2000 UTF-16 units is cut to 2000",
+    "rumor": {
+     "pubkey": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+     "created_at": 1797405100,
+     "kind": 2100,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "description",
+       "   "
+      ]
+     ],
+     "content": "Water the beans",
+     "id": "270182b6993f9957392cce5f8aff16c452aba7eeb190d4f48cce541539e168ae"
+    },
+    "drop": null,
+    "after": {
+     "title": "Water the beans",
+     "done": false,
+     "assignee": null,
+     "comments": 0
+    },
+    "header": {
+     "open": 4,
+     "assigned": 1,
+     "done": 0
+    }
+   },
+   {
+    "name": "an edit with an empty description tag: none (no change from none)",
+    "rumor": {
+     "pubkey": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+     "created_at": 1797405200,
+     "kind": 1010,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "270182b6993f9957392cce5f8aff16c452aba7eeb190d4f48cce541539e168ae"
+      ],
+      [
+       "description",
+       "  "
+      ]
+     ],
+     "content": "Water the beans",
+     "id": "ea2c80ca2db3cf934ec7e071f2ba4f480ceb585ad3ebb8c9119ae7b43ddeb2d7"
+    },
+    "drop": null,
+    "after": {
+     "title": "Water the beans",
+     "done": false,
+     "assignee": null,
+     "comments": 0
+    },
+    "header": {
+     "open": 4,
+     "assigned": 1,
+     "done": 0
+    }
+   },
+   {
+    "name": "an edit with a long description: cut to 2000 units",
+    "rumor": {
+     "pubkey": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+     "created_at": 1797405300,
+     "kind": 1010,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "270182b6993f9957392cce5f8aff16c452aba7eeb190d4f48cce541539e168ae"
+      ],
+      [
+       "description",
+       "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+      ]
+     ],
+     "content": "Water the beans",
+     "id": "850eaf1a3b1bb936f369682832dbbd5cafc9002eb93b209d57c8b9e371e5122b"
+    },
+    "drop": null,
+    "after": {
+     "title": "Water the beans",
+     "done": false,
+     "assignee": null,
+     "comments": 0,
+     "description": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+     "edits": [
+      {
+       "who": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+       "at": 1797405300,
+       "changed": [
+        "description"
+       ]
+      }
+     ]
+    },
+    "header": {
+     "open": 4,
+     "assigned": 1,
+     "done": 0
+    }
+   }
+  ]
+ },
+ "silent": {
+  "people": [
+   "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+   "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+   "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+  ],
+  "cases": [
+   {
+    "name": "a new to-do: every copy silent",
+    "rumor": {
+     "pubkey": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+     "created_at": 1797401000,
+     "kind": 2100,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ]
+     ],
+     "content": "Bring the projector",
+     "id": "821c6b94e846911f8214e1c6f7c649e06c9fa7ed2dbed8a259023b1e486f2566"
+    },
+    "copies": {
+     "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f": true,
+     "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766": true,
+     "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337": true
+    }
+   },
+   {
+    "name": "an assignment to b: b’s copy is a normal one, the others silent",
+    "rumor": {
+     "pubkey": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+     "created_at": 1797401060,
+     "kind": 2101,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "821c6b94e846911f8214e1c6f7c649e06c9fa7ed2dbed8a259023b1e486f2566"
+      ],
+      [
+       "action",
+       "assign"
+      ],
+      [
+       "to",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ]
+     ],
+     "content": "",
+     "id": "dc88fdabb88c645b1212beee5fd4db228998f904237f916515a1aba70a3e6d92"
+    },
+    "copies": {
+     "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f": true,
+     "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766": false,
+     "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337": true
+    }
+   },
+   {
+    "name": "b assigns to b: all silent (nobody else to tell)",
+    "rumor": {
+     "pubkey": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+     "created_at": 1797403000,
+     "kind": 2101,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "431d3da2e5a6889cd93066272468e9604b590dded6353d9b5eb8a958fa417fbc"
+      ],
+      [
+       "action",
+       "assign"
+      ],
+      [
+       "to",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ]
+     ],
+     "content": "",
+     "id": "bd5ea05818df7551d8bc854ec327401fdb5eca8f05457b5df691defec789c7d5"
+    },
+    "copies": {
+     "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f": true,
+     "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766": true,
+     "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337": true
+    }
+   },
+   {
+    "name": "a claim: all silent",
+    "rumor": {
+     "pubkey": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+     "created_at": 1797401120,
+     "kind": 2101,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "821c6b94e846911f8214e1c6f7c649e06c9fa7ed2dbed8a259023b1e486f2566"
+      ],
+      [
+       "action",
+       "claim"
+      ]
+     ],
+     "content": "",
+     "id": "3d13a3fde85127c7493c1c4fc6cebae9ee3f85cef0adaf6d795db1ddf1bce5cf"
+    },
+    "copies": {
+     "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f": true,
+     "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766": true,
+     "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337": true
+    }
+   },
+   {
+    "name": "an edit (1010): all silent",
+    "rumor": {
+     "pubkey": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+     "created_at": 1797404200,
+     "kind": 1010,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "cd98c7ba9f23d23044c896ccfb9c0b81684dec1edb7ad152a6d22ed03d654091"
+      ],
+      [
+       "imeta",
+       "url https://blossom.example/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1.jpg",
+       "m image/jpeg",
+       "size 48213",
+       "x a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+       "dim 1200x900",
+       "alt seeds.jpg"
+      ]
+     ],
+     "content": "Label the seed boxes by Friday",
+     "id": "9e46ff2c0f6642ce83fdd9f7fd329511d24cd9c832e95fb8c9053284c720fa05"
+    },
+    "copies": {
+     "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f": true,
+     "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766": true,
+     "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337": true
+    }
+   }
+  ]
+ }
+}

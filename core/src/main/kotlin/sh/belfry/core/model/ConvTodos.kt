@@ -39,6 +39,14 @@ data class ConvTodo(
     val doneBy: Map<String, Long> = emptyMap(),
     /** CH-118: how many it is for (a closed or private group's members), else null. */
     val everybodyOf: Int? = null,
+    /** CH-108: its description, of its newest version. */
+    val description: String? = null,
+    /** CH-106: each edit (a 1010) that changed something, oldest first. */
+    val edits: List<TodoVersionChange> = emptyList(),
+    /** Its files' `imeta` tags as they are, for a move (CH-109). */
+    val imeta: List<List<String>> = emptyList(),
+    val moved: Moved? = null,
+    val movedFrom: MovedFrom? = null,
 ) {
     /**
      * "On it" (the boards' orange ring) since when: open, someone has it, and that person's last claim / working / idle is
@@ -64,6 +72,9 @@ data class ConvTodo(
     private fun lastTakenAt(): Long = history.lastOrNull { (it.what == "assign" && it.to == assignee) || (it.what == "claim" && it.who == assignee) }?.at ?: 0
 }
 
+/** One edit: WHO changed what, WHEN: (what, words after the name) per field ([TodoShape.changes]' order). */
+data class TodoVersionChange(val who: String, val at: Long, val was: TodoVersion, val now: TodoVersion)
+
 /** The actions that change who has a to-do (CH-115). */
 val WHO_STEPS = setOf("assign", "unassign", "claim", "unclaim")
 
@@ -80,8 +91,10 @@ object ConvTodos {
     const val TODO = 2100
     const val ACTION = 2101
     const val COMMENT = 2103
-    val KINDS = setOf(TODO, ACTION, COMMENT)
-    val ACTIONS = setOf("claim", "unclaim", "working", "idle", "done", "undone", "assign", "unassign", "delete")
+    /** A new version of a to-do (CH-106), by anyone of the conversation. */
+    const val EDIT = 1010
+    val KINDS = setOf(TODO, ACTION, COMMENT, EDIT)
+    val ACTIONS = setOf("claim", "unclaim", "working", "idle", "done", "undone", "assign", "unassign", "delete", TodoMove.MOVED)
     private val HEX = Regex("^[0-9a-f]{64}$")
     private val DUE = Regex("^[1-9][0-9]{0,11}$")
 
@@ -106,8 +119,10 @@ object ConvTodos {
         val e = one(r, "e")
         if (e == null || !HEX.matches(e)) return "no single e"
         if (r.kind == COMMENT) return if (r.content.isNotBlank() || ConvTodoFiles.read(r.tags).isNotEmpty()) null else "an empty comment"
+        if (r.kind == EDIT) return if (r.content.isNotBlank() || ConvTodoFiles.read(r.tags).isNotEmpty()) null else "an edit without a title"
         val a = one(r, "action")
         if (a == null || a !in ACTIONS) return "an unknown action"
+        if (a == TodoMove.MOVED && TodoMove.to(r.tags) == null) return "moved without one valid moved-to"
         if (a == "assign" || a == "unassign") {
             val to = vals(r, "to")
             if (to.size != 1) return "assign / unassign without one to"
@@ -129,11 +144,25 @@ object ConvTodos {
                 if (r.id in todos) continue
                 val d = one(r, "due")?.takeIf { DUE.matches(it) }?.toLong()
                 val files = ConvTodoFiles.read(r.tags)
-                todos[r.id] = ConvTodo(r.id, ConvTodoFiles.title(r.content, files), r.pubkey, r.createdAt, due = d, media = files, pending = r.id in pending)
+                todos[r.id] = ConvTodo(r.id, ConvTodoFiles.title(r.content, files), r.pubkey, r.createdAt, due = d, media = files, pending = r.id in pending,
+                    description = OneShape.description(r.tags), imeta = imeta(r), movedFrom = TodoMove.from(r.tags))
                 continue
             }
             val id = one(r, "e")!!
             val t = todos[id] ?: continue
+            // CH-109: once moved, nothing dated after the move counts here (the same second still does)
+            if (t.moved != null && r.createdAt > t.moved.at) continue
+            if (r.kind == EDIT) {
+                val files = ConvTodoFiles.read(r.tags)
+                val now = t.copy(
+                    title = ConvTodoFiles.title(r.content, files), due = one(r, "due")?.takeIf { DUE.matches(it) }?.toLong(),
+                    description = OneShape.description(r.tags), media = files, imeta = imeta(r),
+                )
+                val was = version(t, t.id, t.author, t.at); val next = version(now, r.id, r.pubkey, r.createdAt)
+                val same = was.title == next.title && was.due == next.due && was.description == next.description && t.imeta == now.imeta
+                todos[id] = if (same) now else now.copy(edits = t.edits + TodoVersionChange(r.pubkey, r.createdAt, was, next))
+                continue
+            }
             if (r.kind == COMMENT) {
                 val files = ConvTodoFiles.read(r.tags)
                 todos[id] = t.copy(comments = t.comments + ConvComment(r.pubkey, ConvTodoFiles.text(r.content, files), r.createdAt, files, r.id, r.id in pending))
@@ -141,6 +170,10 @@ object ConvTodos {
             }
             val to = one(r, "to")
             val what = one(r, "action")!!
+            if (what == TodoMove.MOVED) {
+                if (t.moved == null) TodoMove.to(r.tags)?.let { (place, to2) -> todos[id] = t.copy(moved = Moved(r.pubkey, r.createdAt, place, to2)) }
+                continue
+            }
             val step = ConvTodoStep(r.pubkey, what, r.createdAt, to, r.id in sending)
             todos[id] = when (what) {
                 "claim" -> t.copy(assignee = r.pubkey)
@@ -151,10 +184,17 @@ object ConvTodos {
                 "undone" -> t.copy(done = false, doneAt = null)
                 "delete" -> if (r.pubkey == t.author) { todos.remove(id); continue } else t
                 else -> t // working / idle: only "on it"
-            }.let { it.copy(history = it.history + step) }
+            }.let { if (TodoMove.carried(r.tags)) it else it.copy(history = it.history + step) } // carried over by a move: counts, no line
         }
         return todos.values.toList()
     }
+
+    private fun imeta(r: Event): List<List<String>> = r.tags.filter { it.firstOrNull() == "imeta" && ConvTodoFiles.read(listOf(it)).isNotEmpty() }.take(ConvTodoFiles.MAX)
+
+    private fun version(t: ConvTodo, id: String, who: String, at: Long) = TodoVersion(id, who, at, t.title, t.description, t.due, t.media)
+
+    /** What moving T sends: its newest version. */
+    fun moveWhat(t: ConvTodo): TodoMove.What = TodoMove.What(t.id, t.title, t.due, t.description, t.imeta, t.assignee, t.done, t.movedFrom)
 
     /** The header's numbers: open, of them assigned, done. */
     fun state(todos: List<ConvTodo>): ConvTodoState {
@@ -445,9 +485,16 @@ object ConvTodoFeed {
     }
 
     /** Oldest first: "made this to-do", then its steps and comments as they came (a tie keeps that order). */
-    fun of(t: ConvTodo, me: String, name: (String) -> String): List<Item> {
+    /** PLACE: a channel's or group's name by its id (for "moved this here from #garden"); EDITED: an edit's words, one per field. */
+    fun of(
+        t: ConvTodo, me: String, name: (String) -> String, place: (String) -> String? = { null },
+        edited: (TodoVersionChange) -> List<Pair<String, String>> = { emptyList() },
+    ): List<Item> {
         val out = ArrayList<Item>()
-        out.add(Step(t.author, "made", "made this to-do", t.at, "made"))
+        val from = t.movedFrom
+        if (from != null) out.add(Step(t.author, "moved-here", TodoMove.here(from, from.place.takeIf { it.startsWith("h:") }?.drop(2)?.let(place), t.author == me), t.at, "made"))
+        else out.add(Step(t.author, "made", "made this to-do", t.at, "made"))
+        t.edits.forEachIndexed { i, e -> for ((what, words) in edited(e)) out.add(Step(e.who, what, words, e.at, "e$i-$what")) }
         t.history.forEachIndexed { i, s -> words(s, me, name)?.let { out.add(Step(s.who, s.what, it, s.at, "s$i")) } }
         t.comments.forEachIndexed { i, c -> out.add(Comment(c, c.id.ifEmpty { "c$i" })) }
         return out.withIndex().sortedWith(compareBy<IndexedValue<Item>> { it.value.at }.thenBy { it.index }).map { it.value }

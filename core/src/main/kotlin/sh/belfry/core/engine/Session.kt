@@ -865,12 +865,13 @@ class Session(
      * message, count, mark or notification can come of it); set for good once the read was whole.
      */
     private suspend fun rereadNotesOnce() {
-        // CH-103 asks once more (a new flag): conversation to-dos sent before this build were dropped and seen too
-        if (localOnly || store.get(sh.belfry.core.dm.DirectMessages.K_CONV_TODOS_REREAD) != null) return
+        // CH-103 asked once more (a new flag): conversation to-dos sent before that build were dropped and seen too; so were
+        // their edits (CH-106) until this one
+        if (localOnly || store.get(sh.belfry.core.dm.DirectMessages.K_TODO_EDITS_REREAD) != null) return
         val r = mainRelay ?: return
         val got = Paging.all { f -> r.queryKnown(listOf(f), 8_000) }(Filters.of(kinds = listOf(sh.belfry.core.enc.Enc.MSG, 1059), tags = mapOf("p" to listOf(me))))
         dm.rereadForTodos(got.events.filter { it.tag("h") == null })
-        if (got.complete) { store.set(sh.belfry.core.dm.DirectMessages.K_TODOS_REREAD, "1"); store.set(sh.belfry.core.dm.DirectMessages.K_CONV_TODOS_REREAD, "1") }
+        if (got.complete) { store.set(sh.belfry.core.dm.DirectMessages.K_TODOS_REREAD, "1"); store.set(sh.belfry.core.dm.DirectMessages.K_CONV_TODOS_REREAD, "1"); store.set(sh.belfry.core.dm.DirectMessages.K_TODO_EDITS_REREAD, "1") }
     }
 
     /** Starts (or retries, after a late AUTH) the sealed side; then the upkeep. Never throws. */
@@ -1566,6 +1567,7 @@ class Session(
     fun start() {
         if (started || stopped) return
         started = true
+        if (todoMoves.waiting.isNotEmpty()) launchSafely { todoMoves.finish() } // CH-109: a move this device was in the middle of
         if (!localOnly) launchSafely { _format3Here.value = encFormat.state().format == 3 } // the vault: off the main thread
         // SPEC 19.94: the groups relay's key from its NIP-11 document, now and whenever due (never blocks a screen)
         if (!localOnly) launchSafely { while (!stopped) { refreshRelayKey(); delay(RELAY_KEY_LOOK_MS) } }
@@ -2512,6 +2514,7 @@ class Session(
         if (!localOnly && item.kind != DmFiles.KIND) item.attachments.forEach { store.dropBlob(it.blobKey); sealedUploads.forget(it.blobKey); synchronized(uploaded) { uploaded.remove(it.blobKey) } }
         dm.onSent(item)
         if (!item.isReceipt) markDirty()
+        if (todoMoves.waiting.isNotEmpty()) launchBg { todoMoves.finish() }
     }
 
     private fun noteOutId(localId: String, id: String) {
@@ -3376,6 +3379,30 @@ class Session(
         guard()
         val (k, t, c) = sh.belfry.core.model.ConvTodos.comment(convPeople(conv), id, text.trim())
         dmCall { dm.sendConvTodo(conv, k, t, c) }
+    }
+
+    /** My personal to-dos as a move reads them ([ConvTodos.moveWhat]). */
+    fun personalForMove(): List<sh.belfry.core.model.ConvTodo> = dm.personalAsConv()
+
+    /** Moving a to-do to another place (CH-109). */
+    val todoMoves: TodoMoves by lazy {
+        TodoMoves(object : TodoMoves.Host {
+            override val me: String get() = this@Session.me
+            override val world: World get() = _world.value
+            override fun get(key: String): String? = store.get(key)
+            override fun set(key: String, value: String) = store.set(key, value)
+            override fun outboxItem(localId: String): OutboxItem? = store.getOutbox(localId)
+            override fun outAs(localId: String): String? = sentAs(localId)?.takeIf { id -> synchronized(logLock) { id in logIds } }
+            override suspend fun send(d: Draft): String = this@Session.send(d)
+            override suspend fun discard(localId: String) = this@Session.discard(localId)
+            override suspend fun tryAgain(localId: String) = this@Session.tryAgain(localId)
+            override suspend fun sendPersonal(kind: Int, tags: List<Tag>, content: String): String { guard(); return dmCall { dm.sendTodo(kind, tags, content) } }
+            override suspend fun sendConv(conv: String, kind: Int, tags: List<Tag>, content: String): String { guard(); return dmCall { dm.sendConvTodo(conv, kind, tags, content) } }
+            override fun convPeople(conv: String): List<String> = this@Session.convPeople(conv)
+            override fun convTodos(conv: String): List<sh.belfry.core.model.ConvTodo> = dms.value.convTodos[conv].orEmpty()
+            override fun personalTodos(): List<sh.belfry.core.model.ConvTodo> = dm.personalAsConv()
+            override suspend fun convTodosHere(conv: String): Boolean = dm.todosHere(conv)
+        })
     }
 
     /** When this phone last sent a DM or e-mail (ms): a "dm" push right after it is my own copy (SPEC 19.19). */

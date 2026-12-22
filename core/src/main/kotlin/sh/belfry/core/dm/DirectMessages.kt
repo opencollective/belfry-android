@@ -396,7 +396,13 @@ class DmSnapshot(
     val personalTodos: List<sh.belfry.core.model.PersonalTodo> = emptyList(),
     /** To-dos in people conversations (CH-103; encrypted.md §30b), by conversation (`n:…`), oldest first. Never messages. */
     val convTodos: Map<String, List<sh.belfry.core.model.ConvTodo>> = emptyMap(),
+    /** Those moved away from their conversation (CH-109): read-only, in no list or count. */
+    val movedTodos: Map<String, List<sh.belfry.core.model.ConvTodo>> = emptyMap(),
 ) {
+    /** To-do ID of CONV wherever it stands: living there, or moved away. */
+    fun convTodo(conv: String, id: String): sh.belfry.core.model.ConvTodo? =
+        convTodos[conv].orEmpty().firstOrNull { it.id == id } ?: movedTodos[conv].orEmpty().firstOrNull { it.id == id }
+
     /** Where my e-mail EMAIL_ID stands between "out" and the belfry's answer, at NOW_S (null: nothing to say). */
     fun mailState(emailId: String?, nowS: Long): sh.belfry.core.outbox.MailConfirm.State? {
         val o = emailId?.let { mailOut[it] } ?: return null
@@ -961,11 +967,13 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 }.toString())
                 if (writes.isNotEmpty()) store.setAll(writes)
             }
+            val todosNow = convTodosNow()
             DmSnapshot(items.values.toList(), HashMap(reports), readState, host.me, host.now(), reacts.values.toList(), locked.size,
                 openingCount = kept3State.values.count { it == K3_OPENING }, unreadableCount = kept3State.values.count { it == K3_UNREADABLE },
                 mailOut = HashMap(mailOut), opened = opened.mapValues { HashMap(it.value) }, outside = outsideView,
                 personalTodos = sh.belfry.core.model.PersonalTodos.of(todoRumors.values, host.me),
-                convTodos = convTodosNow())
+                convTodos = todosNow.mapValues { (_, l) -> l.filter { it.moved == null } }.filterValues { it.isNotEmpty() },
+                movedTodos = todosNow.mapValues { (_, l) -> l.filter { it.moved != null } }.filterValues { it.isNotEmpty() })
                 // set under the lock: a snapshot made earlier never lands after a newer one
                 .also { _snapshot.value = it }
         }
@@ -1440,6 +1448,11 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         }
         publish()
         return rumor.id
+    }
+
+    /** My personal to-dos in a conversation's shape (their newest version, what they carry): what a move reads (CH-109). */
+    fun personalAsConv(): List<sh.belfry.core.model.ConvTodo> = synchronized(lock) {
+        sh.belfry.core.model.ConvTodos.of(todoRumors.values.filter { sh.belfry.core.model.PersonalTodos.keeps(it, host.me) }, listOf(host.me))
     }
 
     /** Whether to-dos can be written in CONV here (CH-103: a people conversation on format 3; the demo too). */
@@ -2590,6 +2603,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         const val K_TODOS_REREAD = "dm-personal-todos-reread"
         /** CH-103: the once re-read again, now also for conversation to-dos (format 3 only). */
         const val K_CONV_TODOS_REREAD = "dm-conv-todos-reread"
+        /** CH-106 / CH-109: the edits (1010) builds before this one dropped. */
+        const val K_TODO_EDITS_REREAD = "dm-todo-edits-reread"
         const val TODOS_NEED_ENC = "To-dos need an encrypted conversation."
         const val K_REFUSED = "dm-refused"
         const val K_KEPT3 = "dm-enc3-kept"

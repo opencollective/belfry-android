@@ -444,6 +444,10 @@ data class Task(
     val doneBy: Map<String, Long> = emptyMap(),
     /** Who gave it to its person or to everybody (null: taken by a claim, or nobody's). */
     val assignedBy: String? = null,
+    /** CH-109: moved away from here: read-only, in no list or count ([World.movedTasks]). */
+    val moved: Moved? = null,
+    /** CH-109: it came here from another place. */
+    val movedFrom: MovedFrom? = null,
 ) {
     /** CH-118: whose list it is in, among PEOPLE (the place's): everybody's = those with no mark; else its open assignee. */
     fun openFor(people: Collection<String>): List<String> = when {

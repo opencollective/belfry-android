@@ -125,7 +125,11 @@ fun World.todoVersions(groupId: String, taskId: String): List<TodoVersion> {
     }
 }
 
-internal fun World.todoEdits(groupId: String, taskId: String): List<Event> = TodoShape.edits(editEvents(), setOf(taskId), groupId, deleted)[taskId].orEmpty()
+/** Not the ones dated after the to-do was moved away (CH-109). */
+internal fun World.todoEdits(groupId: String, taskId: String): List<Event> {
+    val until = taskOrMoved(groupId, taskId)?.moved?.at ?: Long.MAX_VALUE
+    return TodoShape.edits(editEvents(), setOf(taskId), groupId, deleted)[taskId].orEmpty().filter { it.createdAt <= until }
+}
 
 /** The event that says what the to-do is now: its newest version, else its 2100 (what [Actions.editTask] starts from). */
 fun World.taskCurrent(groupId: String, taskId: String): Event? = todoEdits(groupId, taskId).lastOrNull() ?: taskEvent(groupId, taskId)
@@ -146,16 +150,18 @@ fun World.todoSourceAuthor(groupId: String, t: Task): String? = t.source?.let { 
  * comments. Heartbeats (working / idle) make no line.
  */
 fun World.todoLines(groupId: String, taskId: String, now: Long): List<TodoLine> {
-    val t = tasks(groupId).firstOrNull { it.id == taskId } ?: return emptyList()
+    val t = taskOrMoved(groupId, taskId) ?: return emptyList()
     val zone = ctx.zone
     fun name(pk: String) = displayName(pk)
     val out = ArrayList<TodoLine>()
     val from = todoSourceAuthor(groupId, t)
-    out.add(TodoLine(t.id, t.author, t.at, if (from != null) "made this to-do from ${if (from == t.author) "their own" else name(from) + "'s"} message" else "made this to-do", what = "created"))
+    val came = t.movedFrom
+    if (came != null) out.add(TodoLine(t.id, t.author, t.at, TodoMove.here(came, movePlaceName(came.place.takeIf { it.startsWith("h:") }?.drop(2)), t.author == me), what = "moved-here"))
+    else out.add(TodoLine(t.id, t.author, t.at, if (from != null) "made this to-do from ${if (from == t.author) "their own" else name(from) + "'s"} message" else "made this to-do", what = "created"))
     // CH-118: while it is everybody's, a done / undone is that person's own
     var all = false
     for (e in taskEventsOf(groupId)) {
-        if (e.t("e") != taskId) continue
+        if (e.t("e") != taskId || t.moved.let { it != null && e.createdAt > it.at }) continue
         if (e.kind == 2103) {
             // CH-101: its files from `imeta` (their URLs left out of the words); an older comment has none and is drawn as before
             val media = Imeta.media(e.tags)
@@ -178,6 +184,7 @@ fun World.todoLines(groupId: String, taskId: String, now: Long): List<TodoLine> 
             "undone" -> if (all) TodoEverybody.TOOK_BACK else "reopened it"
             else -> null
         } ?: continue
+        if (TodoMove.carried(e.tags)) continue
         out.add(TodoLine(e.id, e.pubkey, e.createdAt, words, what = a))
     }
     // CH-106: each edit, by whoever made it, one line per field it changed

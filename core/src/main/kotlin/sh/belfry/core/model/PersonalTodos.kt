@@ -27,7 +27,7 @@ object PersonalTodos {
     const val TODO = 2100
     const val ACTION = 2101
     const val COMMENT = 2103
-    val KINDS = setOf(TODO, ACTION, COMMENT)
+    val KINDS = setOf(TODO, ACTION, COMMENT, ConvTodos.EDIT)
 
     /** Where a channel's name goes (To-dos, the place picker). */
     const val JUST_ME = "Just me"
@@ -66,12 +66,17 @@ object PersonalTodos {
             if (r.kind == TODO) continue
             val target = r.tag("e") ?: continue
             val t = todos[target] ?: continue
+            if (r.kind == ConvTodos.EDIT) { if (r.content.isNotBlank()) todos[target] = t.copy(title = TodoFiles.read(r.content, r.tags).first); continue }
             if (r.kind == COMMENT) { todos[target] = t.copy(comments = t.comments + PersonalComment(r.id, r.content, r.createdAt)); continue }
             todos[target] = when (r.tag("action")) {
                 "claim" -> t.copy(assignee = me)
+                // a to-do of mine moved here says who had it (CH-109); only I read it
+                "assign" -> if (r.tag("to") == me) t.copy(assignee = me) else t
                 "unclaim" -> t.copy(assignee = null)
                 "done" -> t.copy(done = true, doneAt = r.createdAt)
                 "undone" -> t.copy(done = false, doneAt = null)
+                // moved to another place: it lives there now (CH-109)
+                TodoMove.MOVED -> { if (TodoMove.to(r.tags) != null) gone.add(target); t }
                 "delete" -> { gone.add(target); t }
                 else -> t
             }

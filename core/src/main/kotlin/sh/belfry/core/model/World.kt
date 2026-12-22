@@ -1529,7 +1529,13 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
     }
     private val tasksCache: ConcurrentHashMap<String, List<Task>> = seeded(prev, drop = delta?.tasks == true) { it.tasksCache }
 
-    fun tasks(groupId: String): List<Task> = tasksCache.getOrPut(groupId) { readTasks(groupId) }
+    private val movedCache: ConcurrentHashMap<String, List<Task>> = seeded(prev, drop = delta?.tasks == true) { it.movedCache }
+
+    /** The to-dos that live here (CH-109: one moved away is in [movedTasks]). */
+    fun tasks(groupId: String): List<Task> = tasksCache.getOrPut(groupId) { readTasks(groupId).filter { it.moved == null } }
+
+    /** The to-dos moved away from here (CH-109): read-only, in no list or count; their screen and their lines still read them. */
+    fun movedTasks(groupId: String): List<Task> = movedCache.getOrPut(groupId) { readTasks(groupId).filter { it.moved != null } }
 
     /** A channel's to-do events (2100-2103), by time (TodoShape reads a to-do's conversation from them). */
     internal fun taskEventsOf(groupId: String): List<Event> = taskEvents[listIdFor(groupId)] ?: emptyList()
@@ -1556,7 +1562,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         class T(val id: String, var title: String, val author: String, val pending: Boolean, val source: String?) {
             var assignee: String? = null; var done = false; val comments = ArrayList<TaskComment>(); val history = ArrayList<TaskStep>()
             var lastBeat = 0L; var beat: Long? = null; var due: Long? = null; var doneAt: Long? = null; var description: String? = null
-            var media: List<Media> = emptyList()
+            var media: List<Media> = emptyList(); var moved: Moved? = null; var movedFrom: MovedFrom? = null
             /** CH-118: given to everybody of the place; each person's own done (when), the marks; who gave it last. */
             var everybody = false; val marks = LinkedHashMap<String, Long>(); var assignedBy: String? = null
             fun endEverybody() { everybody = false; marks.clear(); done = false; doneAt = null }
@@ -1569,11 +1575,18 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
             if (e.kind == 2100) {
                 // CH-111: the files from its imeta, their addresses out of the title (TodoFiles.read)
                 val (title, files) = TodoFiles.read(e.content, e.tags)
-                if (title.isNotEmpty()) tasks[e.id] = T(e.id, title, e.pubkey, isPending(e.id), e.t("q")).also { it.history.add(TaskStep(e.createdAt, e.pubkey, "created", e.id, e.kind)); it.due = OneShape.due(e.tags); it.description = OneShape.description(e.tags); it.media = files }
+                if (title.isNotEmpty()) tasks[e.id] = T(e.id, title, e.pubkey, isPending(e.id), e.t("q")).also { it.history.add(TaskStep(e.createdAt, e.pubkey, "created", e.id, e.kind)); it.due = OneShape.due(e.tags); it.description = OneShape.description(e.tags); it.media = files; it.movedFrom = TodoMove.from(e.tags) }
             } else if (e.kind != 2102) {
                 val t = tasks[e.t("e") ?: ""] ?: continue
+                // CH-109: once moved, nothing dated after the move counts here (the same second still does)
+                if (t.moved.let { it != null && e.createdAt > it.at }) continue
+                if (e.kind == 2101 && e.t("action") == TodoMove.MOVED) {
+                    if (t.moved == null) TodoMove.to(e.tags)?.let { (place, id) -> t.moved = Moved(e.pubkey, e.createdAt, place, id) }
+                    continue
+                }
                 if (e.kind == 2103) t.comments.add(TaskComment(e.pubkey, e.content.sliceUnits(2000), e.createdAt))
-                e.t("action")?.let { a -> if (a in setOf("claim", "working", "idle", "done", "undone", "assign", "unassign")) t.history.add(TaskStep(e.createdAt, e.pubkey, a, e.id, e.kind, e.t("p")?.takeIf { sh.belfry.core.crypto.Hex.isKey(it) && (a == "assign" || a == "unassign") }, e.t("each") == "1")) }
+                // what the mover carried over (["moved","1"]) counts below, and makes no line
+                e.t("action")?.let { a -> if (!TodoMove.carried(e.tags) && a in setOf("claim", "working", "idle", "done", "undone", "assign", "unassign")) t.history.add(TaskStep(e.createdAt, e.pubkey, a, e.id, e.kind, e.t("p")?.takeIf { sh.belfry.core.crypto.Hex.isKey(it) && (a == "assign" || a == "unassign") }, e.t("each") == "1")) }
                 // CH-118 (vectors/todo-everybody.json): `assign` with ["each","1"] and no p = everybody's; each person's own
                 // done / undone counts for them only; a p-assign, a claim or an each-unassign ends it (the marks go, it is open)
                 val each = e.t("each") == "1"
@@ -1606,7 +1619,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         // CH-106: the newest kind 1010 edit, by anyone who may do it, replaces the title, the files, the due date and the
         // description (one without a due clears it)
         for ((id, versions) in TodoShape.edits(ofKind(EDIT_KIND), tasks.keys, groupId, deleted)) tasks[id]?.let {
-            val x = versions.last()
+            val x = versions.lastOrNull { v -> it.moved.let { m -> m == null || v.createdAt <= m.at } } ?: return@let
             val (title, files) = TodoFiles.read(x.content, x.tags)
             it.title = title; it.media = files; it.due = OneShape.due(x.tags); it.description = OneShape.description(x.tags)
         }
@@ -1615,7 +1628,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
                 it.id, it.title, it.author, it.assignee, it.done, it.pending, it.comments, it.source, it.history, it.beat,
                 it.beat?.let { b -> it.assignee?.let { a -> it.stretch[a] } ?: b }, it.history.firstOrNull()?.at ?: 0,
                 due = it.due, doneAt = if (it.done) it.doneAt else null, description = it.description, media = it.media,
-                everybody = it.everybody, doneBy = LinkedHashMap(it.marks), assignedBy = it.assignedBy,
+                everybody = it.everybody, doneBy = LinkedHashMap(it.marks), assignedBy = it.assignedBy, moved = it.moved, movedFrom = it.movedFrom,
             )
         }
     }

@@ -137,6 +137,12 @@ data class Community(
     fun messageLink(groupId: String, id: String, eventLink: String? = null): String =
         if (eventLink != null) chatUrl + "#/events/" + encodeURIComponent(eventLink) + "/m/" + id else channelLink(groupId) + "/m/" + id
 
+    /** A channel's to-do's address (SPEC 19.44): `#/c/<group>/todo/<id>`. */
+    fun todoLink(groupId: String, id: String): String = channelLink(groupId) + "/todo/" + encodeURIComponent(id)
+
+    /** A conversation's to-do's address, as the web copies it: only its people can open it. */
+    fun convTodoLink(conv: String, id: String): String = chatUrl + "#/dm/" + encodeURIComponent(conv) + "/todos/" + encodeURIComponent(id)
+
     /** My address here for a username. */
     fun address(username: String): String = "$username@$shownDomain"
 

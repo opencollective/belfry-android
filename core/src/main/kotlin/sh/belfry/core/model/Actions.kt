@@ -307,6 +307,12 @@ object Actions {
         return Draft(Target.GROUPS, 2103, t, listOf(listOf("e", taskId)) + taskTags(groupId) + Mentions.tags(t) + refTags(t))
     }
 
+    /** CH-109: the to-do in its new place GROUP_ID, then what it carries over, and the old place's `moved` ([TodoMove]). */
+    fun movedTask(groupId: String, p: TodoMove.Parts): Draft = Draft(Target.GROUPS, 2100, p.title, taskTags(groupId) + p.tags)
+    fun movedStep(groupId: String, taskId: String, s: TodoMove.Step): Draft =
+        Draft(Target.GROUPS, 2101, tags = listOf(listOf("e", taskId), listOf("action", s.action)) + (s.who?.let { listOf(listOf("p", it)) } ?: emptyList()) + listOf(TodoMove.CARRIED) + taskTags(groupId))
+    fun movedAway(groupId: String, tags: List<Tag>): Draft = Draft(Target.GROUPS, 2101, tags = tags + taskTags(groupId))
+
     // ---- events (NIP-52) ----
 
     /** A video call link anyone can open straight away: Jitsi Meet. */
