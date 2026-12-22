@@ -304,7 +304,8 @@ internal fun InboxActionsSheet(
 ) {
     val world = LocalWorld.current
     val session = LocalSession.current
-    val canSend = world.runs(groupId)
+    val reachable = world.mailReachable(groupId)
+    val canSend = world.runs(groupId) && reachable
     val mineNow = state.assignee == world.me
     val closed = state.status == CardStatus.CLOSED
     var picking by remember { mutableStateOf(false) }
@@ -320,7 +321,7 @@ internal fun InboxActionsSheet(
                     onClick = if (canSend) onReply else null,
                     modifier = Modifier.testTag("inbox-reply"),
                     icon = BelfryIcons.Reply,
-                    sub = if (canSend) "Goes out as ${world.mailAddress(groupId)}" else REPLY_NOT_ALLOWED,
+                    sub = if (canSend) "Goes out as ${world.mailAddress(groupId)}" else if (!reachable) REPLY_OFF else REPLY_NOT_ALLOWED,
                     enabled = canSend,
                 )
                 // CH-92: assigned like a to-do (Assign to me / Assign to…, Take it over / Reassign…, Unassign)

@@ -348,6 +348,8 @@ private fun NoticeBar(
 }
 
 /** Who answers a shared inbox by e-mail: the channel's admins (the bridge checks it again). */
+/** CH-128: turned off in Settings: nothing goes out from an address that takes no answer. */
+internal const val REPLY_OFF = "This channel is not reachable by e-mail. A steward can turn it on in Settings."
 internal const val REPLY_NOT_ALLOWED = "Only this channel's admins can answer by e-mail as the channel."
 
 /** "E-mail to <first>": To, From, Subject, the text, Send (then 8 seconds to undo). */

@@ -26,6 +26,7 @@ class ReachableByMailTest : DemoShots() {
         assertTrue("nothing else about e-mail", !shown("settings-address") && !shown("settings-forward"))
         compose.onNodeWithTag("settings-save").performScrollTo().performClick()
         compose.waitUntil(10_000) { settle(); session.mailAlias.infos.value[Demo.GARDEN]?.on == false }
+        compose.waitUntil(5_000) { settle(); !world.mailReachable(Demo.GARDEN) }
         assertEquals("what is under it is kept", true, session.mailAlias.infos.value[Demo.GARDEN]?.address?.contains("@"))
     }
 }

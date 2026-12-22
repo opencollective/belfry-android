@@ -1161,6 +1161,8 @@ class Session(
     private val kinds = java.util.concurrent.ConcurrentHashMap<String, String>()
     /** Each channel's e-mail address as the belfry answered it (`POST /mail-alias`, SPEC 19.60); kept in the store. */
     private val mailAddresses = java.util.concurrent.ConcurrentHashMap<String, String>()
+    /** CH-128: those the belfry says are not reachable by e-mail; kept in the store. */
+    private val mailOff: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private val askedWhois: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     /** An old belfry without `/whois` (404): join and label events decide. */
     @Volatile private var noWhois = false
@@ -1183,6 +1185,7 @@ class Session(
         groupsRelayKey = if (localOnly) Demo.relayKey else relayKeys.known(community.groupsRelay)
         groupsAbsent = parseJsonOrNull(store.get(K_ABSENT) ?: "").obj()?.mapNotNull { (k, v) -> v.long()?.let { k to it } }?.toMap() ?: emptyMap()
         parseJsonOrNull(store.get(K_MAIL_ADDRESSES) ?: "").obj()?.forEach { (k, v) -> v.str()?.let { mailAddresses[k] = it } }
+        parseJsonOrNull(store.get(K_MAIL_OFF) ?: "").arr()?.forEach { v -> v.str()?.let { mailOff.add(it) } }
         appGroups = sh.belfry.core.model.AppGroups.fromJson(store.get(sh.belfry.core.model.AppGroups.KEY))
         lastCreatedAt = maxOf(
             all.filter { it.pubkey == me }.maxOfOrNull { it.createdAt } ?: 0,
@@ -1222,7 +1225,7 @@ class Session(
         communityAdmins = community.admins.toSet() + extraAdmins, groupsKey = community.groupsKey ?: groupsKey, bridgeKey = bridge, zone = zone,
         groupsRelay = community.groupsRelay, agents = community.agents, agentNames = community.agentNames, kinds = HashMap(kinds),
         groupsAbsent = groupsAbsent, placeNames = placeNames, belfryKey = community.belfryPubkey,
-        mailAddresses = HashMap(mailAddresses), groupsRelayKey = groupsRelayKey,
+        mailAddresses = HashMap(mailAddresses), mailOff = HashSet(mailOff), groupsRelayKey = groupsRelayKey,
         ownDomains = community.ownDomains, shownDomain = community.shownDomain, appGroups = appGroups,
     )
 
@@ -1282,6 +1285,12 @@ class Session(
 
 
     /** The belfry said channel CHANNEL's address is ADDRESS (null: it can't say; the app works it out). */
+    internal fun setMailOff(channel: String, off: Boolean) {
+        if (!(if (off) mailOff.add(channel) else mailOff.remove(channel))) return
+        store.set(K_MAIL_OFF, kotlinx.serialization.json.JsonArray(mailOff.map { kotlinx.serialization.json.JsonPrimitive(it) }).toString())
+        markDirty()
+    }
+
     internal fun setMailAddress(channel: String, address: String?) {
         val was = if (address == null) mailAddresses.remove(channel) else mailAddresses.put(channel, address)
         if (was == address) return
@@ -4307,6 +4316,7 @@ class Session(
         const val K_ADMINS = "extra-admins"
         const val K_ABSENT = "groups-absent"
         const val K_MAIL_ADDRESSES = "mail-addresses"
+        const val K_MAIL_OFF = "mail-off"
         const val K_NOTIF_SETTINGS = "notif-settings"
         const val K_FOLLOWS = "follows"
         const val ARCHIVED_TEXT = "This group is archived or deleted: nothing can be posted in it."

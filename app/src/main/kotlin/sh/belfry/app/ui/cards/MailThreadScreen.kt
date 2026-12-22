@@ -141,7 +141,7 @@ fun MailThreadScreen(groupId: String, t: InboxThread, onClose: (() -> Unit)? = n
     val g = world.group(groupId)
     val admin = world.runs(g)
     val locked = world.isLocked(groupId)
-    val canMail = admin && world.isInbox(g) && t.lastIn != null && !locked
+    val canMail = admin && world.isInbox(g) && t.lastIn != null && !locked && world.mailReachable(groupId)
     // the lead's ruling 5: mid while it needs someone (open), tiny once answered or closed
     var level by remember(t.id) { mutableStateOf(startLevel ?: if (t.state.status == CardStatus.OPEN) MailLevel.MID else MailLevel.TINY) }
     var full by remember { mutableStateOf<MailItem?>(null) }
@@ -184,6 +184,7 @@ fun MailThreadScreen(groupId: String, t: InboxThread, onClose: (() -> Unit)? = n
             }
         }
         if (locked) return@Column
+        if (admin && world.isInbox(g) && !world.mailReachable(groupId)) Text(REPLY_OFF, fontSize = 13.sp, lineHeight = 18.sp, color = c.muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("mail-off"))
         var plusOpen by remember(t.id) { mutableStateOf(false) }
         var recording by remember(t.id) { mutableStateOf(false) }
         sh.belfry.app.ui.chat.RecordingBar(groupId, root = t.root?.ev)

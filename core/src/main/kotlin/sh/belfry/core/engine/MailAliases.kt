@@ -35,6 +35,7 @@ class MailAliasService internal constructor(private val s: Session) {
         _infos.value = _infos.value + (info.channel to info)
         s.store.set(K_INFOS, kotlinx.serialization.json.JsonObject(_infos.value.mapValues { it.value.toJson() }).toString())
         s.setMailAddress(info.channel, info.address)
+        s.setMailOff(info.channel, info.on == false)
     }
 
     private suspend fun <T> api(write: Boolean, block: suspend (MailAliasApi) -> T): T = s.apiCall(write) { block(MailAliasApi(it, s.signer)) }

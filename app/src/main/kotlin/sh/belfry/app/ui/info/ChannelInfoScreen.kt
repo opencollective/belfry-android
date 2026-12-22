@@ -256,7 +256,7 @@ fun AboutBody(g: Group, compact: Boolean = false, onMembers: () -> Unit = {}, on
     var copied by remember { mutableStateOf(false) }
     // pulled down (compact): no address line (SPEC 19.60: it lives in Settings → E-mail)
     // CH-128: nor where it can't be reached by e-mail
-    if (!compact && session.mailAlias.infos.collectAsState().value[g.id]?.on != false) Text(
+    if (!compact && world.mailReachable(g.id)) Text(
         buildAnnotatedString {
             append(if (world.isInbox(g)) "✉️ Anyone can e-mail " else "✉️ Members can e-mail ")
             withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(address) }

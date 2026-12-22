@@ -1298,6 +1298,9 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
      */
     fun mailAddress(groupId: String): String = ctx.mailAddresses[groupId] ?: "${mailLocal(groupId)}@${ctx.domain}"
 
+    /** CH-128: it takes and answers e-mail; false only when the belfry said it is turned off. */
+    fun mailReachable(groupId: String): Boolean = groupId !in ctx.mailOff
+
     /**
      * The left part of a channel's e-mail address (SPEC 19.33, web model.ts mailLocal, server
      * mail.channel_by_slug): its plain alias (`hello` for `hello-79f0`, from its own raw name) when
