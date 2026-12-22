@@ -865,6 +865,12 @@ class SealedEngine(
         ports.loadNote(NOTE_OWED).orEmpty().split(' ').mapNotNull { it.split(':').takeIf { p -> p.size == 2 && hexOk(p[0]) && hexOk(p[1]) }?.let { p -> p[0] to p[1] } }
     private fun owed(list: List<Pair<String, String>>) = ports.saveNote(NOTE_OWED, list.joinToString(" ") { "${it.first}:${it.second}" })
 
+    /**
+     * The belfry turned out format 3 (encrypted.md §12): version 1's KEY events still waiting here are dropped (the owed
+     * 8563s); a person's message is never touched (it is in the outbox: held again or sent as queued). The lead, 2026-12-22.
+     */
+    suspend fun dropWaitingKeyWrites() = locked { if (owed().isNotEmpty()) { owed(emptyList()); trace("format 3: owed confirms dropped") } }
+
     /** The 8563s still to send (confined). One that no longer means anything (the device left, this one can't vouch) is forgotten. */
     private suspend fun sendOwedConfirms() {
         val todo = owed()

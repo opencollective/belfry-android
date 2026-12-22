@@ -71,9 +71,9 @@ class SealedSessionTest {
     )
 
     /** FORMAT: the `encrypted` of a belfry.json this device read before; null = never read here (missing or failing). */
-    private fun session(account: LocalSigner, device: LocalSigner, format: String? = sh.belfry.core.enc.EncFormatState.DOC_NONE): Session {
+    private fun session(account: LocalSigner, device: LocalSigner, format: String? = sh.belfry.core.enc.EncFormatState.DOC_NONE, thisRun: Boolean = true): Session {
         live.add(device.pubkey)
-        val s = Session(community, MemoryStore(), account, http, scope, false, { System.currentTimeMillis() / 1000 + skew }, null, ZoneOffset.UTC).let { if (format != null) it.formatKnownForTests(format) else it }
+        val s = Session(community, MemoryStore(), account, http, scope, false, { System.currentTimeMillis() / 1000 + skew }, null, ZoneOffset.UTC).let { if (format != null) it.formatKnownForTests(format, thisRun) else it }
         s.keyVault = MemoryVault()
         s.deviceKeyOverride = device
         s.sealedPollMs = 300
@@ -207,5 +207,31 @@ class SealedSessionTest {
         a.formatReadForTests(sh.belfry.core.enc.EncFormatState.DOC_NONE)
         until("the phone makes the first roster after the read") { a.sealed?.mine == SealedEngine.Mine.IN_HEAD }
         assertTrue(v1By(phone).any { it.kind == Roster.KIND }, "its roster left")
+    }
+
+    /** A 1 kept from an earlier run is not enough (the belfry may have switched since): version 1 waits for this run's read. */
+    @Test fun aKeptOneNeedsAReadThisRun() = runBlocking<Unit> {
+        val a = session(alice, phone, format = sh.belfry.core.enc.EncFormatState.DOC_1, thisRun = false)
+        until("connected") { m.authedAs != null }
+        delay(3_000)
+        assertEquals(emptyList<Int>(), v1By(phone).map { it.kind }, "a kept 1, not read this run: no version-1 event")
+        a.formatReadForTests(sh.belfry.core.enc.EncFormatState.DOC_1)
+        until("this run's read said 1: the first roster") { a.sealed?.mine == SealedEngine.Mine.IN_HEAD }
+    }
+
+    /** The format turns out 3: waiting KEY events go, a person's message never (sent as queued, or held for format 3). */
+    @Test fun aMessageQueuedTheOldWaySurvivesFormatThree() = runBlocking<Unit> {
+        val a = session(alice, phone)
+        until("the phone makes the first roster") { a.sealed?.mine == SealedEngine.Mine.IN_HEAD }
+        val bob = LocalSigner.random()
+        val rid = a.sendDm("n:${bob.pubkey}", "Still here")
+        a.formatReadForTests(sh.belfry.core.enc.EncFormatState.DOC_3)
+        until("the message left or waits, never dropped", 15_000, seen = { a.dms.value.items.firstOrNull { it.rid == rid }.toString() }) {
+            val item = a.dms.value.items.firstOrNull { it.rid == rid }
+            item != null && item.failed == null && (m.published.any { it.kind == 1059 } || item.heldSince != null)
+        }
+        val before = v1By(phone).size
+        delay(2_000)
+        assertEquals(before, v1By(phone).size, "no version-1 key event after the 3")
     }
 }
