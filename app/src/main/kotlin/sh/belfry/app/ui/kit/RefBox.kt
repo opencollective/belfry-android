@@ -125,7 +125,7 @@ fun RefBox(target: RefTarget, modifier: Modifier = Modifier) {
                         Title(t.title)
                         val who = when {
                             t.done -> "Done"
-                            t.everybody -> sh.belfry.core.model.TodoEverybody.line(t.doneBy.keys, world.me)
+                            t.everybody -> sh.belfry.core.model.TodoEverybody.line(t.doneBy.keys)
                             t.assignee == null -> "Nobody on it yet"
                             t.assignee == world.me -> "You're on it"
                             else -> world.displayName(t.assignee!!) + " is on it"

@@ -716,7 +716,7 @@ private fun TodoBar(groupId: String, t: Task, lines: List<TodoLine>, now: Long, 
         work = { session.send(Actions.taskAction(groupId, t.id, "delete")); nav.back() },
     ))
     val g = world.group(groupId)
-    val whoLine = if (t.everybody) sh.belfry.core.model.TodoEverybody.line(t.doneBy.keys, world.me, sh.belfry.core.model.TodoEverybody.total(g))
+    val whoLine = if (t.everybody) sh.belfry.core.model.TodoEverybody.line(t.doneBy.keys, sh.belfry.core.model.TodoEverybody.total(g))
         else TodoWho.whoLine(who, world.me, working, t.done) { world.displayName(it) }
     sh.belfry.app.ui.people.TodoTopBar(
         t.title, TodoWho.barLine(whoLine, g?.let { if (it.isPod) it.name else "#" + it.name }),

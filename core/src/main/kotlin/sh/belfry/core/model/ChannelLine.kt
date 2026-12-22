@@ -122,7 +122,7 @@ fun World.todoChip(t: Task): String = when {
 
 /** Who is on a to-do, as the pull-down says it; with NOW, also whether they are working on it right now and for how long. */
 fun World.todoWho(t: Task, now: Long = 0): String {
-    if (t.everybody) return TodoEverybody.line(t.doneBy.keys, me)
+    if (t.everybody) return TodoEverybody.line(t.doneBy.keys)
     val a = t.assignee ?: return "Nobody on it yet"
     val busy = now > 0 && t.isWorking(now)
     val time = if (busy) " · " + Task.stretch(now - (t.since ?: now)) else ""

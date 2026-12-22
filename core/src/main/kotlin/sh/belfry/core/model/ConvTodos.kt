@@ -356,7 +356,7 @@ object ConvTodoText {
 
     /** A row's second line: who · state ("Lina · on it since 10:12", "You · up next", "Nobody yet", "Lina · done 9:30"). */
     fun line(t: ConvTodo, me: String, agent: Boolean, name: (String) -> String, time: (Long) -> String): String {
-        if (t.everybody) return TodoEverybody.line(t.doneBy, me, t.everybodyOf)
+        if (t.everybody) return TodoEverybody.line(t.doneBy, t.everybodyOf)
         val who = t.assignee?.let { if (it == me) "You" else name(it) }
         return when (ring(t)) {
             ConvTodoRing.DONE -> {

@@ -16,12 +16,11 @@ object TodoEverybody {
     /**
      * Under the title and in a row. In a closed or private group, of its members (TOTAL, its 39002): "Everybody · 2 of 4 done";
      * in an open channel (anyone of the belfry may read it, a total would mislead; the lead 2026-12-21): "Everybody · Open",
-     * "Everybody · 2 done", "Everybody · Done by you" (iOS whoLine).
+     * "Everybody · 2 done", mine counted too (the lead 2026-12-22: the tick already says I did it).
      */
-    fun line(doneBy: Set<String>, me: String, total: Int? = null): String =
+    fun line(doneBy: Set<String>, total: Int? = null): String =
         "$EVERYBODY · " + when {
             total != null -> "${doneBy.size} of $total done"
-            me in doneBy -> "Done by you"
             doneBy.isEmpty() -> "Open"
             else -> "${doneBy.size} done"
         }

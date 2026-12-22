@@ -97,6 +97,6 @@ class TodoEverybodyColumnTest {
         assertEquals(emptyList<ConvTodo>(), ConvTodoText.only(listOf(mine), b), "not in Ben's any more")
         assertEquals(emptyList<ConvTodo>(), ConvTodoText.only(listOf(mine), ConvTodoText.NOBODY_KEY), "never Nobody's")
         assertEquals("Everybody · 1 done", ConvTodoText.line(mine, a, false, { it }) { "" })
-        assertEquals("Everybody · Done by you", ConvTodoText.line(bens, b, false, { it }) { "" })
+        assertEquals("Everybody · 1 done", ConvTodoText.line(bens, b, false, { it }) { "" }, "Ben too: the tick says he did it")
     }
 }
