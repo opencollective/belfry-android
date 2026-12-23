@@ -57,4 +57,7 @@ class Answers22ListsShotsTest : DemoShots() {
         settle()
         demoShot("answers-appgroup") { sh.belfry.app.ui.cards.ChannelBars(id) }
     }
+
+    /** Where the message box would be in an application's group: this app only reads there for now. */
+    @Test fun applicationGroupFoot() = demoShot("apply-answer-on-web") { sh.belfry.app.ui.cards.AnswerOnWebBar("pod-apply-abcd1234") }
 }
