@@ -48,14 +48,20 @@ class TodoMoveTest : DemoShots() {
         compose.waitUntil(10_000) { settle(); !shown("todo-steps") }
     }
 
-    /** Everybody's: one button, Done, for my own part; then none, and ⋯ opens it again. */
-    @Test fun everybodysHasOneButton() {
+    /** Everybody's (CH-132): always two buttons, for my own part only: Start, Pause or Resume beside Done; then none, and ⋯ opens it again. */
+    @Test fun everybodysHasMyOwnTwoButtons() {
         started()
         val id = mine.id
         runBlocking { session.send(sh.belfry.core.model.Actions.assignEverybody(Demo.GARDEN, id)) }
         until { world.tasks(Demo.GARDEN).first { it.id == id }.everybody }
         compose.setContent { BelfryTheme { InDemo { TodoScreen(Demo.GARDEN, id) } } }
-        assertTrue(shows("Everybody") && !shown("todo-step-start") && !shown("todo-step-pause"))
+        assertTrue(shows("Everybody") && shown("todo-step-start") && shown("todo-step-done") && !shown("todo-step-pause"))
+        fun it() = world.tasks(Demo.GARDEN).first { it.id == id }
+        compose.onNodeWithTag("todo-step-start").performClick()
+        compose.waitUntil(10_000) { settle(); shown("todo-step-pause") && shown("todo-step-done") }
+        assertTrue("still everybody's: never a claim", it().everybody && it().startedBy(session.me))
+        compose.onNodeWithTag("todo-step-pause").performClick()
+        compose.waitUntil(10_000) { settle(); shown("todo-step-start") && shows("Resume") }
         compose.onNodeWithTag("todo-step-done").performClick()
         compose.waitUntil(10_000) { settle(); session.me in world.tasks(Demo.GARDEN).first { it.id == id }.doneBy }
         compose.waitUntil(10_000) { settle(); !shown("todo-steps") }

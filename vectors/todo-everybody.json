@@ -1,6 +1,6 @@
 {
- "about": "CH-118 (open-belfry/server docs/requirements/channels.md, SPEC 19.84): a to-do (kinds 2100-2103, as vectors/todo-assign.json) given to EVERYBODY of its place. Wire: kind 2101 [\"action\",\"assign\"] with [\"each\",\"1\"] and NO p tag (the charter's tag); with a p that is a key it is an ordinary assign and each is ignored. While it is everybody's: it has no assignee (assigned_by = who gave it); a person's own 2101 done marks it done for THAT person only, their own undone takes their mark away (someone else's undone changes nothing); it is in a person's list while they have no mark (open_for, among the place's people); it is done for the place when every person of the place has a mark (done_for_place; the reader supplies the people: here A, B, C). There is no done for everyone. It ends with: a 2101 assign with a p that is a key (on that person), a claim (on the claimer), or a 2101 [\"action\",\"unassign\"] with [\"each\",\"1\"] and no p (on nobody). An unassign naming a person and an unclaim do not end it. When it ends, every person's mark is dropped and the to-do is open (done = false); from then done / undone are for all, as before. Giving it to everybody also reopens a to-do that was done and starts with no marks. Events apply in created_at order (the same second: by id), as every 2101. done: the to-do's ordinary done when it is NOT everybody's, null while it is. wire: what a client sends for a choice by ME (state = what the to-do is before).",
- "generated_by": "belfry-ios (hand-written, 2026-12-21, for the lead: web and Android read the same file)",
+ "about": "CH-118 (open-belfry/server docs/requirements/channels.md, SPEC 19.84): a to-do (kinds 2100-2103, as vectors/todo-assign.json) given to EVERYBODY of its place. Wire: kind 2101 [\"action\",\"assign\"] with [\"each\",\"1\"] and NO p tag (the charter's tag); with a p that is a key it is an ordinary assign and each is ignored. While it is everybody's: it has no assignee (assigned_by = who gave it); a person's own 2101 done marks it done for THAT person only, their own undone takes their mark away (someone else's undone changes nothing); it is in a person's list while they have no mark (open_for, among the place's people); it is done for the place when every person of the place has a mark (done_for_place; the reader supplies the people: here A, B, C). There is no done for everyone. It ends with: a 2101 assign with a p that is a key (on that person), a claim (on the claimer), or a 2101 [\"action\",\"unassign\"] with [\"each\",\"1\"] and no p (on nobody). An unassign naming a person and an unclaim do not end it. When it ends, every person's mark is dropped and the to-do is open (done = false); from then done / undone are for all, as before. Giving it to everybody also reopens a to-do that was done and starts with no marks. Events apply in created_at order (the same second: by id), as every 2101. done: the to-do's ordinary done when it is NOT everybody's, null while it is. wire: what a client sends for a choice by ME (state = what the to-do is before). CH-132 (Xavier 2026-12-23, server docs/requirements/channels.md): while it is everybody's, anyone may start, pause, resume and mark it done, each for THEMSELVES: a person's own 2101 working (start or resume), idle (pause), done and undone; per person the newest of those counts. A start stays until that person's idle or done (no heartbeat needed). Nobody ever sends a claim for it (a claim ends everybody's: see above). Given to one person by name (or taken, or unassigned with each), every start is dropped with the marks. Cases that carry 'working' list the people whose own start is on (the reader computes it the same way); cases without it say nothing about it.",
+ "generated_by": "belfry-ios (hand-written, 2026-12-21, for the lead: web and Android read the same file); CH-132 cases and wire added by belfry-webapp, 2026-12-23, for the lead",
  "keys": "A, B, C each stand for 64 times that letter in lower case (a hex key); the place's people are A, B, C; <task> is the 2100's id (by A at 100); a step is [who, action, p or null, each]: each = true adds [\"each\",\"1\"]; every 2101 also carries [\"t\", <list id>] and [\"h\", <group>] after these tags; step i is at 110 + i",
  "people": [
   "A",
@@ -488,6 +488,235 @@
    ],
    "done_for_place": false,
    "done": null
+  },
+  {
+   "name": "CH-132: one person starts: on for them only",
+   "steps": [
+    [
+     "A",
+     "assign",
+     null,
+     true
+    ],
+    [
+     "B",
+     "working",
+     null,
+     false
+    ]
+   ],
+   "everybody": true,
+   "assignee": null,
+   "assigned_by": "A",
+   "done_by": [],
+   "open_for": [
+    "A",
+    "B",
+    "C"
+   ],
+   "done_for_place": false,
+   "done": null,
+   "working": [
+    "B"
+   ]
+  },
+  {
+   "name": "CH-132: two start, one pauses: the other's start stays",
+   "steps": [
+    [
+     "A",
+     "assign",
+     null,
+     true
+    ],
+    [
+     "B",
+     "working",
+     null,
+     false
+    ],
+    [
+     "C",
+     "working",
+     null,
+     false
+    ],
+    [
+     "B",
+     "idle",
+     null,
+     false
+    ]
+   ],
+   "everybody": true,
+   "assignee": null,
+   "assigned_by": "A",
+   "done_by": [],
+   "open_for": [
+    "A",
+    "B",
+    "C"
+   ],
+   "done_for_place": false,
+   "done": null,
+   "working": [
+    "C"
+   ]
+  },
+  {
+   "name": "CH-132: one's done ends their start and marks them only",
+   "steps": [
+    [
+     "A",
+     "assign",
+     null,
+     true
+    ],
+    [
+     "B",
+     "working",
+     null,
+     false
+    ],
+    [
+     "C",
+     "working",
+     null,
+     false
+    ],
+    [
+     "B",
+     "done",
+     null,
+     false
+    ]
+   ],
+   "everybody": true,
+   "assignee": null,
+   "assigned_by": "A",
+   "done_by": [
+    "B"
+   ],
+   "open_for": [
+    "A",
+    "C"
+   ],
+   "done_for_place": false,
+   "done": null,
+   "working": [
+    "C"
+   ]
+  },
+  {
+   "name": "CH-132: undone opens it for them; their old start does not come back",
+   "steps": [
+    [
+     "A",
+     "assign",
+     null,
+     true
+    ],
+    [
+     "B",
+     "working",
+     null,
+     false
+    ],
+    [
+     "B",
+     "done",
+     null,
+     false
+    ],
+    [
+     "B",
+     "undone",
+     null,
+     false
+    ]
+   ],
+   "everybody": true,
+   "assignee": null,
+   "assigned_by": "A",
+   "done_by": [],
+   "open_for": [
+    "A",
+    "B",
+    "C"
+   ],
+   "done_for_place": false,
+   "done": null,
+   "working": []
+  },
+  {
+   "name": "CH-132: given to one person by name: every start dropped",
+   "steps": [
+    [
+     "A",
+     "assign",
+     null,
+     true
+    ],
+    [
+     "B",
+     "working",
+     null,
+     false
+    ],
+    [
+     "C",
+     "working",
+     null,
+     false
+    ],
+    [
+     "A",
+     "assign",
+     "C",
+     false
+    ]
+   ],
+   "everybody": false,
+   "assignee": "C",
+   "assigned_by": "A",
+   "done_by": [],
+   "open_for": [
+    "C"
+   ],
+   "done_for_place": false,
+   "done": false,
+   "working": []
+  },
+  {
+   "name": "CH-132: taken off everybody: every start dropped",
+   "steps": [
+    [
+     "A",
+     "assign",
+     null,
+     true
+    ],
+    [
+     "B",
+     "working",
+     null,
+     false
+    ],
+    [
+     "A",
+     "unassign",
+     null,
+     true
+    ]
+   ],
+   "everybody": false,
+   "assignee": null,
+   "assigned_by": null,
+   "done_by": [],
+   "open_for": [],
+   "done_for_place": false,
+   "done": false,
+   "working": []
   }
  ],
  "wire": [
@@ -564,6 +793,54 @@
     [
      "action",
      "claim"
+    ]
+   ]
+  },
+  {
+   "name": "CH-132: I start (or resume) everybody's: my own working, never a claim",
+   "me": "B",
+   "state": "everybody",
+   "choice": "start",
+   "tags": [
+    [
+     "e",
+     "<task>"
+    ],
+    [
+     "action",
+     "working"
+    ]
+   ]
+  },
+  {
+   "name": "CH-132: I pause everybody's",
+   "me": "B",
+   "state": "everybody",
+   "choice": "pause",
+   "tags": [
+    [
+     "e",
+     "<task>"
+    ],
+    [
+     "action",
+     "idle"
+    ]
+   ]
+  },
+  {
+   "name": "CH-132: I mark everybody's done (for me)",
+   "me": "B",
+   "state": "everybody",
+   "choice": "done",
+   "tags": [
+    [
+     "e",
+     "<task>"
+    ],
+    [
+     "action",
+     "done"
     ]
    ]
   }

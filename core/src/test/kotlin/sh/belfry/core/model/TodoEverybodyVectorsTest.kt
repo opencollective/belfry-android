@@ -15,8 +15,8 @@ import sh.belfry.core.crypto.sha256Hex
 import sh.belfry.core.nostr.Event
 
 /**
- * CH-118: a to-do given to everybody. vectors/todo-everybody.json is belfry-ios's file as is (open-belfry/ios branch
- * ios-everybody ec28fd9; the lead 2026-12-22): never edit it here, copy a new one and pin its sha256 again.
+ * CH-118: a to-do given to everybody. vectors/todo-everybody.json is belfry-ios's file with the web's CH-132 cases, as is
+ * (open-belfry/chat 8932a2d, 2026-12-23): never edit it here, copy a new one and pin its sha256 again.
  */
 class TodoEverybodyVectorsTest {
     private val file = "todo-everybody.json"
@@ -25,7 +25,7 @@ class TodoEverybodyVectorsTest {
     private val people = listOf("A", "B", "C").map(::key)
 
     @Test fun theFileIsTheOneAgreed() {
-        assertEquals("18c97fb769c081067fcd50b10402d99c338f63e3b09f33813586696e17f4c933", sha256Hex(Vectors.file(file).readBytes()))
+        assertEquals("6470cad7d5a6e9b6e344eaaebc4b0537ec2460b97a2c57bdd4941d4cfed6dda5", sha256Hex(Vectors.file(file).readBytes()))
     }
 
     /** A case's steps on to-do ID as 2101s, the first at FROM (also their ids, apart between to-dos). */
@@ -62,7 +62,7 @@ class TodoEverybodyVectorsTest {
     @Test fun readerCases() {
         val v = Vectors.load(file)
         val cases = v["cases"]!!.jsonArray
-        assertEquals(15, cases.size)
+        assertEquals(21, cases.size)
         for (c in cases.map { it.jsonObject }) {
             val name = c["name"]!!.jsonPrimitive.content
             val todo = Event("f".repeat(64), key("A"), 100, 2100, listOf(listOf("t", World.listIdFor(group)), listOf("h", group)), "Water the beds", "")
@@ -76,6 +76,7 @@ class TodoEverybodyVectorsTest {
             assertEquals(keys("done_by"), t.doneBy.keys, "$name: done_by")
             assertEquals(keys("open_for"), t.openFor(people).toSet(), "$name: open_for")
             assertEquals(c["done_for_place"]!!.jsonPrimitive.booleanOrNull, t.doneForPlace(people), "$name: done_for_place")
+            if ("working" in c) assertEquals(keys("working"), people.filter { t.startedBy(it) }.toSet(), "$name: working")
             val done = c["done"]!!.takeIf { it !is JsonNull }?.jsonPrimitive?.booleanOrNull
             if (done == null) assertEquals(true, t.everybody, "$name: done is null only while everybody's") else assertEquals(done, t.done, "$name: done")
         }
@@ -84,7 +85,7 @@ class TodoEverybodyVectorsTest {
     @Test fun wireCases() {
         val v = Vectors.load(file)
         val wire = v["wire"]!!.jsonArray
-        assertEquals(4, wire.size)
+        assertEquals(7, wire.size)
         for (w in wire.map { it.jsonObject }) {
             val name = w["name"]!!.jsonPrimitive.content
             val me = key(w["me"]!!.jsonPrimitive.content)
@@ -92,8 +93,11 @@ class TodoEverybodyVectorsTest {
                 "everybody" -> Task("<task>", "x", key("A"), null, false, false, emptyList(), everybody = true)
                 else -> Task("<task>", "x", key("A"), null, false, false, emptyList())
             }
-            val choice = when (val ch = w["choice"]!!.jsonPrimitive.content) { "everybody" -> Actions.EVERYBODY; "nobody" -> null; else -> key(ch) }
-            val d = Actions.giveTask(group, t, choice, me)!!
+            val ch = w["choice"]!!.jsonPrimitive.content
+            // CH-132: my own steps, as the screen sends them
+            val step = mapOf("start" to "working", "pause" to "idle", "done" to "done")[ch]
+            val choice = if (step != null) null else when (ch) { "everybody" -> Actions.EVERYBODY; "nobody" -> null; else -> key(ch) }
+            val d = if (step != null) Actions.taskAction(group, t.id, step) else Actions.giveTask(group, t, choice, me)!!
             val want = w["tags"]!!.jsonArray.map { tag -> tag.jsonArray.map { x ->
                 val s = x.jsonPrimitive.content
                 if (s.length == 1 && s[0] in 'A'..'C') key(s) else s
@@ -140,6 +144,36 @@ class TodoEverybodyColumnTest {
         assertEquals(listOf("z", "y", "x"), ConvTodoText.sections(ConvTodoText.only(done, a), a).single().second.map { it.id })
         assertEquals(listOf("x", "z", "y"), ConvTodoText.sections(done).single().second.map { it.id }, "no face picked")
         assertEquals(listOf("x", "z", "y"), ConvTodoText.sections(done, ConvTodoText.NOBODY_KEY).single().second.map { it.id }, "Nobody")
+    }
+
+    /** CH-132: Start, Pause, Resume and Done are each person's own; a person's start stays, an agent's needs its heartbeat. */
+    @Test fun eachPersonsOwnStart() {
+        val g = "garden"; val id = "1".padStart(64, '0'); val agent = "c".repeat(64)
+        fun ev(n: Int, who: String, at: Long, kind: Int, vararg tags: List<String>) =
+            Event(n.toString().padStart(64, '0'), who, at, kind, tags.toList() + listOf(listOf("t", World.listIdFor(g)), listOf("h", g)), if (kind == 2100) "Read the charter" else "", "")
+        fun act(n: Int, who: String, at: Long, what: String, vararg more: List<String>) = ev(n, who, at, 2101, listOf("e", id), listOf("action", what), *more)
+        val log = listOf(ev(1, a, 100, 2100), act(2, a, 110, "assign", listOf("each", "1")), act(3, b, 200, "working"), act(4, agent, 200, "working"))
+        val late = 200L + 10 * Task.BEAT_FRESH
+        fun world(me: String, vararg more: Event) = World(log + more, emptyList(), WorldContext(me = me, agents = mapOf(agent to a)))
+        fun World.it() = tasks(g).single()
+        assertEquals(false, world(a).run { working(it(), 210) }, "Ben's start is not mine")
+        assertEquals(true, world(b).run { working(it(), late) }, "Ben's stays until Pause or Done")
+        assertEquals(200L, world(b).run { workingSince(it()) })
+        assertEquals(true, world(a).run { working(it().forMe(b), late) }, "on Ben's profile, Ben's")
+        assertEquals(true, world(a).run { working(it().forMe(agent), 210) })
+        assertEquals(false, world(a).run { working(it().forMe(agent), late) }, "an agent has to keep saying so")
+        // the column: Working on now for Ben only
+        val mine = TodoColumn.of(world(a).it(), a)
+        assertEquals(ConvTodoRing.UP_NEXT, ConvTodoText.ring(mine))
+        assertEquals(ConvTodoRing.ON_IT, ConvTodoText.ring(mine.seenBy(b)))
+        assertEquals(ConvTodoRing.ON_IT, ConvTodoText.ring(TodoColumn.of(world(b).it(), b)))
+        // paused, then done
+        val paused = world(b, act(5, b, 300, "idle"))
+        assertEquals(false, paused.working(paused.it(), 310))
+        assertEquals(listOf(true, false), listOf(b, a).map { paused.it().pausedBy(it) }, "Resume is Ben's only")
+        val done = world(b, act(5, b, 300, "idle"), act(6, b, 310, "working"), act(7, b, 320, "done"))
+        assertEquals(listOf(false, true, false), listOf(done.working(done.it(), 330), done.it().doneFor(b), done.it().doneFor(a)))
+        assertEquals(listOf("started it", "paused it", "started it", "did it"), done.todoLines(g, id, 400).filter { it.who == b }.map { it.words })
     }
 
     @Test fun eachPersonsOwn() {

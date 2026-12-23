@@ -39,6 +39,9 @@ data class ConvTodo(
     val doneBy: Map<String, Long> = emptyMap(),
     /** CH-118: how many it is for (a closed or private group's members), else null. */
     val everybodyOf: Int? = null,
+    /** CH-132: while everybody's, who is on their own part → since when; [viewer] = whose part this row shows. */
+    val startedBy: Map<String, Long> = emptyMap(),
+    val viewer: String? = null,
     /** CH-108: its description, of its newest version. */
     val description: String? = null,
     /** CH-106: each edit (a 1010) that changed something, oldest first. */
@@ -54,6 +57,7 @@ data class ConvTodo(
      */
     val onItSince: Long?
         get() {
+            if (everybody) return if (done) null else viewer?.let { startedBy[it] }
             if (done || assignee == null) return null
             val last = history.lastOrNull { it.who == assignee && it.what in setOf("claim", "working", "idle") } ?: return null
             if (last.what == "idle") return null
@@ -67,7 +71,7 @@ data class ConvTodo(
     val whoPending: Boolean get() = history.lastOrNull { it.what in WHO_STEPS }?.pending == true
 
     /** As K reads it: everybody's has K's own mark (vectors/todo-everybody.json "faces"), any other is as it is. */
-    fun seenBy(k: String): ConvTodo = if (!everybody) this else copy(done = k in doneBy, doneAt = doneBy[k])
+    fun seenBy(k: String): ConvTodo = if (!everybody) this else copy(done = k in doneBy, doneAt = doneBy[k], viewer = k)
 
     private fun lastTakenAt(): Long = history.lastOrNull { (it.what == "assign" && it.to == assignee) || (it.what == "claim" && it.who == assignee) }?.at ?: 0
 }

@@ -453,7 +453,20 @@ data class Task(
     val moved: Moved? = null,
     /** CH-109: it came here from another place. */
     val movedFrom: MovedFrom? = null,
+    /** CH-132: while everybody's, each person's own newest working / idle / done / undone. */
+    val own: Map<String, OwnStep> = emptyMap(),
+    /** Whose own part of an everybody's this copy shows ([forMe]); null = the account's. */
+    val seenFor: String? = null,
 ) {
+    /** WHAT that person said last, when that began (SINCE) and when they last said it (AT: an agent repeats it). */
+    data class OwnStep(val what: String, val since: Long, val at: Long)
+
+    /** CH-132: everybody's, and PK started it and has not paused or done it since: theirs only, whoever else started. */
+    fun startedBy(pk: String): Boolean = everybody && pk !in doneBy && own[pk]?.what == "working"
+
+    /** CH-132: everybody's, and PK paused it (their button says Resume). */
+    fun pausedBy(pk: String): Boolean = everybody && pk !in doneBy && own[pk]?.what == "idle"
+
     /** CH-118: whose list it is in, among PEOPLE (the place's): everybody's = those with no mark; else its open assignee. */
     fun openFor(people: Collection<String>): List<String> = when {
         everybody -> people.filter { it !in doneBy }
@@ -468,7 +481,7 @@ data class Task(
     fun doneFor(me: String): Boolean = if (everybody) me in doneBy else done
 
     /** As ME sees it (CH-118): an everybody's one is done when I did it, at the time I did. */
-    fun forMe(me: String): Task = if (!everybody) this else copy(done = me in doneBy, doneAt = doneBy[me])
+    fun forMe(me: String): Task = if (!everybody) this else copy(done = me in doneBy, doneAt = doneBy[me], seenFor = me)
 
     /**
      * An AGENT's rule ([World.working] asks for everyone): being worked on right now: the assignee's heartbeat is under 5 minutes old (agents send one

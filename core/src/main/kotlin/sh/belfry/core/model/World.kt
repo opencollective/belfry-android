@@ -1574,7 +1574,9 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
             var media: List<Media> = emptyList(); var moved: Moved? = null; var movedFrom: MovedFrom? = null
             /** CH-118: given to everybody of the place; each person's own done (when), the marks; who gave it last. */
             var everybody = false; val marks = LinkedHashMap<String, Long>(); var assignedBy: String? = null
-            fun endEverybody() { everybody = false; marks.clear(); done = false; doneAt = null }
+            /** CH-132: each person's own newest step, while it is everybody's. */
+            val own = HashMap<String, Task.OwnStep>()
+            fun endEverybody() { everybody = false; marks.clear(); own.clear(); done = false; doneAt = null }
             /** Per person: the last of working / idle / done they said here, and when their current stretch began. */
             val lastSaid = HashMap<String, String>(); val stretch = HashMap<String, Long>()
         }
@@ -1599,6 +1601,9 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
                 // CH-118 (vectors/todo-everybody.json): `assign` with ["each","1"] and no p = everybody's; each person's own
                 // done / undone counts for them only; a p-assign, a claim or an each-unassign ends it (the marks go, it is open)
                 val each = e.t("each") == "1"
+                if (t.everybody && e.kind == 2101) e.t("action")?.takeIf { it in TodoWho.OWN }?.let { a ->
+                    t.own[e.pubkey] = Task.OwnStep(a, t.own[e.pubkey]?.takeIf { it.what == a }?.since ?: e.createdAt, e.createdAt)
+                }
                 when (e.t("action")) {
                     "claim" -> { if (t.everybody) t.endEverybody(); t.assignee = e.pubkey; t.assignedBy = null }
                     "unclaim" -> if (t.assignee == e.pubkey) { t.assignee = null; t.assignedBy = null }
@@ -1606,7 +1611,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
                     "assign" -> {
                         val p = e.t("p")?.takeIf { sh.belfry.core.crypto.Hex.isKey(it) }
                         if (p != null) { if (t.everybody) t.endEverybody(); t.assignee = p; t.assignedBy = e.pubkey }
-                        else if (each) { t.everybody = true; t.marks.clear(); t.assignee = null; t.done = false; t.doneAt = null; t.assignedBy = e.pubkey }
+                        else if (each) { t.everybody = true; t.marks.clear(); t.own.clear(); t.assignee = null; t.done = false; t.doneAt = null; t.assignedBy = e.pubkey }
                     }
                     "unassign" -> if (t.everybody) { if (each && e.t("p") == null) { t.endEverybody(); t.assignedBy = null } }
                         else if (e.t("p") == t.assignee) { t.assignee = null; t.assignedBy = null }
@@ -1637,7 +1642,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
                 it.id, it.title, it.author, it.assignee, it.done, it.pending, it.comments, it.source, it.history, it.beat,
                 it.beat?.let { b -> it.assignee?.let { a -> it.stretch[a] } ?: b }, it.history.firstOrNull()?.at ?: 0,
                 due = it.due, doneAt = if (it.done) it.doneAt else null, description = it.description, media = it.media,
-                everybody = it.everybody, doneBy = LinkedHashMap(it.marks), assignedBy = it.assignedBy, moved = it.moved, movedFrom = it.movedFrom,
+                everybody = it.everybody, doneBy = LinkedHashMap(it.marks), assignedBy = it.assignedBy, moved = it.moved, movedFrom = it.movedFrom, own = HashMap(it.own),
             )
         }
     }

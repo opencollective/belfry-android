@@ -10,7 +10,12 @@ object TodoWho {
     /** Steps that say whether someone is on it now: the last one decides ([World.working]). */
     internal val SAID = setOf("working", "idle", "claim", "unclaim", "assign", "unassign", "done", "undone")
 
+    /** CH-132: what counts for one person alone while a to-do is everybody's. */
+    internal val OWN = setOf("working", "idle", "done", "undone")
+
     const val STARTED = "started it"
+    /** CH-132: a pause on everybody's. */
+    const val PAUSED = "paused it"
     const val STOPPED = "stopped working on it"
 
     /**
@@ -33,6 +38,7 @@ object TodoWho {
     /** CH-130: my next steps, as buttons on the screen. */
     const val START = "Start"
     const val PAUSE = "Pause"
+    const val RESUME = "Resume"
 
     enum class Choice(val label: String, val tag: String) {
         TO_ME("Assign to me", "to_me"),
@@ -87,7 +93,7 @@ object TodoWho {
     /**
      * CH-116: the top bar's ⋯, top to bottom (Delete, its author's, comes after), as iOS TodoWhoRows (ios-round1221 154bb01).
      * Done (an everybody's: done by me) → Open it again; open and mine → Start / Stop working on it, Mark as done; an
-     * everybody's → Mark as done. Then, unless done and someone else's: Assign to me (not mine), Give to someone…, and Put it
+     * everybody's (CH-132: my own part) → the same. Then, unless done and someone else's: Assign to me (not mine), Give to someone…, and Put it
      * back to Nobody when someone (or everybody) has it.
      */
     fun menu(who: String?, me: String, working: Boolean, done: Boolean, everybody: Boolean = false): List<Choice> {
@@ -95,7 +101,7 @@ object TodoWho {
         val out = ArrayList<Choice>()
         if (done) out.add(Choice.REOPEN)
         else {
-            if (mine) out.add(if (working) Choice.STOP else Choice.START)
+            if (mine || everybody) out.add(if (working) Choice.STOP else Choice.START)
             if (mine || everybody) out.add(Choice.MARK_DONE)
         }
         if (!done || mine || everybody) {
@@ -119,6 +125,11 @@ object TodoWho {
  * say so every few minutes ([Task.isWorking]); a person who tapped Start stays on it until Pause, Done or a new assignee.
  */
 fun World.working(t: Task, now: Long): Boolean {
+    // CH-132: everybody's is worked on by whoever looks at it (me, or whose list it is), never by "somebody"
+    if (t.everybody) {
+        val pk = t.seenFor ?: me
+        return t.startedBy(pk) && (!isAgent(pk) || now - t.own.getValue(pk).at < Task.BEAT_FRESH)
+    }
     val who = t.assignee ?: return false
     if (t.done) return false
     if (isAgent(who)) return t.isWorking(now)
@@ -126,4 +137,4 @@ fun World.working(t: Task, now: Long): Boolean {
 }
 
 /** Since when, while [working]. */
-fun World.workingSince(t: Task): Long? = t.since ?: t.history.lastOrNull { it.what == "working" && it.who == t.assignee }?.at
+fun World.workingSince(t: Task): Long? = if (t.everybody) t.own[t.seenFor ?: me]?.takeIf { it.what == "working" }?.since else t.since ?: t.history.lastOrNull { it.what == "working" && it.who == t.assignee }?.at

@@ -184,7 +184,7 @@ fun World.todoLines(groupId: String, taskId: String, now: Long): List<TodoLine> 
             // CH-118: on an everybody's to-do each done is that person's own
             "done" -> if (all) TodoEverybody.DID_IT else "marked it done"
             "undone" -> if (all) TodoEverybody.TOOK_BACK else "reopened it"
-            "working", "idle" -> said[e.pubkey].let { TodoWho.workWords(a, it?.first, e.createdAt - (it?.second ?: 0), isAgent(e.pubkey)) }
+            "working", "idle" -> said[e.pubkey].let { TodoWho.workWords(a, it?.first, e.createdAt - (it?.second ?: 0), isAgent(e.pubkey)) }?.let { if (all && a == "idle") TodoWho.PAUSED else it }
             else -> null
         }
         if (a == "working" || a == "idle" || a == "done") said[e.pubkey] = a to e.createdAt

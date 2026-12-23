@@ -23,6 +23,7 @@ object TodoColumn {
         history = t.history.filter { it.what != "created" }.map { ConvTodoStep(it.who, it.what, it.at, it.to, pending = it.id.isNotEmpty() && pending(it.id)) },
         doneAt = if (t.everybody) me?.let { t.doneBy[it] } else t.doneAt,
         media = t.media, everybody = t.everybody, doneBy = t.doneBy, everybodyOf = everybodyOf,
+        startedBy = if (t.everybody) t.own.filter { (pk, _) -> t.startedBy(pk) }.mapValues { it.value.since } else emptyMap(), viewer = me,
     )
 
     /** "#garden · 8 people with to-dos" (todo-column/many). */

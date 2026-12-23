@@ -132,15 +132,17 @@ internal fun MovedFoot() {
 }
 
 /**
- * CH-130: a to-do that is mine says its next step as buttons: Start, or Pause and Done while I work on it. EVERYBODY's: only Done,
- * for my own part (no Start or Pause).
+ * CH-130: a to-do that is mine says its next step as buttons: Start, or Pause and Done while I work on it. EVERYBODY's
+ * (CH-132): always two, my own Start, Pause or Resume (PAUSED: I paused it) beside Done, for my part only.
  */
 @Composable
-internal fun TodoSteps(working: Boolean, modifier: Modifier = Modifier, everybody: Boolean = false, onFailed: (Throwable) -> Unit, act: suspend (TodoWho.Choice) -> Unit) {
+internal fun TodoSteps(working: Boolean, modifier: Modifier = Modifier, everybody: Boolean = false, paused: Boolean = false, onFailed: (Throwable) -> Unit, act: suspend (TodoWho.Choice) -> Unit) {
     val busy = rememberBusy()
     Row(modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("todo-steps"), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (everybody) BusyButton(TodoWho.DONE, { act(TodoWho.Choice.MARK_DONE) }, Modifier.weight(1f).testTag("todo-step-done"), busy = busy, onError = onFailed)
-        else if (working) {
+        if (everybody && !working) {
+            BusyButton(if (paused) TodoWho.RESUME else TodoWho.START, { act(TodoWho.Choice.START) }, Modifier.weight(1f).testTag("todo-step-start"), kind = ButtonKind.Ghost, enabled = !busy.busy, onError = onFailed)
+            BusyButton(TodoWho.DONE, { act(TodoWho.Choice.MARK_DONE) }, Modifier.weight(1f).testTag("todo-step-done"), busy = busy, onError = onFailed)
+        } else if (working) {
             BusyButton(TodoWho.PAUSE, { act(TodoWho.Choice.STOP) }, Modifier.weight(1f).testTag("todo-step-pause"), kind = ButtonKind.Ghost, enabled = !busy.busy, onError = onFailed)
             BusyButton(TodoWho.DONE, { act(TodoWho.Choice.MARK_DONE) }, Modifier.weight(1f).testTag("todo-step-done"), busy = busy, onError = onFailed)
         } else BusyButton(TodoWho.START, { act(TodoWho.Choice.START) }, Modifier.weight(1f).testTag("todo-step-start"), busy = busy, onError = onFailed)

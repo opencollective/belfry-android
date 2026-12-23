@@ -49,7 +49,7 @@ class TodoWhoTest {
         assertEquals(listOf(Choice.STOP, Choice.MARK_DONE, Choice.GIVE, Choice.NOBODY), TodoWho.menu(me, me, true, false), "mine, working")
         assertEquals(listOf(Choice.REOPEN), TodoWho.menu("b", me, false, true), "done, someone else's")
         assertEquals(listOf(Choice.REOPEN, Choice.GIVE, Choice.NOBODY), TodoWho.menu(me, me, false, true), "done, mine")
-        assertEquals(listOf(Choice.MARK_DONE, Choice.TO_ME, Choice.GIVE, Choice.NOBODY), TodoWho.menu(null, me, false, false, everybody = true), "everybody's")
+        assertEquals(listOf(Choice.START, Choice.MARK_DONE, Choice.TO_ME, Choice.GIVE, Choice.NOBODY), TodoWho.menu(null, me, false, false, everybody = true), "everybody's")
         assertEquals("Open it again", Choice.REOPEN.label)
     }
 }

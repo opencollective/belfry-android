@@ -265,7 +265,7 @@ private fun TodoItself(groupId: String, t: Task, now: Long, open: Boolean, still
         if (still && !t.done && (t.assignee == world.me || t.everybody)) {
             val session = LocalSession.current
             val context = androidx.compose.ui.platform.LocalContext.current
-            sh.belfry.app.ui.people.TodoSteps(world.working(t, now), body, everybody = t.everybody, onFailed = { android.widget.Toast.makeText(context, TodoAssign.FAILED, android.widget.Toast.LENGTH_SHORT).show() }) { ch ->
+            sh.belfry.app.ui.people.TodoSteps(world.working(t, now), body, everybody = t.everybody, paused = t.pausedBy(world.me), onFailed = { android.widget.Toast.makeText(context, TodoAssign.FAILED, android.widget.Toast.LENGTH_SHORT).show() }) { ch ->
                 session.send(Actions.taskAction(groupId, t.id, when (ch) { TodoWho.Choice.START -> "working"; TodoWho.Choice.STOP -> "idle"; else -> "done" }))
             }
         }
