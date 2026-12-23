@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -28,7 +29,7 @@ import sh.belfry.core.nostr.Event
 abstract class ApplicationsFixture : DemoShots() {
     protected val thread = "pod-apply-abcd2345"
     protected val who = Demo.lena.pubkey
-    protected val e: CalEvent by lazy { world.calendar.first { !it.meeting && world.hostsApplications(it) } }
+    protected val e: CalEvent by lazy { world.calendar.first { !it.meeting && it.isNew && world.hostsApplications(it) } }
     protected val form by lazy {
         QuestionForm("f", session.me, e.d, 1, listOf(
             QuestionForm.Field("name1", QuestionForm.Render.SHORT, "What will you bring?", emptyList(), true),
@@ -49,6 +50,18 @@ abstract class ApplicationsFixture : DemoShots() {
     protected fun answers(vararg v: Pair<String, String>) {
         session.demoAddEvents(listOf(Event("7".repeat(64), who, session.now() - 60, 1069,
             listOf(listOf("h", thread), listOf("a", form.coord)) + v.map { listOf("response", it.first, it.second, "{}") }, "")))
+        settle()
+    }
+    /** The thread's group as the relay has it, and something said in it: for the whole screen. */
+    protected fun group() {
+        fun relay(kind: Int, vararg t: List<String>) = Demo.relay.signNow(sh.belfry.core.nostr.EventTemplate(kind, "", listOf(listOf("d", thread)) + t, session.now() - 7200))
+        session.demoAddEvents(listOf(
+            relay(39000, listOf("name", "Application"), listOf("private"), listOf("closed")), relay(39002, listOf("p", who), listOf("p", session.me)),
+        ))
+        settle()
+    }
+    protected fun said() {
+        session.demoAddEvents(listOf(Event("8".repeat(64), who, session.now() - 50, 9, listOf(listOf("h", thread)), "Hello! I can also bring a workbench, if somebody has a van.", "")))
         settle()
     }
     protected fun shown(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
@@ -98,6 +111,17 @@ class ApplicationsTest : ApplicationsFixture() {
         assertEquals("nothing decided yet", AppRecord.State.PENDING, session.events.applications.value.getValue(e.d).applications.first().state)
     }
 
+    /** The application's own sheet says it too, and claims nothing about the answers. */
+    @Test fun theSheetSaysThisPhoneCantRead() {
+        applied()
+        session.demoEnc3View = DemoEnc3View(privateGroups = setOf(thread), waiting = mapOf(thread to (0 to 2)))
+        compose.setContent { BelfryTheme { InDemo { ChannelBars(thread) } } }
+        compose.waitUntil(10_000) { shown("appgroup-application") }
+        compose.onNodeWithTag("appgroup-application").performClick()
+        compose.waitUntil(10_000) { shown("application-cant-read") }
+        assertTrue(shows("This phone can’t read the answers yet") && !shows("No answer yet") && !shows("not received"))
+    }
+
     /** Sealed messages this phone can't open: it says so, and never that somebody hasn't answered. */
     @Test fun whatThisPhoneCantReadIsNeverCalledUnanswered() {
         applied()
@@ -110,24 +134,24 @@ class ApplicationsTest : ApplicationsFixture() {
     }
 }
 
-/** Pictures (by hand). */
+/** Pictures (by hand): the whole screens, as they stand on a phone. */
 class ApplicationsShotsTest : ApplicationsFixture() {
-    @Test fun rows() { applied(); answers("name1" to "Seeds"); demoShot("applications-rows") { androidx.compose.foundation.layout.Column { ApplicationRows(e) {} } } }
-    @Test fun thread() { applied(); answers("name1" to "Seeds"); demoShot("applications-thread") { androidx.compose.foundation.layout.Column { ChannelBars(thread); AnswerOnWebBar(thread) } } }
-    @Test fun answers() {
-        applied(); answers("name1" to "Seeds and two spades", "days" to "sat")
-        demoScreenShot("applications-answers", { compose.waitUntil(10_000) { shown("appgroup-application") }; compose.onNodeWithTag("appgroup-application").performClick(); compose.waitUntil(10_000) { shown("answer-name1") } }) { ChannelBars(thread) }
-    }
-    @Test fun cantReadApprove() {
-        applied(); session.demoEnc3View = DemoEnc3View(privateGroups = setOf(thread), waiting = mapOf(thread to (0 to 2)))
-        demoScreenShot("applications-cant-read-approve", { compose.waitUntil(10_000) { shown("application-approve") }; compose.onNodeWithTag("application-approve").performClick(); compose.waitUntil(10_000) { shows("ask a co-host to open it") } }) { AnswerOnWebBar(thread) }
-    }
-    @Test fun missingApprove() {
+    private fun cant() { session.demoEnc3View = DemoEnc3View(privateGroups = setOf(thread), waiting = mapOf(thread to (0 to 2))) }
+    private fun open(tag: String, until: String) { compose.waitUntil(10_000) { shown(tag) }; compose.onNodeWithTag(tag).performClick(); compose.waitUntil(10_000) { shown(until) } }
+    @androidx.compose.runtime.Composable private fun Thread() = sh.belfry.app.ui.chat.ChannelScreen(thread, onBack = {})
+
+    @Test fun guestList() {
         applied(); answers("name1" to "Seeds")
-        demoScreenShot("applications-missing-approve", { compose.waitUntil(10_000) { shown("application-approve") }; compose.onNodeWithTag("application-approve").performClick(); compose.waitUntil(10_000) { shows("Approve anyway") } }) { AnswerOnWebBar(thread) }
+        demoScreenShot("applications-guest-list", {
+            compose.waitUntil(10_000) { shown("line-review") || shown("event-guests") }
+            if (shown("line-review")) compose.onNodeWithTag("line-review").performClick() else compose.onNodeWithTag("event-guests").performScrollTo().performClick()
+            compose.waitUntil(10_000) { shown("application-$thread") }
+        }) { sh.belfry.app.ui.cards.EventScreen(e.coord) }
     }
-    @Test fun cantRead() {
-        applied(); session.demoEnc3View = DemoEnc3View(privateGroups = setOf(thread), waiting = mapOf(thread to (0 to 2)))
-        demoShot("applications-cant-read") { androidx.compose.foundation.layout.Column { ChannelBars(thread); sh.belfry.app.ui.people.GroupWaitingLine(thread); AnswerOnWebBar(thread) } }
-    }
+    @Test fun theThread() { applied(); group(); answers("name1" to "Seeds"); said(); demoShot("applications-thread", { compose.waitUntil(10_000) { shown("application-approve") } }) { Thread() } }
+    @Test fun answersSheet() { applied(); group(); answers("name1" to "Seeds and two spades", "days" to "sat"); said(); demoScreenShot("applications-answers", { open("appgroup-application", "answer-name1") }) { Thread() } }
+    @Test fun missingApprove() { applied(); group(); answers("name1" to "Seeds"); said(); demoScreenShot("applications-missing-approve", { compose.waitUntil(10_000) { shown("application-approve") }; compose.onNodeWithTag("application-approve").performClick(); compose.waitUntil(10_000) { shows("Approve anyway") } }) { Thread() } }
+    @Test fun cantRead() { applied(); group(); cant(); demoShot("applications-cant-read", { compose.waitUntil(10_000) { shown("application-cant-read") } }) { Thread() } }
+    @Test fun cantReadSheet() { applied(); group(); cant(); demoScreenShot("applications-cant-read-sheet", { open("appgroup-application", "application-sheet") }) { Thread() } }
+    @Test fun cantReadApprove() { applied(); group(); cant(); demoScreenShot("applications-cant-read-approve", { compose.waitUntil(10_000) { shown("application-approve") }; compose.onNodeWithTag("application-approve").performClick(); compose.waitUntil(10_000) { shows("Approve anyway") } }) { Thread() } }
 }
