@@ -2557,6 +2557,13 @@ class Session(
 
     private suspend fun sendOne(item: OutboxItem, signedNow: MutableMap<String, Event>, signedPlain: MutableMap<String, Event>? = null, step: (String) -> Unit = {}): SendOutcome {
         if (item.target == Target.API) { step(SendState.STEP_SIGN); return sendApi(item) }
+        // an application queued by an older build: its answer never goes into the event's group where applications are threads
+        // ([sh.belfry.core.model.ApplyOnWeb]); while it isn't known which way this belfry has, it waits
+        if (item.kind == 9021 && !localOnly && item.tags.any { it.size >= 2 && it[0] == "ticket" }) when (community.eventApplications) {
+            sh.belfry.core.model.ApplyOnWeb.NONE -> {}
+            null -> return SendOutcome.Error("waiting: how this belfry takes applications isn't known yet")
+            else -> return SendOutcome.Error("invalid: " + sh.belfry.core.model.ApplyOnWeb.WORDS)
+        }
         // queued by an older build: it never leaves under an ordinary key (its words stay, "Not sent")
         if (item.target == Target.GROUPS && threadKeyed(item.tags)) return SendOutcome.Error("invalid: " + sh.belfry.core.model.AppGroupWords.ANSWER_ON_WEB)
         // out already: its event is in the log (the app was killed before the item left the outbox, or the relay echoed it): never again

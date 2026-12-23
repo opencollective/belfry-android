@@ -12,6 +12,7 @@ import sh.belfry.core.model.Actions
 import sh.belfry.core.model.AppGroupWords
 import sh.belfry.core.model.ApplyOnWeb
 import sh.belfry.core.model.Ticket
+import sh.belfry.core.model.eventPeople
 import sh.belfry.core.net.Community
 import sh.belfry.core.net.EventsApi
 import sh.belfry.core.nostr.EventTemplate
@@ -107,6 +108,20 @@ class ApplyOnWebTest {
         assertEquals("I like gardens", store.outbox().single { it.kind == 9021 }.content)
     }
 
+    /** An application an older build left waiting (offline) doesn't leave after the update either, and doesn't read as applied. */
+    @Test fun aQueuedOldApplicationIsRefused() = runBlocking<Unit> {
+        fun item(id: String) = OutboxItem(id, Target.GROUPS, 9021, "I am allergic to nuts", listOf(listOf("h", "ev-2027-abc123"), listOf("ticket", "2027-abc123:t")), 1_800_000_010)
+        val (s, store) = session(ApplyOnWeb.THREAD)
+        store.putOutbox(item("old"))
+        assertEquals("invalid: " + ApplyOnWeb.WORDS, (s.sendOneForTests(item("old")) as sh.belfry.core.outbox.SendOutcome.Error).message)
+        store.putOutbox(item("old").copy(status = sh.belfry.core.outbox.OutboxStatus.FAILED, error = "invalid"))
+        s.rebuildNow()
+        assertTrue(s.world.value.eventPeople(s.world.value.calendar.single()).applications.isEmpty(), "not applied")
+        val (u, _) = session(null)
+        assertTrue((u.sendOneForTests(item("early")) as sh.belfry.core.outbox.SendOutcome.Error).message.startsWith("waiting: "), "not known yet: it waits")
+    }
+
+    /** A message refused there is not lost: it stays where it was written, with its words. */
     @Test fun nothingIsWrittenInAnApplicationsGroup() = runBlocking<Unit> {
         val (s, store) = session(ApplyOnWeb.THREAD)
         for (id in listOf("pod-apply-abcd2345", "pod-hosts-abcd2345")) {
@@ -117,6 +132,9 @@ class ApplyOnWebTest {
             store.putOutbox(OutboxItem("old-$id", Target.GROUPS, d.kind, d.content, d.tags, 1_800_000_000))
             val out = s.sendOneForTests(store.getOutbox("old-$id")!!)
             assertEquals("invalid: " + AppGroupWords.ANSWER_ON_WEB, (out as sh.belfry.core.outbox.SendOutcome.Error).message)
+            store.putOutbox(store.getOutbox("old-$id")!!.copy(status = sh.belfry.core.outbox.OutboxStatus.FAILED, error = out.message))
+            s.rebuildNow()
+            assertEquals("Queued before the update", s.world.value.messages(id).single().text, "still there, to copy")
         }
         assertTrue(store.outbox().none { it.content == "Hello" })
     }

@@ -45,7 +45,9 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
     private val pendingById: Map<String, OutboxItem> = pendingItems.associateBy { it.localId }
 
     /** A queued decision on a belfry or agent request shows nothing here; a group's refused one neither (UI-71). */
-    private fun hidden(o: OutboxItem): Boolean = o.isCall || o.isDecision && o.status == sh.belfry.core.outbox.OutboxStatus.FAILED
+    private fun hidden(o: OutboxItem): Boolean = o.isCall || o.status == sh.belfry.core.outbox.OutboxStatus.FAILED &&
+        // a refused application is not "Applied": the event offers to apply again
+        (o.isDecision || o.kind == 9021 && o.tags.any { it.size >= 2 && it[0] == "ticket" })
 
     // ---- what the snapshot before already worked out -----------------------------------------------
 
