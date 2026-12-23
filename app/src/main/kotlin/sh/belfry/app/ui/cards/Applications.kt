@@ -59,7 +59,7 @@ import sh.belfry.core.model.tickets
  */
 
 /** One application as this phone knows it. */
-internal class HostApp(val e: CalEvent, val r: AppRecord, val name: String, val form: QuestionForm?, val got: Applications.Got, val missing: Int, val cantOpen: Boolean) {
+internal class HostApp(val e: CalEvent, val r: AppRecord, val name: String, val form: QuestionForm?, val got: Applications.Got, val missing: Int, val cantOpen: Boolean, val opening: Boolean) {
     val first: String get() = name.substringBefore(' ')
 }
 
@@ -69,9 +69,9 @@ private fun hostApp(world: World, e: CalEvent, r: AppRecord): HostApp {
     val remote by session.events.remote.collectAsState()
     val form = remember(remote, world, e, r) { session.events.asked(e, r.ticket) }
     val a = remember(world, r) { r.pubkey?.let { world.answersIn(r.thread, it, e.d) } }
-    val cantOpen = a == null && session.enc3View?.groupWaiting(r.thread)?.second.let { it != null && it > 0 }
+    val (opening, unreadable) = session.enc3View?.groupWaiting(r.thread)?.takeIf { a == null } ?: (0 to 0)
     val name = r.pubkey?.let { world.realName(it) }?.takeIf { it.isNotEmpty() } ?: r.person ?: r.pubkey?.let { world.displayName(it) } ?: "Someone"
-    return HostApp(e, r, name, form, Applications.got(r, form, a, cantOpen), if (a == null) 0 else form?.unanswered(a)?.size ?: 0, cantOpen)
+    return HostApp(e, r, name, form, Applications.got(r, form, a, opening + unreadable > 0), if (a == null) 0 else form?.unanswered(a)?.size ?: 0, unreadable > 0, opening > 0)
 }
 
 /** The guest list's Asking tab where applications are threads: a row opens the person's thread; no buttons on rows (UI-78). */
@@ -138,6 +138,7 @@ internal fun ApplicationSheet(x: HostApp, onDismiss: () -> Unit) {
             Text(listOf(Applications.state(x.r), x.e.title).joinToString(" · "), fontSize = 14.sp, color = c.muted)
             Spacer(Modifier.height(12.dp))
             if (x.cantOpen) { CantRead(); return@Column }
+            if (x.opening) { Text(Applications.OPENING, fontSize = 16.sp, color = c.text, modifier = Modifier.testTag("application-opening")); return@Column }
             val base = x.form ?: QuestionForm("", x.e.creator, x.e.d, 0, emptyList())
             val shown: Pair<QuestionForm, Map<String, String>> = remember(world, x.form) { if (pk == null) base to emptyMap<String, String>() else world.shownAnswers(x.r.thread, pk, x.e.d, base) }
             val (form, values) = shown

@@ -33,6 +33,7 @@ class AppGroupKeysTest {
     private inner class Device(account: String, device: String) {
         val members = HashMap<String, Pair<Long, Set<String>>>()
         val opened = ArrayList<Event>()
+        var hostsOfThread: String? = hosts
         private val later = ArrayList<suspend () -> Unit>()
         private val now = v["now"]!!.jsonPrimitive.content.toLong() * 1000
         val e3 = Enc3(LocalSigner(v["secrets"]!!.jsonObject.s(device)), keys.s(account), object : Enc3Ports {
@@ -57,6 +58,7 @@ class AppGroupKeysTest {
             override fun members(h: String): Set<String>? = null
             override fun relayKey(): String? = v.s("relay")
             override fun relayMembers(h: String): Pair<Long, Set<String>>? = members[h]
+            override fun hostsOf(thread: String): String? = hostsOfThread
             override fun isGuest(account: String): Boolean = false
             override fun opened(rumors: List<Event>) { opened += rumors }
             override fun later(block: suspend () -> Unit) { later += block }
@@ -89,7 +91,9 @@ class AppGroupKeysTest {
 
     @Test fun withoutTheHostsKeyItSaysSoAndOpensWhenItComes() {
         val d = Device("h1", "hd1"); d.everyone()
-        d.take(wrapped + said)
+        d.take(said)
+        assertEquals(said.size to 0, d.gr.waiting(thread), "their key's envelope isn't here yet: opening")
+        d.take(wrapped)
         assertEquals(emptyList(), d.texts)
         assertEquals(0 to said.size, d.gr.waiting(thread), "this phone can't read them yet")
         d.take(announced)
@@ -108,6 +112,26 @@ class AppGroupKeysTest {
         assertEquals(0 to 0, d.gr.waiting(thread), "not there, not counted")
         d.people(thread, 2, "p", "h1", "h2")
         assertEquals(all, d.texts, "h2 is one now")
+    }
+
+    /** A thread wrapped for another event's hosts, whose key this phone holds too, isn't opened with it. */
+    @Test fun onlyThroughTheThreadsOwnHosts() {
+        val d = Device("h1", "hd1"); d.everyone(); d.hostsOfThread = "pod-hosts-zzzz2345"
+        d.take(announced + wrapped + said)
+        assertEquals(emptyList(), d.texts)
+        val unknown = Device("h1", "hd1"); unknown.everyone(); unknown.hostsOfThread = null
+        unknown.take(announced + wrapped + said)
+        assertEquals(all, unknown.texts, "the belfry's record isn't here yet")
+    }
+
+    /** Something signed in clear in such a group never counts, before any key is known here too; the relay's own list does. */
+    @Test fun nothingSaidInClearCounts() {
+        val d = Device("h1", "hd1")
+        val who = LocalSigner.random()
+        fun ev(kind: Int, h: String) = who.signNow(sh.belfry.core.nostr.EventTemplate(kind, "in clear", listOf(listOf("h", h)), 5))
+        for (h in listOf(thread, hosts)) for (kind in listOf(9, 7, 1111, 1069)) assertTrue(d.gr.refuses(ev(kind, h), emptyMap()), "$kind in $h")
+        assertTrue(!d.gr.refuses(ev(9000, thread), emptyMap()))
+        assertTrue(!d.gr.refuses(ev(9, "pod-garden"), emptyMap()) && !d.gr.refuses(ev(9, "general"), emptyMap()))
     }
 
     @Test fun aDeviceWithNoEntryReadsNothing() {

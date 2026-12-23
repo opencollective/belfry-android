@@ -19,11 +19,13 @@ import sh.belfry.core.nostr.Event
 internal class AppGroupKeys(private val e3: Enc3, private val ports: Enc3GroupPorts, private val envelopes: (group: String, key: String) -> List<Event>) {
     sealed interface Read {
         class Ok(val opened: Opened, val keyAt: Long) : Read
-        /** No key of it here (yet), or its members aren't known. */
+        /** Its members or its key's envelope aren't here yet: still opening. */
         data object Wait : Read
+        /** The envelope of its key is here and this phone can't open it (yet): "can't read". */
+        data object Sealed : Read
         /** A check failed for good: as if it weren't there. */
         data object No : Read
-        /** Not a member (as known now), or its label is behind a list: not there, judged again when the members change. */
+        /** Not a member, as known now: not there, judged again when the members change. */
         data object NotNow : Read
     }
 
@@ -34,7 +36,7 @@ internal class AppGroupKeys(private val e3: Enc3, private val ports: Enc3GroupPo
     private fun trust(group: String): SharedKeys.Trust? {
         val belfry = ports.belfryKey()?.takeIf { Enc.isKey(it) } ?: return null
         val members = ports.relayMembers(group)?.second ?: return null
-        return SharedKeys.Trust(belfry, members) { account, at -> e3.chainOnly(account)?.lists?.filter { it.createdAt <= at }?.maxOfOrNull { it.n } }
+        return SharedKeys.Trust(belfry, members, knownListN = { account, at -> e3.chainOnly(account)?.lists?.filter { it.createdAt <= at }?.maxOfOrNull { it.n } })
     }
 
     /** The hosts' group's secret of public half GP, when an announcement here is valid and has an entry for this device. */
@@ -54,10 +56,13 @@ internal class AppGroupKeys(private val e3: Enc3, private val ports: Enc3GroupPo
     /** The thread's secret of public half TP: by this device's own entry, else through a hosts' key it holds. */
     private fun threadSecret(thread: String, tp: String, t: SharedKeys.Trust): Pair<SharedKeys.ThreadSecret, Long>? {
         threads["$thread/$tp"]?.let { return it }
+        val hosts = ports.hostsOf(thread)
         for (e in envelopes(thread, tp)) {
             val v = SharedKeys.checkThreadEnvelope(e, thread, t, e3.nowS()).orNull() ?: continue
             val k = SharedKeys.openThread(e, v, e3.secret).orNull()
-                ?: v.forGroup?.let { f -> groupSecret(f.group, f.Gp) }?.let { SharedKeys.openThread(e, v, it).orNull() } ?: continue
+                // only through THIS thread's hosts' group, where the belfry's record names it here (one wrapped for another event's
+                // hosts is not this thread's key); the record not here yet: any hosts' key this phone holds
+                ?: v.forGroup?.takeIf { hosts == null || it.group == hosts }?.let { f -> groupSecret(f.group, f.Gp) }?.let { SharedKeys.openThread(e, v, it).orNull() } ?: continue
             return (k to v.at).also { threads["$thread/$tp"] = it }
         }
         return null
@@ -67,10 +72,10 @@ internal class AppGroupKeys(private val e3: Enc3, private val ports: Enc3GroupPo
     fun read(group: String, key: String, msg: Event): Read {
         val t = trust(group) ?: return Read.Wait
         val (secret, at) = (if (AppGroups.isHosts(group)) groupSecret(group, key)?.let { it.secret to msg.createdAt } else threadSecret(group, key, t)?.let { (k, at) -> k.secret to at })
-            ?: return Read.Wait
+            ?: return if (envelopes(group, key).isEmpty()) Read.Wait else Read.Sealed
         return when (val r = SharedKeys.readThreadMessage(secret, msg, group, t)) {
             is Checked.Ok -> Read.Ok(r.value, at)
-            is Checked.No -> if (r.why == SharedKeys.Why.NOT_MEMBER || r.why == SharedKeys.Why.PROOF_BEHIND) Read.NotNow else Read.No
+            is Checked.No -> if (r.why == SharedKeys.Why.NOT_MEMBER) Read.NotNow else Read.No
         }
     }
 }

@@ -36,7 +36,7 @@ class ApplicationsTest {
     }
 
     @Test fun whatARowSays() {
-        fun line(r: AppRecord, a: QuestionForm.Answers?, f: QuestionForm? = form, cant: Boolean = false) = Applications.line(r, Applications.got(r, f, a, cant), a?.let { f?.unanswered(it)?.size } ?: 0)
+        fun line(r: AppRecord, a: QuestionForm.Answers?, f: QuestionForm? = form, cant: Boolean = false) = Applications.line(r, Applications.got(r, f, a, sealed = cant), a?.let { f?.unanswered(it)?.size } ?: 0)
         fun ans(vararg v: Pair<String, String>) = QuestionForm.Answers("i", 1, null, mapOf(*v))
         assertEquals(listOf("name1", "days"), form.fields.map { it.id }, "broken fields left out")
         assertEquals("No answers yet", line(rec(), null))

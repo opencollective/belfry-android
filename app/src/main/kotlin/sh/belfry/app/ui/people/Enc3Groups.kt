@@ -225,7 +225,7 @@ fun GroupWaitingLine(groupId: String) {
     if (!view.groupPrivate(groupId)) return
     val (opening, unreadable) = view.groupWaiting(groupId)
     if (opening == 0 && unreadable == 0) return
-    if (sh.belfry.core.model.AppGroups.isAppGroup(groupId)) { sh.belfry.app.ui.cards.CantRead(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)); return }
+    if (unreadable > 0 && sh.belfry.core.model.AppGroups.isAppGroup(groupId)) { sh.belfry.app.ui.cards.CantRead(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)); return }
     val c = Belfry.colors
     val busy = rememberBusy()
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).testTag("enc3-group-waiting")) {

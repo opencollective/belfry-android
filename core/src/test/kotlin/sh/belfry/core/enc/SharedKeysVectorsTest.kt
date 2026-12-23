@@ -37,7 +37,7 @@ class SharedKeysVectorsTest {
     private fun code(c: Checked<*>) = when (c) { is Checked.Ok -> "ok"; is Checked.No -> c.why.name.lowercase() }
 
     private fun trust(which: String, known: (String, Long) -> Int? = { _, _ -> null }) = SharedKeys.Trust(
-        v.s("belfry"), assertNotNull(SharedKeys.membersOf(EncJson.event(members[which])!!, v.s("relay"), if (which == "hosts") hosts else thread)), known,
+        v.s("belfry"), assertNotNull(SharedKeys.membersOf(EncJson.event(members[which])!!, v.s("relay"), if (which == "hosts") hosts else thread)), knownListN = known,
     )
     private fun ann(name: String) = assertNotNull(SharedKeys.checkAnnouncement(ev("announcements", name), hosts, trust("hosts"), now).orNull(), name)
     private fun env(name: String) = assertNotNull(SharedKeys.checkThreadEnvelope(ev("thread_envelopes", name), thread, trust("thread"), now).orNull(), name)

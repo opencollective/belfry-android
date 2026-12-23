@@ -82,6 +82,7 @@ object Applications {
     const val NOT_RECEIVED = "Answers not received yet."
     const val NO_QUESTIONS = "No questions asked."
     /** The lead's words (2026-12-23), only when there are sealed messages here this phone can't open. */
+    const val OPENING = "Opening the answers…"
     const val CANT_READ = "This phone can’t read the answers yet."
     const val CANT_READ_HELP = "Open the event on another device you use, or ask a co-host to open it."
     const val APPROVE = "Approve"
@@ -120,9 +121,10 @@ object Applications {
     /** How far someone's answers are. UNKNOWN: they were sent, or something here is sealed, but this phone hasn't read them: it never says "hasn't answered". */
     enum class Got { NOT_ASKED, NONE, UNKNOWN, SOME, ALL }
 
-    fun got(r: AppRecord, form: QuestionForm?, a: QuestionForm.Answers?, cantOpen: Boolean): Got = when {
+    /** SEALED: messages of the thread are here that this phone hasn't opened (yet). */
+    fun got(r: AppRecord, form: QuestionForm?, a: QuestionForm.Answers?, sealed: Boolean): Got = when {
         form != null && form.fields.isEmpty() -> Got.NOT_ASKED
-        a == null -> if (r.answersSent || cantOpen) Got.UNKNOWN else Got.NONE
+        a == null -> if (r.answersSent || sealed) Got.UNKNOWN else Got.NONE
         form != null && form.unanswered(a).isNotEmpty() -> Got.SOME
         else -> Got.ALL
     }

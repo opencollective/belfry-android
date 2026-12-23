@@ -399,6 +399,7 @@ class Session(
             override fun members(h: String): Set<String>? = _world.value.group(h)?.members
             override fun relayKey(): String? = groupsRelayKey
             override fun relayMembers(h: String): Pair<Long, Set<String>>? = _world.value.relayMembers(h)
+            override fun hostsOf(thread: String): String? = appGroups.let { all -> all[thread]?.let { t -> all.entries.firstOrNull { (_, g) -> g.kind == sh.belfry.core.model.AppGroup.Kind.HOSTS && g.d == t.d }?.key } }
             override fun isGuest(account: String): Boolean = _world.value.isGuest(account)
             override fun opened(rumors: List<Event>) = addToLog(rumors)
             override fun later(block: suspend () -> Unit) = launchSafely(block)
@@ -1312,9 +1313,9 @@ class Session(
         // §17.2 (SPEC 19.88): a signed event in a private group after its first key, outside §16.9's clear list, never counts
         val g = enc3Groups
         val ids = if (g != null) enc3?.encGroups().orEmpty() else emptyList()
-        if (g != null && ids.isNotEmpty() && encFormat.state().format == 3) {
-            val first = g.firstKeys(ids)
-            if (first.isNotEmpty()) return World(events.filterNot { g.refuses(it, first) }, box, ctx(), prev)
+        if (g != null && encFormat.state().format == 3) {
+            val first = if (ids.isEmpty()) emptyMap() else g.firstKeys(ids)
+            return World(events.filterNot { g.refuses(it, first) }, box, ctx(), prev)
         }
         return World(events, box, ctx(), prev)
     }

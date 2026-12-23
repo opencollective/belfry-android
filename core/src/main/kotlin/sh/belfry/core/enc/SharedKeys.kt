@@ -74,8 +74,10 @@ object SharedKeys {
     /**
      * BELFRY: the key that signs device lists and labels. MEMBERS: the group's ([membersOf]). KNOWN_LIST_N: the newest list number
      * known here of an account, among its lists dated at or before AT (a list made later never makes an older message unreadable).
+     * MEMBERS_COUNT: the one switch for "its writer must be a member now" (the lead, 2026-12-23: the label alone will do for reading,
+     * once the contract's final text and vectors say so).
      */
-    class Trust(val belfry: String, val members: Set<String>, val knownListN: (account: String, at: Long) -> Int? = { _, _ -> null })
+    class Trust(val belfry: String, val members: Set<String>, val membersCount: Boolean = true, val knownListN: (account: String, at: Long) -> Int? = { _, _ -> null })
 
     /** §5: DEVICE writes for ACCOUNT in GROUP at AT (the date of what the label proves). */
     fun checkProof(label: Event?, device: String, account: String, group: String, at: Long, t: Trust): Checked<Proof> {
@@ -87,7 +89,7 @@ object SharedKeys {
             p.group != group -> Checked.No(Why.PROOF_GROUP)
             p.at > at + Enc.FUTURE || at - p.at > STALE -> Checked.No(Why.PROOF_OLD)
             known != null && p.listN < known -> Checked.No(Why.PROOF_BEHIND)
-            account !in t.members -> Checked.No(Why.NOT_MEMBER)
+            t.membersCount && account !in t.members -> Checked.No(Why.NOT_MEMBER)
             else -> Checked.Ok(p)
         }
     }
@@ -116,8 +118,11 @@ object SharedKeys {
         }
     }
 
+    /** The name of DEVICE's entry in an announcement or envelope: the one place to change when entries are keyed by a hash. */
+    fun entryName(device: String): String = device
+
     /** §5 check 3 (members): wrapped for exactly DEVICES, every member's current ones. */
-    fun entriesMatch(a: Announcement, devices: Collection<String>): Boolean = devices.distinct().sorted() == a.devices
+    fun entriesMatch(a: Announcement, devices: Collection<String>): Boolean = devices.map(::entryName).distinct().sorted() == a.devices
 
     /** The group's secret, held in memory and the key store only. */
     class GroupSecret(val secret: String, val Gp: String, val group: String, val n: Int) { override fun toString() = "GroupSecret($group, $n)" }
@@ -125,7 +130,7 @@ object SharedKeys {
     /** This device's own entry of E (checked: A): Ok(null) = no entry for it; an entry that isn't what it says = [Why.ENTRY]. */
     fun openAnnouncement(device: ByteArray, e: Event, a: Announcement): Checked<GroupSecret?> {
         val no = Checked.No(Why.ENTRY)
-        val entry = str((body(e) ?: return no)[Enc.pub(device)]) ?: return Checked.Ok(null)
+        val entry = str((body(e) ?: return no)[entryName(Enc.pub(device))]) ?: return Checked.Ok(null)
         val x = open(entry, device, a.maker) ?: return no
         val k = str(x["k"])
         if (k == null || !Enc.isKey(k) || str(x["K"]) != a.Gp || str(x["h"]) != a.group || num(x["n"]) != a.n.toLong() || pubOf(k) != a.Gp) return no
@@ -164,7 +169,7 @@ object SharedKeys {
     /** §5: why a new key is due (empty: it isn't). DEVICES: every member's current ones. */
     fun rotationDue(current: Announcement?, devices: Collection<String>, now: Long): List<Due> {
         if (current == null) return listOf(Due.NO_KEY)
-        val want = devices.toSet(); val have = current.devices.toSet()
+        val want = devices.map(::entryName).toSet(); val have = current.devices.toSet()
         return listOfNotNull(
             Due.OLD.takeIf { now - current.at >= ROTATE_AGE },
             Due.DEVICE_ADDED.takeIf { !have.containsAll(want) },
@@ -203,7 +208,7 @@ object SharedKeys {
     class ThreadSecret(val secret: String, val Tp: String, val thread: String) { override fun toString() = "ThreadSecret($thread)" }
 
     /** E (checked: V) opened by this device's own entry. Ok(null): nothing for it. */
-    fun openThread(e: Event, v: ThreadEnvelope, device: ByteArray): Checked<ThreadSecret?> = openThread(e, v, Enc.pub(device), device)
+    fun openThread(e: Event, v: ThreadEnvelope, device: ByteArray): Checked<ThreadSecret?> = openThread(e, v, entryName(Enc.pub(device)), device)
 
     /** E (checked: V) opened with the hosts' group's secret. Ok(null): not wrapped for that key. */
     fun openThread(e: Event, v: ThreadEnvelope, g: GroupSecret): Checked<ThreadSecret?> =

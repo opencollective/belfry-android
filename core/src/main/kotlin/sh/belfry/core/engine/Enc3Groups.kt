@@ -35,6 +35,8 @@ interface Enc3GroupPorts {
     fun relayKey(): String?
     /** SPEC 19.94: the newest 39002 of H signed by [relayKey] that the log holds (its date and members), or null. */
     fun relayMembers(h: String): Pair<Long, Set<String>>? = null
+    /** The hosts' group of application thread THREAD, from the belfry's record kept here; null = not known here. */
+    fun hostsOf(thread: String): String? = null
     /** ACCOUNT is a guest (§25: a guest member gets no entry). */
     fun isGuest(account: String): Boolean
     /** Rumors opened from 8572s (no signature), into the log as the group's events. */
@@ -85,6 +87,8 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
     private val appKeys = AppGroupKeys(e3, ports) { h, K -> envList(h, K) }
     /** 8572s of such a group whose writer isn't its member as known now: not there, nor counted, until the members change. */
     private val notNow = HashSet<String>()
+    /** 8572s of such a group whose key's envelope is here and doesn't open on this phone. */
+    private val sealed = HashSet<String>()
     /** group → the date of the member list its waiting messages were judged with. */
     private val appMembers = HashMap<String, Long?>()
     private val judging = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -230,8 +234,9 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
                 if (!privateHere(h)) continue // the group isn't known here yet: kept
                 if (sh.belfry.core.model.AppGroups.isAppGroup(h)) { // never by an ordinary group's key or device lists
                     when (val r = appKeys.read(h, K, e)) {
-                        AppGroupKeys.Read.Wait -> notNow.remove(id)
-                        AppGroupKeys.Read.NotNow -> notNow.add(id)
+                        AppGroupKeys.Read.Wait -> { notNow.remove(id); sealed.remove(id) }
+                        AppGroupKeys.Read.Sealed -> { notNow.remove(id); sealed.add(id) }
+                        AppGroupKeys.Read.NotNow -> { sealed.remove(id); notNow.add(id) }
                         AppGroupKeys.Read.No -> settle(id)
                         is AppGroupKeys.Read.Ok -> {
                             settle(id)
@@ -277,7 +282,7 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
         return out
     }
 
-    private fun settle(id: String) { msgs.remove(id); notNow.remove(id); done.add(id) }
+    private fun settle(id: String) { msgs.remove(id); notNow.remove(id); sealed.remove(id); done.add(id) }
 
     /** The world moved: messages of an application's or hosts' group judged again when that group's member list did. */
     fun membersMoved() {
@@ -428,7 +433,7 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
         for (e in msgs.values) {
             if (hOf(e) != h || e.id in notNow || EncMessages.isReceipt(e)) continue // a receipt waiting is never counted (receipts.md §3)
             val K = EncMessages.named(e) ?: continue
-            if ("$h/$K" in noEntry || sh.belfry.core.model.AppGroups.isAppGroup(h)) unreadable++ else opening++
+            if ("$h/$K" in noEntry || e.id in sealed) unreadable++ else opening++
         }
         opening to unreadable
     }
@@ -488,8 +493,10 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
      * §16.9's clear list, never counts. FIRST: group → its first key's date ([firstKeys]).
      */
     fun refuses(e: Event, first: Map<String, Long>): Boolean {
-        if (first.isEmpty() || e.sig.isEmpty() || e.kind == Enc.KEY || e.kind == Enc.MSG) return false
+        if (e.sig.isEmpty() || e.kind == Enc.KEY || e.kind == Enc.MSG) return false
         val h = hOf(e) ?: return false
+        // an application's or hosts' group never holds anything said in clear, first key known here or not
+        if (sh.belfry.core.model.AppGroups.isAppGroup(h)) return !EncRules.clearInGroup(e, ports.groupsKey())
         val f = first[h] ?: return false
         if (e.createdAt < f) return false
         return !EncRules.clearInGroup(e, ports.groupsKey())
