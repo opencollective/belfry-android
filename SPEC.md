@@ -3759,6 +3759,12 @@ belfry this device doesn't know as format 3 (`Enc3DeviceState.on`): there Me kee
   ox (an encrypted imeta without them is never shown as a plain file); `Session.sealedMedia` downloads, checks x, GCM, ox and
   keeps the plain bytes by ox; a picture shows in the message, a video / recording / PDF opens in the phone's viewer, anything
   else is handed on as `application/octet-stream`.
+- **The keys stay on the phone** (2026-12-23): a session gets its vault when it is made (`Session(vault, slot)`); until 0.29.2 it
+  got it just after, when the first world had already made `Enc3` without one, so keys lived in memory and were worked out again
+  from the envelopes at each start. A key only this phone has is written before anything goes under it; received ones soon after,
+  many at once. The storage refuses, or what is kept can't be read: held (`HoldReason.STORE`, "Not sent: this phone couldn’t save
+  its encryption keys"), never written over, said in Diagnostics; an unreadable past sends nothing in clear either. Tests:
+  `KeysKeptTest`, `AccountsTest.eachAccountKeepsItsConversationKeys`.
 - **Asked again before it goes** (belfry-ios and the lead, 2026-12-23): files going up and the signer can take minutes, so what a
   write does (clear or encrypted, and for which devices) is decided once more before each file and right before the event leaves
   (`Session.groupMoved`, `Relay.publish`'s gate), always from the log as it is (`groupsNow`), never the world drawn last. Changed:

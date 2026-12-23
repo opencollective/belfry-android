@@ -217,6 +217,39 @@ class AccountsTest {
         assertNotNull(second.world.value.pending("local-2"))
     }
 
+    /** A session as the app opens it keeps its conversation keys, each account its own; signing out takes only that account's. */
+    @Test
+    fun eachAccountKeepsItsConversationKeys() = runBlocking<Unit> {
+        val vault = MemoryVault()
+        val stores = MemoryStores()
+        var list = AccountList.EMPTY
+        for ((domain, n) in listOf("one.example" to 1, "two.example" to 2)) {
+            val (l, rec, _) = list.signedIn(domain, key(n).pubkey)
+            list = l
+            vault.set(Slots.key(Onboarding.V_SESSION, rec.slot), saved(domain, n).toJsonString())
+        }
+        vault.set(Onboarding.V_ACCOUNTS, list.toJsonString())
+        val on = onboarding(vault, stores)
+        fun ck() = ConvKey(key(7).pubkey, "ab".repeat(32), Enc3.groupConv("pod-garden"), key(8).pubkey, 100, mine = true, group = true, claimed = "x", entries = listOf(key(8).pubkey))
+        for (id in listOf("$a@one.example", "$b@two.example")) {
+            val s = on.resume(id)!!.also { opened.add(it) }
+            assertTrue(s.enc3!!.putKey(ck()))
+            s.stop()
+        }
+        val names = listOf(EncKeyStore.V_KEYS, Slots.key(EncKeyStore.V_KEYS, "a2"))
+        assertTrue(names.all { vault.get(it) != null }, "kept, one record per account")
+        val again = onboarding(vault, stores).resume("$b@two.example")!!.also { opened.add(it) }
+        assertTrue(again.enc3!!.everEncrypted(Enc3.groupConv("pod-garden")), "there at the next start")
+        again.stop()
+        val first = on.resume("$a@one.example")!!.also { opened.add(it) }
+        on.signOut(first)
+        assertNull(vault.get(names[0]))
+        first.enc3!!.noteEncrypted("n:$b", 7)
+        assertFalse(first.enc3!!.storeReady())
+        assertNull(vault.get(names[0]), "nothing written after")
+        assertNotNull(vault.get(names[1]), "the other account's stay")
+    }
+
     @Test
     fun anAccountWithoutItsSessionLeavesTheList() = runBlocking<Unit> {
         val vault = MemoryVault()

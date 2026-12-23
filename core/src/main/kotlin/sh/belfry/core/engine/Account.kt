@@ -59,6 +59,8 @@ interface Vault {
     fun get(name: String): String?
     fun set(name: String, value: String)
     fun remove(name: String)
+    /** Something is kept under NAME, readable or not ([get] says null for both). */
+    fun has(name: String): Boolean = get(name) != null
     /** Written for good, or false (the sealed keys check before publishing what depends on them). */
     fun setChecked(name: String, value: String): Boolean = try { set(name, value); get(name) == value } catch (e: Exception) { false }
 }
@@ -485,10 +487,9 @@ class Onboarding(
     }
 
     private fun session(rec: AccountRecord, community: Community, signer: sh.belfry.core.nostr.Signer, guest: GuestInfo?, localOnly: Boolean): Session {
-        val s = Session(community, stores.open(rec.slot), signer, http, scope, localOnly, clock, guest, zone, placeNames, hostApplications)
+        val s = Session(community, stores.open(rec.slot), signer, http, scope, localOnly, clock, guest, zone, placeNames, hostApplications,
+            vault = vault, slot = rec.slot) // from the start: the first world already looks at the keys kept there
         s.accountId = rec.id
-        s.slot = rec.slot
-        s.keyVault = vault
         s.linkSecret = pendingLinkSecret.also { pendingLinkSecret = null }
         s.onRecordChanged = { c, g -> saved(rec.slot)?.let { save(rec.slot, it.copy(community = c, guest = g)) } }
         return s

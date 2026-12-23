@@ -173,12 +173,13 @@ class EncKeyStore(private val vault: Vault, private val name: String, private va
     @Volatile private var closed = false
     private val known: Boolean get() = Hex.isKey(account)
 
-    data class Loaded(val keys: List<ConvKey>, val convs: Map<String, Long>, val notes: Map<String, String>)
+    /** READ false: something is kept there and it can't be read now (never the same as nothing kept: it is not written over). */
+    class Loaded(val keys: List<ConvKey>, val convs: Map<String, Long>, val notes: Map<String, String>, val read: Boolean = true)
 
     fun load(): Loaded {
         val none = Loaded(emptyList(), emptyMap(), emptyMap())
         if (!known) return none
-        val o = parseJsonOrNull(vault.get(name) ?: return none) as? JsonObject ?: return none
+        val o = parseJsonOrNull(vault.get(name) ?: return if (vault.has(name)) Loaded(emptyList(), emptyMap(), emptyMap(), read = false) else none) as? JsonObject ?: return none
         if (o.s("account") != account) return none // another account's keys: never used
         val keys = o["keys"].arr()?.mapNotNull { it.obj()?.let(ConvKey::fromJson) } ?: emptyList()
         val convs = o["convs"].obj()?.mapNotNull { (c, at) -> at.long()?.let { c to it } }?.toMap() ?: emptyMap()

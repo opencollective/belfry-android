@@ -25,6 +25,8 @@ enum class HoldReason {
     TOO_MANY,
     /** The group isn't known here yet, or its members could not be checked. */
     GROUP_UNKNOWN,
+    /** This phone's key storage can't be read or written: a key that isn't kept never encrypts anything. */
+    STORE,
 }
 
 /** One person of a format-3 people message: the list it is made for (none for a service key) and who receives copies. */
@@ -121,6 +123,7 @@ object EncText {
     fun notesDevices(n: Int): String = if (n == 1) "Encrypted for your device" else "Encrypted for your $n devices"
     const val NOT_SET_UP = "This device isn’t set up for encrypted messages yet"
     const val TRY_AGAIN = "Try again"
+    const val NOT_SAVED = "Not sent: this phone couldn’t save its encryption keys"
     const val FULL = "You have 20 devices signed in · Remove one to read encrypted messages here"
     const val GROUP_GUEST = "Guests can’t take part in private groups yet."
 
@@ -130,6 +133,7 @@ object EncText {
         HoldReason.NOT_LISTED -> NOT_SET_UP
         HoldReason.FULL -> "You have 20 devices signed in · Remove one to send encrypted messages here"
         HoldReason.TOO_MANY -> if (group) "Too many devices in this group to encrypt for everyone." else "Too many devices to encrypt for everyone here"
+        HoldReason.STORE -> NOT_SAVED
         HoldReason.MAIL -> "E-mail from the chat waits for this belfry’s update"
         HoldReason.GUEST -> if (group) GROUP_GUEST else "Not sent: this encrypted conversation now includes a guest, and guests can’t read encrypted messages yet"
         else -> if (group) "Not sent: couldn’t check who can read this group" else COULD_NOT_CHECK

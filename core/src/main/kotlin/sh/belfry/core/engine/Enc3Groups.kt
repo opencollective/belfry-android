@@ -409,6 +409,7 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
             val k = ConvKey(kp.pub, kp.secret, conv, e3.device.pubkey, now, mine = true, group = true, lists = plan.set, claimed = plan.set,
                 entries = entries, envLists = EncKeys.listsHash(plan.lines))
             e3.putKey(k) // kept before anything is sent (its envelopes are made again from it until they are out)
+            if (!e3.storeReady()) throw EncException(Enc3.NOT_KEPT)
             key = k
         }
         val before = if (key.envPending) EncKeys.groupEnvelopes(e3.secret, key.secret, h, key.entries, key.envLists).map { it.copy(createdAt = now) } else emptyList()

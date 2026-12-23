@@ -261,6 +261,9 @@ class Session(
     val hostApplications: Boolean = false,
     /** Tests only: [deviceKeyOverride] from the start (a real session's signer has its device key when it is made; format 3 looks then). */
     testDevice: sh.belfry.core.nostr.LocalSigner? = null,
+    /** Where this account's secrets are kept, and its slot there. Needed from the start: what is built here already reads them. */
+    vault: Vault? = null,
+    slot: String = "",
 ) {
     @Volatile var community: Community = community
         private set
@@ -272,10 +275,10 @@ class Session(
 
     /** Which account on this device this is (SPEC 19.24): its id and where its things are kept. Set by [Onboarding]. */
     @Volatile var accountId: String = ""
-    @Volatile var slot: String = ""
+    val slot: String = slot
 
-    /** Where this account's letterbox secrets are kept (set by [Onboarding]; null: no sealed conversations). */
-    @Volatile var keyVault: Vault? = null
+    /** Where this account's secrets are kept (null: no encrypted conversations). Real sessions have it when made; set later only by tests. */
+    @Volatile internal var keyVault: Vault? = vault
     /** How often the sealed side looks at requests and its own state (tests shorten it). */
     @Volatile internal var sealedPollMs = 120_000L
 
@@ -322,11 +325,12 @@ class Session(
 
     /**
      * Format 3 on this device (lists, keys, the device's set-up): null in the demo, for a guest's session (§25:
-     * it runs no encryption at all) and without a device key.
+     * it runs no encryption at all), without a device key, and without a place to keep its keys (then what would be encrypted waits).
      */
     val enc3: Enc3? by lazy {
         val device = deviceKey()
-        if (localOnly || device == null || _guest.value != null) null
+        val kept = enc3Keys
+        if (localOnly || device == null || kept == null || _guest.value != null) null
         else Enc3(device, me, object : Enc3Ports {
             override fun belfryKey(): String? = community.belfryPubkey
             override fun groupsKey(): String? = community.groupsKey ?: groupsKey
@@ -341,8 +345,11 @@ class Session(
             override fun resubscribe() { mainRelay?.let { r -> if (r.isUp) subscribeLive(Target.MAIN, r) } }
             override fun later(block: suspend () -> Unit) = launchSafely(block)
             override fun nowMs(): Long = System.currentTimeMillis()
-        }, enc3Keys)
+        }, kept)
     }
+
+    /** A member's phone whose kept keys (and "once encrypted") aren't known: no place to keep them, or what is there can't be read now. */
+    private fun storeUnread(): Boolean = !localOnly && _guest.value == null && deviceKey() != null && enc3.let { it == null || (!it.storeRead && !it.storeReady()) }
 
     private val noEnc3 = MutableStateFlow(Enc3State())
     /** This device's format-3 set-up for the screens (the Messages line); nothing to say in the demo or for a guest. */
@@ -634,6 +641,7 @@ class Session(
         }
         // §17.2 / §25: unencrypted (a guest in it, or over 100 devices) only when it was never encrypted, from a complete
         // read, never from this device's memory alone (a new device has none); else held with the reason
+        if (w is sh.belfry.core.enc.EncWrite.Clear && storeUnread()) w = sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.STORE)
         if (w is sh.belfry.core.enc.EncWrite.Clear && e != null && !e.neverEncrypted(conv))
             w = sh.belfry.core.enc.EncWrite.Hold(if (guestIn) sh.belfry.core.enc.HoldReason.GUEST else sh.belfry.core.enc.HoldReason.TOO_MANY)
         if (w is sh.belfry.core.enc.EncWrite.Hold && w.reason == sh.belfry.core.enc.HoldReason.NO_LIST) listsRetrySoon()
@@ -740,6 +748,8 @@ class Session(
         fun decide(f: sh.belfry.core.enc.EncWrites.Facts) = sh.belfry.core.enc.GroupTrust.write(f, ever, trusted, privateMeta, g != null, clearKind)
         var w = decide(encFacts(false))
         if (w is sh.belfry.core.enc.EncWrite.Hold && w.reason == sh.belfry.core.enc.HoldReason.FORMAT) w = decide(encFacts(true))
+        // what this phone kept can't be read: whether the group was ever encrypted here isn't known, so nothing goes in clear on its word
+        if (w is sh.belfry.core.enc.EncWrite.Clear && !clearKind && storeUnread()) w = sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.STORE)
         // SPEC 19.88: the members from a 39002 read on this connection (≤ 3 s), their lists read whole, then the plan
         if (w is sh.belfry.core.enc.EncWrite.V3) w = enc3Groups?.ready(groupId) ?: sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.NOT_LISTED)
         w
@@ -1220,6 +1230,7 @@ class Session(
             store.outbox().filter { it.signed == null }.maxOfOrNull { it.createdAt } ?: 0,
         )
         _world = MutableStateFlow(buildWorld())
+        if (enc3?.encGroups().orEmpty().isNotEmpty()) _world.value = buildWorld(_world.value) // the groups encrypted before, from the keys kept
         dm = DirectMessages(store, Host())
         dm.myAddressProvider = { _world.value.myAddress }
         dm.offer(all)
@@ -1338,7 +1349,8 @@ class Session(
             ArrayList(log) to if (outAs.isEmpty()) queued else queued.filter { o -> outAs[o.localId]?.let { it in logIds } != true }
         }
         // §17.2 (SPEC 19.88): a signed event in a private group after its first key, outside §16.9's clear list, never counts
-        val g = enc3Groups
+        // (the very first world is made without: what the keys ask for looks at the world)
+        val g = if (prev == null) null else enc3Groups
         val ids = if (g != null) enc3?.encGroups().orEmpty() else emptyList()
         val first = if (g != null && ids.isNotEmpty() && encFormat.state().format == 3) g.firstKeys(ids) else emptyMap()
         // (the demo's own log is made here, all of it in clear)
@@ -1891,6 +1903,7 @@ class Session(
             append("${e.role}: ${e.relay.state.value.name.lowercase()}" + (if (q > 0) ", quiet ${SendTrace.secs(q)}" else "") + ", " + signInWords(e.relay) + "\n")
         }
         append("online: ${_status.value.online}, foreground: ${connections.foreground}\n")
+        if (!localOnly && _guest.value == null) append(enc3?.storeWords() ?: "encryption keys: no place to keep them on this phone").append('\n')
         if (caughtUp) append("caught up on return: ${SendTrace.secs(Relay.nowMs() - caughtUpAt)} ago\n")
         // MSG-105 (the lead, 2026-12-14): the live subscriptions' CLOSED, what arrived encrypted and when, my notes' sends
         for (l in liveDiag.lines(listOf(Target.MAIN.key, Target.GROUPS.key))) append(l).append('\n')
@@ -2725,7 +2738,10 @@ class Session(
     private suspend fun sendGroupEncrypted(item: OutboxItem, h: String, plan: sh.belfry.core.enc.EncPlan.Group, tpl: EventTemplate, signedNow: MutableMap<String, Event>, step: (String) -> Unit): SendOutcome {
         val g = enc3Groups ?: return SendOutcome.Error(heldError(sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.NOT_LISTED)))
         val mentions = Mentions.tags(tpl.content).mapNotNull { it.getOrNull(1) }
-        val sealed = try { g.seal(h, tpl, plan, mentions) } catch (e: sh.belfry.core.enc.EncException) { return SendOutcome.Error("invalid: " + (e.message ?: "the message can't be encrypted")) }
+        val sealed = try { g.seal(h, tpl, plan, mentions) } catch (e: sh.belfry.core.enc.EncException) {
+            if (e.message == Enc3.NOT_KEPT) return SendOutcome.Error(heldError(sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.STORE)))
+            return SendOutcome.Error("invalid: " + (e.message ?: "the message can't be encrypted"))
+        }
         step(SendState.STEP_SIGN)
         suspend fun sign(t: EventTemplate): Event? = try {
             signer.sign(t).also { setStatus { s -> if (s.signerTrouble) s.copy(signerTrouble = false) else s } }

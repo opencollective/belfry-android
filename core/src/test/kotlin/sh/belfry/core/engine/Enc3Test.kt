@@ -282,7 +282,8 @@ class Enc3Test {
     @Test fun declaredOnceKeptEncryptedPerAccountWipedAtSignOut() {
         val vault = MemoryVault()
         val name = Slots.key(EncKeyStore.V_KEYS, "a2")
-        val e = runtime(Fake(), EncKeyStore(vault, name, account))
+        val p = Fake()
+        val e = runtime(p, EncKeyStore(vault, name, account))
         val K = key()
         val first = ck(K, "n:$lina")
         assertTrue(e.putKey(first))
@@ -300,6 +301,7 @@ class Enc3Test {
         e.noteEncrypted("n:${key()}", 7)
         assertFalse(first.toString().contains(first.secret), "a secret never in a string")
         // kept, under the account's slot, for this account only
+        p.runLater()
         assertTrue(vault.get(name) != null)
         val back = runtime(Fake(), EncKeyStore(vault, name, account))
         assertEquals(3, back.keyCount)

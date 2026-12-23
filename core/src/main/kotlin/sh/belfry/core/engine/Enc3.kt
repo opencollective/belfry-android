@@ -288,15 +288,32 @@ class Enc3(
     private val notes = HashMap<String, String>()
     private val strange = java.util.Collections.synchronizedSet(HashSet<String>())
 
-    init {
+    /** One write at a time, of what is held then: an older copy never lands on a newer one. */
+    private val saving = Any()
+    private val saveAsked = java.util.concurrent.atomic.AtomicBoolean()
+    /** What was kept on this phone is here (true too when nothing was). */
+    @Volatile var storeRead = false
+        private set
+    /** Something held here isn't kept on the phone yet. */
+    @Volatile private var unsaved = false
+    /** Since when the phone's key storage refuses (ms); 0: it doesn't. */
+    @Volatile private var storeTroubleAt = 0L
+
+    init { readStore() }
+
+    private fun readStore(): Boolean {
         val l = keyStore?.load()
+        if (l?.read == false) { if (storeTroubleAt == 0L) storeTroubleAt = ports.nowMs(); return false }
         if (l != null) synchronized(keys) {
             for (k in l.keys) hold(k)
-            convs.putAll(l.convs)
-            notes.putAll(l.notes)
+            for ((c, at) in l.convs) convs[c] = minOf(at, convs[c] ?: at)
+            for ((n, v) in l.notes) if (n !in notes) notes[n] = v
             // SPEC 19.85 (§17.7): the entries for keys never on my lists stay seen across restarts
-            notes[N_STRANGE]?.split(',')?.filter { Enc.isKey(it) }?.let { strange.addAll(it) }
+            l.notes[N_STRANGE]?.split(',')?.filter { Enc.isKey(it) }?.let { strange.addAll(it) }
         }
+        storeRead = true
+        storeTroubleAt = 0L
+        return true
     }
 
     private fun hold(k: ConvKey): Boolean {
@@ -308,16 +325,47 @@ class Enc3(
         return true
     }
 
-    private fun persist() {
-        val s = keyStore ?: return
-        val (k, c, n) = synchronized(keys) { Triple(keys.values.toList(), HashMap(convs), HashMap(notes)) }
-        s.save(k, c, n)
+    /** Everything held here, kept on the phone now; false: not (its storage refused, or what is there can't be read). */
+    private fun persist(): Boolean {
+        val s = keyStore ?: return true
+        return synchronized(saving) {
+            unsaved = true
+            if (!storeRead && !readStore()) return@synchronized false // never written over
+            val (k, c, n) = synchronized(keys) { unsaved = false; Triple(keys.values.toList(), HashMap(convs), HashMap(notes)) }
+            val ok = s.save(k, c, n)
+            if (!ok) unsaved = true
+            storeTroubleAt = if (ok) 0L else storeTroubleAt.takeIf { it != 0L } ?: ports.nowMs()
+            ok
+        }
     }
+
+    /**
+     * Kept soon, many at once: what the relay still has (keys received, judged again) comes by the hundred at a first start, and each
+     * write is the whole record. What only this phone has ([persist]) is never left to this.
+     */
+    private fun persistSoon() {
+        if (keyStore == null) return
+        unsaved = true
+        if (saveAsked.compareAndSet(false, true)) ports.later { saveAsked.set(false); if (unsaved) persist() }
+    }
+
+    /** Before anything is encrypted: all that is held here is kept on the phone (tried again now when it wasn't). */
+    fun storeReady(): Boolean = keyStore == null || (storeRead && !unsaved) || persist()
+
+    /** For Diagnostics: how the phone's key storage does (no key, no name). */
+    fun storeWords(): String {
+        val since = storeTroubleAt
+        return if (since == 0L) "encryption keys: saved on this phone"
+        else "encryption keys: NOT " + (if (storeRead) "saved" else "readable") + ", this phone's key storage refuses (for ${(ports.nowMs() - since) / 1000}s)"
+    }
+
+    /** A key this device made whose envelopes aren't all out: nobody else has it. */
+    private fun onlyHere(k: ConvKey) = k.made != null || k.unconfirmed.isNotEmpty() || k.entries.isNotEmpty()
 
     /** Part 3: a key accepted (or made). False when its K was declared before: the first stays, this one is ignored. */
     fun putKey(k: ConvKey): Boolean {
         val added = synchronized(keys) { hold(k) }
-        if (added) persist()
+        if (added) { if (onlyHere(k)) persist() else persistSoon() }
         return added
     }
 
@@ -337,7 +385,7 @@ class Enc3(
     /** §17.2 / §26: CONV was seen encrypted (a key of it, or a message under one) at AT: written encrypted from now on, whatever the format. */
     fun noteEncrypted(conv: String, at: Long) {
         val changed = synchronized(keys) { val was = convs[conv]; if (was == null || at < was) { convs[conv] = at; true } else false }
-        if (changed) persist()
+        if (changed) persistSoon()
     }
 
     fun everEncrypted(conv: String): Boolean = synchronized(keys) { conv in convs }
@@ -411,6 +459,7 @@ class Enc3(
      * never encrypted). V3 carries the plan.
      */
     suspend fun peopleReady(conv: String, accounts: Collection<String>, pageMs: Long = 3_000): EncWrite {
+        if (!storeReady()) return EncWrite.Hold(HoldReason.STORE)
         val all = (accounts + me).filter { Enc.isKey(it) }.toSortedSet().toList()
         val toRead = all.filter { devices(it) != Devices.Service && (!readHere(it) || devices(it) == Devices.Unknown) }
         if (toRead.isNotEmpty() && !readLists(toRead, pageMs)) return EncWrite.Hold(HoldReason.NO_LIST, toRead.firstOrNull { devices(it) == Devices.Unknown })
@@ -451,6 +500,7 @@ class Enc3(
      */
     suspend fun groupReady(members: Collection<String>, isGuest: (String) -> Boolean, pageMs: Long = 5_000): EncWrite {
         if (me !in members) return EncWrite.Hold(HoldReason.GROUP_UNKNOWN)
+        if (!storeReady()) return EncWrite.Hold(HoldReason.STORE)
         val people = members.filter { Enc.isKey(it) }.toSortedSet().toList()
         val toRead = people.filter { devices(it) != Devices.Service && (!readHere(it) || devices(it) == Devices.Unknown) }
         if (toRead.isNotEmpty() && !readLists(toRead, pageMs)) return EncWrite.Hold(HoldReason.NO_LIST)
@@ -703,6 +753,7 @@ class Enc3(
             val made = EncKeys.peopleEnvelopes(sk, kr, per)
             val k = ConvKey(kp.pub, kp.secret, conv, device.pubkey, kr.createdAt, mine = true, lists = plan.lists, people = accounts, unconfirmed = made.map { it.id }, made = MadeKey(kr, per))
             putKey(k)
+            if (!storeReady()) throw sh.belfry.core.enc.EncException(NOT_KEPT)
             ck = k
             envelopes += made
         } else if (ck.unconfirmed.any { !live(it) }) {
@@ -767,13 +818,15 @@ class Enc3(
     }
 
     internal fun replaceKey(k: ConvKey) {
-        synchronized(keys) { if (k.pub in keys) keys[k.pub] = k else return }
-        persist()
+        val was = synchronized(keys) { if (k.pub in keys) keys.put(k.pub, k) else return }
+        if (onlyHere(k) || (was != null && onlyHere(was))) persist() else persistSoon()
     }
 
     companion object {
         /** receipts.md §3: a receipt found no key to go under (it never makes one). */
         const val NO_KEY_FOR_RECEIPT = "a receipt never makes a key"
+        /** A new key could not be kept on this phone: nothing goes under it. */
+        const val NOT_KEPT = "the new key could not be saved on this phone"
         const val MAX_ENVELOPES = 2_000
         /** Envelopes tried under one alias at most (§17.12: junk never blocks, and never without end). */
         const val MAX_PER_ALIAS = 50
