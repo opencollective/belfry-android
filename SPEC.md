@@ -3766,7 +3766,8 @@ belfry this device doesn't know as format 3 (`Enc3DeviceState.on`): there Me kee
   its encryption keys"), never written over, said in Diagnostics; an unreadable past sends nothing in clear either.
   Unreadable for good (the Keystore says its key is gone, else three tries over 30 s): a new record is started, written and
   read back beside the old one before that is replaced, and filled from the envelopes; a group then goes in clear only once a whole
-  signed-in read of its 8571 / 8572 found no key it accepts and no message sealed by a listed device (`Enc3.mayBeClear`), kept with the keys. A private group goes on, encrypted. A key from the record comes back with the
+  signed-in read of its 8571 / 8572 found no key it accepts and no message sealed by a listed device (`Enc3.mayBeClear`), kept with the keys. Stricter than a new phone, which goes by the
+  metadata: this one knows it may have forgotten something (the lead). A private group goes on, encrypted. A key from the record comes back with the
   `lists` it was last judged with, so it may be written under before its envelopes are offered again, as in a session that never
   stopped; they are judged again when they arrive. Tests:
   `KeysKeptTest`, `AccountsTest.eachAccountKeepsItsConversationKeys`.
