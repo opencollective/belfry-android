@@ -37,6 +37,8 @@ interface Enc3GroupPorts {
     fun relayMembers(h: String): Pair<Long, Set<String>>? = null
     /** The hosts' group of application thread THREAD, from the belfry's record kept here; null = not known here. */
     fun hostsOf(thread: String): String? = null
+    /** THREAD is my own application (the same record). */
+    fun isApplicant(thread: String): Boolean = false
     /** ACCOUNT is a guest (§25: a guest member gets no entry). */
     fun isGuest(account: String): Boolean
     /** Rumors opened from 8572s (no signature), into the log as the group's events. */
@@ -495,8 +497,7 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
     fun refuses(e: Event, first: Map<String, Long>): Boolean {
         if (e.sig.isEmpty() || e.kind == Enc.KEY || e.kind == Enc.MSG) return false
         val h = hOf(e) ?: return false
-        // an application's or hosts' group never holds anything said in clear, first key known here or not
-        if (sh.belfry.core.model.AppGroups.isAppGroup(h)) return !EncRules.clearInGroup(e, ports.groupsKey())
+        if (sh.belfry.core.model.AppGroups.isAppGroup(h)) return saidInClear(e, ports.groupsKey())
         val f = first[h] ?: return false
         if (e.createdAt < f) return false
         return !EncRules.clearInGroup(e, ports.groupsKey())
@@ -510,6 +511,13 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
     }
 
     companion object {
+        /**
+         * An application's or hosts' group never holds anything said in clear: such an event (signed, not an 8571 / 8572, outside §16.9's
+         * clear list) doesn't count, whatever the belfry's format as known here, with or without a key.
+         */
+        fun saidInClear(e: Event, groupsKey: String?): Boolean =
+            e.sig.isNotEmpty() && e.kind != Enc.KEY && e.kind != Enc.MSG && Enc.one(e, "h")?.let(sh.belfry.core.model.AppGroups::isAppGroup) == true && !EncRules.clearInGroup(e, groupsKey)
+
         const val PRESS = "belfry/action"
         const val RESULT = "belfry/action-result"
         /** The ruling of d7acb17 (§26): label spaces that count from inside an 8572. */

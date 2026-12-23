@@ -68,11 +68,22 @@ internal class AppGroupKeys(private val e3: Enc3, private val ports: Enc3GroupPo
         return null
     }
 
+    /** What would open GROUP's KEY isn't here yet: no envelope of it, or (a host) one through a hosts' key whose announcement hasn't come. */
+    private fun stillComing(group: String, key: String, t: SharedKeys.Trust): Boolean {
+        val here = envelopes(group, key)
+        if (here.isEmpty()) return true
+        // the applicant never gets the hosts' announcements: nothing more is coming for them
+        if (AppGroups.isHosts(group) || ports.isApplicant(group)) return false
+        val hosts = ports.hostsOf(group)
+        return here.mapNotNull { SharedKeys.checkThreadEnvelope(it, group, t, e3.nowS()).orNull()?.forGroup }
+            .any { (hosts == null || it.group == hosts) && AppGroups.isHosts(it.group) && envelopes(it.group, it.Gp).isEmpty() }
+    }
+
     /** MSG (an 8572 of GROUP under KEY). */
     fun read(group: String, key: String, msg: Event): Read {
         val t = trust(group) ?: return Read.Wait
         val (secret, at) = (if (AppGroups.isHosts(group)) groupSecret(group, key)?.let { it.secret to msg.createdAt } else threadSecret(group, key, t)?.let { (k, at) -> k.secret to at })
-            ?: return if (envelopes(group, key).isEmpty()) Read.Wait else Read.Sealed
+            ?: return if (stillComing(group, key, t)) Read.Wait else Read.Sealed
         return when (val r = SharedKeys.readThreadMessage(secret, msg, group, t)) {
             is Checked.Ok -> Read.Ok(r.value, at)
             is Checked.No -> if (r.why == SharedKeys.Why.NOT_MEMBER) Read.NotNow else Read.No

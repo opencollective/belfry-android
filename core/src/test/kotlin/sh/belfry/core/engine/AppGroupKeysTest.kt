@@ -34,6 +34,7 @@ class AppGroupKeysTest {
         val members = HashMap<String, Pair<Long, Set<String>>>()
         val opened = ArrayList<Event>()
         var hostsOfThread: String? = hosts
+        var applicant = false
         private val later = ArrayList<suspend () -> Unit>()
         private val now = v["now"]!!.jsonPrimitive.content.toLong() * 1000
         val e3 = Enc3(LocalSigner(v["secrets"]!!.jsonObject.s(device)), keys.s(account), object : Enc3Ports {
@@ -59,6 +60,7 @@ class AppGroupKeysTest {
             override fun relayKey(): String? = v.s("relay")
             override fun relayMembers(h: String): Pair<Long, Set<String>>? = members[h]
             override fun hostsOf(thread: String): String? = hostsOfThread
+            override fun isApplicant(thread: String): Boolean = applicant
             override fun isGuest(account: String): Boolean = false
             override fun opened(rumors: List<Event>) { opened += rumors }
             override fun later(block: suspend () -> Unit) { later += block }
@@ -95,7 +97,7 @@ class AppGroupKeysTest {
         assertEquals(said.size to 0, d.gr.waiting(thread), "their key's envelope isn't here yet: opening")
         d.take(wrapped)
         assertEquals(emptyList(), d.texts)
-        assertEquals(0 to said.size, d.gr.waiting(thread), "this phone can't read them yet")
+        assertEquals(said.size to 0, d.gr.waiting(thread), "the hosts' key isn't here yet: still opening")
         d.take(announced)
         assertEquals(all, d.texts)
         assertEquals(0 to 0, d.gr.waiting(thread))
@@ -138,6 +140,10 @@ class AppGroupKeysTest {
         val d = Device("h2", "hd5"); d.everyone()
         d.take(announced + wrapped + said)
         assertEquals(emptyList(), d.texts)
-        assertEquals(said.size, d.gr.waiting(thread).second)
+        assertEquals(0 to said.size, d.gr.waiting(thread), "everything is here and nothing is for it: it can't read them")
+        // an applicant's phone with no entry: the hosts' key never comes to it
+        val p = Device("p", "hd5"); p.applicant = true; p.people(thread, 1, "p", "h1", "h2")
+        p.take(wrapped + said)
+        assertEquals(0 to said.size, p.gr.waiting(thread))
     }
 }
