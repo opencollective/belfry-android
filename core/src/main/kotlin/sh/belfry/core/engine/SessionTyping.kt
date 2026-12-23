@@ -267,7 +267,8 @@ internal class SessionTyping(
                         listOf(signer.sign(Typing.groupTemplate(place, stop, now)))
                     }
                 }
-                for (ev in events) r.publish(ev, timeoutMs = PUBLISH_MS)
+                // the signer took its time: a place that is private by now gets no typing in clear
+                for (ev in events) r.publish(ev, timeoutMs = PUBLISH_MS, gate = { if (way(place) != Way.CLEAR) throw RelayException("held: private now") })
             } catch (x: RelayException) {
                 if (x.reason.startsWith("rate-limited")) pausedUntil[target] = clock() + Typing.PAUSE_S
             } catch (x: kotlinx.coroutines.CancellationException) {

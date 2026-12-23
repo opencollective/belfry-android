@@ -405,6 +405,7 @@ class Session(
             override fun members(h: String): Set<String>? = _world.value.group(h)?.members
             override fun relayKey(): String? = groupsRelayKey
             override fun relayMembers(h: String): Pair<Long, Set<String>>? = _world.value.relayMembers(h)
+            override fun relayMembersNow(h: String): Pair<Long, Set<String>>? = groupsNow().relayMembers(h)
             override fun hostsOf(thread: String): String? = appGroups.let { all -> all[thread]?.let { t -> all.entries.firstOrNull { (_, g) -> g.kind == sh.belfry.core.model.AppGroup.Kind.HOSTS && g.d == t.d }?.key } }
             override fun readsApplications(): Boolean = hostApplications
             override fun isApplicant(thread: String): Boolean = appGroups[thread]?.applicant == me
@@ -726,7 +727,7 @@ class Session(
      */
     suspend fun encWriteGroup(groupId: String, kind: Int, tags: List<Tag> = emptyList()): sh.belfry.core.enc.EncWrite = withContext(Dispatchers.Default) {
         val e = enc3
-        val w0 = _world.value
+        val w0 = groupsNow()
         // SPEC 19.94: the metadata counts only when the groups relay's key is known (else unknown: format 3 holds)
         val trusted = w0.groupMetaTrusted || localOnly
         if (!trusted) launchSafely { refreshRelayKey() }
@@ -740,6 +741,18 @@ class Session(
         // SPEC 19.88: the members from a 39002 read on this connection (≤ 3 s), their lists read whole, then the plan
         if (w is sh.belfry.core.enc.EncWrite.V3) w = enc3Groups?.ready(groupId) ?: sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.NOT_LISTED)
         w
+    }
+
+    /**
+     * A write in group H was decided (PLAN: encrypted for these devices; null: in clear), then files went up and the signer signed,
+     * which can take minutes: is it still so? Asked again before each file and right before the event goes ([Relay.publish]'s gate).
+     * Null: yes. Else the error that keeps it in the outbox: the next try decides anew and encrypts for who is there then, files
+     * included (the lead and belfry-ios, 2026-12-23).
+     */
+    private suspend fun groupMoved(h: String, kind: Int, tags: List<Tag>, plan: sh.belfry.core.enc.EncPlan.Group?): String? = when (val w = encWriteGroup(h, kind, tags)) {
+        is sh.belfry.core.enc.EncWrite.Hold -> heldError(w)
+        is sh.belfry.core.enc.EncWrite.V3 -> if (plan != null && (w.plan as? sh.belfry.core.enc.EncPlan.Group)?.set == plan.set) null else GROUP_MOVED
+        else -> if (plan == null) null else GROUP_MOVED
     }
 
     /** Queues an event the DEVICE key signs when it is sent (format 3's device events; [OutboxItem.byDevice]). */
@@ -929,6 +942,10 @@ class Session(
 
     private val logLock = Any()
     private val rebuildLock = Any()
+    /** Counts what says who is in a group and whether it is private (events in the log, the groups relay's key, who is a guest). */
+    private val groupsMoved = java.util.concurrent.atomic.AtomicLong()
+    /** [groupsMoved] as [world] has it. */
+    @Volatile private var groupsDrawn = 0L
     private val log = ArrayList<Event>()
     /** The ids in [log] (under [logLock]): the relays skip these before checking a signature. */
     private val logIds = HashSet<String>()
@@ -1288,7 +1305,7 @@ class Session(
         if (localOnly) return groupsRelayKey
         val url = community.groupsRelay
         val k = withContext(Dispatchers.IO) { relayKeys.refresh(url, force) }
-        if (k != groupsRelayKey) { groupsRelayKey = k; markDirty() }
+        if (k != groupsRelayKey) { groupsRelayKey = k; groupsMoved.incrementAndGet(); markDirty() }
         return k
     }
 
@@ -1329,13 +1346,25 @@ class Session(
         return World(shown, box, ctx(), prev)
     }
 
+    /**
+     * The world with every change to a group that is in the log: [world] is drawn again some 100 ms after something arrives, and a
+     * write must not be decided on the one before.
+     */
+    private fun groupsNow(): World {
+        if (groupsDrawn < groupsMoved.get()) rebuild()
+        return _world.value
+    }
+
     private fun rebuild() {
         val box = store.outbox()
         val now = clock()
         for (o in box) syncLog.waiting(o, now)
         syncLog.saveIfDue(now)
         // everything is read under the lock: an older reading must never be shown after a newer one
-        val w = synchronized(rebuildLock) { buildWorld(_world.value).also { _world.value = it } }
+        val w = synchronized(rebuildLock) {
+            val moved = groupsMoved.get()
+            buildWorld(_world.value).also { _world.value = it; groupsDrawn = moved }
+        }
         countOutbox(box)
         askWhoisAbout(w)
         privateGroupsMoved(w)
@@ -1400,7 +1429,7 @@ class Session(
             val v = got[k]
             if (v == null) { if (kinds.remove(k) != null) changed = true } else if (kinds.put(k, v) != v) changed = true
         }
-        if (changed) markDirty()
+        if (changed) { groupsMoved.incrementAndGet(); markDirty() }
         // the register says this guest of the device is a member now (a member link, an admin's
         // decision, an accepted request): the guest state goes
         if (kinds[me] == "member" && _guest.value != null) becameMember(null)
@@ -1444,6 +1473,7 @@ class Session(
         syncLog.received(fresh, clock())
         liveDiag.received(fresh)
         synchronized(logLock) { log.addAll(fresh); fresh.mapTo(logIds) { it.id } }
+        if (fresh.any { it.kind in GROUP_STATE_KINDS }) groupsMoved.incrementAndGet()
         dm.offer(fresh)
         readSync.offer(fresh)
         pinSync.offer(fresh)
@@ -2564,6 +2594,8 @@ class Session(
     private fun threadKeyed(tags: List<Tag>): Boolean =
         !sh.belfry.core.model.AppGroups.WRITES && tags.any { it.size >= 2 && it[0] == "h" && sh.belfry.core.model.AppGroups.isAppGroup(it[1]) }
 
+    /** Tests: EVENTS as they arrive from a relay. */
+    internal fun arrivedForTests(events: List<Event>) = addToLog(events)
     internal suspend fun sendOneForTests(item: OutboxItem): SendOutcome = sendOne(item, HashMap())
 
     private suspend fun sendOne(item: OutboxItem, signedNow: MutableMap<String, Event>, signedPlain: MutableMap<String, Event>? = null, step: (String) -> Unit = {}): SendOutcome {
@@ -2605,15 +2637,18 @@ class Session(
         }
         // signed for an earlier try (UI-66): the very same event again, never signed anew (same id, same signature);
         // only once the group's write decision above still says clear (never in clear where format 3 now holds or seals)
+        val decided = plan
+        val still: suspend () -> String? = { if (gh == null) null else groupMoved(gh, item.kind, item.tags, decided) }
         if (plan == null) item.signedOnce?.let { ev ->
             signedNow[item.localId] = ev
             if (localOnly) return SendOutcome.Ok(ev)
-            return publish(item.target, ev, step)
+            return publish(item.target, ev, step, still)
         }
         var content = item.content
         val tags = ArrayList<Tag>(relinked(item.tags))
         for (a in item.attachments) {
             val bytes = store.blob(a.blobKey) ?: continue
+            still()?.let { return SendOutcome.Error(it) } // the file before this one may have taken minutes
             step(SendState.STEP_UPLOAD)
             // §23: in a private group the file is encrypted first (AES-256-GCM as a kind 15's); the rumor's imeta opens it
             var sealedFile: DmFiles.Sealed? = null
@@ -2643,6 +2678,7 @@ class Session(
             tags.add(imeta)
             content = if (content.isNotEmpty()) content + "\n" + url else url
         }
+        if (item.attachments.isNotEmpty()) still()?.let { return SendOutcome.Error(it) }
         if (plan != null && gh != null) return sendGroupEncrypted(item, gh, plan, EventTemplate(item.kind, content, tags, item.createdAt), signedNow, step)
         // a private group's receipt (8576) is only ever sent sealed: a group that no longer seals gets none (dropped)
         if (item.kind == sh.belfry.core.enc.Enc.RECEIPT_KIND && !localOnly) return SendOutcome.Error("invalid: a receipt is never sent in the clear")
@@ -2663,7 +2699,15 @@ class Session(
             try { store.putOutbox(item.copy(signedOnce = ev)) } catch (e: Exception) { }
         }
         if (localOnly) return SendOutcome.Ok(ev)
-        return publish(item.target, ev, step)
+        var kept = false
+        val out = publish(item.target, ev, step) { still().also { kept = it != null } }
+        if (kept) {
+            // it never went and never will: the next try makes the encrypted one, from the words and files as they were written
+            signedNow.remove(item.localId)
+            signedPlain?.remove(item.localId)
+            enqueueLock.withLock { if (store.getOutbox(item.localId) != null) store.putOutbox(item) }
+        }
+        return out
     }
 
     /** SPEC 19.88: a held group write's error: `held: enc3:<REASON>[:<who>]` is tried again; too many devices is refused for good (never clear). */
@@ -2690,7 +2734,7 @@ class Session(
         try {
             for (b in sealed.before) {
                 val env = sign(b) ?: return SendOutcome.Error("timeout: the signer did not answer")
-                val out = publish(Target.GROUPS, env, step)
+                val out = publish(Target.GROUPS, env, step) { groupMoved(h, tpl.kind, tpl.tags, plan) }
                 if (out is SendOutcome.Error && Outbox.classify(out.message) != ErrorClass.DUPLICATE) {
                     // a refused envelope never lets the message go; the next try makes them again (same K)
                     return if (Outbox.classify(out.message) == ErrorClass.FAILED) SendOutcome.Error("waiting: the group's key goes first (" + out.message.take(60) + ")") else out
@@ -2701,7 +2745,8 @@ class Session(
             val outer = sign(sealed.message) ?: return SendOutcome.Error("timeout: the signer did not answer")
             signedNow[item.localId] = outer
             noteOutId(item.localId, sealed.rumor.id)
-            val out = publish(Target.GROUPS, outer, step)
+            // someone taken out while the signer signed gets no key to it: held, and sealed anew for who is there
+            val out = publish(Target.GROUPS, outer, step) { groupMoved(h, tpl.kind, tpl.tags, plan) }
             if (out is SendOutcome.Ok || (out is SendOutcome.Error && Outbox.classify(out.message) == ErrorClass.DUPLICATE)) {
                 g.sent(outer, sealed.rumor)
                 addToLog(listOf(sealed.rumor.copy(sig = "")))
@@ -2924,12 +2969,13 @@ class Session(
         for (item in _world.value.failedSettings(groupId)) discard(item.localId)
     }
 
-    private suspend fun publish(target: Target, ev: Event, step: (String) -> Unit = {}): SendOutcome {
+    /** STILL is asked right before EV goes: an error keeps it here (nothing is sent) and is the outcome. */
+    private suspend fun publish(target: Target, ev: Event, step: (String) -> Unit = {}, still: suspend () -> String? = { null }): SendOutcome {
         val r = relay(target) ?: return SendOutcome.Error("timeout: no relay")
         return try {
             // a quiet socket is asked first; no answer in time drops it (Relay, SPEC 19.50): its
             // onDisconnect subscribes again from the last event seen, it reconnects within a second
-            r.publish(ev, PUBLISH_TIMEOUT_MS, step)
+            r.publish(ev, PUBLISH_TIMEOUT_MS, step, gate = { val moved = still(); if (moved != null) throw RelayException(moved) })
             SendOutcome.Ok(ev)
         } catch (e: RelayException) {
             if (e.reason.startsWith("restricted") && target == Target.GROUPS) noteRefusal(e.reason)
@@ -3022,7 +3068,7 @@ class Session(
             throw ActionException("not_sent", Buttons.NOT_SENT)
         }
         if (!localOnly) {
-            val out = publish(Target.GROUPS, ev)
+            val out = publish(Target.GROUPS, ev) { groupMoved(groupId, d.kind, d.tags, null) }
             if (out is SendOutcome.Error && Outbox.classify(out.message) != ErrorClass.DUPLICATE) throw ActionException("not_sent", Buttons.NOT_SENT)
         }
         addToLog(listOf(ev))
@@ -3072,7 +3118,7 @@ class Session(
             throw ActionException("not_sent", Buttons.NOT_SENT)
         }
         suspend fun out(target: Target, ev: Event) {
-            val o = publish(target, ev)
+            val o = publish(target, ev, still = { if (target == Target.GROUPS) groupMoved(groupId, tpl.kind, tpl.tags, plan) else null })
             if (o is SendOutcome.Error && Outbox.classify(o.message) != ErrorClass.DUPLICATE) throw ActionException("not_sent", Buttons.NOT_SENT)
         }
         for (b in sealed.before) { val env = signed(b); out(Target.GROUPS, env); addToLog(listOf(env)) }
@@ -4347,6 +4393,10 @@ class Session(
         const val K_GROUPS_SEEN = "groups-seen"
         /** SPEC 19.88: an outbox item's error while format 3 holds a group write (`held: enc3:<REASON>[:who]`). */
         const val HELD_PREFIX = "enc3:"
+        /** A group became private, or who is in it changed, while a message was on its way out: tried again at once. */
+        internal const val GROUP_MOVED = "waiting: who can read this group changed"
+        /** What says who is in a group and whether it is private. */
+        private val GROUP_STATE_KINDS = setOf(9000, 9001, 9002, 9007, 9008, 9022, 39000, 39001, 39002, 39003)
         /** SPEC 19.88: private groups whose 8571 / 8572 were read from their start once. */
         const val K_ENC_GROUPS_SEEN = "enc-groups-seen"
         const val K_ADMINS = "extra-admins"

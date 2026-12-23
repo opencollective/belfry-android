@@ -462,17 +462,20 @@ class Relay(
      * first if needed ([timeoutMs] for the connection, [timeoutMs] for the answer; SPEC 5: 15 s
      * each). No answer in time drops the socket (it is dead). On `auth-required:` it authenticates
      * and publishes once more. Throws [RelayException] with the relay's reason. [step] hears what
-     * it is doing ("checking the connection", "connecting", "waiting for the relay").
+     * it is doing ("checking the connection", "connecting", "waiting for the relay"). [gate] is asked right before the event goes,
+     * each time it goes (after every wait: the check, the connection, the sign-in): what it throws keeps the event here.
      */
-    suspend fun publish(event: Event, timeoutMs: Long = 15_000, step: (String) -> Unit = {}) {
+    suspend fun publish(event: Event, timeoutMs: Long = 15_000, step: (String) -> Unit = {}, gate: (suspend () -> Unit)? = null) {
         if (quietFor(sendQuietMs)) { step(STEP_CHECK); probe() }
         if (openSocket() == null) { step(STEP_CONNECT); connect(timeoutMs) }
         step(STEP_WAIT)
+        gate?.invoke()
         try {
             publishOnce(event, timeoutMs)
         } catch (e: RelayException) {
             if (!e.reason.startsWith("auth-required") || authSigner == null) throw e
             waitForAuth(timeoutMs)
+            gate?.invoke()
             publishOnce(event, timeoutMs)
         }
     }

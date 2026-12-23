@@ -35,6 +35,8 @@ interface Enc3GroupPorts {
     fun relayKey(): String?
     /** SPEC 19.94: the newest 39002 of H signed by [relayKey] that the log holds (its date and members), or null. */
     fun relayMembers(h: String): Pair<Long, Set<String>>? = null
+    /** The same from the log as it is NOW, for a write (never the last snapshot the screens drew). */
+    fun relayMembersNow(h: String): Pair<Long, Set<String>>? = relayMembers(h)
     /** The hosts' group of application thread THREAD, from the belfry's record kept here; null = not known here. */
     fun hostsOf(thread: String): String? = null
     /** [Session.hostApplications]. */
@@ -348,7 +350,7 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
         }
         // the read's list, or a newer one by the relay that came live since (a removal counts at once)
         val read = synchronized(lock) { fetched[h] } ?: return EncWrite.Hold(HoldReason.GROUP_UNKNOWN)
-        val live = ports.relayMembers(h)
+        val live = ports.relayMembersNow(h)
         val m = if (live != null && live.first > read.first) live.second else read.second
         if (e3.me !in m) return EncWrite.Hold(HoldReason.GROUP_UNKNOWN)
         return e3.groupReady(m, ports::isGuest)
