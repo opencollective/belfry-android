@@ -138,4 +138,27 @@ class ApplyOnWebTest {
         }
         assertTrue(store.outbox().none { it.content == "Hello" })
     }
+
+    /** 0.29.1 crashed: what a screen starts by itself in a group that takes nothing is "not sent", never an error. */
+    @Test fun openingSuchAGroupIsNoError() = runBlocking<Unit> {
+        val (s, store) = session(ApplyOnWeb.THREAD)
+        val relay = LocalSigner.random()
+        val groups = listOf("pod-apply-abcd2345", "pod-hosts-abcd2345", "pod-old-abcd")
+        store.addEvents(groups.flatMap { id ->
+            listOf(
+                relay.signNow(EventTemplate(39000, "", listOf(listOf("d", id), listOf("name", "x"), listOf("private"), listOf("closed")), 1_800_000_000)),
+                relay.signNow(EventTemplate(39002, "", listOf(listOf("d", id), listOf("p", s.me)), 1_800_000_000)),
+            )
+        })
+        store.addEvents(listOf(relay.signNow(EventTemplate(9002, "", listOf(listOf("h", "pod-old-abcd"), listOf("archived", "1")), 1_800_000_000))))
+        val t = Session(s.community, store, s.signer, http, scope, false, { 1_800_000_000L }, null, ZoneOffset.UTC).formatKnownForTests().also { sessions.add(it) }
+        t.rebuildNow()
+        assertTrue(t.world.value.group("pod-old-abcd")!!.archived)
+        for (id in groups) {
+            assertTrue(t.world.value.group(id) != null && t.world.value.maySee(id), "$id is here and mine to open")
+            t.markSeen(id)
+            t.markChannelRead(id)
+            assertTrue(store.outbox().none { o -> o.tags.any { it == listOf("h", id) } }, "nothing waits for $id")
+        }
+    }
 }
