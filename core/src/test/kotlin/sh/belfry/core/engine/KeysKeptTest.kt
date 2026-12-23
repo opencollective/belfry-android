@@ -4,6 +4,7 @@ import kotlinx.coroutines.runBlocking
 import sh.belfry.core.enc.Enc
 import sh.belfry.core.enc.EncWrite
 import sh.belfry.core.enc.HoldReason
+import sh.belfry.core.nostr.EventTemplate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -99,4 +100,64 @@ class KeysKeptTest : PrivateGroupSessions() {
         assertEquals("mine", vault.get("session"))
         assertEquals("another account's", vault.get("enc-keys@a2"))
     }
+
+    /** A record that can never be read again is no dead end: a new one is started, and each group is read whole once before a clear write. */
+    @Test fun lostForGood() = runBlocking<Unit> {
+        val s = started(private = true)
+        s.postMessage(gid, "Encrypted")
+        until("out") { g.published.any { it.kind == Enc.MSG } && store.outbox().isEmpty() }
+        s.stop()
+        val name = EncKeyStore.V_KEYS
+        val old = assertNotNull(vault.raw(name))
+        vault.loses(name)
+        vault.writes.clear()
+        val town = "pod-town-0000"
+        val open = listOf(
+            relayKey.signNow(EventTemplate(39000, "", listOf(listOf("d", town), listOf("name", "Town"), listOf("public"), listOf("open")), t0)),
+            relayKey.signNow(EventTemplate(39002, "", listOf(listOf("d", town), listOf("p", account.pubkey)), t0)),
+        )
+        store.addEvents(open); g.stored.addAll(open)
+        val again = phoneStarts()
+        again.storeRetryMs = 100
+        again.enc3!!.storeLostMs = 1_500
+        val asks = g.reqTexts.size
+        assertIs<EncWrite.Hold>(again.encWriteGroup(town, 9), "not known yet: it waits")
+        assertEquals(old, vault.raw(name), "untouched")
+        again.start()
+        again.postMessage(town, "For everyone")
+        again.postMessage(gid, "Encrypted again")
+        until("both out") { store.outbox().isEmpty() && g.published.count { it.kind == Enc.MSG } == 2 }
+        assertEquals("For everyone", g.published.single { it.kind == 9 }.content, "the public one in clear, the private one not")
+        assertTrue(g.reqTexts.drop(asks).any { "8572" in it && town in it }, "after a whole read of it")
+        until("kept") { vault.get(name) != null && !vault.has("$name:new") }
+        assertEquals("$name:new", vault.writes.first { it.startsWith(name) }, "the new record first, the old one only then")
+        assertTrue("started again" in again.diagnostics(), again.diagnostics())
+        again.stop()
+        // the next start: read at once, and what was found out is still known
+        val next = phoneStarts(dead = true)
+        next.refreshRelayKey(true)
+        assertTrue(next.enc3!!.storeRead)
+        assertTrue(next.enc3!!.everEncrypted(Enc3.groupConv(gid)))
+        assertIs<EncWrite.Clear>(next.encWriteGroup(town, 9))
+    }
+
+    /** Started over, a group whose metadata says public by now but that has encrypted messages is never written in clear. */
+    @Test fun lostForGoodAndOnceEncrypted() = runBlocking<Unit> {
+        val s = started(private = true)
+        s.postMessage(gid, "Encrypted")
+        until("out") { g.published.any { it.kind == Enc.MSG } && store.outbox().isEmpty() }
+        s.stop()
+        vault.loses(EncKeyStore.V_KEYS)
+        arrivesLater(meta(false, now() + 1))
+        val again = phoneStarts()
+        again.storeRetryMs = 50
+        again.enc3!!.storeLostMs = 200
+        again.start()
+        until("public by its metadata, and the record started over") { again.world.value.groupMetaTrusted && again.world.value.group(gid)?.isPrivate == false && again.enc3!!.storeRead }
+        again.postMessage(gid, "Still not in clear")
+        until("out") { g.published.count { it.kind == Enc.MSG } == 2 && store.outbox().isEmpty() }
+        assertEquals(emptyList(), inClear())
+    }
+
+    private fun arrivesLater(e: sh.belfry.core.nostr.Event) { store.addEvents(listOf(e)); g.stored.add(e) }
 }

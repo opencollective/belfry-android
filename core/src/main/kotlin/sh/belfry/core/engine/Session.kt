@@ -281,6 +281,7 @@ class Session(
     @Volatile internal var keyVault: Vault? = vault
     /** How often the sealed side looks at requests and its own state (tests shorten it). */
     @Volatile internal var sealedPollMs = 120_000L
+    @Volatile internal var storeRetryMs = 10_000L
 
     /** Tests only: a device key when the signer is no bunker (the sealed side needs one). */
     @Volatile internal var deviceKeyOverride: sh.belfry.core.nostr.LocalSigner? = testDevice
@@ -746,12 +747,13 @@ class Session(
         val g = w0.group(groupId)
         val privateMeta = g != null && g.isPod && g.closed && g.isPrivate
         val clearKind = EncRules.clearInGroup(Event("", me, 0, kind, tags, ""), community.groupsKey ?: groupsKey)
+        if (e != null && !clearKind && !privateMeta && encWriteFormat() == 3 && !e.mayBeClear(Enc3.groupConv(groupId))) enc3Groups?.readWhetherEncrypted(groupId)
         val ever = e?.everEncrypted(Enc3.groupConv(groupId)) == true
         fun decide(f: sh.belfry.core.enc.EncWrites.Facts) = sh.belfry.core.enc.GroupTrust.write(f, ever, trusted, privateMeta, g != null, clearKind)
         var w = decide(encFacts(false))
         if (w is sh.belfry.core.enc.EncWrite.Hold && w.reason == sh.belfry.core.enc.HoldReason.FORMAT) w = decide(encFacts(true))
         // what this phone kept can't be read: whether the group was ever encrypted here isn't known, so nothing goes in clear on its word
-        if (w is sh.belfry.core.enc.EncWrite.Clear && !clearKind && storeUnread()) w = sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.STORE)
+        if (w is sh.belfry.core.enc.EncWrite.Clear && !clearKind && (storeUnread() || e?.mayBeClear(Enc3.groupConv(groupId)) == false)) w = sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.STORE)
         // SPEC 19.88: the members from a 39002 read on this connection (≤ 3 s), their lists read whole, then the plan
         if (w is sh.belfry.core.enc.EncWrite.V3) w = enc3Groups?.ready(groupId) ?: sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.NOT_LISTED)
         w
@@ -1640,6 +1642,8 @@ class Session(
         if (!localOnly) launchSafely { events.refreshCohostInvites() } // my pending invitations to co-host (docs/checkin.md)
         // format 3: wire enc3 and offer stored lists/keys BEFORE the first dm.process() so stored
         // 8572s open immediately without firing spurious missing-key queries on startup
+        // what is kept couldn't be read at the first look: tried again, and for good after a while (Enc3.readStore)
+        if (enc3?.storeRead == false) launchSafely { while (!stopped && enc3?.storeRead == false) { delay(storeRetryMs); enc3?.storeReady() }; requestFlush() }
         enc3?.let { e ->
             e.onKeys = { launchSafely { dm.keysArrived(); enc3Groups?.poke() } }
             val d = enc3Devices // SPEC 19.85: its hooks on Enc3 before the first offer

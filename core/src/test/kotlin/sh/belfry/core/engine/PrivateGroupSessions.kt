@@ -44,10 +44,17 @@ import kotlin.test.fail
 class FlakyVault(private val mem: MemoryVault = MemoryVault()) : Vault by mem {
     @Volatile var refusesWrites = false
     @Volatile var refusesReads = false
-    override fun get(name: String): String? = if (refusesReads) null else mem.get(name)
+    /** The records written so far can never be read again (the Keystore lost its key); new ones can. */
+    private val lost = java.util.concurrent.ConcurrentHashMap<String, String>()
+    fun loses(name: String) { lost[name] = mem.get(name)!! }
+    /** What lies under NAME, readable or not. */
+    fun raw(name: String): String? = mem.get(name)
+    override fun get(name: String): String? = if (refusesReads) null else mem.get(name)?.takeIf { it != lost[name] }
     override fun has(name: String): Boolean = mem.get(name) != null
     override fun set(name: String, value: String) { if (!refusesWrites) mem.set(name, value) }
-    override fun setChecked(name: String, value: String): Boolean = if (refusesWrites) false else mem.setChecked(name, value)
+    /** Every write, in order. */
+    val writes = CopyOnWriteArrayList<String>()
+    override fun setChecked(name: String, value: String): Boolean = if (refusesWrites) false else { writes.add(name); mem.setChecked(name, value) }
 }
 
 /** A whole session on fake relays, for private groups: me, Bob and Carol, one phone each. */

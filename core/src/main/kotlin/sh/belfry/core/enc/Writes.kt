@@ -123,7 +123,7 @@ object EncText {
     fun notesDevices(n: Int): String = if (n == 1) "Encrypted for your device" else "Encrypted for your $n devices"
     const val NOT_SET_UP = "This device isn’t set up for encrypted messages yet"
     const val TRY_AGAIN = "Try again"
-    const val NOT_SAVED = "Not sent: this phone couldn’t save its encryption keys"
+    const val NOT_SAVED = "Not sent: this phone couldn’t save its encryption keys. Restart the app and try again."
     const val FULL = "You have 20 devices signed in · Remove one to read encrypted messages here"
     const val GROUP_GUEST = "Guests can’t take part in private groups yet."
 

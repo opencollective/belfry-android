@@ -296,6 +296,9 @@ class Enc3(
         private set
     /** Something held here isn't kept on the phone yet. */
     @Volatile private var unsaved = false
+    private var readTries = 0
+    /** How long what is kept must stay unreadable (over at least [LOST_TRIES] tries) before a new record is started (tests shorten it). */
+    @Volatile internal var storeLostMs = 30_000L
     /** Since when the phone's key storage refuses (ms); 0: it doesn't. */
     @Volatile private var storeTroubleAt = 0L
 
@@ -303,7 +306,19 @@ class Enc3(
 
     private fun readStore(): Boolean {
         val l = keyStore?.load()
-        if (l?.read == false) { if (storeTroubleAt == 0L) storeTroubleAt = ports.nowMs(); return false }
+        if (l?.read == false) {
+            val now = ports.nowMs()
+            if (storeTroubleAt == 0L) storeTroubleAt = now
+            if (++readTries < LOST_TRIES || now - storeTroubleAt < storeLostMs) return false
+            // for good (a restored phone, a Keystore that lost its key): a new record, filled from the envelopes. What was in the
+            // old one isn't known: no group counts as never encrypted before a whole read says so ([mayBeClear])
+            keyStore?.startOver()
+            synchronized(keys) { notes[N_OVER] = "$now" }
+            unsaved = true
+            storeRead = true
+            storeTroubleAt = 0L
+            return true
+        }
         if (l != null) synchronized(keys) {
             for (k in l.keys) hold(k)
             for ((c, at) in l.convs) convs[c] = minOf(at, convs[c] ?: at)
@@ -352,10 +367,23 @@ class Enc3(
     /** Before anything is encrypted: all that is held here is kept on the phone (tried again now when it wasn't). */
     fun storeReady(): Boolean = keyStore == null || (storeRead && !unsaved) || persist()
 
+    /**
+     * CONV may be written in clear as far as this phone's memory goes: always, unless the record was started over; then only once
+     * one whole signed-in read of it found nothing encrypted ([neverSeenEncrypted]).
+     */
+    fun mayBeClear(conv: String): Boolean = synchronized(keys) { notes[N_OVER] == null || conv in notes[N_CLEAR].orEmpty().split(' ') }
+
+    /** A whole signed-in read of CONV had no key and no message under one. */
+    fun neverSeenEncrypted(conv: String) {
+        if (mayBeClear(conv)) return
+        synchronized(keys) { notes[N_CLEAR] = (notes[N_CLEAR].orEmpty() + " " + conv).trim() }
+        persistSoon()
+    }
+
     /** For Diagnostics: how the phone's key storage does (no key, no name). */
     fun storeWords(): String {
         val since = storeTroubleAt
-        return if (since == 0L) "encryption keys: saved on this phone"
+        return if (since == 0L) "encryption keys: " + (if (unsaved) "being saved" else "saved") + " on this phone" + (if (synchronized(keys) { N_OVER in notes }) ", started again (the earlier ones could not be read)" else "")
         else "encryption keys: NOT " + (if (storeRead) "saved" else "readable") + ", this phone's key storage refuses (for ${(ports.nowMs() - since) / 1000}s)"
     }
 
@@ -836,6 +864,11 @@ class Enc3(
         const val READS_D = "belfry:device:reads"
         private const val N_READS = "said-reads"
         private const val N_STRANGE = "strange-entries"
+        /** When the record was started over (ms). */
+        private const val N_OVER = "started-over"
+        /** The groups a whole read found never encrypted since then. */
+        private const val N_CLEAR = "read-clear"
+        private const val LOST_TRIES = 3
 
         /** A people conversation's id here (`n:` + the others sorted; `n:<me>` alone) from its accounts. */
         fun peopleConv(accounts: Collection<String>, me: String): String {

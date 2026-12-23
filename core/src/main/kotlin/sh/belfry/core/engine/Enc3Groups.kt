@@ -377,6 +377,22 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
     /** A held key K that opens only H's events (§17.12), for reading a typing event; never looked for elsewhere. */
     fun heldKey(h: String, K: String): ConvKey? = e3.key(K)?.takeIf { it.group && it.conv == Enc3.groupConv(h) }
 
+    /**
+     * After the phone's record of keys was started over ([Enc3.mayBeClear]): was H ever encrypted? One whole signed-in read of its
+     * envelopes and messages. None: never. A key of it that opens and is accepted: it was (its key is held from now on). Anything
+     * else (no whole answer, or something there this phone can't open or judge): not known, the write waits.
+     */
+    suspend fun readWhetherEncrypted(h: String, pageMs: Long = 5_000) {
+        val conv = Enc3.groupConv(h)
+        if (e3.mayBeClear(conv) || e3.everEncrypted(conv)) return
+        val got = ports.query(Filters.of(kinds = listOf(Enc.KEY, Enc.MSG), tags = mapOf("h" to listOf(h))), pageMs) ?: return
+        val these = got.events.filter { (it.kind == Enc.KEY || it.kind == Enc.MSG) && hOf(it) == h }
+        if (these.isEmpty()) { if (got.complete) e3.neverSeenEncrypted(conv); return }
+        ports.addEvents(these)
+        offer(these)
+        synchronized(lock) { for (K in these.mapNotNull { Enc.one(it, "d") }.filter { Enc.isKey(it) }.distinct()) { keyFor(h, K); if (e3.everEncrypted(conv)) break } }
+    }
+
     /** The members' list is read again before the next write (a new connection does it too). */
     fun forgetMembers(h: String) { synchronized(lock) { membersOn.remove(h) } }
 

@@ -463,7 +463,7 @@ class Onboarding(
                 val wasCurrent = accounts.current == b.id
                 vault.remove(Slots.key(V_SESSION, b.slot))
                 vault.remove(Slots.key(SealedKeyStore.V_KEYS, b.slot))
-                vault.remove(Slots.key(EncKeyStore.V_KEYS, b.slot))
+                EncKeyStore.forget(vault, Slots.key(EncKeyStore.V_KEYS, b.slot))
                 changeAccounts { l -> l.without(b.id).let { if (wasCurrent) it.select(a.id) else it } }
                 try { stores.delete(b.slot) } catch (e: Exception) { }
                 merged.add(a.id)
@@ -854,7 +854,7 @@ class Onboarding(
         session.signOut(revoke)
         vault.remove(Slots.key(V_SESSION, slot))
         vault.remove(Slots.key(SealedKeyStore.V_KEYS, slot))
-        vault.remove(Slots.key(EncKeyStore.V_KEYS, slot)) // format 3's conversation keys (the device's format cache stays)
+        EncKeyStore.forget(vault, Slots.key(EncKeyStore.V_KEYS, slot)) // format 3's conversation keys (the device's format cache stays)
         changeAccounts { it.without(session.accountId) }
         try { stores.delete(slot) } catch (e: Exception) { }
         vault.remove(V_FLOW)

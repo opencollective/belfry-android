@@ -176,16 +176,37 @@ class EncKeyStore(private val vault: Vault, private val name: String, private va
     /** READ false: something is kept there and it can't be read now (never the same as nothing kept: it is not written over). */
     class Loaded(val keys: List<ConvKey>, val convs: Map<String, Long>, val notes: Map<String, String>, val read: Boolean = true)
 
+    /** The record beside the first one ([startOver]): written and read back before the unreadable one is touched. */
+    private val beside = name + BESIDE
+    /** The first record can't be read, for good: what is written goes [beside] first. */
+    @Volatile private var replacing = false
+
     fun load(): Loaded {
         val none = Loaded(emptyList(), emptyMap(), emptyMap())
         if (!known) return none
-        val o = parseJsonOrNull(vault.get(name) ?: return if (vault.has(name)) Loaded(emptyList(), emptyMap(), emptyMap(), read = false) else none) as? JsonObject ?: return none
-        if (o.s("account") != account) return none // another account's keys: never used
+        val first = vault.get(name)
+        // a start over that was cut short: its record holds what was known then
+        val second = vault.get(beside)
+        if (first == null && second != null) { if (vault.has(name)) replacing = true; return parse(second) ?: none }
+        if (first == null) return if (vault.has(name) || vault.has(beside)) Loaded(emptyList(), emptyMap(), emptyMap(), read = false) else none
+        val a = parse(first) ?: none
+        val b = second?.let(::parse) ?: return a
+        return Loaded(a.keys + b.keys, b.convs + a.convs.mapValues { (c, at) -> minOf(at, b.convs[c] ?: at) }, a.notes + b.notes)
+    }
+
+    /** What is kept can't be read and won't be: the next [save] makes a new record; the old one stays until that is read back. */
+    fun startOver() { replacing = true }
+
+    private fun parse(text: String): Loaded? {
+        val o = parseJsonOrNull(text) as? JsonObject ?: return null
+        if (o.s("account") != account) return null // another account's keys: never used
         val keys = o["keys"].arr()?.mapNotNull { it.obj()?.let(ConvKey::fromJson) } ?: emptyList()
         val convs = o["convs"].obj()?.mapNotNull { (c, at) -> at.long()?.let { c to it } }?.toMap() ?: emptyMap()
         val notes = o["notes"].obj()?.mapNotNull { (n, v) -> v.str()?.let { n to it } }?.toMap() ?: emptyMap()
         return Loaded(keys, convs, notes)
     }
+
+    private fun written(n: String, v: String): Boolean = vault.setChecked(n, v) && vault.get(n) == v
 
     /** True only when written and read back the same. */
     @Synchronized
@@ -197,17 +218,26 @@ class EncKeyStore(private val vault: Vault, private val name: String, private va
             put("convs", buildJsonObject { convs.forEach { (c, at) -> put(c, JsonPrimitive(at)) } })
             put("notes", buildJsonObject { notes.forEach { (n, x) -> put(n, JsonPrimitive(x)) } })
         }.toString()
-        return vault.setChecked(name, v)
+        if (replacing) {
+            if (!written(beside, v)) return false // the old record is untouched
+            if (!written(name, v)) return true // kept beside; the first place is tried again with the next write
+            replacing = false
+        } else if (!written(name, v)) return false
+        if (vault.has(beside)) vault.remove(beside)
+        return true
     }
 
     /** Sign-out: forget them, and refuse any later write. */
     @Synchronized
     fun wipe() {
         closed = true
-        vault.remove(name)
+        forget(vault, name)
     }
 
     companion object {
         const val V_KEYS = "enc-keys"
+        private const val BESIDE = ":new"
+        /** Every record under NAME goes. */
+        fun forget(vault: Vault, name: String) { vault.remove(name); vault.remove(name + BESIDE) }
     }
 }
