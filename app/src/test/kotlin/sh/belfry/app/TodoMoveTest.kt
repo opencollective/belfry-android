@@ -22,6 +22,8 @@ import sh.belfry.core.engine.Demo
 import sh.belfry.core.model.TodoMove
 import sh.belfry.core.model.TodoPlace
 import sh.belfry.core.model.moveWhat
+import sh.belfry.core.model.todoLines
+import sh.belfry.core.model.working
 
 /** CH-109 (Move to…, the old place afterwards, Copy link) and CH-130 (Start, Pause and Done on the screen). */
 class TodoMoveTest : DemoShots() {
@@ -40,6 +42,7 @@ class TodoMoveTest : DemoShots() {
         }
         compose.onNodeWithTag("todo-step-start").performClick()
         compose.waitUntil(10_000) { settle(); shown("todo-step-pause") && shown("todo-step-done") }
+        assertTrue("the feed says it", world.todoLines(Demo.GARDEN, id, session.now()).any { it.what == "working" })
         compose.onNodeWithTag("todo-step-done").performClick()
         compose.waitUntil(10_000) { settle(); world.tasks(Demo.GARDEN).first { it.id == id }.done }
         compose.waitUntil(10_000) { settle(); !shown("todo-steps") }
@@ -113,7 +116,7 @@ class Answers22TodoShotsTest : DemoShots() {
         started()
         val id = mine.id
         runBlocking { session.send(sh.belfry.core.model.Actions.taskAction(Demo.GARDEN, id, "working")) }
-        until { world.tasks(Demo.GARDEN).first { it.id == id }.isWorking(session.now()) }
+        until { world.tasks(Demo.GARDEN).first { it.id == id }.let { world.working(it, session.now()) } }
         demoShot("todo-working") { TodoScreen(Demo.GARDEN, id) }
     }
 

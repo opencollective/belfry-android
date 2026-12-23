@@ -68,6 +68,8 @@ import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.crypto.Hex
 import sh.belfry.core.engine.ActionException
 import sh.belfry.core.engine.Session
+import sh.belfry.core.model.working
+import sh.belfry.core.model.workingSince
 import sh.belfry.core.model.ActiveIn
 import sh.belfry.core.model.PersonActivity
 import sh.belfry.core.model.PersonTodo
@@ -148,11 +150,12 @@ internal fun ProfileTodos(todos: PersonTodos) {
 @Composable
 private fun TodoMark(r: PersonTodo, now: Long) {
     val c = Belfry.colors
+    val world = sh.belfry.app.ui.nav.LocalWorld.current
     val box = RoundedCornerShape(6.dp)
     Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
         when {
             r.task.done -> Box(Modifier.size(20.dp).clip(box).background(c.accent), contentAlignment = Alignment.Center) { Icon(BelfryIcons.Check, null, tint = c.onAccent, modifier = Modifier.size(14.dp)) }
-            r.task.isWorking(now) -> WorkRing(r.task.since ?: now, now, size = 22.dp)
+            world.working(r.task, now) -> WorkRing(world.workingSince(r.task) ?: now, now, size = 22.dp)
             else -> Box(Modifier.size(20.dp).clip(box).border(2.dp, c.text, box))
         }
     }

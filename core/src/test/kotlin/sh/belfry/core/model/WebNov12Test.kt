@@ -36,6 +36,22 @@ class WebNov12Test {
         ev(admin, at + 1, 39000, listOf(listOf("d", id), listOf("name", name))),
     )
 
+    /** A person who tapped Start stays on it until they pause (an agent has to say so again every few minutes). */
+    @Test
+    fun aPersonStaysOnItUntilTheyPause() {
+        val events = channel(g, "garden").toMutableList()
+        val task = ev(member, now - 9000, Actions.addTask(g, "Mend the door")).also(events::add)
+        fun step(ago: Long, action: String) = events.add(ev(member, now - ago, Actions.taskAction(g, task.id, action)))
+        fun on() = world(events).let { w -> w.working(w.tasks(g).single(), now) }
+        step(8000, "claim")
+        assertFalse(on(), "taken, not started")
+        step(7200, "working")
+        assertTrue(on(), "two hours later still on it")
+        assertEquals(now - 7200, world(events).let { w -> w.workingSince(w.tasks(g).single()) })
+        step(60, "idle")
+        assertFalse(on())
+    }
+
     @Test
     fun aToDoBeingWorkedOnNow() {
         val events = channel(g, "garden").toMutableList()

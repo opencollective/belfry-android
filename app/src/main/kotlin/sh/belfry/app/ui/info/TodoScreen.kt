@@ -23,6 +23,8 @@ import sh.belfry.core.model.TodoLine
 import sh.belfry.core.model.TodoMove
 import sh.belfry.core.model.TodoShape
 import sh.belfry.core.model.taskOrMoved
+import sh.belfry.core.model.working
+import sh.belfry.core.model.workingSince
 import sh.belfry.core.model.editTask
 import sh.belfry.core.model.taskCurrent
 import sh.belfry.core.model.todoVersions
@@ -123,18 +125,20 @@ fun TodoTick(groupId: String, t: Task, size: androidx.compose.ui.unit.Dp = 24.dp
     val session = LocalSession.current
     val check = rememberBusy()
     val now by rememberNow()
+    val world = LocalWorld.current
+    val working = world.working(t, now)
     Box(Modifier.size(44.dp).clickable(enabled = enabled && !check.busy, role = Role.Checkbox) {
         check.run { session.send(Actions.taskAction(groupId, t.id, if (t.done) "undone" else "done")) }
     }.semantics { contentDescription = if (t.done) "Mark as not done" else "Mark as done" }.testTag("todo-tick-" + t.id), contentAlignment = Alignment.Center) {
         Box(
             // done: filled green AND a check mark (e-ink: the mark carries it, not the colour)
             Modifier.size(size).clip(CircleShape).background(if (t.done) DONE_GREEN else c.bg)
-                .border(1.5.dp, if (t.done) DONE_GREEN else if (t.assignee != null) c.orange else c.faint, CircleShape),
+                .border(1.5.dp, if (t.done) DONE_GREEN else if (working) Color.Transparent else if (t.assignee != null) c.orange else c.faint, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             if (check.busy) Spinner(size = 12.dp)
             else if (t.done) Icon(BelfryIcons.Check, null, tint = Color.White, modifier = Modifier.size(15.dp))
-            else if (t.isWorking(now)) WorkRing(t.since ?: now, now, size = size)
+            else if (working) WorkRing(world.workingSince(t) ?: now, now, size = size)
         }
     }
 }
@@ -261,7 +265,7 @@ private fun TodoItself(groupId: String, t: Task, now: Long, open: Boolean, still
         if (still && !t.done && t.assignee == world.me) {
             val session = LocalSession.current
             val context = androidx.compose.ui.platform.LocalContext.current
-            sh.belfry.app.ui.people.TodoSteps(t.isWorking(now), body, onFailed = { android.widget.Toast.makeText(context, TodoAssign.FAILED, android.widget.Toast.LENGTH_SHORT).show() }) { ch ->
+            sh.belfry.app.ui.people.TodoSteps(world.working(t, now), body, onFailed = { android.widget.Toast.makeText(context, TodoAssign.FAILED, android.widget.Toast.LENGTH_SHORT).show() }) { ch ->
                 session.send(Actions.taskAction(groupId, t.id, when (ch) { TodoWho.Choice.START -> "working"; TodoWho.Choice.STOP -> "idle"; else -> "done" }))
             }
         }
@@ -420,6 +424,7 @@ private fun TodoQuietLine(l: TodoLine, onOpen: (() -> Unit)? = null) {
         "due" -> BelfryIcons.Calendar
         "done" -> BelfryIcons.Check
         "undone" -> BelfryIcons.Retry
+        "working", "idle" -> BelfryIcons.Clock
         "created", "moved-here" -> BelfryIcons.Plus
         "title", "description" -> BelfryIcons.Edit
         "files" -> BelfryIcons.Image
@@ -590,7 +595,7 @@ private fun TodoBar(groupId: String, t: Task, now: Long, still: Boolean, onEdit:
     val nav = LocalNav.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val who = t.assignee
-    val working = t.isWorking(now)
+    val working = world.working(t, now)
     val doneHere = t.doneFor(world.me)
     val items = sh.belfry.app.ui.people.todoMenuItems(TodoWho.menu(who, world.me, working, doneHere, t.everybody), "todo-who-", give = { nav.go(Routes.todoGive(groupId, t.id)) }) { ch ->
         session.send(

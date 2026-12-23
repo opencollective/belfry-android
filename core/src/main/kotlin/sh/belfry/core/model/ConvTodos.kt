@@ -466,14 +466,14 @@ object ConvTodoText {
 
 /**
  * CH-113 (Xavier 2026-12-20, board todo-column/phone-todo, iOS 25cb5e2): the open to-do is ONE feed, its steps (made,
- * took, gave, done…) and its comments by time. The words are a channel to-do's (`todoLines`); heartbeats make no line.
+ * took, gave, done…) and its comments by time. The words are a channel to-do's (`todoLines`); heartbeats make no line, starting and stopping do.
  */
 object ConvTodoFeed {
     sealed interface Item { val at: Long; val key: String }
     data class Step(val who: String, val what: String, val words: String, override val at: Long, override val key: String) : Item
     data class Comment(val comment: ConvComment, override val key: String) : Item { override val at: Long get() = comment.at }
 
-    /** A step's words after the person's name; null when it makes no line (working / idle, delete). */
+    /** A step's words after the person's name; null when it makes no line (delete). [of] leaves out the heartbeats. */
     fun words(s: ConvTodoStep, me: String, name: (String) -> String): String? = when (s.what) {
         "claim" -> "took it"
         "unclaim" -> "let go of it"
@@ -481,6 +481,8 @@ object ConvTodoFeed {
         "unassign" -> s.to?.let { if (it == me) "took you off it" else "took ${name(it)} off it" }
         "done" -> "marked it done"
         "undone" -> "reopened it"
+        "working" -> TodoWho.STARTED
+        "idle" -> TodoWho.STOPPED
         else -> null
     }
 
@@ -495,7 +497,15 @@ object ConvTodoFeed {
         if (from != null) out.add(Step(t.author, "moved-here", TodoMove.here(from, from.place.takeIf { it.startsWith("h:") }?.drop(2)?.let(place), t.author == me), t.at, "made"))
         else out.add(Step(t.author, "made", "made this to-do", t.at, "made"))
         t.edits.forEachIndexed { i, e -> for ((what, words) in edited(e)) out.add(Step(e.who, what, words, e.at, "e$i-$what")) }
-        t.history.forEachIndexed { i, s -> words(s, me, name)?.let { out.add(Step(s.who, s.what, it, s.at, "s$i")) } }
+        // here a claim is being on it already: the next `idle` stops it
+        val said = HashMap<String, Pair<String, Long>>()
+        t.history.forEachIndexed { i, s ->
+            val was = said[s.who]
+            if (s.what == "working" || s.what == "idle" || s.what == "done" || s.what == "claim") said[s.who] = (if (s.what == "claim") "working" else s.what) to s.at
+            if (s.what == "working" && was?.first == "working" && s.at - was.second < Task.BEAT_FRESH) return@forEachIndexed
+            if (s.what == "idle" && was?.first != "working") return@forEachIndexed
+            words(s, me, name)?.let { out.add(Step(s.who, s.what, it, s.at, "s$i")) }
+        }
         t.comments.forEachIndexed { i, c -> out.add(Comment(c, c.id.ifEmpty { "c$i" })) }
         return out.withIndex().sortedWith(compareBy<IndexedValue<Item>> { it.value.at }.thenBy { it.index }).map { it.value }
     }

@@ -7,6 +7,22 @@ package sh.belfry.core.model
  * `taskAction` working / idle / done).
  */
 object TodoWho {
+    /** Steps that say whether someone is on it now: the last one decides ([World.working]). */
+    internal val SAID = setOf("working", "idle", "claim", "unclaim", "assign", "unassign", "done", "undone")
+
+    const val STARTED = "started it"
+    const val STOPPED = "stopped working on it"
+
+    /**
+     * The feed's words for WHAT = `working` / `idle` when WAS is what that person said last here and GAP the seconds since: one
+     * line when they start and one when they stop, never one per heartbeat (an agent's comes every 2 minutes). Null: no line.
+     */
+    fun workWords(what: String, was: String?, gap: Long, agent: Boolean): String? = when (what) {
+        "working" -> if (was == "working" && (!agent || gap < Task.BEAT_FRESH)) null else STARTED
+        "idle" -> if (was == "working") STOPPED else null
+        else -> null
+    }
+
     const val NOBODY_YET = "Nobody yet"
     const val YOU = "You"
     const val OPEN = "Open"
@@ -97,3 +113,17 @@ object TodoWho {
         else -> listOf(Choice.TO_ME, Choice.GIVE)
     }
 }
+
+/**
+ * T is being worked on now (the web's TodoColumn `working`): its person started it and hasn't stopped. An agent also has to
+ * say so every few minutes ([Task.isWorking]); a person who tapped Start stays on it until Pause, Done or a new assignee.
+ */
+fun World.working(t: Task, now: Long): Boolean {
+    val who = t.assignee ?: return false
+    if (t.done) return false
+    if (isAgent(who)) return t.isWorking(now)
+    return t.history.lastOrNull { it.what in TodoWho.SAID }?.let { it.what == "working" && it.who == who } == true
+}
+
+/** Since when, while [working]. */
+fun World.workingSince(t: Task): Long? = t.since ?: t.history.lastOrNull { it.what == "working" && it.who == t.assignee }?.at

@@ -25,7 +25,7 @@ class ConvTodoFeedTest {
             }
         }
         assertEquals(
-            listOf("lina made this to-do", "lina gave it to Ben", "lina: The screws are in the blue box.", "ben took it", "ben: Found them.", "ana marked it done"),
+            listOf("lina made this to-do", "lina gave it to Ben", "lina: The screws are in the blue box.", "ben started it", "ben took it", "ben: Found them.", "ana marked it done"),
             lines, "heartbeats make no line",
         )
     }
@@ -37,7 +37,16 @@ class ConvTodoFeedTest {
         assertEquals("took you off it", w("unassign", me))
         assertEquals("let go of it", w("unclaim"))
         assertEquals("reopened it", w("undone"))
-        assertEquals(null, w("idle"))
+        assertEquals("stopped working on it", w("idle"))
+    }
+
+    /** One line when someone starts and one when they stop, never one per heartbeat. */
+    @Test fun startedAndStopped() {
+        val t = ConvTodo("t", "x", "a", 5, assignee = "bot", history = listOf(
+            ConvTodoStep("a", "assign", 6, "bot"), ConvTodoStep("bot", "working", 100), ConvTodoStep("bot", "working", 220), ConvTodoStep("bot", "working", 340),
+            ConvTodoStep("bot", "idle", 400), ConvTodoStep("bot", "idle", 410), ConvTodoStep("bot", "working", 500),
+        ))
+        assertEquals(listOf("made", "assign", "working", "idle", "working"), ConvTodoFeed.of(t, me, ::name).filterIsInstance<ConvTodoFeed.Step>().map { it.what })
     }
 
     @Test fun aTieKeepsTheOrderItCame() {

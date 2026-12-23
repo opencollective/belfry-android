@@ -2,6 +2,8 @@ package sh.belfry.app.ui.cards
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.outlined.ConfirmationNumber
+import sh.belfry.core.model.eventByLink
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.draw.clip
@@ -62,14 +64,41 @@ fun AppGroupContext(groupId: String) {
     val hosts = sh.belfry.core.model.AppGroups.isHosts(groupId)
     val who = if (rec == null || rec.kind != sh.belfry.core.model.AppGroup.Kind.THREAD) ""
         else rec.applicant?.let { a -> world.realName(a).takeIf { it.isNotEmpty() } } ?: rec.person.orEmpty()
-    val words = sh.belfry.core.model.AppGroupWords.lines(hosts, rec?.title.orEmpty(), who, rec?.applicant != null && rec.applicant == world.me)
+    val mine = rec?.applicant != null && rec.applicant == world.me
+    val now = LocalSession.current.now()
+    val day = rec?.let { world.eventByLink(it.link) ?: world.eventByLink(it.d) }?.let { sh.belfry.core.model.TodoShape.dayLabel(it.start, world.ctx.zone, now) }
+    val head = sh.belfry.core.model.AppGroupWords.head(hosts, rec?.title.orEmpty(), who, mine, day)
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).background(c.surface)
             .padding(14.dp).testTag("appgroup-context"),
     ) {
-        Text(words, fontSize = 15.sp, lineHeight = 20.sp, color = c.text)
+        if (head != null) androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            AppGroupFace(rec, who, hosts)
+            Text(head, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, color = c.text, modifier = Modifier.weight(1f).padding(start = 12.dp).testTag("appgroup-head"))
+        }
         if (rec != null && rec.link.isNotEmpty()) LinkLine(sh.belfry.core.model.AppGroupWords.VIEW_EVENT, "appgroup-event") { nav.go(sh.belfry.app.ui.nav.Routes.event(rec.link)) }
+        Text(sh.belfry.core.model.AppGroupWords.about(hosts, rec?.title.orEmpty(), mine), fontSize = 15.sp, lineHeight = 20.sp, color = c.muted, modifier = Modifier.padding(top = 4.dp).testTag("appgroup-about"))
+    }
+}
+
+/** The applicant's face with a ticket on it; the hosts' group: the calendar in a disc. */
+@Composable
+private fun AppGroupFace(rec: sh.belfry.core.model.AppGroup?, who: String, hosts: Boolean) {
+    val c = Belfry.colors
+    val world = LocalWorld.current
+    val icons = androidx.compose.material.icons.Icons.Outlined
+    @Composable
+    fun Disc(icon: androidx.compose.ui.graphics.vector.ImageVector, size: androidx.compose.ui.unit.Dp, glyph: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) =
+        androidx.compose.foundation.layout.Box(modifier.size(size).clip(androidx.compose.foundation.shape.CircleShape).background(c.accent), contentAlignment = androidx.compose.ui.Alignment.Center) {
+            androidx.compose.material3.Icon(icon, contentDescription = null, tint = c.onAccent, modifier = Modifier.size(glyph))
+        }
+    if (hosts) { Disc(sh.belfry.app.ui.kit.BelfryIcons.Calendar, 36.dp, 20.dp); return }
+    androidx.compose.foundation.layout.Box(Modifier.size(42.dp)) {
+        val pk = rec?.applicant
+        if (pk != null) sh.belfry.app.ui.kit.Avatar(pk, who.ifEmpty { world.displayName(pk) }, picture = world.profiles[pk]?.picture, size = 36.dp)
+        else Disc(sh.belfry.app.ui.kit.BelfryIcons.User, 36.dp, 20.dp)
+        Disc(icons.ConfirmationNumber, 20.dp, 12.dp, Modifier.align(androidx.compose.ui.Alignment.BottomEnd))
     }
 }
 

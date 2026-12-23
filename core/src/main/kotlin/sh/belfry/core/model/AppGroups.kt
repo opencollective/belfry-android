@@ -117,11 +117,16 @@ object AppGroupWords {
     const val VIEW_EVENT = "View event"
     const val EMPTY = "No messages yet."
 
-    fun lines(hosts: Boolean, event: String, who: String, mine: Boolean): String {
-        val ev = event.trim().ifEmpty { "this event" }
-        if (hosts) return "This group is for the co-hosts of $ev."
-        if (mine) return "You applied to $ev. This group is for the co-hosts of this event to talk privately with you."
-        val name = who.trim().ifEmpty { "Someone" }
-        return "$name applied to $ev. This group is for the co-hosts of this event to talk privately with the applicant."
+    /** The card's bold line (boards events/app-group-open, hosts-group-open): "Noor Haddad applied to Mill open day · Sat 9 Jan"; DAY: the event's, when it is here. Null: nothing known of a hosts' event. */
+    fun head(hosts: Boolean, event: String, who: String, mine: Boolean, day: String?): String? {
+        val ev = event.trim()
+        val tail = day?.let { " · $it" }.orEmpty()
+        if (hosts) return if (ev.isEmpty()) null else ev + tail
+        return (if (mine) "You" else who.trim().ifEmpty { "Someone" }) + " applied to " + ev.ifEmpty { "this event" } + tail
     }
+
+    /** What the group is for, under the links. */
+    fun about(hosts: Boolean, event: String, mine: Boolean): String =
+        if (hosts) "This group is for the co-hosts of ${event.trim().ifEmpty { "this event" }}."
+        else "This group is for the co-hosts of this event to talk privately with " + if (mine) "you." else "the applicant."
 }

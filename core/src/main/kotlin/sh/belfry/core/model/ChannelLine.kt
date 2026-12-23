@@ -131,8 +131,8 @@ fun World.todoChip(t: Task): String = when {
 fun World.todoWho(t: Task, now: Long = 0): String {
     if (t.everybody) return TodoEverybody.line(t.doneBy.keys)
     val a = t.assignee ?: return "Nobody on it yet"
-    val busy = now > 0 && t.isWorking(now)
-    val time = if (busy) " · " + Task.stretch(now - (t.since ?: now)) else ""
+    val busy = now > 0 && working(t, now)
+    val time = if (busy) " · " + Task.stretch(now - (workingSince(t) ?: now)) else ""
     return if (a == me) (if (busy) "You are working on it$time" else "You are on it")
     else displayName(a) + (if (busy) " is working on it$time" else " is on it")
 }

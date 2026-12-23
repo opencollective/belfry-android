@@ -155,6 +155,7 @@ class TodoShapeTest {
                 "Ana Silva set the due date to Sat 28 Nov, 9 AM",
                 "Ana Silva gave it to Sam Rivera",
                 "Sam Rivera : Found it, it's by the door.",
+                "Sam Rivera started it",
                 "Sam Rivera marked it done",
                 "Ana Silva reopened it",
                 "Ana Silva cleared the due date",

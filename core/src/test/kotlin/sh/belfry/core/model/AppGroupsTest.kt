@@ -79,12 +79,14 @@ class AppGroupsTest {
 
 class AppGroupWordsTest {
     @Test fun theWords() {
-        kotlin.test.assertEquals("This group is for the co-hosts of Solstice dinner.", AppGroupWords.lines(true, "Solstice dinner", "", false))
-        kotlin.test.assertEquals("Lena applied to Solstice dinner. This group is for the co-hosts of this event to talk privately with the applicant.",
-            AppGroupWords.lines(false, "Solstice dinner", "Lena", false))
-        kotlin.test.assertEquals("You applied to this event. This group is for the co-hosts of this event to talk privately with you.",
-            AppGroupWords.lines(false, "", "", true))
-        kotlin.test.assertEquals("Someone applied to this event. This group is for the co-hosts of this event to talk privately with the applicant.",
-            AppGroupWords.lines(false, " ", "", false))
+        fun eq(a: String?, b: String?) = kotlin.test.assertEquals(a, b)
+        eq("Lena applied to Solstice dinner · Sat 9 Jan", AppGroupWords.head(false, "Solstice dinner", "Lena", false, "Sat 9 Jan"))
+        eq("You applied to this event", AppGroupWords.head(false, "", "", true, null))
+        eq("Someone applied to this event", AppGroupWords.head(false, " ", "", false, null))
+        eq("Solstice dinner · Sat 9 Jan", AppGroupWords.head(true, "Solstice dinner", "", false, "Sat 9 Jan"))
+        eq(null, AppGroupWords.head(true, "", "", false, null))
+        eq("This group is for the co-hosts of Solstice dinner.", AppGroupWords.about(true, "Solstice dinner", false))
+        eq("This group is for the co-hosts of this event to talk privately with the applicant.", AppGroupWords.about(false, "Solstice dinner", false))
+        eq("This group is for the co-hosts of this event to talk privately with you.", AppGroupWords.about(false, "", true))
     }
 }

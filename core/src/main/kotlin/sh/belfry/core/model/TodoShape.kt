@@ -147,7 +147,7 @@ fun World.todoSourceAuthor(groupId: String, t: Task): String? = t.source?.let { 
 
 /**
  * The to-do's conversation, oldest first: its quiet lines (words after the person's name) and its
- * comments. Heartbeats (working / idle) make no line.
+ * comments. Starting and stopping work make a line, an agent's heartbeats none.
  */
 fun World.todoLines(groupId: String, taskId: String, now: Long): List<TodoLine> {
     val t = taskOrMoved(groupId, taskId) ?: return emptyList()
@@ -160,6 +160,8 @@ fun World.todoLines(groupId: String, taskId: String, now: Long): List<TodoLine> 
     else out.add(TodoLine(t.id, t.author, t.at, if (from != null) "made this to-do from ${if (from == t.author) "their own" else name(from) + "'s"} message" else "made this to-do", what = "created"))
     // CH-118: while it is everybody's, a done / undone is that person's own
     var all = false
+    // what each person said last here (working, idle, done) and when: a line when they start and stop, none per heartbeat
+    val said = HashMap<String, Pair<String, Long>>()
     for (e in taskEventsOf(groupId)) {
         if (e.t("e") != taskId || t.moved.let { it != null && e.createdAt > it.at }) continue
         if (e.kind == 2103) {
@@ -182,8 +184,11 @@ fun World.todoLines(groupId: String, taskId: String, now: Long): List<TodoLine> 
             // CH-118: on an everybody's to-do each done is that person's own
             "done" -> if (all) TodoEverybody.DID_IT else "marked it done"
             "undone" -> if (all) TodoEverybody.TOOK_BACK else "reopened it"
+            "working", "idle" -> said[e.pubkey].let { TodoWho.workWords(a, it?.first, e.createdAt - (it?.second ?: 0), isAgent(e.pubkey)) }
             else -> null
-        } ?: continue
+        }
+        if (a == "working" || a == "idle" || a == "done") said[e.pubkey] = a to e.createdAt
+        if (words == null) continue
         if (TodoMove.carried(e.tags)) continue
         out.add(TodoLine(e.id, e.pubkey, e.createdAt, words, what = a))
     }

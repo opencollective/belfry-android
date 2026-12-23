@@ -186,7 +186,7 @@ object Profiles {
         val where = where(w, r.group)
         return when {
             t.done -> where + (t.doneAt?.let { " · " + whenText(it, now, w.ctx.zone) } ?: "")
-            t.isWorking(now) -> "$where · working on it" + (t.since?.let { " · " + Task.stretch(now - it) } ?: "")
+            w.working(t, now) -> "$where · working on it" + (w.workingSince(t)?.let { " · " + Task.stretch(now - it) } ?: "")
             else -> where + (onItSince(t)?.let { " · " + sinceText(it, now, w.ctx.zone) } ?: "")
         }
     }
@@ -283,7 +283,7 @@ fun World.personTodos(pk: String, now: Long): PersonTodos {
             val t = raw.forMe(pk)
             val theirs = t.assignee == pk || (t.everybody && here)
             if (!t.done && theirs) {
-                if (t.isWorking(now)) working.add(PersonTodo(g.id, t)) else onIt.add(PersonTodo(g.id, t))
+                if (working(t, now)) working.add(PersonTodo(g.id, t)) else onIt.add(PersonTodo(g.id, t))
             } else if (t.done && (t.doneAt ?: 0) >= since && (theirs || t.id in ticked)) {
                 done.add(PersonTodo(g.id, t))
             }

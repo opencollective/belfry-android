@@ -1028,6 +1028,8 @@ minSdk 26, JDK 17.
     copies are read once more (`K_TODO_EDITS_REREAD`). Editing one is still not here.
   - The open to-do (CH-130): the bar is who · due · where (`TodoWho.after`; short of room the title is cut, then who); mine has Start, or
     Pause and Done (`TodoSteps`), channel and conversation alike; both comment boxes are the one Composer.
+    **Who is working on it: `World.working(t, now)`**, never `Task.isWorking` (an agent's 5-minute heartbeat rule only): a person stays on it
+    until Pause, Done or a new assignee. The feed says "started it" / "stopped working on it" once (`TodoWho.workWords`), no line per heartbeat.
   - **One picture viewer** (UI-103): `ImageViewer` takes a list of `ViewerPicture`, each with `Posted` (who, when, the way there). Whatever
     draws pictures says whose they are with `LocalPosted`; never a second viewer.
   - `TimeAndCount` (UI-104) ends every row of a list with times: the time on the name's line, the count under it.

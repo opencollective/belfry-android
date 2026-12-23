@@ -598,7 +598,7 @@ private fun ConvTodoBody(conv: String, t: ConvTodo, agent: Boolean, onDeleted: (
 private fun ConvStepLine(s: sh.belfry.core.model.ConvTodoFeed.Step) {
     val c = Belfry.colors
     val world = LocalWorld.current
-    val icon = when (s.what) { "done" -> BelfryIcons.Check; "undone" -> BelfryIcons.Retry; "made", "moved-here" -> BelfryIcons.Plus; "due" -> BelfryIcons.Calendar; "title", "description" -> BelfryIcons.Edit; "files" -> BelfryIcons.Image; else -> BelfryIcons.User }
+    val icon = when (s.what) { "done" -> BelfryIcons.Check; "undone" -> BelfryIcons.Retry; "working", "idle" -> BelfryIcons.Clock; "made", "moved-here" -> BelfryIcons.Plus; "due" -> BelfryIcons.Calendar; "title", "description" -> BelfryIcons.Edit; "files" -> BelfryIcons.Image; else -> BelfryIcons.User }
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).semantics(mergeDescendants = true) {}.testTag("conv-todo-step-" + s.what), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = c.muted, modifier = Modifier.size(15.dp))
         Spacer(Modifier.width(8.dp))

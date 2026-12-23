@@ -471,7 +471,7 @@ data class Task(
     fun forMe(me: String): Task = if (!everybody) this else copy(done = me in doneBy, doneAt = doneBy[me])
 
     /**
-     * Being worked on right now: the assignee's heartbeat is under 5 minutes old (agents send one
+     * An AGENT's rule ([World.working] asks for everyone): being worked on right now: the assignee's heartbeat is under 5 minutes old (agents send one
      * every 2 minutes while busy, `idle` when they stop). One to-do per person at a time.
      */
     fun isWorking(now: Long): Boolean = !done && beat != null && now - beat < BEAT_FRESH

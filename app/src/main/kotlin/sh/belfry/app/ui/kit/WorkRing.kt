@@ -34,7 +34,8 @@ import sh.belfry.app.ui.theme.Belfry
 fun WorkRing(since: Long, now: Long, modifier: Modifier = Modifier, size: Dp = 24.dp) {
     val c = Belfry.colors
     val min = maxOf(0.0, (now - since) / 60.0)
-    val frac = if (min >= 60) 1f else maxOf(0.04f, (min / 60).toFloat())
+    // a quarter from the first minute (board todo-column/phone-todo): "started" must be seen at once, also on e-ink
+    val frac = if (min >= 60) 1f else 0.25f + 0.75f * (min / 60).toFloat()
     val label = if (min >= 60) "${(min / 60).toInt()}h" else ""
     val said = "Working on it for " + if (min < 60) "${Math.round(min)} min" else label
     Box(modifier.size(size).semantics { contentDescription = said }, contentAlignment = Alignment.Center) {
