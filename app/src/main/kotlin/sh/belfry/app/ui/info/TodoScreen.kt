@@ -262,10 +262,10 @@ private fun TodoItself(groupId: String, t: Task, now: Long, open: Boolean, still
             chat.viewer?.let { v -> sh.belfry.app.ui.chat.ImageViewer(v) { chat.viewer = null } }
         } }
         // CH-130: mine, my next step is a button here too, not only in ⋯
-        if (still && !t.done && t.assignee == world.me) {
+        if (still && !t.done && (t.assignee == world.me || t.everybody)) {
             val session = LocalSession.current
             val context = androidx.compose.ui.platform.LocalContext.current
-            sh.belfry.app.ui.people.TodoSteps(world.working(t, now), body, onFailed = { android.widget.Toast.makeText(context, TodoAssign.FAILED, android.widget.Toast.LENGTH_SHORT).show() }) { ch ->
+            sh.belfry.app.ui.people.TodoSteps(world.working(t, now), body, everybody = t.everybody, onFailed = { android.widget.Toast.makeText(context, TodoAssign.FAILED, android.widget.Toast.LENGTH_SHORT).show() }) { ch ->
                 session.send(Actions.taskAction(groupId, t.id, when (ch) { TodoWho.Choice.START -> "working"; TodoWho.Choice.STOP -> "idle"; else -> "done" }))
             }
         }
@@ -618,10 +618,10 @@ private fun TodoBar(groupId: String, t: Task, now: Long, still: Boolean, onEdit:
     val whoLine = if (t.everybody) sh.belfry.core.model.TodoEverybody.line(t.doneBy.keys, sh.belfry.core.model.TodoEverybody.total(g))
         else TodoWho.title(who, world.me) { world.displayName(it) }
     sh.belfry.app.ui.people.TodoTopBar(
-        t.title, whoLine, TodoWho.after(t.due?.let { TodoShape.dayLabel(it, world.ctx.zone, now) }, t.done, TodoWho.inPlace(g?.let { if (it.isPod) it.name else "#" + it.name })),
+        t.title, whoLine, TodoWho.after(t.due?.let { TodoShape.dayLabel(it, world.ctx.zone, now) }, t.done && !t.everybody, TodoWho.inPlace(g?.let { if (it.isPod) it.name else "#" + it.name })),
         pending = sh.belfry.core.model.TodoColumn.of(t, world.me, pending = world::isPending).whoPending,
         items = if (still) items else sh.belfry.app.ui.people.todoPlaceItems("todo-", null, session.community.todoLink(groupId, t.id)), onBack = { nav.back() },
-        tag = "todo-bar", menuTag = "todo-overflow",
+        tag = "todo-bar", menuTag = "todo-overflow", whoShort = if (t.everybody) sh.belfry.core.model.TodoEverybody.EVERYBODY else null,
         onFailed = { android.widget.Toast.makeText(context, TodoAssign.FAILED, android.widget.Toast.LENGTH_SHORT).show() },
     )
 }

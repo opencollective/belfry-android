@@ -48,6 +48,21 @@ class TodoMoveTest : DemoShots() {
         compose.waitUntil(10_000) { settle(); !shown("todo-steps") }
     }
 
+    /** Everybody's: one button, Done, for my own part; then none, and ⋯ opens it again. */
+    @Test fun everybodysHasOneButton() {
+        started()
+        val id = mine.id
+        runBlocking { session.send(sh.belfry.core.model.Actions.assignEverybody(Demo.GARDEN, id)) }
+        until { world.tasks(Demo.GARDEN).first { it.id == id }.everybody }
+        compose.setContent { BelfryTheme { InDemo { TodoScreen(Demo.GARDEN, id) } } }
+        assertTrue(shows("Everybody") && !shown("todo-step-start") && !shown("todo-step-pause"))
+        compose.onNodeWithTag("todo-step-done").performClick()
+        compose.waitUntil(10_000) { settle(); session.me in world.tasks(Demo.GARDEN).first { it.id == id }.doneBy }
+        compose.waitUntil(10_000) { settle(); !shown("todo-steps") }
+        compose.onNodeWithTag("todo-overflow").performClick()
+        compose.onNodeWithTag("todo-who-reopen").assertExists()
+    }
+
     @Test fun theMenuMovesItAndCopiesItsLink() {
         val id = mine.id
         compose.setContent { BelfryTheme { InDemo { TodoScreen(Demo.GARDEN, id) } } }
@@ -118,6 +133,14 @@ class Answers22TodoShotsTest : DemoShots() {
         runBlocking { session.send(sh.belfry.core.model.Actions.taskAction(Demo.GARDEN, id, "working")) }
         until { world.tasks(Demo.GARDEN).first { it.id == id }.let { world.working(it, session.now()) } }
         demoShot("todo-working") { TodoScreen(Demo.GARDEN, id) }
+    }
+
+    @Test fun todoEverybody() {
+        started()
+        val id = mine.id
+        runBlocking { session.send(sh.belfry.core.model.Actions.assignEverybody(Demo.GARDEN, id)) }
+        until { world.tasks(Demo.GARDEN).first { it.id == id }.everybody }
+        demoShot("todo-everybody") { TodoScreen(Demo.GARDEN, id) }
     }
 
     @Test fun moveTo() { demoShot("todo-move") { TodoMoveScreen(Demo.GARDEN, mine.id) } }

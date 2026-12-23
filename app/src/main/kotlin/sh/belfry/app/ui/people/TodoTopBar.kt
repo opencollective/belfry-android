@@ -72,6 +72,8 @@ fun todoMenuItems(choices: List<TodoWho.Choice>, prefix: String, give: () -> Uni
 fun TodoTopBar(
     title: String, who: String, after: String, pending: Boolean, items: List<TodoMenuItem>, onBack: () -> Unit,
     tag: String, menuTag: String, onFailed: (Throwable) -> Unit,
+    /** WHO in less room: "Everybody" for "Everybody · 2 of 4 done" (the count goes first). */
+    whoShort: String? = null,
 ) {
     val c = Belfry.colors
     var open by remember { mutableStateOf(false) }
@@ -86,15 +88,19 @@ fun TodoTopBar(
                 TodoWho.topTitle(title), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() }.testTag("$tag-title"),
             )
+            val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+            val style = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 13.sp)
+            androidx.compose.foundation.layout.BoxWithConstraints { val room = constraints.maxWidth
+            val shown = if (whoShort == null || remember(who, after, room, style) { measurer.measure("$who · $after", style, softWrap = false).size.width } <= room) who else whoShort
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    who, fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    shown, fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                         .then(if (pending) Modifier.alpha(0.45f).semantics { stateDescription = "Sending" }.testTag("$tag-sub-pending") else Modifier.testTag("$tag-sub")),
                 )
                 // at most two thirds of the line, so a long place never pushes the name out
                 if (after.isNotEmpty()) Text(" · $after", fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 230.dp).testTag("$tag-after"))
-            }
+            } }
         }
         if (items.isNotEmpty()) Box {
             IconButton(onClick = { open = true }, enabled = !busy.busy, modifier = Modifier.testTag(menuTag)) {
