@@ -122,7 +122,7 @@ fun AnswerOnWebBar(groupId: String) {
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         ) {
             Text(sh.belfry.core.model.AppGroupWords.ANSWER_ON_WEB, fontSize = 15.sp, color = c.text, modifier = Modifier.weight(1f))
-            BusyButton(sh.belfry.core.model.AppGroupWords.OPEN, onClick = { sh.belfry.app.ui.signin.openWebPage(context, session.community.channelLink(groupId)) }, small = true, modifier = Modifier.testTag("answer-on-web-open"))
+            BusyButton(sh.belfry.core.model.AppGroupWords.OPEN, onClick = { sh.belfry.app.ui.signin.openWebPage(context, session.community.channelLink(groupId)) }, kind = sh.belfry.app.ui.kit.ButtonKind.Ghost, small = true, modifier = Modifier.testTag("answer-on-web-open"))
         }
     }
 }

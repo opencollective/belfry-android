@@ -74,18 +74,21 @@ private fun hostApp(world: World, e: CalEvent, r: AppRecord): HostApp {
     return HostApp(e, r, name, form, Applications.got(r, form, a, opening + unreadable > 0), if (a == null) 0 else form?.unanswered(a)?.size ?: 0, unreadable > 0, opening > 0)
 }
 
-/** The guest list's Asking tab where applications are threads: a row opens the person's thread; no buttons on rows (UI-78). */
+/**
+ * The guest list's Asking tab where applications are threads: a row opens the person's thread; no buttons on rows (UI-78). ALSO: who
+ * asks the old way (a join request) and still waits, before the ones already answered ("Earlier").
+ */
 @Composable
-internal fun ApplicationRows(e: CalEvent, onOpen: () -> Unit) {
+internal fun ApplicationRows(e: CalEvent, onOpen: () -> Unit, also: @Composable () -> Unit = {}) {
     val session = LocalSession.current
     val lists by session.events.applications.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(e.d) { session.events.fetch(e.link); error = session.events.loadApplications(e) }
     val l = lists[e.d]
     error?.let { ErrorLine(it, Modifier.padding(top = 8.dp)) }
-    if (l == null) return
-    for (r in l.asking) ApplicationRow(e, r, onOpen)
-    if (l.earlier.isNotEmpty()) {
+    for (r in l?.asking.orEmpty()) ApplicationRow(e, r, onOpen)
+    also()
+    if (l != null && l.earlier.isNotEmpty()) {
         Text("Earlier", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Belfry.colors.text, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() })
         for (r in l.earlier) ApplicationRow(e, r, onOpen)
     }

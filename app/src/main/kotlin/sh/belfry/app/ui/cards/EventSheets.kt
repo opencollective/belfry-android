@@ -280,9 +280,11 @@ internal fun GuestListSheet(e: CalEvent, onDismiss: () -> Unit) {
                         }
                     }
                     1 -> {
-                        if (world.hostsApplications(e)) ApplicationRows(e, onOpen = onDismiss)
-                        if (asking.isEmpty() && threaded == 0) Muted("No applications waiting.")
-                        for (a in asking) PersonRow(a.pubkey, sub(a), false, a.pubkey in guests) { if (decides) Decide(a) }
+                        val waitingHere = @Composable {
+                            if (asking.isEmpty() && threaded == 0) Muted("No applications waiting.")
+                            for (a in asking) PersonRow(a.pubkey, sub(a), false, a.pubkey in guests) { if (decides) Decide(a) }
+                        }
+                        if (world.hostsApplications(e)) ApplicationRows(e, onOpen = onDismiss, also = waitingHere) else waitingHere()
                     }
                     2 -> if (waiting.isEmpty()) Muted("Nobody on the waitlist.") else for (a in waiting) PersonRow(a.pubkey, sub(a), false, a.pubkey in guests) { if (decides) Decide(a) }
                     else -> {

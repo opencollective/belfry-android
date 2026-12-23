@@ -22,6 +22,7 @@ import sh.belfry.core.model.AppRecord
 import sh.belfry.core.model.ApplicationList
 import sh.belfry.core.model.CalEvent
 import sh.belfry.core.model.QuestionForm
+import sh.belfry.core.model.eventPeople
 import sh.belfry.core.model.hostsApplications
 import sh.belfry.core.nostr.Event
 
@@ -109,6 +110,26 @@ class ApplicationsTest : ApplicationsFixture() {
         compose.onNodeWithTag("application-decline").performClick()
         compose.waitUntil(10_000) { shows("gets one e-mail, without a reason") }
         assertEquals("nothing decided yet", AppRecord.State.PENDING, session.events.applications.value.getValue(e.d).applications.first().state)
+    }
+
+    @Test fun sealedMessagesAreNotNoMessages() {
+        applied(); group()
+        session.demoEnc3View = DemoEnc3View(privateGroups = setOf(thread), waiting = mapOf(thread to (0 to 2)))
+        compose.setContent { BelfryTheme { InDemo { sh.belfry.app.ui.chat.ChannelScreen(thread, onBack = {}) } } }
+        compose.waitUntil(10_000) { shown("application-cant-read") }
+        assertTrue(!shows("No messages yet"))
+    }
+
+    /** Whoever still waits, the old way too, comes before the ones already answered. */
+    @Test fun whoStillWaitsComesBeforeEarlier() {
+        applied()
+        compose.setContent { BelfryTheme { InDemo { sh.belfry.app.ui.cards.GuestListSheet(e) {} } } }
+        compose.waitUntil(10_000) { shown("application-$thread") && shows("Earlier") }
+        val old = world.eventPeople(e).applications.filter { !it.waitlist }
+        assertTrue("the demo's event has join requests of before", old.isNotEmpty())
+        fun top(m: androidx.compose.ui.test.SemanticsMatcher) = compose.onAllNodes(m, useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot.top
+        val earlier = top(androidx.compose.ui.test.hasText("Earlier"))
+        for (a in old) assertTrue(top(androidx.compose.ui.test.hasTestTag("approve-" + a.pubkey.take(8))) < earlier)
     }
 
     /** The application's own sheet says it too, and claims nothing about the answers. */
