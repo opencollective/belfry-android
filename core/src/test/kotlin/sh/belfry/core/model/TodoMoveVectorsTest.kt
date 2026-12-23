@@ -28,7 +28,7 @@ class TodoMoveVectorsTest {
 
     @Test
     fun theFilesAreTheWebsOwn() {
-        assertEquals("9ae5f7f5bb34718b3e3995ad54db1a08b375db059f6f9827e5e10138137d3940", sha256Hex(Vectors.file("todo-move.json").readBytes()))
+        assertEquals("1fe6fb044751ea36f96559f91fb4238d9acfa09d5cad22b0c78172fa0ff37399", sha256Hex(Vectors.file("todo-move.json").readBytes()))
         assertEquals("45e3a03aebb0378baf59ef3083312f34c2964a1458576e754978c41022810feb", sha256Hex(Vectors.file("dm-todo-edits.json").readBytes()))
     }
 
@@ -81,13 +81,13 @@ class TodoMoveVectorsTest {
             val from = t["movedFrom"]?.jsonObject?.let { MovedFrom(it["place"].text()!!, it["first"].text()!!) }
             val readers = c["new_place_readers"]!!.jsonArray.map { it.jsonPrimitive.content }
             val p = TodoMove.parts(
-                TodoMove.What(t["id"].text()!!, t["title"].text()!!, t["due"]?.jsonPrimitive?.long, t["description"].text(), t["files"]?.let(::tags).orEmpty(), t["assignee"].text(), t["done"]!!.jsonPrimitive.boolean, from),
+                TodoMove.What(t["id"].text()!!, t["title"].text()!!, t["due"]?.jsonPrimitive?.long, t["description"].text(), t["files"]?.let(::tags).orEmpty(), t["assignee"].text(), t["done"]!!.jsonPrimitive.boolean, from, everybody = t["everybody"]?.jsonPrimitive?.boolean == true),
                 place(c["from"]!!), place(c["to"]!!),
             ) { it in readers }
             assertEquals(c["first"].text(), p.first, "$name: first")
             assertEquals(c["new_2100"]!!.jsonObject["content"].text(), p.title, "$name: title")
             assertEquals(tags(c["new_2100"]!!.jsonObject["tags"]!!), p.tags, "$name: the new 2100")
-            assertEquals(c["state"]!!.jsonArray.map { it.jsonObject["action"].text() to it.jsonObject["who"].text() }, p.state.map { it.action to it.who }, "$name: state")
+            assertEquals(c["state"]!!.jsonArray.map { it.jsonObject["action"].text() to (if (it.jsonObject["each"]?.jsonPrimitive?.boolean == true) Actions.EVERYBODY else it.jsonObject["who"].text()) }, p.state.map { it.action to it.who }, "$name: state")
             assertEquals(tags(c["old_2101"]!!), p.old(newId), "$name: the old place")
         }
     }
