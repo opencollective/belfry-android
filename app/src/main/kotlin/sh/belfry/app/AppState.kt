@@ -898,5 +898,6 @@ class SecretsVault(private val secrets: sh.belfry.app.data.Secrets) : Vault {
     override fun set(name: String, value: String) { try { secrets.set(name, value) } catch (e: Exception) { } }
     override fun setChecked(name: String, value: String): Boolean = try { secrets.set(name, value); true } catch (e: Exception) { false }
     override fun has(name: String): Boolean = secrets.has(name)
+    override fun lost(name: String): Boolean = secrets.lost(name)
     override fun remove(name: String) { try { secrets.remove(name) } catch (e: Exception) { } }
 }

@@ -317,6 +317,22 @@ class Enc3Test {
         assertNull(vault.get(name), "a write after the wipe is refused")
     }
 
+    /** The record is readable only later: a key that came back from an envelope meanwhile still knows which envelopes have to go. */
+    @Test fun readLateTheEnvelopesStillToGoAreKept() {
+        val vault = FlakyVault()
+        val p = Fake()
+        val k = ck(key(), Enc3.groupConv("pod"), group = true).copy(entries = listOf(device.pubkey), envLists = "e")
+        assertTrue(runtime(p, EncKeyStore(vault, EncKeyStore.V_KEYS, account)).putKey(k))
+        vault.refusesReads = true
+        val late = runtime(Fake(), EncKeyStore(vault, EncKeyStore.V_KEYS, account))
+        assertFalse(late.storeRead)
+        late.putKey(k.copy(mine = false, entries = emptyList(), envLists = ""))
+        vault.refusesReads = false
+        assertTrue(late.storeReady())
+        assertEquals(listOf(device.pubkey), late.key(k.pub)?.entries)
+        assertTrue(late.key(k.pub)!!.mine)
+    }
+
     // ---- the checks before a send ----------------------------------------------------------------------
 
     @Test fun peopleReady() = runBlocking {

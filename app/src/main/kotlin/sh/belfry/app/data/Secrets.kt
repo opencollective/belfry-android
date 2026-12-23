@@ -54,15 +54,35 @@ class Secrets(context: Context) {
     @Synchronized
     fun get(name: String): String? {
         val stored = prefs.getString(name, null) ?: return null
+        return try { open(name, stored) } catch (e: Exception) { null }
+    }
+
+    private fun open(name: String, stored: String): String {
+        val packed = Base64.decode(stored, Base64.NO_WRAP)
+        val ivLen = packed[0].toInt()
+        val cipher = Cipher.getInstance(TRANSFORM)
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, packed, 1, ivLen))
+        cipher.updateAAD(name.toByteArray(Charsets.UTF_8))
+        return String(cipher.doFinal(packed, 1 + ivLen, packed.size - 1 - ivLen), Charsets.UTF_8)
+    }
+
+    /**
+     * The value under NAME can never be read again: the Keystore key that wrote it is gone or invalidated (another phone's backup, a
+     * reset), or the value is damaged. Anything else (the Keystore busy or failing) says nothing: false.
+     */
+    @Synchronized
+    fun lost(name: String): Boolean {
+        val stored = prefs.getString(name, null) ?: return false
         return try {
-            val packed = Base64.decode(stored, Base64.NO_WRAP)
-            val ivLen = packed[0].toInt()
-            val cipher = Cipher.getInstance(TRANSFORM)
-            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, packed, 1, ivLen))
-            cipher.updateAAD(name.toByteArray(Charsets.UTF_8))
-            String(cipher.doFinal(packed, 1 + ivLen, packed.size - 1 - ivLen), Charsets.UTF_8)
+            if (!KeyStore.getInstance(PROVIDER).apply { load(null) }.containsAlias(ALIAS)) return true
+            open(name, stored)
+            false
+        } catch (e: javax.crypto.AEADBadTagException) {
+            true
+        } catch (e: android.security.keystore.KeyPermanentlyInvalidatedException) {
+            true
         } catch (e: Exception) {
-            null
+            false
         }
     }
 

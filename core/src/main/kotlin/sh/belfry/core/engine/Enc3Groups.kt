@@ -379,18 +379,30 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
 
     /**
      * After the phone's record of keys was started over ([Enc3.mayBeClear]): was H ever encrypted? One whole signed-in read of its
-     * envelopes and messages. None: never. A key of it that opens and is accepted: it was (its key is held from now on). Anything
-     * else (no whole answer, or something there this phone can't open or judge): not known, the write waits.
+     * envelopes and messages. It was, when a key opens and is accepted, or a message was sealed by a device listed for its account at
+     * that date, opened here or not. Anything else there is junk and changes nothing (belfry-encryption, 2026-12-23: one message by
+     * no listed device must not keep this phone from writing). Not known while the read or the lists aren't whole: the write waits.
      */
     suspend fun readWhetherEncrypted(h: String, pageMs: Long = 5_000) {
         val conv = Enc3.groupConv(h)
         if (e3.mayBeClear(conv) || e3.everEncrypted(conv)) return
         val got = ports.query(Filters.of(kinds = listOf(Enc.KEY, Enc.MSG), tags = mapOf("h" to listOf(h))), pageMs) ?: return
-        val these = got.events.filter { (it.kind == Enc.KEY || it.kind == Enc.MSG) && hOf(it) == h }
-        if (these.isEmpty()) { if (got.complete) e3.neverSeenEncrypted(conv); return }
-        ports.addEvents(these)
-        offer(these)
-        synchronized(lock) { for (K in these.mapNotNull { Enc.one(it, "d") }.filter { Enc.isKey(it) }.distinct()) { keyFor(h, K); if (e3.everEncrypted(conv)) break } }
+        val these = got.events.filter { (it.kind == Enc.KEY || it.kind == Enc.MSG) && hOf(it) == h && Enc.valid(it) }
+        val seals = these.filter { it.kind == Enc.MSG }.mapNotNull { m -> sh.belfry.core.enc.EncJson.event(m.content)?.takeIf { it.kind == Enc.SEAL && Enc.valid(it) }?.let { m to it } }
+        val unknown = these.map { it.pubkey }.distinct().filter { e3.devices(it) != Devices.Service && (e3.devices(it) == Devices.Unknown || !e3.readHere(it)) }
+        if (unknown.isNotEmpty() && !e3.readLists(unknown, pageMs)) return
+        if (these.isNotEmpty()) { ports.addEvents(these); offer(these) }
+        synchronized(lock) { for (K in these.filter { it.kind == Enc.KEY }.mapNotNull { Enc.one(it, "d") }.filter { Enc.isKey(it) }.distinct()) { keyFor(h, K); if (e3.everEncrypted(conv)) return } }
+        var unsure = !got.complete
+        for ((m, seal) in seals) {
+            val c = (e3.devices(m.pubkey) as? Devices.Listed)?.chain ?: continue // no list: no device of theirs
+            when (sh.belfry.core.enc.EncLists.signsAt(c, seal.pubkey, m.createdAt)) {
+                true -> { e3.noteEncrypted(conv, m.createdAt); return }
+                null -> if (m.createdAt > e3.nowS() - JUST_NOW_S) unsure = true // a device added this minute may not be on the list read; older: on none
+                false -> {}
+            }
+        }
+        if (!unsure) e3.neverSeenEncrypted(conv)
     }
 
     /** The members' list is read again before the next write (a new connection does it too). */
@@ -545,5 +557,6 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
         /** The ruling of d7acb17 (§26): label spaces that count from inside an 8572. */
         val THROUGH = setOf("belfry/pin", "belfry/inbox", "belfry/event-status", "belfry/proposal-status", "belfry/mail-sender")
         const val MAX_PER_KEY = 50
+        private const val JUST_NOW_S = 300L
     }
 }

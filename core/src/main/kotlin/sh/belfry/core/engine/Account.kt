@@ -61,6 +61,8 @@ interface Vault {
     fun remove(name: String)
     /** Something is kept under NAME, readable or not ([get] says null for both). */
     fun has(name: String): Boolean = get(name) != null
+    /** What is under NAME can never be read again, and the phone says so itself (its key is gone); false: it doesn't say. */
+    fun lost(name: String): Boolean = false
     /** Written for good, or false (the sealed keys check before publishing what depends on them). */
     fun setChecked(name: String, value: String): Boolean = try { set(name, value); get(name) == value } catch (e: Exception) { false }
 }

@@ -174,7 +174,7 @@ class EncKeyStore(private val vault: Vault, private val name: String, private va
     private val known: Boolean get() = Hex.isKey(account)
 
     /** READ false: something is kept there and it can't be read now (never the same as nothing kept: it is not written over). */
-    class Loaded(val keys: List<ConvKey>, val convs: Map<String, Long>, val notes: Map<String, String>, val read: Boolean = true)
+    class Loaded(val keys: List<ConvKey>, val convs: Map<String, Long>, val notes: Map<String, String>, val read: Boolean = true, val lost: Boolean = false)
 
     /** The record beside the first one ([startOver]): written and read back before the unreadable one is touched. */
     private val beside = name + BESIDE
@@ -188,7 +188,7 @@ class EncKeyStore(private val vault: Vault, private val name: String, private va
         // a start over that was cut short: its record holds what was known then
         val second = vault.get(beside)
         if (first == null && second != null) { if (vault.has(name)) replacing = true; return parse(second) ?: none }
-        if (first == null) return if (vault.has(name) || vault.has(beside)) Loaded(emptyList(), emptyMap(), emptyMap(), read = false) else none
+        if (first == null) return if (vault.has(name) || vault.has(beside)) Loaded(emptyList(), emptyMap(), emptyMap(), read = false, lost = listOf(name, beside).all { !vault.has(it) || vault.lost(it) }) else none
         val a = parse(first) ?: none
         val b = second?.let(::parse) ?: return a
         return Loaded(a.keys + b.keys, b.convs + a.convs.mapValues { (c, at) -> minOf(at, b.convs[c] ?: at) }, a.notes + b.notes)

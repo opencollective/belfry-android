@@ -349,8 +349,8 @@ class Session(
         }, kept)
     }
 
-    /** A member's phone whose kept keys (and "once encrypted") aren't known: no place to keep them, or what is there can't be read now. */
-    private fun storeUnread(): Boolean = !localOnly && _guest.value == null && deviceKey() != null && enc3.let { it == null || (!it.storeRead && !it.storeReady()) }
+    /** A member's phone whose kept keys (and "once encrypted") aren't known: no place to keep them, or what is there can't be read. Tries to read it again (and to write what waits) first. */
+    private fun pastUnknown(): Boolean = !localOnly && _guest.value == null && deviceKey() != null && enc3.let { it == null || (!it.storeRead && !it.storeReady()) }
 
     private val noEnc3 = MutableStateFlow(Enc3State())
     /** This device's format-3 set-up for the screens (the Messages line); nothing to say in the demo or for a guest. */
@@ -643,7 +643,7 @@ class Session(
         }
         // §17.2 / §25: unencrypted (a guest in it, or over 100 devices) only when it was never encrypted, from a complete
         // read, never from this device's memory alone (a new device has none); else held with the reason
-        if (w is sh.belfry.core.enc.EncWrite.Clear && storeUnread()) w = sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.STORE)
+        if (w is sh.belfry.core.enc.EncWrite.Clear && pastUnknown()) w = sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.STORE)
         if (w is sh.belfry.core.enc.EncWrite.Clear && e != null && !e.neverEncrypted(conv))
             w = sh.belfry.core.enc.EncWrite.Hold(if (guestIn) sh.belfry.core.enc.HoldReason.GUEST else sh.belfry.core.enc.HoldReason.TOO_MANY)
         if (w is sh.belfry.core.enc.EncWrite.Hold && w.reason == sh.belfry.core.enc.HoldReason.NO_LIST) listsRetrySoon()
@@ -753,7 +753,7 @@ class Session(
         var w = decide(encFacts(false))
         if (w is sh.belfry.core.enc.EncWrite.Hold && w.reason == sh.belfry.core.enc.HoldReason.FORMAT) w = decide(encFacts(true))
         // what this phone kept can't be read: whether the group was ever encrypted here isn't known, so nothing goes in clear on its word
-        if (w is sh.belfry.core.enc.EncWrite.Clear && !clearKind && (storeUnread() || e?.mayBeClear(Enc3.groupConv(groupId)) == false)) w = sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.STORE)
+        if (w is sh.belfry.core.enc.EncWrite.Clear && !clearKind && (pastUnknown() || e?.mayBeClear(Enc3.groupConv(groupId)) == false)) w = sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.STORE)
         // SPEC 19.88: the members from a 39002 read on this connection (≤ 3 s), their lists read whole, then the plan
         if (w is sh.belfry.core.enc.EncWrite.V3) w = enc3Groups?.ready(groupId) ?: sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.NOT_LISTED)
         w

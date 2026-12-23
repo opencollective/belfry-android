@@ -309,7 +309,8 @@ class Enc3(
         if (l?.read == false) {
             val now = ports.nowMs()
             if (storeTroubleAt == 0L) storeTroubleAt = now
-            if (++readTries < LOST_TRIES || now - storeTroubleAt < storeLostMs) return false
+            readTries++
+            if (!l.lost && (readTries < LOST_TRIES || now - storeTroubleAt < storeLostMs)) return false
             // for good (a restored phone, a Keystore that lost its key): a new record, filled from the envelopes. What was in the
             // old one isn't known: no group counts as never encrypted before a whole read says so ([mayBeClear])
             keyStore?.startOver()
@@ -320,7 +321,13 @@ class Enc3(
             return true
         }
         if (l != null) synchronized(keys) {
-            for (k in l.keys) hold(k)
+            for (k in l.keys) if (!hold(k)) {
+                // read late: the same key came back from an envelope meanwhile, but only the kept copy knows which envelopes of it
+                // still have to go (belfry-encryption, 2026-12-23)
+                val here = keys[k.pub]
+                if (here != null && here.conv == k.conv && onlyHere(k) && !onlyHere(here))
+                    keys[k.pub] = here.copy(mine = k.mine, made = k.made, unconfirmed = k.unconfirmed, entries = k.entries, envLists = k.envLists)
+            }
             for ((c, at) in l.convs) convs[c] = minOf(at, convs[c] ?: at)
             for ((n, v) in l.notes) if (n !in notes) notes[n] = v
             // SPEC 19.85 (§17.7): the entries for keys never on my lists stay seen across restarts

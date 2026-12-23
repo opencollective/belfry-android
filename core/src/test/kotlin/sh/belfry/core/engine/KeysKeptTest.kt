@@ -159,5 +159,33 @@ class KeysKeptTest : PrivateGroupSessions() {
         assertEquals(emptyList(), inClear())
     }
 
+    /** The phone says its key is gone: started over at once. Junk by no listed device keeps nobody from writing; one by a listed device counts. */
+    @Test fun lostSaidOutrightAndJunk() = runBlocking<Unit> {
+        val s = started(private = true)
+        s.postMessage(gid, "Encrypted")
+        until("out") { g.published.any { it.kind == Enc.MSG } && store.outbox().isEmpty() }
+        s.stop()
+        val real = g.published.single { it.kind == Enc.MSG }
+        vault.loses(EncKeyStore.V_KEYS)
+        vault.saysLost = true
+        fun town(id: String) = listOf(
+            relayKey.signNow(EventTemplate(39000, "", listOf(listOf("d", id), listOf("name", id), listOf("public"), listOf("open")), t0)),
+            relayKey.signNow(EventTemplate(39002, "", listOf(listOf("d", id), listOf("p", account.pubkey), listOf("p", bob.pubkey)), t0)),
+        )
+        val junk = sh.belfry.core.nostr.LocalSigner.random()
+        val seal = sh.belfry.core.enc.EncJson.signedJson(junk.signNow(EventTemplate(Enc.SEAL, "x", emptyList(), now())))
+        val state = town("pod-junk-0000") + town("pod-once-0000") + listOf(
+            junk.signNow(EventTemplate(Enc.MSG, seal, listOf(listOf("h", "pod-junk-0000"), listOf("d", junk.pubkey)), now() - 400)),
+            bob.signNow(EventTemplate(Enc.MSG, seal, listOf(listOf("h", "pod-junk-0000"), listOf("d", junk.pubkey)), now() - 400)), // Bob's account, no device of theirs
+            bob.signNow(EventTemplate(Enc.MSG, sh.belfry.core.enc.EncJson.signedJson(bobPhone.signNow(EventTemplate(Enc.SEAL, "x", emptyList(), now()))), listOf(listOf("h", "pod-once-0000"), listOf("d", Enc.one(real, "d")!!)), now())),
+        )
+        store.addEvents(state.filter { it.kind != Enc.MSG }); g.stored.addAll(state)
+        val again = phoneStarts()
+        assertTrue(again.enc3!!.storeRead, "at once")
+        again.start()
+        until("junk: in clear") { again.encWriteGroup("pod-junk-0000", 9).also { decided = it } is EncWrite.Clear }
+        until("sealed by Bob's phone: encrypted") { again.encWriteGroup("pod-once-0000", 9).also { decided = it } is EncWrite.V3 }
+    }
+
     private fun arrivesLater(e: sh.belfry.core.nostr.Event) { store.addEvents(listOf(e)); g.stored.add(e) }
 }

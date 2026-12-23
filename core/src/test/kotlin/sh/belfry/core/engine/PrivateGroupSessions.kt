@@ -47,6 +47,8 @@ class FlakyVault(private val mem: MemoryVault = MemoryVault()) : Vault by mem {
     /** The records written so far can never be read again (the Keystore lost its key); new ones can. */
     private val lost = java.util.concurrent.ConcurrentHashMap<String, String>()
     fun loses(name: String) { lost[name] = mem.get(name)!! }
+    @Volatile var saysLost = false
+    override fun lost(name: String): Boolean = saysLost && lost[name] != null && lost[name] == mem.get(name)
     /** What lies under NAME, readable or not. */
     fun raw(name: String): String? = mem.get(name)
     override fun get(name: String): String? = if (refusesReads) null else mem.get(name)?.takeIf { it != lost[name] }
