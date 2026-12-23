@@ -1329,6 +1329,7 @@ class Session(
         countOutbox(box)
         askWhoisAbout(w)
         privateGroupsMoved(w)
+        enc3Groups?.membersMoved()
         if (!localOnly && appGroupsMissing(w)) launchSafely { refreshAppGroups() }
     }
 

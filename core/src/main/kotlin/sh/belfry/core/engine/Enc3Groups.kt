@@ -81,6 +81,12 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
     /** group → the groups relay connection its 39002 was read on (and the members it said). */
     private val membersOn = HashMap<String, Pair<Int, String>>()
     private val fetched = HashMap<String, Pair<Long, Set<String>>>()
+    /** An application's or hosts' group: its own keys and checks. */
+    private val appKeys = AppGroupKeys(e3, ports) { h, K -> envList(h, K) }
+    /** 8572s of such a group whose writer isn't its member as known now: not there, nor counted, until the members change. */
+    private val notNow = HashSet<String>()
+    /** group → the date of the member list its waiting messages were judged with. */
+    private val appMembers = HashMap<String, Long?>()
     private val judging = java.util.concurrent.atomic.AtomicBoolean(false)
 
     /** Something the screens show changed (keys, waits, lines). */
@@ -222,6 +228,22 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
                 val K = EncMessages.named(e)?.takeIf { Enc.isKey(it) }
                 if (h == null || K == null) { settle(id); continue }
                 if (!privateHere(h)) continue // the group isn't known here yet: kept
+                if (sh.belfry.core.model.AppGroups.isAppGroup(h)) { // never by an ordinary group's key or device lists
+                    when (val r = appKeys.read(h, K, e)) {
+                        AppGroupKeys.Read.Wait -> notNow.remove(id)
+                        AppGroupKeys.Read.NotNow -> notNow.add(id)
+                        AppGroupKeys.Read.No -> settle(id)
+                        is AppGroupKeys.Read.Ok -> {
+                            settle(id)
+                            if (!privileged(r.opened.rumor)) {
+                                e3.noteEncrypted(Enc3.groupConv(h), r.keyAt)
+                                rumorOf[id] = r.opened.rumor.id
+                                out += r.opened.rumor.copy(sig = "")
+                            }
+                        }
+                    }
+                    continue
+                }
                 val k = when (val look = keyFor(h, K)) {
                     Look.Wait -> continue
                     Look.Wrong -> { settle(id); continue }
@@ -255,7 +277,18 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
         return out
     }
 
-    private fun settle(id: String) { msgs.remove(id); done.add(id) }
+    private fun settle(id: String) { msgs.remove(id); notNow.remove(id); done.add(id) }
+
+    /** The world moved: messages of an application's or hosts' group judged again when that group's member list did. */
+    fun membersMoved() {
+        val moved = synchronized(lock) {
+            val hs = msgs.values.mapNotNull { hOf(it) }.filter { sh.belfry.core.model.AppGroups.isAppGroup(it) }.toSet()
+            // a thread opens through its hosts' group: their members count for it too
+            val all = hs + if (hs.isEmpty()) emptySet() else envs.keys.map { it.substringBeforeLast('/') }.filter { sh.belfry.core.model.AppGroups.isHosts(it) }
+            all.count { h -> val at = ports.relayMembers(h)?.first; (h !in appMembers || appMembers[h] != at).also { appMembers[h] = at } } > 0
+        }
+        if (moved) later()
+    }
 
     /** K's envelopes in H asked by `#h` + `#d` (at most once a minute): "can't be read" only when envelopes came and none is for me. */
     private fun ask(h: String, K: String) {
@@ -393,9 +426,9 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
         var opening = 0
         var unreadable = 0
         for (e in msgs.values) {
-            if (hOf(e) != h || EncMessages.isReceipt(e)) continue // a receipt waiting is never counted (receipts.md §3)
+            if (hOf(e) != h || e.id in notNow || EncMessages.isReceipt(e)) continue // a receipt waiting is never counted (receipts.md §3)
             val K = EncMessages.named(e) ?: continue
-            if ("$h/$K" in noEntry) unreadable++ else opening++
+            if ("$h/$K" in noEntry || sh.belfry.core.model.AppGroups.isAppGroup(h)) unreadable++ else opening++
         }
         opening to unreadable
     }
