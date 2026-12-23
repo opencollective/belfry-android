@@ -55,6 +55,7 @@ import sh.belfry.core.model.World
 import sh.belfry.core.model.WorldContext
 import sh.belfry.core.model.GroupLock
 import sh.belfry.core.model.GroupPresence
+import sh.belfry.core.model.isLocked
 import sh.belfry.core.model.lockedGroups
 import sh.belfry.core.model.presenceAfter
 import sh.belfry.core.model.presenceAskable
@@ -3149,14 +3150,21 @@ class Session(
     suspend fun markSeen(groupId: String) {
         if (reading) return // guest mode: reading leaves no trace
         val w = _world.value
-        if (w.group(groupId) == null || !w.maySee(groupId)) return
+        if (w.group(groupId) == null || !w.maySee(groupId) || w.isLocked(groupId)) return
         val key = K_SEEN_SENT + groupId
         val lastHere = store.get(key)?.toLongOrNull() ?: 0
         val now = clock()
         if (!Actions.shouldMarkSeen(now, w.mySeen(groupId), lastHere)) return
         store.set(key, now.toString())
-        send(Actions.seen(groupId))
+        sendByItself(Actions.seen(groupId))
     }
+
+    /**
+     * D, which no person asked for (a screen or the app started it): a refusal (archived, deleted, an application's group, guest mode)
+     * is "not sent", never an error thrown into the screen that happened to be open (0.29.1 crashed that way). Whatever starts a
+     * write by itself goes through here.
+     */
+    private suspend fun sendByItself(d: Draft): Boolean = try { send(listOf(d)); true } catch (e: ActionException) { false }
 
     /** A new channel; returns its id. */
     suspend fun createChannel(name: String, about: String): String {
@@ -3547,6 +3555,7 @@ class Session(
             best
         }
         override suspend fun enqueueGroup(groupId: String, kind: Int, tags: List<List<String>>): Boolean = withContext(Dispatchers.Default) {
+            if (_world.value.isLocked(groupId)) return@withContext false // not sent: nothing is written there from here
             enqueueLock.withLock {
                 // a newer receipt replaces mine still waiting for that group (only one counts)
                 for (o in store.outbox()) if (o.kind == kind && o.status == OutboxStatus.QUEUED && o.tags.any { it.size >= 2 && it[0] == "h" && it[1] == groupId }) store.dropOutbox(o.localId)
