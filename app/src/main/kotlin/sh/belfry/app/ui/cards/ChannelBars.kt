@@ -115,13 +115,15 @@ fun AnswerOnWebBar(groupId: String) {
     val c = Belfry.colors
     val session = LocalSession.current
     val context = androidx.compose.ui.platform.LocalContext.current
-    ApplicationDecideBar(groupId)
-    androidx.compose.foundation.layout.Row(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp).testTag("answer-on-web"),
-        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-    ) {
-        Text(sh.belfry.core.model.AppGroupWords.ANSWER_ON_WEB, fontSize = 15.sp, color = c.text, modifier = Modifier.weight(1f))
-        BusyButton(sh.belfry.core.model.AppGroupWords.OPEN, onClick = { sh.belfry.app.ui.signin.openWebPage(context, session.community.channelLink(groupId)) }, small = true, modifier = Modifier.testTag("answer-on-web-open"))
+    Column(Modifier.fillMaxWidth()) {
+        ApplicationDecideBar(groupId)
+        androidx.compose.foundation.layout.Row(
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp).testTag("answer-on-web"),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            Text(sh.belfry.core.model.AppGroupWords.ANSWER_ON_WEB, fontSize = 15.sp, color = c.text, modifier = Modifier.weight(1f))
+            BusyButton(sh.belfry.core.model.AppGroupWords.OPEN, onClick = { sh.belfry.app.ui.signin.openWebPage(context, session.community.channelLink(groupId)) }, small = true, modifier = Modifier.testTag("answer-on-web-open"))
+        }
     }
 }
 
