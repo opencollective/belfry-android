@@ -25,7 +25,7 @@ import sh.belfry.core.model.hostsApplications
 import sh.belfry.core.nostr.Event
 
 /** An application as its event's host sees it: the row, the answers, Approve and Decline, and what this phone can't open. */
-open class ApplicationsFixture : DemoShots() {
+abstract class ApplicationsFixture : DemoShots() {
     protected val thread = "pod-apply-abcd2345"
     protected val who = Demo.lena.pubkey
     protected val e: CalEvent by lazy { world.calendar.first { !it.meeting && world.hostsApplications(it) } }
@@ -40,7 +40,8 @@ open class ApplicationsFixture : DemoShots() {
     protected fun applied(sent: Boolean = true) {
         val h = "pod-hosts-abcd2345"
         val rec = AppRecord("7", false, AppRecord.State.PENDING, null, false, sent, who, "Lena", thread, h)
-        session.events.demoApplications(e, ApplicationList(listOf(rec, rec.copy(id = "8", thread = "pod-apply-bbbb2345", pubkey = Demo.tomas.pubkey, person = "Tomás", state = AppRecord.State.DECLINED, decidedBy = "Maya")), emptyList()), form)
+        session.events.demoApplications(e, ApplicationList(listOf(rec, rec.copy(id = "8", thread = "pod-apply-bbbb2345", pubkey = Demo.tomas.pubkey, person = "Tomás", state = AppRecord.State.DECLINED, decidedBy = "Maya")),
+            listOf(AppRecord(null, true, AppRecord.State.IN, null, false, false, Demo.ines.pubkey, "Inès", "pod-apply-cccc2345", h))), form)
         session.demoAppGroups(mapOf(thread to AppGroup(AppGroup.Kind.THREAD, e.d, e.link, e.title, applicant = who, person = "Lena")))
         settle()
     }
@@ -60,6 +61,7 @@ class ApplicationsTest : ApplicationsFixture() {
         compose.setContent { BelfryTheme { InDemo { androidx.compose.foundation.layout.Column { ApplicationRows(e) {} } } } }
         compose.waitUntil(10_000) { shown("application-$thread") }
         assertTrue(shows("Answers sent · 1 unanswered"))
+        assertTrue("a ticket holder without an application is there", shown("application-pod-apply-cccc2345") && shows("Holds a ticket"))
         assertTrue("decided ones under Earlier", shows("Earlier") && shows("Declined by Maya"))
         compose.onNodeWithTag("application-$thread").performClick()
         assertEquals(Routes.chat(thread), nav.went.last())
@@ -115,6 +117,14 @@ class ApplicationsShotsTest : ApplicationsFixture() {
     @Test fun answers() {
         applied(); answers("name1" to "Seeds and two spades", "days" to "sat")
         demoScreenShot("applications-answers", { compose.waitUntil(10_000) { shown("appgroup-application") }; compose.onNodeWithTag("appgroup-application").performClick(); compose.waitUntil(10_000) { shown("answer-name1") } }) { ChannelBars(thread) }
+    }
+    @Test fun cantReadApprove() {
+        applied(); session.demoEnc3View = DemoEnc3View(privateGroups = setOf(thread), waiting = mapOf(thread to (0 to 2)))
+        demoScreenShot("applications-cant-read-approve", { compose.waitUntil(10_000) { shown("application-approve") }; compose.onNodeWithTag("application-approve").performClick(); compose.waitUntil(10_000) { shows("ask a co-host to open it") } }) { AnswerOnWebBar(thread) }
+    }
+    @Test fun missingApprove() {
+        applied(); answers("name1" to "Seeds")
+        demoScreenShot("applications-missing-approve", { compose.waitUntil(10_000) { shown("application-approve") }; compose.onNodeWithTag("application-approve").performClick(); compose.waitUntil(10_000) { shows("Approve anyway") } }) { AnswerOnWebBar(thread) }
     }
     @Test fun cantRead() {
         applied(); session.demoEnc3View = DemoEnc3View(privateGroups = setOf(thread), waiting = mapOf(thread to (0 to 2)))
