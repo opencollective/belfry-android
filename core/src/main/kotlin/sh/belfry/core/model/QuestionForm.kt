@@ -16,7 +16,7 @@ import sh.belfry.core.nostr.parseJsonOrNull
  *
  * Never log an answer's text.
  */
-data class EventForm(val id: String, val author: String, val d: String, val at: Long, val fields: List<Field>) {
+data class QuestionForm(val id: String, val author: String, val d: String, val at: Long, val fields: List<Field>) {
     enum class Render(val wire: String, val text: Boolean) {
         SHORT("shortText", true), PARAGRAPH("paragraph", true), RADIO("radioButton", false), CHECKBOXES("checkboxes", false),
     }
@@ -74,9 +74,9 @@ data class EventForm(val id: String, val author: String, val d: String, val at: 
         }
 
         /** The event's form: the newest 30168 with d = EVENT_ID by one of its current HOSTS. A broken field is left out; a repeated id keeps its first. */
-        fun current(events: Collection<Event>, eventId: String, hosts: Collection<String>): EventForm? {
+        fun current(events: Collection<Event>, eventId: String, hosts: Collection<String>): QuestionForm? {
             val e = events.filter { it.kind == KIND && it.pubkey in hosts && tag(it, "d") == eventId }.minWithOrNull(NEWEST) ?: return null
-            return EventForm(e.id, e.pubkey, eventId, e.createdAt, e.tags.mapNotNull(::field).distinctBy { it.id }.take(MAX_FIELDS))
+            return QuestionForm(e.id, e.pubkey, eventId, e.createdAt, e.tags.mapNotNull(::field).distinctBy { it.id }.take(MAX_FIELDS))
         }
 
         private fun namesForm(v: String?, eventId: String): Boolean =
