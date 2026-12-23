@@ -93,6 +93,28 @@ fun openInBrowser(context: Context, url: String) {
 }
 
 /**
+ * A page of the belfry's web chat that this app also claims as its own link (`https://chat.<domain>/events/…`): always a browser,
+ * never this app again. A Custom Tab in the browser that offers one, else any browser (the selector matches browsers only).
+ */
+fun openWebPage(context: Context, url: String) {
+    val uri = Uri.parse(url)
+    val pkg = try { androidx.browser.customtabs.CustomTabsClient.getPackageName(context, null) } catch (e: Exception) { null }
+    try {
+        if (pkg != null) {
+            CustomTabsIntent.Builder().setShowTitle(true).build().apply { intent.setPackage(pkg) }.launchUrl(context, uri)
+            return
+        }
+    } catch (e: Exception) { }
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply {
+            selector = Intent(Intent.ACTION_VIEW).addCategory(Intent.CATEGORY_BROWSABLE).setData(Uri.fromParts("https", "", null))
+        })
+    } catch (e: Exception) {
+        android.widget.Toast.makeText(context, "No browser on this device.", android.widget.Toast.LENGTH_SHORT).show()
+    }
+}
+
+/**
  * Signed out. Screen 1: the member's address (`name@domain`); the app finds the belfry at that
  * domain and asks it to mail a 6-digit code. Screen 2 ([CodeScreen]): the code. No browser. The
  * browser sign-in (the belfry's own page) stays as a second way, and is what an older belfry gets.

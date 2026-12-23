@@ -37,6 +37,13 @@ object AppGroups {
 
     fun isThread(id: String): Boolean = THREAD.matches(id)
     fun isHosts(id: String): Boolean = HOSTS.matches(id)
+    /**
+     * This app writes in these groups. Every message there goes under the THREAD's key (docs/event-applications.md §6): an ordinary
+     * private group's key is wrong there, whoever could read it. False until the thread keys are built (the lead, 2026-12-23): no
+     * screen offers it, `Session.send` and the outbox refuse it, and [sh.belfry.core.engine.Enc3Groups] never makes or uses a key.
+     */
+    const val WRITES = false
+
     /** A group of these kinds by its id (the relay's name of it is never shown). */
     fun isAppGroup(id: String): Boolean = id.startsWith("pod-apply-") || id.startsWith("pod-hosts-")
 
@@ -115,6 +122,9 @@ object AppGroupWords {
     fun place(rec: AppGroup?): String? = rec?.title?.trim()?.takeIf { it.isNotEmpty() }?.let { "in $it" }
 
     const val VIEW_EVENT = "View event"
+    /** Where the message box would be ([AppGroups.WRITES]). */
+    const val ANSWER_ON_WEB = "Answer in the web chat for now"
+    const val OPEN = "Open"
     const val EMPTY = "No messages yet."
 
     /** The card's bold line (boards events/app-group-open, hosts-group-open): "Noor Haddad applied to Mill open day · Sat 9 Jan"; DAY: the event's, when it is here. Null: nothing known of a hosts' event. */

@@ -76,6 +76,8 @@ data class Community(
      * The format a device writes is not this: it is `EncFormatCache`, fed only by successful reads (SPEC 19.82).
      */
     val encrypted: String? = null,
+    /** belfry.json `event_applications` as the last document read said it ([sh.belfry.core.model.ApplyOnWeb]); null = not known from this copy. */
+    val eventApplications: String? = null,
     /**
      * belfry.json `domains.primary`: the name this belfry shows and writes (addresses, links, mail From), re-read with
      * the document. Null: the document does not say ([shownDomain] is then [domain]).
@@ -168,6 +170,7 @@ data class Community(
         if (sessionApi != null) put("sessionApi", JsonPrimitive(sessionApi))
         if (groupsKey != null) put("groupsKey", JsonPrimitive(groupsKey))
         if (encrypted != null) put("encrypted", JsonPrimitive(encrypted))
+        if (eventApplications != null) put("eventApplications", JsonPrimitive(eventApplications))
         if (primaryDomain != null) put("primaryDomain", JsonPrimitive(primaryDomain))
         if (otherDomains.isNotEmpty()) put("otherDomains", buildJsonArray { otherDomains.forEach { add(JsonPrimitive(it)) } })
         if (outsideMessages) put("outsideMessages", JsonPrimitive(true))
@@ -284,6 +287,8 @@ data class Community(
             val enc = doc["encrypted"] as? JsonObject
             val fmt = (enc?.get("format") as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toDoubleOrNull()
             c = c.copy(encrypted = sh.belfry.core.enc.EncFormatState.docOf(enc != null, fmt))
+            // any other value is a way this build doesn't know: the web page, never the old way
+            c = c.copy(eventApplications = if (doc["event_applications"].let { it == null || it is kotlinx.serialization.json.JsonNull }) sh.belfry.core.model.ApplyOnWeb.NONE else sh.belfry.core.model.ApplyOnWeb.THREAD)
             c = c.copy(primaryDomain = primaryName, otherDomains = otherNames)
             // outside messages: only an explicit true (a relays list is the server's own business: never asked from here)
             val om = (doc["outside"] as? JsonObject)?.get("messages") as? JsonPrimitive
@@ -323,6 +328,7 @@ data class Community(
                 sessionApi = o.s("sessionApi"),
                 groupsKey = o.s("groupsKey")?.takeIf(Hex::isKey),
                 encrypted = o.s("encrypted")?.takeIf { it in setOf("none", "1", "3", "other") },
+                eventApplications = o.s("eventApplications"),
                 primaryDomain = o.s("primaryDomain")?.let(::cleanDomain)?.takeIf(::isDomain),
                 otherDomains = list("otherDomains")?.map(::cleanDomain)?.filter(::isDomain)?.distinct()?.take(MAX_DOMAINS) ?: emptyList(),
                 outsideMessages = o["outsideMessages"].bool() == true,

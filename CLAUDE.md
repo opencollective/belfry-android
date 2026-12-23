@@ -1018,6 +1018,11 @@ minSdk 26, JDK 17.
     editing a conversation's to-do (its rumor 1010s are not read here yet).
   - CH-118: an everybody's to-do is under "On you" on Home until I did it (`World.myTodos` reads `Task.forMe`).
   - A face always passes `picture = world.profiles[pk]?.picture`; `Avatar(pk, name)` alone shows only the letter.
+- **Applications to an event** (docs/event-applications.md; the lead and Xavier, 2026-12-23): people apply on the web, not here. `core/model/ApplyOnWeb.kt`
+  is the rule (belfry.json `event_applications`; unknown = the web), `EventsService.onWeb` asks it, `apply` / `takeTicket` refuse: no 9021
+  and no `request` leaves on such a belfry (`ApplyOnWebTest`). `openWebPage` opens chat.<domain>/events/… in a BROWSER: this app claims
+  that link itself. In `pod-apply-…` / `pod-hosts-…` nothing is written until the thread keys exist (`AppGroups.WRITES`): `isLocked`,
+  `Session.send`, the outbox and `Enc3Groups.seal` / `typingKey` all refuse; the box says "Answer in the web chat for now".
 - Xavier's answers of 22 December 2026 (server channels.md CH-109, CH-127 … 130, ui-rules UI-103, UI-104, EV-98):
   - **Moving a to-do** (CH-109, SPEC 19.96): `core/model/TodoMove.kt` is the rule and every word (vectors/todo-move.json, the web's own
     file), `core/engine/TodoMoves.kt` sends: new 2100, its state (`["moved","1"]`: counts, no line), then the old place's `moved`. Into a

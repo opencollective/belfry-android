@@ -493,6 +493,7 @@ class EventsService internal constructor(private val s: Session) {
      * checks the places and issues it (a 9000 by the groups key). Throws [ActionException].
      */
     suspend fun takeTicket(e: CalEvent, t: Ticket) {
+        refuseOnWeb(e, t, applies = false)
         if (t.implicit && !amGuest && !e.remote) return rsvp(e, Rsvp.ACCEPTED)
         val now = world.calendar.firstOrNull { it.coord == e.coord } ?: e
         if (world.eventPeople(now).holders.containsKey(s.me)) return
@@ -507,10 +508,25 @@ class EventsService internal constructor(private val s: Session) {
     }
 
     /**
+     * T of E is taken on the event's page on the web ([sh.belfry.core.model.ApplyOnWeb]); APPLIES: an application, the waitlist
+     * or a price asked for. The demo has no belfry: never there.
+     */
+    fun onWeb(e: CalEvent, t: Ticket, applies: Boolean): Boolean {
+        if (s.localOnly) return false
+        val api = _remote.value[e.link]?.api ?: _remote.value[e.d]?.api
+        return sh.belfry.core.model.ApplyOnWeb.needed(s.community.eventApplications, t, applies, api?.questions)
+    }
+
+    private fun refuseOnWeb(e: CalEvent, t: Ticket, applies: Boolean) {
+        if (onWeb(e, t, applies)) throw ActionException("apply_on_web", sh.belfry.core.model.ApplyOnWeb.WORDS)
+    }
+
+    /**
      * Apply (or join the waitlist): a member sends the 9021 to the group; a guest signs it and the
      * belfry hands it in (the relay takes it from people who are not members, zooid patch 0004).
      */
     suspend fun apply(e: CalEvent, t: Ticket, answer: String, waitlist: Boolean) {
+        refuseOnWeb(e, t, applies = true) // whatever a screen forgot
         // asked already (a second tap): nothing to send again
         val now = world.calendar.firstOrNull { it.coord == e.coord } ?: e
         if (world.eventPeople(now).applications.any { it.pubkey == s.me && it.ticket == t.d }) return

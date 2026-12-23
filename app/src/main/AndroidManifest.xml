@@ -29,6 +29,10 @@
         <intent>
             <action android:name="android.settings.MANAGE_UNKNOWN_APP_SOURCES" />
         </intent>
+        <!-- which browser offers Custom Tabs (openWebPage) -->
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
     </queries>
 
     <application

@@ -2263,6 +2263,7 @@ class Session(
         // nothing is queued for an archived or deleted group, whatever a screen forgot to hide (SPEC 19.30)
         val locked = _world.value.lockedGroups
         if (drafts.any { GroupLock.refuses(it, locked) }) throw ActionException("archived", ARCHIVED_TEXT)
+        if (drafts.any { it.target == Target.GROUPS && threadKeyed(it.tags) }) throw ActionException("answer_on_web", sh.belfry.core.model.AppGroupWords.ANSWER_ON_WEB)
         val ids = ArrayList<String>()
         enqueueLock.withLock {
             drafts.forEachIndexed { i, d ->
@@ -2548,8 +2549,16 @@ class Session(
     /** The event ITEM went out as, when the log has it: only a relay's OK or its own echo puts it there. */
     private fun outAlready(item: OutboxItem): Event? = outId(item)?.let { id -> synchronized(logLock) { if (id in logIds) log.lastOrNull { it.id == id } else null } }
 
+    /** An event in an application's or hosts' group, which this build doesn't write in ([sh.belfry.core.model.AppGroups.WRITES]). */
+    private fun threadKeyed(tags: List<Tag>): Boolean =
+        !sh.belfry.core.model.AppGroups.WRITES && tags.any { it.size >= 2 && it[0] == "h" && sh.belfry.core.model.AppGroups.isAppGroup(it[1]) }
+
+    internal suspend fun sendOneForTests(item: OutboxItem): SendOutcome = sendOne(item, HashMap())
+
     private suspend fun sendOne(item: OutboxItem, signedNow: MutableMap<String, Event>, signedPlain: MutableMap<String, Event>? = null, step: (String) -> Unit = {}): SendOutcome {
         if (item.target == Target.API) { step(SendState.STEP_SIGN); return sendApi(item) }
+        // queued by an older build: it never leaves under an ordinary key (its words stay, "Not sent")
+        if (item.target == Target.GROUPS && threadKeyed(item.tags)) return SendOutcome.Error("invalid: " + sh.belfry.core.model.AppGroupWords.ANSWER_ON_WEB)
         // out already: its event is in the log (the app was killed before the item left the outbox, or the relay echoed it): never again
         if (item.signed == null) outAlready(item)?.let { signedNow[item.localId] = it; return SendOutcome.Ok(it) }
         envelopesFirst(item)?.let { return it }
@@ -2979,6 +2988,7 @@ class Session(
     suspend fun pressButton(groupId: String, m: Message, button: MessageButton): Event = withContext(Dispatchers.Default) {
         guard()
         val d = Buttons.press(m.id, m.pubkey, groupId, button.id)
+        if (threadKeyed(d.tags)) throw ActionException("not_sent", sh.belfry.core.model.AppGroupWords.ANSWER_ON_WEB)
         val at = enqueueLock.withLock { Outbox.nextCreatedAt(lastCreatedAt, clock()).also { lastCreatedAt = it } }
         // format 3, a private group (SPEC 19.88, §24): the press encrypted into the group, never in clear
         if (!localOnly) when (val w = encWriteGroup(groupId, d.kind, d.tags)) {

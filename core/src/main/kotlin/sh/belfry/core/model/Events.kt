@@ -296,6 +296,8 @@ data class ApiEvent(
     val going: Int,
     val community: String,
     val me: ApiMe?,
+    /** Its hosts ask every participant something (`questions`, docs/event-applications.md §11). */
+    val questions: Boolean = false,
     /** The event has an active discount code (sales.md §18.8): the order shows a code field only then. */
     val codes: Boolean = false,
 ) {

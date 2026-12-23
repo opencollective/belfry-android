@@ -297,10 +297,15 @@ private fun EventView(e: CalEvent, api: ApiEvent?, ticket: String? = null) {
     val going = if (e.remote) e.going else e.goingKeys.size
     val inside = g != null && (!g.closed || world.me in g.members || world.me in g.admins || world.me in p.holders)
     val busy = rememberBusy()
-    val pick = { t: Ticket -> ticketFor = t; sheet = EventSheet.Take }
+    // applying is on the event's page on the web (ApplyOnWeb): the button opens it, no sheet here
+    val onWeb = { t: Ticket, applies: Boolean -> session.events.onWeb(e, t, applies) }
+    val pick = { t: Ticket ->
+        if (onWeb(t, t.closed || t.cost.priced || p.placesLeft(t) == 0)) { sheet = EventSheet.None; ticketFor = null; sh.belfry.app.ui.signin.openWebPage(context, world.eventUrl(e)) }
+        else { ticketFor = t; sheet = EventSheet.Take }
+    }
     // RSVP in one tap where it can be (a member, the plain free ticket); else the ticket's sheet
     val take: suspend () -> Unit = {
-        if (plain && !guest) session.events.rsvp(e, Rsvp.ACCEPTED)
+        if (plain && !guest && !onWeb(tks[0], false)) session.events.rsvp(e, Rsvp.ACCEPTED)
         else if (tks.size == 1) pick(tks[0])
         else { ticketFor = null; sheet = EventSheet.Take }
     }
@@ -539,7 +544,7 @@ private fun EventView(e: CalEvent, api: ApiEvent?, ticket: String? = null) {
     when (sheet) {
         EventSheet.None -> Unit
         EventSheet.Menu -> EventMenuSheet(e, host, onDismiss = close, open = { sheet = it })
-        EventSheet.Take -> TakeSheet(e, tks, p, ticketFor, onPick = { ticketFor = it }, onDismiss = close, onBuy = buy)
+        EventSheet.Take -> TakeSheet(e, tks, p, ticketFor, onPick = { pick(it) }, onDismiss = close, onBuy = buy)
         EventSheet.Tickets -> TicketsSheet(e, onDismiss = close)
         EventSheet.Guests -> GuestListSheet(e, onDismiss = close)
         EventSheet.Qr -> QrSheet(url, "Our page", onDismiss = close)

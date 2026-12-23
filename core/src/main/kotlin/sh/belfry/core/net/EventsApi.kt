@@ -415,7 +415,16 @@ class EventsApi(private val api: BelfryApi, private val signer: Signer) {
                 } ?: emptyList(),
                 going = o["going"].int() ?: 0, community = (o.s("community") ?: "").take(100), me = me,
                 codes = o["codes"].bool() ?: false,
+                questions = asks(o["questions"]),
             )
+        }
+
+        /** `questions` (a form with `fields`, or a list) that asks at least one thing; in a shape this build doesn't know: it asks. */
+        internal fun asks(q: kotlinx.serialization.json.JsonElement?): Boolean = when (q) {
+            null, kotlinx.serialization.json.JsonNull -> false
+            is kotlinx.serialization.json.JsonArray -> q.isNotEmpty()
+            is JsonObject -> q["fields"].arr()?.isNotEmpty() ?: true
+            else -> true
         }
 
         private val ERRORS = mapOf(
@@ -431,6 +440,7 @@ class EventsApi(private val api: BelfryApi, private val signer: Signer) {
             "name_needed" to "Tell us your name.",
             "email_needed" to "An application needs your e-mail address.",
             "member_email" to "This address belongs to a member: sign in with it instead.",
+            "private_answers" to sh.belfry.core.model.ApplyOnWeb.WORDS,
             "publish_yourself" to "That did not work. Try again.",
             "request_needed" to "Your application did not go through. Try again.",
             "bad_request" to "Your application did not go through. Try again.",

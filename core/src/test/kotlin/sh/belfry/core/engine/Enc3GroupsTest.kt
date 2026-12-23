@@ -218,6 +218,11 @@ class Enc3GroupsTest {
         val rt = listOf(listOf("h", g), listOf("delivered", "1800000100"), listOf("read", "1800000100"))
         val plan = assertIs<EncWrite.V3>(runBlocking { a.gr.ready(g) }).plan as EncPlan.Group
         kotlin.test.assertFailsWith<sh.belfry.core.enc.EncException> { a.gr.seal(g, EventTemplate(Enc.RECEIPT_KIND, "", rt, now()), plan) }
+        // an application's or hosts' group never gets an ordinary group key (docs/event-applications.md §6)
+        for (id in listOf("pod-apply-abcd2345", "pod-hosts-abcd2345")) {
+            kotlin.test.assertFailsWith<sh.belfry.core.enc.EncException> { a.gr.seal(id, EventTemplate(9, "hi", emptyList(), now()), plan) }
+            kotlin.test.assertNull(a.gr.typingKey(id))
+        }
         assertTrue(a.e3.keysOf(Enc3.groupConv(g)).isEmpty(), "a receipt never makes a key")
         val (s1, _) = a.send("hello")
         val (s2, out) = a.send("", kind = Enc.RECEIPT_KIND, tags = rt)

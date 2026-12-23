@@ -102,6 +102,24 @@ private fun AppGroupFace(rec: sh.belfry.core.model.AppGroup?, who: String, hosts
     }
 }
 
+/** An application's or hosts' group, where this app only reads for now ([sh.belfry.core.model.AppGroups.WRITES]). */
+fun answersOnWeb(groupId: String): Boolean = !sh.belfry.core.model.AppGroups.WRITES && sh.belfry.core.model.AppGroups.isAppGroup(groupId)
+
+/** Where the message box would be: "Answer in the web chat for now" and Open, the thread at chat.<domain>. */
+@Composable
+fun AnswerOnWebBar(groupId: String) {
+    val c = Belfry.colors
+    val session = LocalSession.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.foundation.layout.Row(
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp).testTag("answer-on-web"),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        Text(sh.belfry.core.model.AppGroupWords.ANSWER_ON_WEB, fontSize = 15.sp, color = c.text, modifier = Modifier.weight(1f))
+        BusyButton(sh.belfry.core.model.AppGroupWords.OPEN, onClick = { sh.belfry.app.ui.signin.openWebPage(context, session.community.channelLink(groupId)) }, small = true, modifier = Modifier.testTag("answer-on-web-open"))
+    }
+}
+
 /** CH-129: a link of an application's or hosts' group: a line of its own, a › at its end, never two on a line. */
 @Composable
 private fun LinkLine(words: String, tag: String, onClick: () -> Unit) {

@@ -400,6 +400,7 @@ fun ChannelScreen(
         if (guestTopic) sh.belfry.app.ui.people.GuestTopicComposer(groupId) else if (guestReading) GuestBar(groupId)
         else if (privateGuest) sh.belfry.app.ui.people.PrivateGuestBar() else if (removedHere) sh.belfry.app.ui.people.RemovedFromGroupBar()
         // a group I'm not in; a closed channel I'm not in and don't run (round 6, SPEC 19.41): Join / Ask to join where the composer would be
+        else if (!embedded && sh.belfry.app.ui.cards.answersOnWeb(groupId)) sh.belfry.app.ui.cards.AnswerOnWebBar(groupId)
         else if (g != null && !embedded && world.needsJoinBar(g)) sh.belfry.app.ui.cards.JoinBar(g)
         val readOnly = guestReading || privateGuest || removedHere || (g != null && world.readOnlyClosed(g)) || world.isLocked(groupId)
         val editing = chat.editing

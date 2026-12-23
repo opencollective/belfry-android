@@ -317,6 +317,7 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
      * ruling), never a new key and never one whose envelopes aren't out yet. Null: no typing event.
      */
     fun typingKey(h: String): ConvKey? {
+        if (threadKeyed(h)) return null
         val read = synchronized(lock) { fetched[h] }
         val live = ports.relayMembers(h)
         val members = (if (live != null && (read == null || live.first > read.first)) live.second else read?.second) ?: return null
@@ -324,6 +325,9 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
         val k = EncKeys.pickKey(e3.held(), Enc3.groupConv(h), set, e3.nowS())?.let { e3.key(it.pub) } ?: return null
         return if (k.envPending || k.conv != Enc3.groupConv(h)) null else k
     }
+
+    /** The one place a group's key is made or used for writing: never for an application's or hosts' group ([sh.belfry.core.model.AppGroups.WRITES]). */
+    private fun threadKeyed(h: String) = !sh.belfry.core.model.AppGroups.WRITES && sh.belfry.core.model.AppGroups.isAppGroup(h)
 
     /** A held key K that opens only H's events (§17.12), for reading a typing event; never looked for elsewhere. */
     fun heldKey(h: String, K: String): ConvKey? = e3.key(K)?.takeIf { it.group && it.conv == Enc3.groupConv(h) }
@@ -340,6 +344,7 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
      * Throws [EncException] (too long) before any key is made.
      */
     fun seal(h: String, tpl: EventTemplate, plan: EncPlan.Group, mentions: List<String> = emptyList(), newKey: Boolean = tpl.kind != Enc.RECEIPT_KIND): GroupSealed = synchronized(lock) {
+        if (threadKeyed(h)) throw EncException("this group's messages go under its thread's key")
         val rumor = Enc.withId(Event("", e3.me, tpl.createdAt, tpl.kind, tpl.tags, tpl.content, ""))
         if (sh.belfry.core.enc.EncJson.rumorJson(rumor).toByteArray(Charsets.UTF_8).size > Enc.MAX_RUMOR) throw EncException("the message is too long to encrypt")
         val conv = Enc3.groupConv(h)

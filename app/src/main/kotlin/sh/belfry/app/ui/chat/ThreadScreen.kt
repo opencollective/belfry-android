@@ -160,7 +160,9 @@ fun ThreadScreen(
         if (reading) sh.belfry.app.ui.people.GuestBar(groupId)
         val editing = chat.editing
         if (editing != null && !reading) EditingBar(onCancel = { chat.editing = null; composer.clear() })
-        if (!reading) Composer(
+        val web = sh.belfry.app.ui.cards.answersOnWeb(groupId)
+        if (web && !reading) sh.belfry.app.ui.cards.AnswerOnWebBar(groupId)
+        if (!reading && !web) Composer(
             composer,
             placeholder = if (editing != null) "Edit your message" else "Reply in the thread",
             onSend = { text, files, picked, _ ->

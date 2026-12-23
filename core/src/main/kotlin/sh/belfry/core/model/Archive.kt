@@ -25,8 +25,8 @@ fun World.groupState(id: String): GroupState {
 fun World.isDeletedGroup(id: String): Boolean = id in groupIndex.deleted
 fun World.isArchived(id: String): Boolean = group(id)?.archived == true
 
-/** Nothing is written in it: archived or deleted. */
-fun World.isLocked(id: String): Boolean = isDeletedGroup(id) || isArchived(id)
+/** Nothing is written in it from here: archived, deleted, or an application's or hosts' group ([AppGroups.WRITES]). */
+fun World.isLocked(id: String): Boolean = isDeletedGroup(id) || isArchived(id) || (AppGroups.isAppGroup(id) && !AppGroups.WRITES)
 
 /** The ids nothing is written in (the outbox's last check, [GroupLock]). */
 val World.lockedGroups: Set<String> get() = groupIndex.deleted + groupIndex.all.filter { it.archived }.map { it.id }
