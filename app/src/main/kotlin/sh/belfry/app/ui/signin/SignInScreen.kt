@@ -154,7 +154,7 @@ fun SignInScreen(
     if (onLeave != null) BackHandler(onBack = onLeave)
     val browser: suspend () -> Unit = {
         error = null
-        val typed = address.trim()
+        val typed = MemberAddress.complete(address.trim(), community?.domain)
         val domain = MemberAddress.parse(typed)?.domain ?: Community.cleanDomain(typed).takeIf(Community::isDomain) ?: community?.domain
         if (domain == null) {
             error = "Type your address first, like username@yourcommunity.tld."
@@ -177,7 +177,8 @@ fun SignInScreen(
             error = null
             // ONB-91: the field takes an invitation link too (the same links the scanner takes)
             if (!openTypedLink(state, address)) try {
-                state.requestCode(address)
+                // ONB-103: here the belfry is known, a username alone is enough
+                state.requestCode(MemberAddress.complete(address, community?.domain))
             } catch (e: OnboardingException) {
                 error = e.message
                 offerBrowser = e.code == "browser"
@@ -190,8 +191,8 @@ fun SignInScreen(
         onScan = { scanning = true },
         onBack = onBack ?: onLeave,
         title = community?.let { "Log in to ${it.name}" },
-        explain = community?.let { "Type your address in ${it.name}. A 6-digit code goes to your e-mail; no password." },
-        placeholder = community?.let { "username@${it.domain}" } ?: "username@yourcommunity.tld",
+        explain = community?.let { "Type your username or your address in ${it.name}. A 6-digit code goes to your e-mail; no password." },
+        placeholder = community?.let { "username" } ?: "username@yourcommunity.tld",
         showDemo = community == null,
     )
 }

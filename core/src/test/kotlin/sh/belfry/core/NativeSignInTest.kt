@@ -81,6 +81,18 @@ class NativeSignInTest {
         return ev
     }
 
+    /** ONB-103: a username alone where the belfry is known; name@domain where it isn't. */
+    @Test fun aUsernameAloneWhereTheBelfryIsKnown() {
+        fun c(t: String, d: String? = "belfry.sh") = MemberAddress.complete(t, d)
+        assertEquals("xavier@belfry.sh", c(" Xavier "))
+        assertEquals("xavier@belfry.sh", c("@xavier"))
+        assertEquals("alex.morgan@belfry.sh", c("alex.morgan"), "a name with a dot is not a domain here")
+        assertEquals("xavier@example.org", c("xavier@example.org"), "an address stays as typed")
+        assertEquals("https://chat.belfry.sh/join/x", c("https://chat.belfry.sh/join/x"))
+        assertEquals("", c(""))
+        assertEquals("xavier", c("xavier", null), "the general first screen can't know the belfry")
+    }
+
     @Test
     fun addresses() {
         assertEquals(MemberAddress("xavier", "belfry.sh"), MemberAddress.parse("  Xavier@Belfry.SH "))

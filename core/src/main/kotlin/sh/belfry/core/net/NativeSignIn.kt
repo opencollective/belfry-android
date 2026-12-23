@@ -34,6 +34,15 @@ data class MemberAddress(val name: String, val domain: String) {
             if (!NAME.matches(name) || !Community.isDomain(domain)) return null
             return MemberAddress(name, domain)
         }
+
+        /**
+         * What was TYPED where the app already knows the belfry at DOMAIN (ONB-103): "xavier" or "@xavier" is xavier@DOMAIN; an
+         * address, a link or anything else stays as typed. A name may have a dot ("alex.morgan"): here it is a name, never a domain.
+         */
+        fun complete(typed: String, domain: String?): String {
+            val name = typed.trim().lowercase().removePrefix("@")
+            return if (domain != null && NAME.matches(name)) "$name@$domain" else typed
+        }
     }
 }
 
