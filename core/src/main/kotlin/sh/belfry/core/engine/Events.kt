@@ -562,6 +562,62 @@ class EventsService internal constructor(private val s: Session) {
         s.send(EventActions.decide(e, pubkey, approve, ticketD, application, paid))
     }
 
+    // ---- applications with a thread, for the hosts (docs/event-applications.md §8, §9) ------------------------------------------
+    // The list is kept (UI-72: event d → records, never an answer) and shown at once; a decision waits for the belfry's answer.
+
+    private val _applications = MutableStateFlow<Map<String, sh.belfry.core.model.ApplicationList>>(emptyMap())
+    /** Event d → its applications and holders, as last read here. */
+    val applications: StateFlow<Map<String, sh.belfry.core.model.ApplicationList>> = _applications
+    private val demoForms = HashMap<String, sh.belfry.core.model.QuestionForm>()
+
+    fun keptApplications(e: CalEvent): sh.belfry.core.model.ApplicationList? {
+        _applications.value[e.d]?.let { return it }
+        val o = Kept.obj(s.store, KEPT_APPS)?.get(e.d) as? kotlinx.serialization.json.JsonObject ?: return null
+        return sh.belfry.core.model.ApplicationList.of(o).also { l -> _applications.update { it + (e.d to l) } }
+    }
+
+    /** Reads E's applications again (its hosts only). Null = read, or not this belfry's way; else why not (the kept list stays). */
+    suspend fun loadApplications(e: CalEvent): String? {
+        if (s.localOnly || s.community.eventApplications != sh.belfry.core.model.ApplyOnWeb.THREAD) return null
+        keptApplications(e)
+        if (!s.status.value.online) return if (_applications.value[e.d] != null) null else sh.belfry.core.model.Applications.LOAD_FAILED
+        val body = try { api(write = false) { it.eventApplications(e.link) } } catch (x: ActionException) { null } ?: return sh.belfry.core.model.Applications.LOAD_FAILED
+        val l = sh.belfry.core.model.ApplicationList.of(body)
+        _applications.update { it + (e.d to l) }
+        val all = LinkedHashMap(Kept.obj(s.store, KEPT_APPS) ?: kotlinx.serialization.json.JsonObject(emptyMap()))
+        all.remove(e.d); all[e.d] = l.json()
+        while (all.size > 50) all.remove(all.keys.first())
+        Kept.put(s.store, KEPT_APPS, kotlinx.serialization.json.JsonObject(all))
+        return null
+    }
+
+    /** What E asks for ticket TICKET, or null while the belfry's answer about the event isn't here ([fetch]). */
+    fun asked(e: CalEvent, ticket: String?): sh.belfry.core.model.QuestionForm? {
+        val api = _remote.value[e.link]?.api ?: _remote.value[e.d]?.api
+        val form = demoForms[e.d] ?: api?.form
+        if (form == null && (api == null || api.questions)) return null // not read, or in a shape this build can't
+        return sh.belfry.core.model.Applications.asked(form, e, world.tickets(e, api).firstOrNull { it.d == ticket })
+    }
+
+    /** Approve, decline or mark paid; then the list is read again. Throws an [ActionException] with the words. */
+    suspend fun decideApplication(e: CalEvent, r: sh.belfry.core.model.AppRecord, approve: Boolean, paid: Boolean = false) {
+        val id = r.id ?: throw ActionException("none", "There is nothing to decide.")
+        if (s.localOnly) {
+            s.checkWrite()
+            val st = if (!approve) sh.belfry.core.model.AppRecord.State.DECLINED else if (paid || world.tickets(e).firstOrNull { it.d == r.ticket }?.cost?.priced != true) sh.belfry.core.model.AppRecord.State.IN else sh.belfry.core.model.AppRecord.State.APPROVED
+            _applications.update { m -> m[e.d]?.let { l -> m + (e.d to l.copy(applications = l.applications.map { if (it.id == id) it.copy(state = st) else it })) } ?: m }
+            return
+        }
+        api { it.decideApplication(e.d, id, approve, r.ticket, paid) }
+        loadApplications(e)
+    }
+
+    /** Tests and the demo: E's applications and questions as if the belfry had answered them. */
+    fun demoApplications(e: CalEvent, l: sh.belfry.core.model.ApplicationList, form: sh.belfry.core.model.QuestionForm? = null) {
+        if (form != null) demoForms[e.d] = form
+        _applications.update { it + (e.d to l) }
+    }
+
     suspend fun addCoHost(e: CalEvent, pubkey: String) {
         s.send(EventActions.addCoHost(e, pubkey))
     }
@@ -686,5 +742,6 @@ class EventsService internal constructor(private val s: Session) {
         fun newTicketId(): String = Random.hex(3)
         private const val K_INVITED_SEEN = "invited-seen"
         private const val KEPT_CODES = "kept-event-codes"
+        private const val KEPT_APPS = "kept-event-applications"
     }
 }

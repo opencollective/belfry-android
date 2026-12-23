@@ -2,6 +2,7 @@ package sh.belfry.app.ui.cards
 
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.Icons
+import sh.belfry.core.model.hostsApplications
 import sh.belfry.core.model.Prices
 import sh.belfry.core.model.waitingForPayment
 import sh.belfry.core.model.mayCheckIn
@@ -293,7 +294,9 @@ private fun EventView(e: CalEvent, api: ApiEvent?, ticket: String? = null) {
     val open = world.isOpen(e, now)
     val plain = tks.size == 1 && tks[0].implicit
     val guest = world.amGuest || e.remote
-    val asking = if (host) p.applications.size else 0
+    val threaded by session.events.applications.collectAsState()
+    LaunchedEffect(e.d, host) { if (world.hostsApplications(e)) session.events.loadApplications(e) }
+    val asking = if (host) p.applications.size + (threaded[e.d]?.pending ?: 0) else 0
     val going = if (e.remote) e.going else e.goingKeys.size
     val inside = g != null && (!g.closed || world.me in g.members || world.me in g.admins || world.me in p.holders)
     val busy = rememberBusy()

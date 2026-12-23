@@ -1023,6 +1023,14 @@ minSdk 26, JDK 17.
   and no `request` leaves on such a belfry (`ApplyOnWebTest`). `openWebPage` opens chat.<domain>/events/… in a BROWSER: this app claims
   that link itself. In `pod-apply-…` / `pod-hosts-…` nothing is written until the thread keys exist (`AppGroups.WRITES`): `isLocked`,
   `Session.send`, the outbox and `Enc3Groups.seal` / `typingKey` all refuse; the box says "Answer in the web chat for now".
+  **Reading them (hosts), steps 1 and 2:** `core/enc/SharedKeys.kt` = the rules for the group key, the thread key and the belfry's device
+  labels (port of the web's groupkeys.ts, READING only; `vectors/groupkeys.json`), `core/engine/AppGroupKeys.kt` opens these groups' 8572s
+  inside `Enc3Groups.judge` (never an ordinary group's key or device lists; secrets in memory only, never the key store or a pack; a failed check = not
+  there; members only from the relay-signed 39002), `core/model/QuestionForm.kt` (forms.ts; `vectors/event-forms.json` = the web's forms.json),
+  `core/model/Applications.kt` (records, words, what is shown), `EventsService.applications / loadApplications / decideApplication / asked`. App
+  `ui/cards/Applications.kt`: `ApplicationRows` (guest list › Asking), View application in `AppGroupContext`, `ApplicationDecideBar`. Only
+  the event's own hosts (`World.hostsApplications`). What this phone can't open is said so (`Applications.CANT_READ`), never "hasn't answered".
+  **Making or rotating a key, and writing there (step 3): show the lead first; no release with these screens before it is in.**
 - Xavier's answers of 22 December 2026 (server channels.md CH-109, CH-127 … 130, ui-rules UI-103, UI-104, EV-98):
   - **Moving a to-do** (CH-109, SPEC 19.96): `core/model/TodoMove.kt` is the rule and every word (vectors/todo-move.json, the web's own
     file), `core/engine/TodoMoves.kt` sends: new 2100, its state (`["moved","1"]`: counts, no line), then the old place's `moved`. Into a

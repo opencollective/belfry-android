@@ -201,6 +201,17 @@ class EventsApi(private val api: BelfryApi, private val signer: Signer) {
         if (status !in 200..299) fail(status, body, "That did not work.")
     }
 
+    /** §8: a host answers an application by its id (ACTION approve / decline; PAID: a priced ticket paid outside the checkout). */
+    suspend fun decideApplication(d: String, id: String, approve: Boolean, ticket: String?, paid: Boolean) {
+        val (status, body) = api.signedFetch(signer, "$base/$d/decide", "POST", buildJsonObject {
+            put("application", id.toLongOrNull()?.let { JsonPrimitive(it) } ?: JsonPrimitive(id))
+            put("action", JsonPrimitive(if (approve) "approve" else "decline"))
+            if (ticket != null) put("ticket", JsonPrimitive(ticket))
+            if (paid) put("paid", JsonPrimitive(true))
+        })
+        if (status !in 200..299) fail(status, body, "That did not work. Try again.")
+    }
+
     /** A co-host invitation link: for one person, for a day. Whoever opens it becomes a host. */
     suspend fun coHostLink(groupId: String): String {
         val (status, body) = api.signedFetch(signer, api.community.channelInvites, "POST", buildJsonObject {
@@ -416,6 +427,7 @@ class EventsApi(private val api: BelfryApi, private val signer: Signer) {
                 going = o["going"].int() ?: 0, community = (o.s("community") ?: "").take(100), me = me,
                 codes = o["codes"].bool() ?: false,
                 questions = asks(o["questions"]),
+                form = sh.belfry.core.model.QuestionForm.parsed(o["questions"]),
             )
         }
 

@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +65,7 @@ import sh.belfry.app.ui.nav.LocalWorld
 import sh.belfry.app.ui.nav.Routes
 import sh.belfry.app.ui.signin.openInBrowser
 import sh.belfry.app.ui.theme.Belfry
+import sh.belfry.core.model.hostsApplications
 import sh.belfry.core.model.decidesFor
 import sh.belfry.core.model.Prices
 import sh.belfry.core.model.waitingForPayment
@@ -242,7 +244,10 @@ internal fun GuestListSheet(e: CalEvent, onDismiss: () -> Unit) {
     val asking = p.applications.filter { !it.waitlist }
     val waiting = p.applications.filter { it.waitlist }
     val other = e.rsvps.filter { (k, s) -> s != Rsvp.ACCEPTED && k !in going }.keys.toList()
-    var tab by remember(e.coord) { mutableIntStateOf(if (asking.isNotEmpty()) 1 else 0) }
+    // where applications are threads: the belfry's list, next to the join requests of before
+    val lists by session.events.applications.collectAsState()
+    val threaded = lists[e.d]?.asking?.size ?: 0
+    var tab by remember(e.coord) { mutableIntStateOf(if (asking.isNotEmpty() || (lists[e.d]?.pending ?: 0) > 0) 1 else 0) }
     val tks = world.tickets(e)
     fun titleOf(d: String?) = tks.firstOrNull { it.d == d && !it.implicit }?.title ?: ""
     val guests = world.groups.flatMap { world.guestJoins(it.id) }.filter { !it.member }.map { it.pubkey }.toSet()
@@ -265,7 +270,7 @@ internal fun GuestListSheet(e: CalEvent, onDismiss: () -> Unit) {
 
     BelfrySheet(onDismiss = onDismiss, title = "Guest list") {
         Column(Modifier.padding(bottom = 16.dp)) {
-            Tabs(listOf("Going ${going.size}", "Asking ${asking.size}", "Waitlist ${waiting.size}", "Others"), tab, { tab = it }, Modifier.testTag("guest-tabs"))
+            Tabs(listOf("Going ${going.size}", "Asking ${asking.size + threaded}", "Waitlist ${waiting.size}", "Others"), tab, { tab = it }, Modifier.testTag("guest-tabs"))
             error?.let { ErrorLine(it, Modifier.padding(top = 8.dp)) }
             Column(Modifier.padding(top = 8.dp)) {
                 when (tab) {
@@ -274,7 +279,11 @@ internal fun GuestListSheet(e: CalEvent, onDismiss: () -> Unit) {
                             if (k !in e.hosts && k !in guests && !e.remote) BusyButton("Make co-host", onClick = { session.events.addCoHost(e, k) }, small = true, kind = ButtonKind.Ghost)
                         }
                     }
-                    1 -> if (asking.isEmpty()) Muted("No applications waiting.") else for (a in asking) PersonRow(a.pubkey, sub(a), false, a.pubkey in guests) { if (decides) Decide(a) }
+                    1 -> {
+                        if (world.hostsApplications(e)) ApplicationRows(e, onOpen = onDismiss)
+                        if (asking.isEmpty() && threaded == 0) Muted("No applications waiting.")
+                        for (a in asking) PersonRow(a.pubkey, sub(a), false, a.pubkey in guests) { if (decides) Decide(a) }
+                    }
                     2 -> if (waiting.isEmpty()) Muted("Nobody on the waitlist.") else for (a in waiting) PersonRow(a.pubkey, sub(a), false, a.pubkey in guests) { if (decides) Decide(a) }
                     else -> {
                         for (k in other) PersonRow(k, e.rsvps[k]?.label, k in e.hosts, k in guests)

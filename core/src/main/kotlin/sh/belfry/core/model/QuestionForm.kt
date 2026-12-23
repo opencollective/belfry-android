@@ -79,6 +79,25 @@ data class QuestionForm(val id: String, val author: String, val d: String, val a
             return QuestionForm(e.id, e.pubkey, eventId, e.createdAt, e.tags.mapNotNull(::field).distinctBy { it.id }.take(MAX_FIELDS))
         }
 
+        /** `GET /events/<link>`'s `questions`: the belfry's own reading of the form, each field checked again; null = none, or no form. */
+        fun parsed(raw: JsonElement?): QuestionForm? {
+            val o = raw as? JsonObject ?: return null
+            val a = o["fields"] as? JsonArray ?: return null
+            val fields = a.mapNotNull { x ->
+                val f = x as? JsonObject ?: return@mapNotNull null
+                val id = str(f["id"])?.takeIf { FIELD_ID.matches(it) || it == PROMPT } ?: return@mapNotNull null
+                val render = Render.entries.firstOrNull { it.wire == str(f["render"]) } ?: return@mapNotNull null
+                val label = str(f["label"])?.trim()?.takeIf { it.isNotEmpty() && it.length <= MAX_LABEL } ?: return@mapNotNull null
+                val options = (f["options"] as? JsonArray).orEmpty().map { y ->
+                    val p = y as? JsonObject; Option(str(p?.get("id")) ?: return@mapNotNull null, str(p?.get("label")) ?: return@mapNotNull null)
+                }
+                if (!render.text && options.isEmpty()) return@mapNotNull null
+                Field(id, render, label, options, (f["required"] as? JsonPrimitive)?.let { !it.isString && it.booleanOrNull == true } == true,
+                    (f["tickets"] as? JsonArray)?.mapNotNull(::str)?.takeIf { it.isNotEmpty() })
+            }.distinctBy { it.id }.take(MAX_FIELDS)
+            return QuestionForm(str(o["id"]) ?: "", str(o["author"]) ?: "", str(o["d"]) ?: "", 0, fields)
+        }
+
         private fun namesForm(v: String?, eventId: String): Boolean =
             v != null && v.startsWith("$KIND:") && v.endsWith(":$eventId") && v.length == KIND.toString().length + 66 + eventId.length
 

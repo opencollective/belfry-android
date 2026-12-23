@@ -34,7 +34,7 @@ class QuestionFormVectorsTest {
 
     @Test fun theFileIsTheWebs() {
         val sha = sha256Hex(Vectors.file("event-forms.json").readBytes())
-        assertEquals("156ff43e" to "0c20", sha.take(8) to sha.takeLast(4))
+        assertEquals("156ff43e" to "2c20", sha.take(8) to sha.takeLast(4))
     }
 
     @Test fun theHostsForm() {

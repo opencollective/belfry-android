@@ -53,7 +53,7 @@ fun ChannelBars(groupId: String) {
 /**
  * EV-96 (Xavier 2026-12-21; iOS AppGroupContext, ios-round1221 154bb01): what an application's group or a hosts' group is for,
  * at the top of its chat always, from the application's record on this device (EV-94); until it is here, the plain sentence.
- * "View application" (the answers) is not here: this app does not read an application's answers yet (iOS the same).
+ * "View application" (the answers) is for its hosts ([rememberHostApp]).
  */
 @Composable
 fun AppGroupContext(groupId: String) {
@@ -77,6 +77,10 @@ fun AppGroupContext(groupId: String) {
             AppGroupFace(rec, who, hosts)
             Text(head, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, color = c.text, modifier = Modifier.weight(1f).padding(start = 12.dp).testTag("appgroup-head"))
         }
+        val app = rememberHostApp(groupId)
+        var answers by androidx.compose.runtime.remember(groupId) { androidx.compose.runtime.mutableStateOf(false) }
+        if (app != null) LinkLine(sh.belfry.core.model.Applications.VIEW, "appgroup-application") { answers = true }
+        if (answers && app != null) ApplicationSheet(app) { answers = false }
         if (rec != null && rec.link.isNotEmpty()) LinkLine(sh.belfry.core.model.AppGroupWords.VIEW_EVENT, "appgroup-event") { nav.go(sh.belfry.app.ui.nav.Routes.event(rec.link)) }
         Text(sh.belfry.core.model.AppGroupWords.about(hosts, rec?.title.orEmpty(), mine), fontSize = 15.sp, lineHeight = 20.sp, color = c.muted, modifier = Modifier.padding(top = 4.dp).testTag("appgroup-about"))
     }
@@ -111,6 +115,7 @@ fun AnswerOnWebBar(groupId: String) {
     val c = Belfry.colors
     val session = LocalSession.current
     val context = androidx.compose.ui.platform.LocalContext.current
+    ApplicationDecideBar(groupId)
     androidx.compose.foundation.layout.Row(
         Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp).testTag("answer-on-web"),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
