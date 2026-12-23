@@ -3759,6 +3759,12 @@ belfry this device doesn't know as format 3 (`Enc3DeviceState.on`): there Me kee
   ox (an encrypted imeta without them is never shown as a plain file); `Session.sealedMedia` downloads, checks x, GCM, ox and
   keeps the plain bytes by ox; a picture shows in the message, a video / recording / PDF opens in the phone's viewer, anything
   else is handed on as `application/octet-stream`.
+- **Asked again before it goes** (belfry-ios and the lead, 2026-12-23): files going up and the signer can take minutes, so what a
+  write does (clear or encrypted, and for which devices) is decided once more before each file and right before the event leaves
+  (`Session.groupMoved`, `Relay.publish`'s gate), always from the log as it is (`groupsNow`), never the world drawn last. Changed:
+  nothing goes, the post stays queued and the next try encrypts it anew with its files; a press says not sent; typing is dropped.
+  Known limit (the lead): a file that had gone up in clear before the change stays on the file server, its address never sent (it
+  may be in another post of that person). Test: `GroupMovedTest`.
 - **Link previews** (SPEC 19.87; the lead: the preview picture always follows the message): `Session.previewModeForGroup(h)`
   = `LinkPreviewService.modeForGroup(world, h, groupFilesEncrypted = privateNow(h))`: in a private group in format 3 the
   composer's preview picture is AES-256-GCM sealed like the group's files (imeta `ox`, `encryption-algorithm`,

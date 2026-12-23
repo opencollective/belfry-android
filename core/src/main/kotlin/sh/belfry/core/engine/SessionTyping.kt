@@ -57,6 +57,8 @@ internal class SessionTyping(
     /** Format 3 on this device (null: the demo, a guest, no device key): no encrypted typing then. */
     private val enc3: () -> Enc3? = { null },
     private val enc3Groups: () -> Enc3Groups? = { null },
+    /** Brings [world] up to the log as it is now: asked right before an event goes. */
+    private val upToDate: () -> Unit = {},
 ) {
     private val board = TypingBoard(me)
     private val sender = TypingSender()
@@ -267,8 +269,8 @@ internal class SessionTyping(
                         listOf(signer.sign(Typing.groupTemplate(place, stop, now)))
                     }
                 }
-                // the signer took its time: a place that is private by now gets no typing in clear
-                for (ev in events) r.publish(ev, timeoutMs = PUBLISH_MS, gate = { if (way(place) != Way.CLEAR) throw RelayException("held: private now") })
+                // the signer took its time, and the world drawn last may be behind the log: nothing in clear where it is private by now
+                for (ev in events) r.publish(ev, timeoutMs = PUBLISH_MS, gate = { upToDate(); if (way(place) != Way.CLEAR) throw RelayException("held: private now") })
             } catch (x: RelayException) {
                 if (x.reason.startsWith("rate-limited")) pausedUntil[target] = clock() + Typing.PAUSE_S
             } catch (x: kotlinx.coroutines.CancellationException) {
@@ -298,13 +300,18 @@ internal class SessionTyping(
                 } else {
                     val g = enc3Groups() ?: return@launch
                     val h = place.group!!
+                    upToDate()
                     val k = g.typingKey(h) ?: return@launch
                     val tags = buildList { add(listOf("h", h)); place.root?.let { add(listOf("e", it)) } }
                     val rumor = EncTyping.rumor(me, tags, now, stop)
                     val tpl = EncTyping.group(g.e3.secret, rumor, k.pub, h, sh.belfry.core.enc.Fixed(at = now, sealAt = now))
                     listOf(withTimeout(Typing.SIGNER_MS) { signer.sign(tpl) })
                 }
-                for (ev in events) r.publish(ev, timeoutMs = PUBLISH_MS)
+                // a group's key as it was picked: not once someone was taken out or came in since
+                for (ev in events) r.publish(ev, timeoutMs = PUBLISH_MS, gate = {
+                    upToDate()
+                    if (place.group != null && enc3Groups()?.typingKey(place.group)?.pub != ev.tag("d")) throw RelayException("held: who can read this changed")
+                })
             } catch (x: RelayException) {
                 if (x.reason.startsWith("rate-limited")) pausedUntil[target] = clock() + Typing.PAUSE_S
             } catch (x: kotlinx.coroutines.CancellationException) {

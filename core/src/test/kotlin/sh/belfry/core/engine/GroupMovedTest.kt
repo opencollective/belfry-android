@@ -26,6 +26,8 @@ import sh.belfry.core.nostr.EventTemplate
 import sh.belfry.core.nostr.LocalSigner
 import sh.belfry.core.nostr.Signer
 import sh.belfry.core.store.MemoryStore
+import sh.belfry.core.typing.Typing
+import sh.belfry.core.typing.TypingPlace
 import java.io.IOException
 import java.time.ZoneOffset
 import java.util.concurrent.CopyOnWriteArrayList
@@ -138,7 +140,7 @@ class GroupMovedTest {
 
     private fun now() = System.currentTimeMillis() / 1000
 
-    private fun inClear() = g.published.filter { it.kind == 9 || it.kind == 1985 }
+    private fun inClear() = g.published.filter { it.kind == 9 || it.kind == 1985 || it.kind == Typing.KIND }
 
     @Test fun privateWhileTheSignerSigns() = runBlocking<Unit> {
         val s = started(private = false)
@@ -192,6 +194,16 @@ class GroupMovedTest {
         onSign = { t -> if (t.kind == 1985) arrives(meta(true, now())) }
         val x = runCatching { s.pressButton(gid, s.world.value.messages(gid).single(), MessageButton("yes", "Yes", "primary", "")) }.exceptionOrNull()
         assertEquals("not_sent", assertIs<ActionException>(x).code)
+        assertEquals(emptyList(), inClear())
+    }
+
+    @Test fun typingIsNotSentInClear() = runBlocking<Unit> {
+        val s = started(private = false)
+        val done = java.util.concurrent.atomic.AtomicBoolean()
+        onSign = { t -> if (t.kind == Typing.KIND) { arrives(meta(true, now())); done.set(true) } }
+        s.typed(TypingPlace(group = gid), "Hel")
+        until("the signer was asked") { done.get() }
+        delay(500)
         assertEquals(emptyList(), inClear())
     }
 
