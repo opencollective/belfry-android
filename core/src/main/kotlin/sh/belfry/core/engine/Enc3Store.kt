@@ -197,6 +197,15 @@ class EncKeyStore(private val vault: Vault, private val name: String, private va
     /** What is kept can't be read and won't be: the next [save] makes a new record; the old one stays until that is read back. */
     fun startOver() { replacing = true }
 
+    /** The record given up on ([startOver]) reads after all, before it was replaced: what it holds, to be put with the rest. Null: it doesn't. */
+    @Synchronized
+    fun cameBack(): Loaded? {
+        if (!replacing || closed) return null
+        val old = parse(vault.get(name) ?: return null)
+        replacing = false
+        return old
+    }
+
     private fun parse(text: String): Loaded? {
         val o = parseJsonOrNull(text) as? JsonObject ?: return null
         if (o.s("account") != account) return null // another account's keys: never used

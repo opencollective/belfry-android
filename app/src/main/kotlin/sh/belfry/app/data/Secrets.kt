@@ -23,7 +23,12 @@ class Secrets(context: Context) {
 
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance(PROVIDER).apply { load(null) }
-        (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        if (ks.containsAlias(ALIAS)) {
+            (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+            // the Keystore has it and doesn't give it (a hiccup): a new one under the same name would make everything kept here
+            // unreadable for good (belfry-encryption, 2026-12-23). Only with nothing kept is there nothing to lose
+            if (prefs.all.isNotEmpty()) throw java.security.KeyStoreException("the key is there but can't be read now")
+        }
         val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, PROVIDER)
         gen.init(
             KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)

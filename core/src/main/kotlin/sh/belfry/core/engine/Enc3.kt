@@ -320,7 +320,15 @@ class Enc3(
             storeTroubleAt = 0L
             return true
         }
-        if (l != null) synchronized(keys) {
+        if (l != null) take(l)
+        storeRead = true
+        storeTroubleAt = 0L
+        return true
+    }
+
+    /** What was kept, put with what is held here by now. */
+    private fun take(l: EncKeyStore.Loaded) {
+        synchronized(keys) {
             for (k in l.keys) if (!hold(k)) {
                 // read late: the same key came back from an envelope meanwhile, but only the kept copy knows which envelopes of it
                 // still have to go (belfry-encryption, 2026-12-23)
@@ -333,9 +341,6 @@ class Enc3(
             // SPEC 19.85 (§17.7): the entries for keys never on my lists stay seen across restarts
             l.notes[N_STRANGE]?.split(',')?.filter { Enc.isKey(it) }?.let { strange.addAll(it) }
         }
-        storeRead = true
-        storeTroubleAt = 0L
-        return true
     }
 
     private fun hold(k: ConvKey): Boolean {
@@ -353,6 +358,8 @@ class Enc3(
         return synchronized(saving) {
             unsaved = true
             if (!storeRead && !readStore()) return@synchronized false // never written over
+            // given up on, and it reads after all: nothing was forgotten
+            s.cameBack()?.let { old -> take(old); if (N_OVER !in old.notes) synchronized(keys) { notes.remove(N_OVER); notes.remove(N_CLEAR) } }
             val (k, c, n) = synchronized(keys) { unsaved = false; Triple(keys.values.toList(), HashMap(convs), HashMap(notes)) }
             val ok = s.save(k, c, n)
             if (!ok) unsaved = true

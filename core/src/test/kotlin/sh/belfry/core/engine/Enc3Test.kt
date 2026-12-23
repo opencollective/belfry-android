@@ -333,6 +333,33 @@ class Enc3Test {
         assertTrue(late.key(k.pub)!!.mine)
     }
 
+    /** Given up on after a while, and then it reads after all: its keys are put with the new ones, nothing counts as forgotten. */
+    @Test fun aRecordThatComesBackIsNotReplaced() {
+        val vault = FlakyVault()
+        val old = ck(key(), Enc3.groupConv("pod"), group = true).copy(entries = listOf(device.pubkey), envLists = "e")
+        assertTrue(runtime(Fake(), EncKeyStore(vault, EncKeyStore.V_KEYS, account)).putKey(old))
+        val before = vault.raw(EncKeyStore.V_KEYS)
+        vault.refusesReads = true
+        val p = Fake().also { it.now = 1_000 }
+        val e = runtime(p, EncKeyStore(vault, EncKeyStore.V_KEYS, account))
+        assertFalse(e.storeReady())
+        assertFalse(e.storeRead)
+        p.now += 31_000
+        e.storeReady()
+        assertTrue(e.storeRead, "given up on")
+        assertFalse(e.mayBeClear("g:town"))
+        assertEquals(before, vault.raw(EncKeyStore.V_KEYS), "still there")
+        val fresh = ck(key(), Enc3.groupConv("other"), group = true)
+        e.putKey(fresh)
+        vault.refusesReads = false
+        assertTrue(e.storeReady())
+        assertEquals(listOf(device.pubkey), e.key(old.pub)?.entries)
+        assertTrue(e.mayBeClear("g:town"), "nothing was forgotten")
+        val next = runtime(Fake(), EncKeyStore(vault, EncKeyStore.V_KEYS, account))
+        assertEquals(setOf(old.pub, fresh.pub), next.allKeys().map { it.pub }.toSet())
+        assertTrue(next.mayBeClear("g:town"))
+    }
+
     // ---- the checks before a send ----------------------------------------------------------------------
 
     @Test fun peopleReady() = runBlocking {
