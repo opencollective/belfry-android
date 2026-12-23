@@ -429,7 +429,8 @@ fun CodeContent(
         Spacer(Modifier.height(40.dp))
         Text("Enter the code", fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, color = c.text)
         Spacer(Modifier.height(8.dp))
-        Text("We sent a 6-digit code to ${to ?: "your e-mail address"} to sign in as $address. It works for 10 minutes.", fontSize = 15.sp, color = c.muted)
+        // ONB-103: the belfry never says whose mailbox, nor whether the name exists; an older one still sends its mask
+        Text((if (to != null) "We sent a 6-digit code to $to to sign in as $address." else "We sent a 6-digit code by e-mail to the address ${address.substringBefore('@')} uses here.") + " It works for 10 minutes.", fontSize = 15.sp, color = c.muted)
         }
         Spacer(Modifier.height(24.dp))
         CodeBoxes(digits, onDigits, enabled = !verifying, error = error != null, focus = focus)

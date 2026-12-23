@@ -217,6 +217,10 @@ class NativeSignInTest {
         val e1 = auth(r1, b1)
         assertEquals(key.pubkey, e1.pubkey)
 
+        // ONB-103 (live 2026-12-23): `to` is what was typed, the same for a name nobody has: never shown as a mailbox
+        server.enqueue(json(200, """{"state":"code_sent","to":"maya@example.org","nip05":"maya@example.org"}"""))
+        assertNull(flow.request(address, key.secretHex).to)
+        server.takeRequest()
         // anything but a well-formed mask is not shown
         server.enqueue(json(200, """{"state":"code_sent","to":"<b>maya</b>@example.org","nip05":"maya@example.org"}"""))
         assertNull(flow.request(address, key.secretHex).to)
