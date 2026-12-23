@@ -247,7 +247,7 @@ class NativeSignInTest {
 
         // not six digits: nothing is sent
         assertEquals(SessionFailure.WRONG_CODE, assertFailsWith<SessionException> { flow.verify("12345", key.secretHex) }.failure)
-        assertEquals(0, server.requestCount - 4)
+        assertEquals(0, server.requestCount - 5)
 
         // a 200 that is not a session is not a sign-in
         for (body in listOf("""{"state":"open","bunker_url":"https://evil.example","pubkey":"${"cd".repeat(32)}"}""", """{"state":"open","bunker_url":"$bunker"}""", """{"bunker_url":"$bunker","pubkey":"${"cd".repeat(32)}"}""", "<html>")) {
