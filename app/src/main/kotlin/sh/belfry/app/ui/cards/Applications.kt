@@ -79,7 +79,7 @@ private fun hostApp(world: World, e: CalEvent, r: AppRecord): HostApp {
  * asks the old way (a join request) and still waits, before the ones already answered ("Earlier").
  */
 @Composable
-internal fun ApplicationRows(e: CalEvent, onOpen: () -> Unit, also: @Composable () -> Unit = {}) {
+internal fun ApplicationRows(e: CalEvent, also: @Composable () -> Unit = {}, onOpen: () -> Unit) {
     val session = LocalSession.current
     val lists by session.events.applications.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
