@@ -465,7 +465,7 @@ class Relay(
      * it is doing ("checking the connection", "connecting", "waiting for the relay"). [gate] is asked right before the event goes,
      * each time it goes (after every wait: the check, the connection, the sign-in): what it throws keeps the event here.
      */
-    suspend fun publish(event: Event, timeoutMs: Long = 15_000, step: (String) -> Unit = {}, gate: (suspend () -> Unit)? = null) {
+    suspend fun publish(event: Event, timeoutMs: Long = 15_000, gate: (suspend () -> Unit)? = null, step: (String) -> Unit = {}) {
         if (quietFor(sendQuietMs)) { step(STEP_CHECK); probe() }
         if (openSocket() == null) { step(STEP_CONNECT); connect(timeoutMs) }
         step(STEP_WAIT)

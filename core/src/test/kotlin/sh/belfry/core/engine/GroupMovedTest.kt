@@ -83,6 +83,8 @@ class GroupMovedTest {
     /** What happens while the signer is asked (null: nothing). */
     @Volatile private var onSign: (suspend (EventTemplate) -> Unit)? = null
     private val asked = CopyOnWriteArrayList<Int>()
+    /** The last answer to "how does a write go now" (for a failure's words). */
+    @Volatile private var decided: EncWrite? = null
     private val signer = object : Signer by account {
         override suspend fun sign(template: EventTemplate): Event { asked.add(template.kind); onSign?.invoke(template); return account.sign(template) }
     }
@@ -95,7 +97,7 @@ class GroupMovedTest {
 
     private suspend fun until(what: String, ms: Long = 20_000, cond: suspend () -> Boolean) {
         if (withTimeoutOrNull(ms) { while (!cond()) delay(20); true } != true)
-            fail("timed out waiting for: $what; outbox ${store.outbox().map { "${it.kind} ${it.error}" }}; groups relay got ${g.published.map { it.kind }}")
+            fail("timed out waiting for: $what; outbox ${store.outbox().map { "${it.kind} ${it.error}" }}; groups relay got ${g.published.map { it.kind }}; decided $decided; here ${sessions.map { it.enc3?.here() }}; main asked ${m.reqTexts.filter { "857" in it }.takeLast(3)}")
     }
 
     private fun meta(private: Boolean, at: Long): Event = relayKey.signNow(EventTemplate(39000, "",
@@ -126,7 +128,7 @@ class GroupMovedTest {
         s.start()
         until("the group as the relay's key says it") { s.world.value.groupMetaTrusted && s.world.value.group(gid)?.isPrivate == private }
         until("both relays") { s.status.value.online && m.authedAs != null && g.authedAs != null }
-        until("a write can be decided") { s.encWriteGroup(gid, 9).let { if (private) it is EncWrite.V3 else it is EncWrite.Clear } }
+        until("a write can be decided") { s.encWriteGroup(gid, 9).also { decided = it }.let { if (private) it is EncWrite.V3 else it is EncWrite.Clear } }
     }
 
     /** E reaches this phone, as from another member's; back once it is in the log, before the screens are drawn again. */

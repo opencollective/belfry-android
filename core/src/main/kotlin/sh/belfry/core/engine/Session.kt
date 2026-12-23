@@ -2975,7 +2975,7 @@ class Session(
         return try {
             // a quiet socket is asked first; no answer in time drops it (Relay, SPEC 19.50): its
             // onDisconnect subscribes again from the last event seen, it reconnects within a second
-            r.publish(ev, PUBLISH_TIMEOUT_MS, step, gate = { val moved = still(); if (moved != null) throw RelayException(moved) })
+            r.publish(ev, PUBLISH_TIMEOUT_MS, step = step, gate = { val moved = still(); if (moved != null) throw RelayException(moved) })
             SendOutcome.Ok(ev)
         } catch (e: RelayException) {
             if (e.reason.startsWith("restricted") && target == Target.GROUPS) noteRefusal(e.reason)
