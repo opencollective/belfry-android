@@ -627,6 +627,7 @@ class Session(
      */
     suspend fun encWriteDm(conv: String): sh.belfry.core.enc.EncWrite = withContext(Dispatchers.Default) {
         val e = enc3
+        if (e != null && !e.storeRead) e.storeReady() // what was kept is read first: "once encrypted" below comes from it
         // e-mail out (SPEC 19.83; §10): the belfry key is the one other person of that message (service: its own device)
         val mail = conv.startsWith("m:")
         val peers = if (mail) listOfNotNull(community.belfryPubkey) else sh.belfry.core.mail.MailThreads.peers(conv)
@@ -737,6 +738,7 @@ class Session(
      */
     suspend fun encWriteGroup(groupId: String, kind: Int, tags: List<Tag> = emptyList()): sh.belfry.core.enc.EncWrite = withContext(Dispatchers.Default) {
         val e = enc3
+        if (e != null && !e.storeRead) e.storeReady() // what was kept is read first: "once encrypted" below comes from it
         val w0 = groupsNow()
         // SPEC 19.94: the metadata counts only when the groups relay's key is known (else unknown: format 3 holds)
         val trusted = w0.groupMetaTrusted || localOnly
