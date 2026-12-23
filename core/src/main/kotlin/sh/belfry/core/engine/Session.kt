@@ -259,6 +259,8 @@ class Session(
      * this app can answer there too): such a group is as in 0.29.2, nothing of it is opened, asked for or shown.
      */
     val hostApplications: Boolean = false,
+    /** Tests only: [deviceKeyOverride] from the start (a real session's signer has its device key when it is made; format 3 looks then). */
+    testDevice: sh.belfry.core.nostr.LocalSigner? = null,
 ) {
     @Volatile var community: Community = community
         private set
@@ -278,7 +280,7 @@ class Session(
     @Volatile internal var sealedPollMs = 120_000L
 
     /** Tests only: a device key when the signer is no bunker (the sealed side needs one). */
-    @Volatile internal var deviceKeyOverride: sh.belfry.core.nostr.LocalSigner? = null
+    @Volatile internal var deviceKeyOverride: sh.belfry.core.nostr.LocalSigner? = testDevice
 
     /** This device's own name and kind for sealed conversations (the app sets them: Build.MODEL, phone / tablet). */
     @Volatile var deviceName: String = "Android phone"

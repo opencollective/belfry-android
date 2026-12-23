@@ -116,9 +116,8 @@ class GroupMovedTest {
         m.stored.addAll(listOf(list(account, phone), list(bob, bobPhone), list(carol, carolPhone)))
         val c = Community.defaults("example.org").copy(groupsRelay = g.url, mainRelay = m.url, belfryPubkey = Enc.pub(belfrySecret),
             apiBase = api.url("/api").toString().trimEnd('/'), blossom = api.url("/").toString().trimEnd('/'))
-        val s = Session(c, store, signer, http, scope, false, { System.currentTimeMillis() / 1000 }, null, ZoneOffset.UTC).formatKnownForTests(EncFormatState.DOC_3)
+        val s = Session(c, store, signer, http, scope, false, { System.currentTimeMillis() / 1000 }, null, ZoneOffset.UTC, testDevice = phone).formatKnownForTests(EncFormatState.DOC_3)
         s.keyVault = MemoryVault()
-        s.deviceKeyOverride = phone
         s.relayInfoRead = { RelayInfo.Read.Key(relayKey.pubkey) }
         sessions.add(s)
         return s
