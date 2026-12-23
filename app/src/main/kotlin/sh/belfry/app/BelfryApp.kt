@@ -33,7 +33,7 @@ class BelfryApp : Application() {
 
     /** Each account has its own database and its own names in the vault (SPEC 19.24). */
     private val onboarding: Onboarding by lazy {
-        Onboarding(SecretsVault(Secrets(this)), SqliteStores(this), Relay.defaultClient(), scope).also { it.placeNames = true }
+        Onboarding(SecretsVault(Secrets(this)), SqliteStores(this), Relay.defaultClient(), scope).also { it.placeNames = true; it.hostApplications = BuildConfig.HOST_APPLICATIONS }
     }
 
     @Volatile private var built = false

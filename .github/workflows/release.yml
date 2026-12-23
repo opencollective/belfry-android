@@ -63,6 +63,10 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./gradlew :app:assembleRelease --stacktrace
+      - name: What isn't finished is off
+        run: |
+          f=$(find app/build/generated/source/buildConfig/release -name BuildConfig.java)
+          grep -q "HOST_APPLICATIONS = false" "$f" || { echo "::error::HOST_APPLICATIONS must be off in this build"; exit 1; }
       - name: Check the signature
         run: |
           apk=app/build/outputs/apk/release/app-release.apk

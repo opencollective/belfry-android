@@ -1,5 +1,6 @@
 package sh.belfry.core.engine
 
+import sh.belfry.core.model.eventPeople
 import sh.belfry.core.model.runs
 import sh.belfry.core.model.keepsSafe
 import sh.belfry.core.model.noStewardHere
@@ -309,6 +310,12 @@ class MembersService internal constructor(private val s: Session) {
      */
     suspend fun decideGroupRequest(g: Group, pubkey: String, approve: Boolean) {
         // an event's requests are answered on the event (the belfry refuses them with `event`): its own 9000 / 9001
+        if (g.isEvent) {
+            // with the ticket they asked for: a 9000 without it lets them in with none
+            val e = world.calendar.firstOrNull { it.groupId == g.id }
+            val a = e?.let { world.eventPeople(it).applications.firstOrNull { x -> x.pubkey == pubkey } }
+            if (e != null && a != null) { s.events.decide(e, pubkey, approve, a.ticket.takeIf { approve }, a.ev.takeIf { approve }); return }
+        }
         if (demo || g.isEvent) { s.send(if (approve) Actions.admit(g.id, pubkey) else Actions.decline(g.id, pubkey)); return }
         s.queueApi(Outbox.DECIDE_GROUP, MembersApi.groupDecideBody(g.id, pubkey, approve), if (approve) 9000 else 9001, listOf(listOf("h", g.id), listOf("p", pubkey)))
     }

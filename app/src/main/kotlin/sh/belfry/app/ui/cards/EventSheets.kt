@@ -241,37 +241,36 @@ internal fun GuestListSheet(e: CalEvent, onDismiss: () -> Unit) {
     val session = LocalSession.current
     val p = world.eventPeople(e)
     val going = goingList(e, p)
-    val asking = p.applications.filter { !it.waitlist }
-    val waiting = p.applications.filter { it.waitlist }
+    // answered here and held for Undo, or on its way: no longer asking
+    val held by session.members.held.collectAsState()
+    val hidden = remember(held, world) { session.members.hiddenKeys() }
+    val asks = p.applications.filter { sh.belfry.core.model.Requests.groupKey(e.groupId, it.pubkey) !in hidden }
+    val asking = asks.filter { !it.waitlist }
+    val waiting = asks.filter { it.waitlist }
     val other = e.rsvps.filter { (k, s) -> s != Rsvp.ACCEPTED && k !in going }.keys.toList()
     // where applications are threads: the belfry's list, next to the join requests of before
     val lists by session.events.applications.collectAsState()
-    val threaded = lists[e.d]?.asking?.size ?: 0
-    var tab by remember(e.coord) { mutableIntStateOf(if (asking.isNotEmpty() || (lists[e.d]?.pending ?: 0) > 0) 1 else 0) }
+    val threaded = if (session.hostApplications) lists[e.d]?.asking?.size ?: 0 else 0
+    var tab by remember(e.coord) { mutableIntStateOf(if (asking.isNotEmpty() || threaded > 0) 1 else 0) }
     val tks = world.tickets(e)
     fun titleOf(d: String?) = tks.firstOrNull { it.d == d && !it.implicit }?.title ?: ""
     val guests = world.groups.flatMap { world.guestJoins(it.id) }.filter { !it.member }.map { it.pubkey }.toSet()
-    var error by remember { mutableStateOf<String?>(null) }
-    // only the event's hosts answer (EV-14): a belfry steward as such sees who asks, without Approve / Decline
+    // only the event's hosts answer (EV-14): a belfry steward as such sees who asks, and decides nothing
     val decides = world.decidesFor(e)
-
+    val refused = remember(world) { session.members.refused() }
+    /** Who asks, as every request is (UI-78): a tap opens it, a swipe answers it, Undo for 8 s. No buttons in the list. */
     @Composable
-    fun Decide(a: EventApplication) {
-        // approve and decline share one lock: one tap decides once
-        val busy = rememberBusy()
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            BusyButton("Approve", onClick = { session.events.decide(e, a.pubkey, true, a.ticket, a.ev) }, small = true, busy = busy,
-                modifier = Modifier.testTag("approve-" + a.pubkey.take(8)), onError = { error = shownError(it) })
-            BusyButton("Decline", onClick = { session.events.decide(e, a.pubkey, false) }, small = true, kind = ButtonKind.Ghost, busy = busy,
-                modifier = Modifier.testTag("decline-" + a.pubkey.take(8)), onError = { error = shownError(it) })
-        }
+    fun Ask(a: EventApplication) {
+        val g = world.group(e.groupId) ?: return
+        val r = world.groupReq(g, sh.belfry.core.model.Application(a.pubkey, a.answer, a.at, a.ev)).copy(canDecide = decides)
+        val title = titleOf(a.ticket)
+        sh.belfry.app.ui.people.RequestRow(if (title.isEmpty()) r else r.copy(asks = "Asks for $title"), refused[r.key], inset = 0.dp, onOpen = onDismiss)
     }
-    fun sub(a: EventApplication) = titleOf(a.ticket) + (if (a.answer.isNotEmpty()) (if (titleOf(a.ticket).isNotEmpty()) " · " else "") + "“" + a.answer.take(200) + "”" else "")
 
     BelfrySheet(onDismiss = onDismiss, title = "Guest list") {
         Column(Modifier.padding(bottom = 16.dp)) {
             Tabs(listOf("Going ${going.size}", "Asking ${asking.size + threaded}", "Waitlist ${waiting.size}", "Others"), tab, { tab = it }, Modifier.testTag("guest-tabs"))
-            error?.let { ErrorLine(it, Modifier.padding(top = 8.dp)) }
+            sh.belfry.app.ui.people.UndoBar(Modifier.padding(top = 8.dp))
             Column(Modifier.padding(top = 8.dp)) {
                 when (tab) {
                     0 -> if (going.isEmpty()) Muted("Nobody yet.") else for (k in going) {
@@ -282,11 +281,11 @@ internal fun GuestListSheet(e: CalEvent, onDismiss: () -> Unit) {
                     1 -> {
                         val waitingHere = @Composable {
                             if (asking.isEmpty() && threaded == 0) Muted("No applications waiting.")
-                            for (a in asking) PersonRow(a.pubkey, sub(a), false, a.pubkey in guests) { if (decides) Decide(a) }
+                            for (a in asking) Ask(a)
                         }
-                        if (world.hostsApplications(e)) ApplicationRows(e, onOpen = onDismiss, also = waitingHere) else waitingHere()
+                        if (session.hostApplications && world.hostsApplications(e)) ApplicationRows(e, onOpen = onDismiss, also = waitingHere) else waitingHere()
                     }
-                    2 -> if (waiting.isEmpty()) Muted("Nobody on the waitlist.") else for (a in waiting) PersonRow(a.pubkey, sub(a), false, a.pubkey in guests) { if (decides) Decide(a) }
+                    2 -> if (waiting.isEmpty()) Muted("Nobody on the waitlist.") else for (a in waiting) Ask(a)
                     else -> {
                         for (k in other) PersonRow(k, e.rsvps[k]?.label, k in e.hosts, k in guests)
                         for (k in p.declined) PersonRow(k, "Declined", false, k in guests)

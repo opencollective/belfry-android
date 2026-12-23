@@ -187,10 +187,10 @@ fun PendingRequestsScreen() {
  * One request (boards home/members-request-post, groups/request-post): who, what they ask and when, a ›, what they wrote,
  * the 👍 chip ("Needs N to join" beside it), the red line of a refused answer. No buttons: a tap opens the request; for
  * whoever decides, swipe right = Accept (green), left = Decline (red), let go and it is done, Undo for 8 s; a long press
- * gives both as a menu (and to TalkBack).
+ * gives both as a menu (and to TalkBack). INSET: 0 inside a sheet, which has its own margins; ONOPEN: before the request opens.
  */
 @Composable
-fun RequestRow(r: Req, refused: RefusedDecision?) {
+fun RequestRow(r: Req, refused: RefusedDecision?, inset: androidx.compose.ui.unit.Dp = 16.dp, onOpen: () -> Unit = {}) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val session = LocalSession.current
@@ -201,10 +201,10 @@ fun RequestRow(r: Req, refused: RefusedDecision?) {
     val trailing = if (r.canDecide) listOf(SwipeAct("decline", RequestText.DECLINE, BelfryIcons.Close, DECLINE_RED, leaves = true, label = RequestText.declineLabel(r)) { session.members.decide(r, false) }) else emptyList()
     Column(Modifier.fillMaxWidth()) {
         SwipeRow(
-            leading, trailing, onOpen = { nav.go(Routes.request(r.key)) }, openLabel = RequestText.openLabel(r),
+            leading, trailing, onOpen = { onOpen(); nav.go(Routes.request(r.key)) }, openLabel = RequestText.openLabel(r),
             tag = "request-${r.key}", onError = onError,
         ) { _ ->
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).testTag("request-row")) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = inset, vertical = 10.dp).testTag("request-row")) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ReqFace(world, r, 36)
                     Spacer(Modifier.width(10.dp))
@@ -220,7 +220,7 @@ fun RequestRow(r: Req, refused: RefusedDecision?) {
                 }
                 if (r.say.isNotEmpty()) LinkText(r.say, fontSize = 15.sp, color = c.text, modifier = Modifier.padding(top = 6.dp))
                 if (r.vouch != null || r.thread != null) VouchLine(r, Modifier.padding(top = 8.dp))
-                r.thread?.let { t -> RepliesChip(t.replies.size) { nav.go(Routes.request(r.key)) } }
+                r.thread?.let { t -> RepliesChip(t.replies.size) { onOpen(); nav.go(Routes.request(r.key)) } }
                 RefusedLine(r, refused)
                 error?.let { Text(it, fontSize = 14.sp, color = c.danger, modifier = Modifier.padding(top = 6.dp)) }
             }

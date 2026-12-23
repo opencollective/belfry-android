@@ -578,7 +578,7 @@ class EventsService internal constructor(private val s: Session) {
 
     /** Reads E's applications again (its hosts only). Null = read, or not this belfry's way; else why not (the kept list stays). */
     suspend fun loadApplications(e: CalEvent): String? {
-        if (s.localOnly || s.community.eventApplications != sh.belfry.core.model.ApplyOnWeb.THREAD) return null
+        if (!s.hostApplications || s.localOnly || s.community.eventApplications != sh.belfry.core.model.ApplyOnWeb.THREAD) return null
         keptApplications(e)
         if (!s.status.value.online) return if (_applications.value[e.d] != null) null else sh.belfry.core.model.Applications.LOAD_FAILED
         val body = try { api(write = false) { it.eventApplications(e.link) } } catch (x: ActionException) { null } ?: return sh.belfry.core.model.Applications.LOAD_FAILED

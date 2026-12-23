@@ -86,20 +86,29 @@ internal fun ApplicationRows(e: CalEvent, also: @Composable () -> Unit = {}, onO
     LaunchedEffect(e.d) { session.events.fetch(e.link); error = session.events.loadApplications(e) }
     val l = lists[e.d]
     error?.let { ErrorLine(it, Modifier.padding(top = 8.dp)) }
-    for (r in l?.asking.orEmpty()) ApplicationRow(e, r, onOpen)
+    val world = LocalWorld.current
+    for (r in l?.asking.orEmpty()) ApplicationRow(hostApp(world, e, r), onOpen)
     also()
-    if (l != null && l.earlier.isNotEmpty()) {
-        Text("Earlier", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Belfry.colors.text, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() })
-        for (r in l.earlier) ApplicationRow(e, r, onOpen)
-    }
+    if (l == null) return
+    val (missing, rest) = l.holders.map { hostApp(world, e, it) }.partition { it.got == Applications.Got.NONE || it.got == Applications.Got.SOME }
+    Rows(Applications.HOLDERS_MISSING, missing, onOpen)
+    Rows(Applications.HOLDERS, rest, onOpen)
+    Rows(Applications.EARLIER, l.earlier.map { hostApp(world, e, it) }, onOpen)
 }
 
 @Composable
-private fun ApplicationRow(e: CalEvent, r: AppRecord, onOpen: () -> Unit) {
+private fun Rows(title: String, list: List<HostApp>, onOpen: () -> Unit) {
+    if (list.isEmpty()) return
+    Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Belfry.colors.text, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() })
+    for (x in list) ApplicationRow(x, onOpen)
+}
+
+@Composable
+private fun ApplicationRow(x: HostApp, onOpen: () -> Unit) {
+    val r = x.r
     val c = Belfry.colors
     val world = LocalWorld.current
     val nav = LocalNav.current
-    val x = hostApp(world, e, r)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) { onOpen(); nav.go(Routes.chat(r.thread)) }.padding(vertical = 8.dp).testTag("application-" + r.thread),
         verticalAlignment = Alignment.CenterVertically,
@@ -119,6 +128,7 @@ private fun ApplicationRow(e: CalEvent, r: AppRecord, onOpen: () -> Unit) {
 internal fun rememberHostApp(groupId: String): HostApp? {
     if (!AppGroups.isThread(groupId)) return null
     val session = LocalSession.current
+    if (!session.hostApplications) return null
     val world = LocalWorld.current
     val rec = world.ctx.appGroups[groupId] ?: return null
     val remote by session.events.remote.collectAsState()

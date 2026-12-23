@@ -1,5 +1,7 @@
 package sh.belfry.app
 
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.assert
 import sh.belfry.core.model.showsMyTicket
 import sh.belfry.core.model.eventRole
@@ -186,10 +188,14 @@ class EventsTest : DemoShots() {
         fun decisions() = mine(9000) { it.tags.any { t -> t.size >= 2 && t[0] == "p" && t[1] == sam } } + mine(9001) { it.tags.any { t -> t.size >= 2 && t[0] == "p" && t[1] == sam } }
         val before = decisions()
         compose.setContent { BelfryTheme { InDemo { GuestListSheet(repair) {} } } }
-        compose.waitUntil(5_000) { compose.onAllNodesWithTag("approve-" + sam.take(8)).fetchSemanticsNodes().isNotEmpty() }
-        tap("approve-" + sam.take(8))
-        tap("approve-" + sam.take(8))
-        tap("decline-" + sam.take(8))
+        // UI-78: a row without buttons; a swipe to the right accepts, held for Undo first
+        val row = "request-" + sh.belfry.core.model.Requests.groupKey(e.groupId, sam)
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag(row).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(compose.onAllNodesWithText("Approve").fetchSemanticsNodes().isEmpty())
+        session.members.undoMs = 1_500
+        compose.onNodeWithTag(row).performTouchInput { swipeRight(startX = left + 10f, endX = right - 10f) }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag(row).fetchSemanticsNodes().isEmpty() }
+        assertEquals("nothing sent while Undo runs", before, decisions())
         compose.waitUntil(10_000) { world.eventPeople(world.calendar.first { it.d == Demo.REPAIR_D }).holders.containsKey(sam) }
         settle()
         assertEquals("one tap, one decision", before + 1, decisions())

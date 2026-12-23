@@ -305,9 +305,11 @@ fun World.groupReq(g: Group, a: Application): Req {
     val label = if (g.isPod || g.isEvent) g.name else "#" + g.name
     val verb = if (g.isPod || g.isEvent) "join" else "follow"
     val vouchers = if (g.vouches > 0) vouchesFor(g, a) else emptyList()
+    // an event's: the ticket asked for, when it has a name
+    val ticket = if (!g.isEvent) null else calendar.firstOrNull { it.groupId == g.id }?.let { e -> tickets(e).firstOrNull { it.d == a.ev.t("ticket") && !it.implicit }?.title }
     return Req(
         Requests.groupKey(g.id, a.pubkey), if (g.isEvent) ReqKind.EVENT else ReqKind.GROUP, displayName(a.pubkey), a.pubkey,
-        "Asks to $verb $label", "to $verb $label", a.at, a.answer, prompt = g.prompt?.takeIf { it.isNotBlank() },
+        "Asks to $verb $label", "to $verb $label", a.at, a.answer, extra = listOfNotNull(ticket?.let { "Ticket: $it" }), prompt = g.prompt?.takeIf { it.isNotBlank() },
         vouch = if (g.vouches > 0) VouchInfo(
             vouchers.size, me in vouchers, g.vouches, vouchers.map { Voucher(it, displayName(it), vouchLabels()[a.ev.id]?.get(it)?.second ?: 0) },
             can = me in g.members && a.pubkey != me && !isGuest(me) && !isAgent(me),

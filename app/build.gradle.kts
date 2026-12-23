@@ -22,6 +22,9 @@ android {
         versionCode = System.getenv("BELFRY_VERSION_CODE")?.toIntOrNull() ?: 1
         versionName = System.getenv("BELFRY_VERSION_NAME") ?: "0.1.0"
         buildConfigField("boolean", "PUSH", hasGoogleServices.toString())
+        // Event applications for their hosts (Session.hostApplications): off in every build people get until this app can also
+        // answer there (step 3; the lead, 2026-12-23). ci.yml and release.yml check it is off.
+        buildConfigField("boolean", "HOST_APPLICATIONS", "false")
     }
 
     // Release signing: only when the keystore is given (release.yml decodes the
@@ -40,6 +43,7 @@ android {
     }
 
     buildTypes {
+        debug { buildConfigField("boolean", "HOST_APPLICATIONS", "true") }
         release {
             // Not minified yet: nothing minified has run on a phone. Try the `minified` build below
             // on a device first (CI artifact belfry-minified-apk), then turn these on here.

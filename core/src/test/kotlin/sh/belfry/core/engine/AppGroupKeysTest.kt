@@ -35,6 +35,7 @@ class AppGroupKeysTest {
         val opened = ArrayList<Event>()
         var hostsOfThread: String? = hosts
         var applicant = false
+        var reads = true
         private val later = ArrayList<suspend () -> Unit>()
         private val now = v["now"]!!.jsonPrimitive.content.toLong() * 1000
         val e3 = Enc3(LocalSigner(v["secrets"]!!.jsonObject.s(device)), keys.s(account), object : Enc3Ports {
@@ -61,6 +62,7 @@ class AppGroupKeysTest {
             override fun relayMembers(h: String): Pair<Long, Set<String>>? = members[h]
             override fun hostsOf(thread: String): String? = hostsOfThread
             override fun isApplicant(thread: String): Boolean = applicant
+            override fun readsApplications(): Boolean = reads
             override fun isGuest(account: String): Boolean = false
             override fun opened(rumors: List<Event>) { opened += rumors }
             override fun later(block: suspend () -> Unit) { later += block }
@@ -134,6 +136,16 @@ class AppGroupKeysTest {
         for (h in listOf(thread, hosts)) for (kind in listOf(9, 7, 1111, 1069)) assertTrue(d.gr.refuses(ev(kind, h), emptyMap()), "$kind in $h")
         assertTrue(!d.gr.refuses(ev(9000, thread), emptyMap()))
         assertTrue(!d.gr.refuses(ev(9, "pod-garden"), emptyMap()) && !d.gr.refuses(ev(9, "general"), emptyMap()))
+    }
+
+    /** Session.hostApplications off (a release): nothing of it is opened, and a clear message is judged as in 0.29.2. */
+    @Test fun offNothingIsOpened() {
+        val d = Device("h1", "hd1"); d.reads = false; d.everyone()
+        d.take(announced + wrapped + said)
+        assertEquals(emptyList(), d.texts)
+        assertEquals(said.size to 0, d.gr.waiting(thread))
+        val clear = LocalSigner.random().signNow(sh.belfry.core.nostr.EventTemplate(9, "in clear", listOf(listOf("h", thread)), 5))
+        assertTrue(!d.gr.refuses(clear, emptyMap()))
     }
 
     @Test fun aDeviceWithNoEntryReadsNothing() {

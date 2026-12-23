@@ -113,6 +113,10 @@ jobs:
         run: ./gradlew :app:lintDebug --stacktrace
       - name: Build the minified APK (R8 with the keep rules; a check, and something to try on a phone)
         run: ./gradlew :app:assembleMinified --stacktrace
+      - name: What isn't finished is off in a build like the release
+        run: |
+          f=$(find app/build/generated/source/buildConfig/minified -name BuildConfig.java)
+          grep -q "HOST_APPLICATIONS = false" "$f" || { echo "::error::HOST_APPLICATIONS must be off in this build"; exit 1; }
       # Xavier, 2026-11-24: no full screenshot suite. The app's tests run without recording pictures
       # (the *ShotsTest classes, which only take pictures, are left out by app/build.gradle.kts).
       - name: App tests (Robolectric, demo mode; no screenshots)

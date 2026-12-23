@@ -22,9 +22,6 @@ data class AppRecord(
 ) {
     enum class State { PENDING, APPROVED, PAID, IN, DECLINED, WITHDRAWN }
 
-    /** Over: under "Earlier", not counted. */
-    val over: Boolean get() = state == State.DECLINED || state == State.WITHDRAWN
-
     fun json(): JsonObject = buildJsonObject {
         fun p(k: String, v: String?) { if (v != null) put(k, JsonPrimitive(v)) }
         p("id", id); p("kind", if (holder) "holder" else "application"); p("state", state?.name?.lowercase()); p("ticket", ticket)
@@ -60,10 +57,10 @@ data class AppRecord(
 
 data class ApplicationList(val applications: List<AppRecord>, val holders: List<AppRecord>) {
     val all: List<AppRecord> get() = applications + holders
-    val asking: List<AppRecord> get() = all.filter { !it.over }
-    val earlier: List<AppRecord> get() = all.filter { it.over }
-    /** Applications waiting for an answer from the hosts. */
-    val pending: Int get() = applications.count { it.state == AppRecord.State.PENDING }
+    /** Who asks and waits for the hosts: what "Asking N" and "N people ask to come" count (the lead, 2026-12-23). */
+    val asking: List<AppRecord> get() = applications.filter { it.state == AppRecord.State.PENDING }
+    /** Already answered (approved, declined) or withdrawn. */
+    val earlier: List<AppRecord> get() = applications.filter { it.state != AppRecord.State.PENDING }
 
     fun json(): JsonObject = buildJsonObject { put("applications", JsonArray(applications.map { it.json() })); put("holders", JsonArray(holders.map { it.json() })) }
 
@@ -79,6 +76,10 @@ data class ApplicationList(val applications: List<AppRecord>, val holders: List<
 object Applications {
     const val LOAD_FAILED = "The applications could not be loaded."
     const val VIEW = "View application"
+    const val EARLIER = "Earlier"
+    /** Ticket holders who never applied: they don't ask. */
+    const val HOLDERS_MISSING = "Have a ticket, answers missing"
+    const val HOLDERS = "Have a ticket"
     const val NOT_RECEIVED = "Answers not received yet."
     const val NO_QUESTIONS = "No questions asked."
     /** The lead's words (2026-12-23), only when there are sealed messages here this phone can't open. */

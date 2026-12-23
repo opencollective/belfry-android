@@ -75,7 +75,7 @@ class ApplicationsTest : ApplicationsFixture() {
         compose.setContent { BelfryTheme { InDemo { androidx.compose.foundation.layout.Column { ApplicationRows(e) {} } } } }
         compose.waitUntil(10_000) { shown("application-$thread") }
         assertTrue(shows("Answers sent · 1 unanswered"))
-        assertTrue("a ticket holder without an application is there", shown("application-pod-apply-cccc2345") && shows("Holds a ticket"))
+        assertTrue("a ticket holder without an application is there", shown("application-pod-apply-cccc2345") && shows("Have a ticket, answers missing"))
         assertTrue("decided ones under Earlier", shows("Earlier") && shows("Declined by Maya"))
         compose.onNodeWithTag("application-$thread").performClick()
         assertEquals(Routes.chat(thread), nav.went.last())
@@ -129,7 +129,9 @@ class ApplicationsTest : ApplicationsFixture() {
         assertTrue("the demo's event has join requests of before", old.isNotEmpty())
         fun top(m: androidx.compose.ui.test.SemanticsMatcher) = compose.onAllNodes(m, useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot.top
         val earlier = top(androidx.compose.ui.test.hasText("Earlier"))
-        for (a in old) assertTrue(top(androidx.compose.ui.test.hasTestTag("approve-" + a.pubkey.take(8))) < earlier)
+        for (a in old) assertTrue(top(androidx.compose.ui.test.hasTestTag("request-" + sh.belfry.core.model.Requests.groupKey(e.groupId, a.pubkey))) < earlier)
+        assertTrue("only who asks is counted", shows("Asking ${old.size + 1}"))
+        assertTrue("a holder comes after who asks", top(androidx.compose.ui.test.hasTestTag("application-pod-apply-cccc2345")) > top(androidx.compose.ui.test.hasTestTag("request-" + sh.belfry.core.model.Requests.groupKey(e.groupId, old.last().pubkey))))
     }
 
     /** The application's own sheet says it too, and claims nothing about the answers. */
@@ -152,6 +154,48 @@ class ApplicationsTest : ApplicationsFixture() {
         compose.onNodeWithTag("application-approve").performClick()
         compose.waitUntil(10_000) { shows("This phone can’t read the answers yet") }
         assertTrue(!shows("hasn’t answered") && shows("ask a co-host to open it"))
+    }
+}
+
+/**
+ * The switch off (every release until this app can answer there too): with the same belfry, the same records and the same messages,
+ * nothing of the hosts' screens is there and an application's group is as 0.29.2 has it.
+ */
+class ApplicationsOffTest : ApplicationsFixture() {
+    override val hostApplications get() = false
+
+    private fun nothingOfIt() {
+        for (tag in listOf("appgroup-application", "application-decide", "application-approve", "application-cant-read", "application-$thread", "application-pod-apply-cccc2345")) assertTrue(tag, !shown(tag))
+        for (text in listOf("View application", "This phone can’t read", "Have a ticket", "Earlier")) assertTrue(text, !shows(text))
+    }
+
+    @Test fun anApplicationsGroupIsAsBefore() {
+        applied(); group(); answers("name1" to "Seeds")
+        session.demoEnc3View = DemoEnc3View(privateGroups = setOf(thread), waiting = mapOf(thread to (0 to 2)))
+        compose.setContent { BelfryTheme { InDemo { sh.belfry.app.ui.chat.ChannelScreen(thread, onBack = {}) } } }
+        compose.waitUntil(10_000) { shown("answer-on-web") && shown("enc3-group-waiting") }
+        nothingOfIt()
+        assertTrue(shows("applied to") && shows("View event") && shows("No messages yet") && shows("Answer in the web chat for now"))
+    }
+
+    @Test fun theGuestListCountsTheJoinRequestsOnly() {
+        applied()
+        val old = world.eventPeople(e).applications.filter { !it.waitlist }.size
+        compose.setContent { BelfryTheme { InDemo { sh.belfry.app.ui.cards.GuestListSheet(e) {} } } }
+        compose.waitUntil(10_000) { shows("Asking $old") }
+        nothingOfIt()
+    }
+
+    @Test fun theEventCountsTheJoinRequestsOnly() {
+        applied()
+        val old = world.eventPeople(e).applications.size
+        compose.setContent { BelfryTheme { InDemo { sh.belfry.app.ui.cards.EventScreen(e.coord) } } }
+        compose.waitUntil(10_000) { shows("$old people ask") }
+    }
+
+    @Test fun theBelfryIsNotAskedForThem() = kotlinx.coroutines.runBlocking {
+        assertEquals(null, session.events.loadApplications(e))
+        assertTrue(session.events.applications.value.isEmpty())
     }
 }
 

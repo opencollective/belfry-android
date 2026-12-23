@@ -37,6 +37,8 @@ interface Enc3GroupPorts {
     fun relayMembers(h: String): Pair<Long, Set<String>>? = null
     /** The hosts' group of application thread THREAD, from the belfry's record kept here; null = not known here. */
     fun hostsOf(thread: String): String? = null
+    /** [Session.hostApplications]. */
+    fun readsApplications(): Boolean = false
     /** THREAD is my own application (the same record). */
     fun isApplicant(thread: String): Boolean = false
     /** ACCOUNT is a guest (§25: a guest member gets no entry). */
@@ -234,7 +236,7 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
                 val K = EncMessages.named(e)?.takeIf { Enc.isKey(it) }
                 if (h == null || K == null) { settle(id); continue }
                 if (!privateHere(h)) continue // the group isn't known here yet: kept
-                if (sh.belfry.core.model.AppGroups.isAppGroup(h)) { // never by an ordinary group's key or device lists
+                if (ports.readsApplications() && sh.belfry.core.model.AppGroups.isAppGroup(h)) { // never by an ordinary group's key or device lists
                     when (val r = appKeys.read(h, K, e)) {
                         AppGroupKeys.Read.Wait -> { notNow.remove(id); sealed.remove(id) }
                         AppGroupKeys.Read.Sealed -> { notNow.remove(id); sealed.add(id) }
@@ -288,6 +290,7 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
 
     /** The world moved: messages of an application's or hosts' group judged again when that group's member list did. */
     fun membersMoved() {
+        if (!ports.readsApplications()) return
         val moved = synchronized(lock) {
             val hs = msgs.values.mapNotNull { hOf(it) }.filter { sh.belfry.core.model.AppGroups.isAppGroup(it) }.toSet()
             // a thread opens through its hosts' group: their members count for it too
@@ -497,7 +500,7 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
     fun refuses(e: Event, first: Map<String, Long>): Boolean {
         if (e.sig.isEmpty() || e.kind == Enc.KEY || e.kind == Enc.MSG) return false
         val h = hOf(e) ?: return false
-        if (sh.belfry.core.model.AppGroups.isAppGroup(h)) return saidInClear(e, ports.groupsKey())
+        if (ports.readsApplications() && sh.belfry.core.model.AppGroups.isAppGroup(h)) return saidInClear(e, ports.groupsKey())
         val f = first[h] ?: return false
         if (e.createdAt < f) return false
         return !EncRules.clearInGroup(e, ports.groupsKey())

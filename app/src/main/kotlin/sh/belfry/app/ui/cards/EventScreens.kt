@@ -296,7 +296,7 @@ private fun EventView(e: CalEvent, api: ApiEvent?, ticket: String? = null) {
     val guest = world.amGuest || e.remote
     val threaded by session.events.applications.collectAsState()
     LaunchedEffect(e.d, host) { if (world.hostsApplications(e)) session.events.loadApplications(e) }
-    val asking = if (host) p.applications.size + (threaded[e.d]?.pending ?: 0) else 0
+    val asking = if (host) p.applications.size + (if (session.hostApplications) threaded[e.d]?.asking?.size ?: 0 else 0) else 0
     val going = if (e.remote) e.going else e.goingKeys.size
     val inside = g != null && (!g.closed || world.me in g.members || world.me in g.admins || world.me in p.holders)
     val busy = rememberBusy()

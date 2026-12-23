@@ -254,6 +254,11 @@ class Session(
     private val zone: ZoneId = ZoneId.systemDefault(),
     /** Show the town's default places by their on-brand names (SPEC 19.31): the app's choice; tests and vectors keep the ids. */
     private val placeNames: Boolean = false,
+    /**
+     * THE ONE SWITCH for reading event applications here: their keys ([AppGroupKeys]) and the hosts' screens. Off (every release until
+     * this app can answer there too): such a group is as in 0.29.2, nothing of it is opened, asked for or shown.
+     */
+    val hostApplications: Boolean = false,
 ) {
     @Volatile var community: Community = community
         private set
@@ -401,6 +406,7 @@ class Session(
             override fun relayKey(): String? = groupsRelayKey
             override fun relayMembers(h: String): Pair<Long, Set<String>>? = _world.value.relayMembers(h)
             override fun hostsOf(thread: String): String? = appGroups.let { all -> all[thread]?.let { t -> all.entries.firstOrNull { (_, g) -> g.kind == sh.belfry.core.model.AppGroup.Kind.HOSTS && g.d == t.d }?.key } }
+            override fun readsApplications(): Boolean = hostApplications
             override fun isApplicant(thread: String): Boolean = appGroups[thread]?.applicant == me
             override fun isGuest(account: String): Boolean = _world.value.isGuest(account)
             override fun opened(rumors: List<Event>) = addToLog(rumors)
@@ -1318,7 +1324,8 @@ class Session(
         val first = if (g != null && ids.isNotEmpty() && encFormat.state().format == 3) g.firstKeys(ids) else emptyMap()
         // (the demo's own log is made here, all of it in clear)
         val key = community.groupsKey ?: groupsKey
-        val shown = if (localOnly) events else events.filterNot { Enc3Groups.saidInClear(it, key) || (first.isNotEmpty() && g!!.refuses(it, first)) }
+        val shown = if (localOnly || (!hostApplications && first.isEmpty())) events
+            else events.filterNot { (hostApplications && Enc3Groups.saidInClear(it, key)) || (first.isNotEmpty() && g!!.refuses(it, first)) }
         return World(shown, box, ctx(), prev)
     }
 

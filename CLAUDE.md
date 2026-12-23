@@ -1030,7 +1030,11 @@ minSdk 26, JDK 17.
   `core/model/Applications.kt` (records, words, what is shown), `EventsService.applications / loadApplications / decideApplication / asked`. App
   `ui/cards/Applications.kt`: `ApplicationRows` (guest list › Asking), View application in `AppGroupContext`, `ApplicationDecideBar`. Only
   the event's own hosts (`World.hostsApplications`). What this phone can't open is said so (`Applications.CANT_READ`), never "hasn't answered".
-  **Making or rotating a key, and writing there (step 3): show the lead first; no release with these screens before it is in.**
+  **One switch: `Session.hostApplications`** (the app's `BuildConfig.HOST_APPLICATIONS`: true in debug, false in release and minified; ci.yml and release.yml
+  check it). Off = as 0.29.2 (`ApplicationsOffTest`, `AppGroupKeysTest.offNothingIsOpened`): every new piece of this asks it, so main can be released any day.
+  Guest list: "Asking N" = who asks; holders after them (`Applications.HOLDERS_MISSING`); join requests of before are the shared `RequestRow` (UI-78), and
+  `decideGroupRequest` keeps an event's ticket.
+  **Making or rotating a key, and writing there (step 3): show the lead first; the switch stays off in releases until it is in.**
 - Xavier's answers of 22 December 2026 (server channels.md CH-109, CH-127 … 130, ui-rules UI-103, UI-104, EV-98):
   - **Moving a to-do** (CH-109, SPEC 19.96): `core/model/TodoMove.kt` is the rule and every word (vectors/todo-move.json, the web's own
     file), `core/engine/TodoMoves.kt` sends: new 2100, its state (`["moved","1"]`: counts, no line), then the old place's `moved`. Into a

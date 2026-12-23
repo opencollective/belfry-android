@@ -343,7 +343,7 @@ fun ChannelScreen(
                 sh.belfry.app.ui.cards.ProposalVotesPane(proposal)
             } else if (rows.isEmpty()) {
                 // sealed messages wait here (GroupWaitingLine says so, under this): never "No messages yet"
-                val sealedHere = session.enc3View?.groupWaiting(groupId)?.let { (a, b) -> a + b > 0 } == true
+                val sealedHere = (session.hostApplications || !sh.belfry.core.model.AppGroups.isAppGroup(groupId)) && session.enc3View?.groupWaiting(groupId)?.let { (a, b) -> a + b > 0 } == true
                 if (sealedHere) {
                     androidx.compose.foundation.layout.Spacer(Modifier.fillMaxSize())
                 } else if (chat.topic != null) {

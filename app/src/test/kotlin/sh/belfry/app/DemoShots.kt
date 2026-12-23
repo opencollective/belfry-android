@@ -32,11 +32,14 @@ import java.time.ZoneOffset
  */
 abstract class DemoShots : Shots() {
     val nav = RecordingNav()
+    /** [sh.belfry.core.engine.Session.hostApplications]: on, as in a debug build; false = as a release. */
+    protected open val hostApplications: Boolean = BuildConfig.HOST_APPLICATIONS
 
     private val sessionLazy = lazy {
         runBlocking {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             val onboarding = Onboarding(MemoryVault(), MemoryStore(), OkHttpClient(), scope, clock = { NOW }, zone = ZoneOffset.UTC)
+            onboarding.hostApplications = hostApplications
             onboarding.placeNames = true // the app shows the town's on-brand names (SPEC 19.31)
             onboarding.demo().also { it.settle() }
         }

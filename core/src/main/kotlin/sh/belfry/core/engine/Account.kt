@@ -149,6 +149,8 @@ class Onboarding(
 
     /** Sessions show the town's default places by their on-brand names (SPEC 19.31): the app sets it. */
     @Volatile var placeNames: Boolean = false
+    /** [Session.hostApplications] of the sessions made: the app sets it from its build (off in a release). */
+    @Volatile var hostApplications: Boolean = false
 
     /** Is there a saved session ([resume] will open it)? */
     val hasSession: Boolean get() = accounts.current != null
@@ -483,7 +485,7 @@ class Onboarding(
     }
 
     private fun session(rec: AccountRecord, community: Community, signer: sh.belfry.core.nostr.Signer, guest: GuestInfo?, localOnly: Boolean): Session {
-        val s = Session(community, stores.open(rec.slot), signer, http, scope, localOnly, clock, guest, zone, placeNames)
+        val s = Session(community, stores.open(rec.slot), signer, http, scope, localOnly, clock, guest, zone, placeNames, hostApplications)
         s.accountId = rec.id
         s.slot = rec.slot
         s.keyVault = vault
