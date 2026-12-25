@@ -48,10 +48,12 @@ class ReadSyncTest {
         val gates = sh.belfry.core.receipts.ReceiptGates
         val real = Device(); val test = Device()
         try {
-            real.sync.relayAnswered(); test.sync.relayAnswered()
+            real.sync.relayAnswered()
             real.sync.mark('c', "general", now + 5)
             until("the real app publishes") { real.published.isNotEmpty() }
+            // as the app does: before any of its sessions starts
             gates.nothingRead()
+            test.sync.relayAnswered()
             test.sync.offer(synchronized(relay) { relay.toList() })
             until("its mark arrives") { test.sync.state.value.c["general"] == now + 5 }
             test.sync.mark('c', "garden", now + 6)
