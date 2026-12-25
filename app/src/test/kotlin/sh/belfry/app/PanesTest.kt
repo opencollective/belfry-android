@@ -66,11 +66,8 @@ class PanesTest : TwoCommunities() {
     @Test
     fun aRowOpensInItsOwnCommunity() {
         show()
-        val conv = other.dms.value.threads.first { it.conv != "n:" + other.me }.conv
-        val key = "t:${other.accountId}:$conv"
-        compose.onNodeWithTag("messages-list").performScrollToNode(androidx.compose.ui.test.hasAnyDescendant(hasText(HILLTOP)) and hasTestTag("conv-row"))
-        compose.onAllNodesWithTag("conv-row").fetchSemanticsNodes().also { assertTrue(key, it.isNotEmpty()) }
-        compose.onAllNodes(hasTestTag("conv-row") and hasText(HILLTOP)).onFirst().performClick()
+        compose.onNodeWithTag("messages-list").performScrollToNode(hasTestTag("conv-row") and hasText(HILLTOP, substring = true))
+        compose.onAllNodes(hasTestTag("conv-row") and hasText(HILLTOP, substring = true)).onFirst().performClick()
         assertEquals(other.accountId, went.last().first)
     }
 
