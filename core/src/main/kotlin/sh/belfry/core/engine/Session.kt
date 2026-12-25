@@ -1410,6 +1410,10 @@ class Session(
 
     @Volatile private var privateSubscribed: List<String> = emptyList()
     private val encSeenLock = Any()
+    /** Counts the times groups I came into were forgotten as read ([groupsJoined]). */
+    @Volatile private var joinRound = 0
+    /** The private groups being read from their start now. */
+    private val encGroupReads = java.util.concurrent.ConcurrentHashMap<String, Stream>()
 
     /** The set changed: the live subscription again, and a group new here read from its start once. */
     /**
@@ -1424,9 +1428,14 @@ class Session(
         store.set(K_GROUPS_IN, now.joinToString(","))
         val joined = now - (before ?: return)
         if (joined.isEmpty()) return
-        synchronized(encSeenLock) { store.set(K_ENC_GROUPS_SEEN, encGroupsSeen().filter { it !in joined }.joinToString(",")) }
+        // a read of theirs still under way saves neither that it is done nor how far it got: the next one starts at the beginning
+        synchronized(encSeenLock) {
+            joinRound++
+            for (h in joined) { encGroupReads.remove(h)?.at?.reset(); store.remove("$K_CATCH_UP:enc-group:$h") }
+            store.set(K_ENC_GROUPS_SEEN, encGroupsSeen().filter { it !in joined }.joinToString(","))
+            store.get(K_GROUPS_SEEN)?.let { s -> store.set(K_GROUPS_SEEN, s.split(',').filter { it.isNotEmpty() && it !in joined }.joinToString(",")) }
+        }
         privateSubscribed = privateSubscribed - joined
-        store.get(K_GROUPS_SEEN)?.let { s -> store.set(K_GROUPS_SEEN, s.split(',').filter { it.isNotEmpty() && it !in joined }.joinToString(",")) }
         launchSafely { catchUpNewGroups() }
     }
 
@@ -1444,11 +1453,19 @@ class Session(
             for (h in fresh) {
                 // from its start, page by page; a break goes on where it stopped, at the next look or start (MSG-115)
                 val x = Stream("enc-group:$h", Target.GROUPS, 3600, { encIn(listOf(h)) }) { isEnc(it) && it.tag("h") == h }
+                synchronized(encSeenLock) { encGroupReads[h] = x }
                 var whole = false
-                for (wait in listOf(0L, BEHIND_AGAIN_MS, BEHIND_AGAIN_MS)) { delay(wait); if (r.isAuthenticated && readStream(x)) { whole = true; break } }
-                if (!whole) continue
-                synchronized(encSeenLock) { store.set(K_ENC_GROUPS_SEEN, (encGroupsSeen() + h).distinct().joinToString(",")) }
-                store.remove("$K_CATCH_UP:enc-group:$h")
+                for (wait in listOf(0L, BEHIND_AGAIN_MS, BEHIND_AGAIN_MS)) {
+                    delay(wait)
+                    if (encGroupReads[h] !== x) break // forgotten meanwhile: another read has it
+                    if (r.isAuthenticated && readStream(x)) { whole = true; break }
+                }
+                synchronized(encSeenLock) {
+                    if (whole && encGroupReads.remove(h, x)) {
+                        store.set(K_ENC_GROUPS_SEEN, (encGroupsSeen() + h).distinct().joinToString(","))
+                        store.remove("$K_CATCH_UP:enc-group:$h")
+                    }
+                }
             }
         }
     }
@@ -2199,16 +2216,18 @@ class Session(
     private suspend fun catchUpNewGroups() {
         val r = groupsRelay ?: return
         val present = synchronized(logLock) { log.filter { it.kind == 39000 }.mapNotNull { it.tag("d") }.toSet() }
-        val seen = store.get(K_GROUPS_SEEN)?.split(',')?.filter { it.isNotEmpty() }?.toMutableSet()
+        fun stored() = store.get(K_GROUPS_SEEN)?.split(',')?.filter { it.isNotEmpty() }?.toSet()
+        val seen = stored()
         if (seen == null) { store.set(K_GROUPS_SEEN, present.joinToString(",")); return }
         for (id in present - seen) {
             // only a whole answer on a signed-in socket (SPEC 19.91); none, or nothing back: asked again after the next whole answer
+            val round = joinRound
             // paged: the relay cuts an answer at its own limit (MSG-115)
             val got = Paging.all { f -> r.queryKnown(listOf(f), PAGE_MS) }(Filters.of(kinds = KINDS_GROUPS, tags = mapOf("h" to listOf(id))))
             addToLog(got.events)
             if (!got.complete || got.events.isEmpty()) continue
-            seen.add(id)
-            store.set(K_GROUPS_SEEN, seen.joinToString(","))
+            // (what is stored NOW, never the copy from before the read: a group forgotten meanwhile stays forgotten)
+            synchronized(encSeenLock) { if (round == joinRound) store.set(K_GROUPS_SEEN, (stored().orEmpty() + id).joinToString(",")) }
         }
     }
 

@@ -119,6 +119,11 @@ class CatchUpTest {
         // reset while a read is under way: that read moves nothing any more
         assertFalse(x.run({ 1_000_000 }, { _, _ -> x.reset(); listOf(ev(900_000)) to true }, {}))
         assertNull(x.since())
+        // nor how far it got: what is kept is "nothing read yet", and the next one starts at the very top
+        assertNull(stream().since())
+        s.asked.clear()
+        assertTrue(s.read(stream()))
+        assertEquals(0L to null, s.asked.first())
     }
 
     @Test fun aDateFromTheFutureDoesntPushTheMark() = runBlocking<Unit> {
