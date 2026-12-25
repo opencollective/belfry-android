@@ -40,10 +40,12 @@ class KeyGuardTest {
     private val kept = app.getSharedPreferences("belfry.secrets", Context.MODE_PRIVATE)
     private val box = Box()
     private var now = 1_000L
+    private val date = 1_800_000_000_000L
+    private val hours = 3600_000L
     private var unlocked = true
 
     /** The app started anew: what was counted in memory is gone. */
-    private fun start() = Secrets(app, KeyGuard(box, plain, { kept.all.isEmpty() }, { unlocked }, { now }))
+    private fun start() = Secrets(app, KeyGuard(box, plain, { kept.all.isEmpty() }, { unlocked }, { now }, { date + now }))
     private fun tries(s: Secrets, n: Int) = repeat(n) { s.tryAgain(); now += 5_000 }
     private fun refuses(s: Secrets) = try { s.set("b", "2"); false } catch (e: Exception) { true }
 
@@ -66,6 +68,7 @@ class KeyGuardTest {
         box.given = false
         val first = start()
         tries(first, 50)
+        now += 7 * hours
         assertEquals("one start is not enough", 0, box.deleted)
         val second = start()
         tries(second, 2)
@@ -84,10 +87,22 @@ class KeyGuardTest {
         assertEquals(VaultTrouble.NONE, third.trouble())
     }
 
+    /** Two starts minutes apart (a push starts the app too) are one hiccup: hours must have passed. */
+    @Test fun manyStartsInAFewMinutes() {
+        start().set("a", "1")
+        box.given = false
+        repeat(20) { tries(start(), 10) }
+        assertEquals(0, box.deleted)
+        now += 6 * hours
+        tries(start(), 3)
+        assertEquals(1, box.deleted)
+    }
+
     @Test fun triesInOneMomentAreOne() {
         start().set("a", "1")
         box.given = false
         tries(start(), 5)
+        now += 7 * hours
         val second = start()
         repeat(20) { second.tryAgain() }
         assertEquals(0, box.deleted)
@@ -100,6 +115,7 @@ class KeyGuardTest {
         box.given = true
         assertEquals("1", start().get("a"))
         box.given = false
+        now += 7 * hours
         tries(start(), 5)
         assertEquals("counted anew", 0, box.deleted)
     }
@@ -108,7 +124,7 @@ class KeyGuardTest {
         start().set("a", "1")
         box.given = false
         unlocked = false
-        repeat(4) { tries(start(), 10) }
+        repeat(4) { tries(start(), 10); now += 7 * hours }
         assertEquals(0, box.deleted)
         unlocked = true
         box.given = true
@@ -133,9 +149,10 @@ class KeyGuardTest {
         start().set("a", "1")
         box.given = false
         tries(start(), 3)
+        now += 7 * hours
         // the third try of the second start fails, the last read right after it doesn't
         var calls = 0
-        val late = KeyGuard(object : KeyBox by box { override fun get(): SecretKey? = box.key.takeIf { ++calls > 3 } }, plain, { false }, { true }, { now })
+        val late = KeyGuard(object : KeyBox by box { override fun get(): SecretKey? = box.key.takeIf { ++calls > 3 } }, plain, { false }, { true }, { now }, { date + now })
         repeat(2) { assertTrue(runCatching { late.key() }.isFailure); now += 5_000 }
         assertEquals(box.key, late.key())
         assertEquals(4, calls)

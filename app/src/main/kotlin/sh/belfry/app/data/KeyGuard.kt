@@ -48,7 +48,8 @@ class AndroidKeyBox : KeyBox {
  *  - nothing is kept, or there is no key: a new one;
  *  - Android says the key is invalidated for good: at once;
  *  - it is there and isn't given: only with the phone unlocked since it started, after [TRIES] tries in each of two starts of the app
- *    (or, an app kept alive for long, again [LATER_MS] after the first), and after one last read.
+ *    (or, an app kept alive for long, again [LATER_MS] after the first), [FLOOR_MS] after the first of them at least (two starts can
+ *    be minutes apart, and a Keystore is slow after a system update), and after one last read.
  * Until then [key] throws: nothing is written and nothing is lost. What is counted is kept in plain preferences, no secret in it.
  * One per process ([Secrets] is made in several places).
  */
@@ -58,6 +59,8 @@ class KeyGuard(
     private val nothingKept: () -> Boolean,
     private val unlocked: () -> Boolean,
     private val nowMs: () -> Long = SystemClock::elapsedRealtime,
+    /** The date: it survives a restart of the phone. */
+    private val dateMs: () -> Long = System::currentTimeMillis,
 ) {
     private var tries = 0
     private var lastTryAt = 0L
@@ -87,13 +90,13 @@ class KeyGuard(
     private fun make(signedOut: Boolean): SecretKey {
         val k = box.make()
         tries = 0; countedAt = 0
-        plain.edit().remove(STARTS).apply { if (signedOut) putBoolean(REPLACED, true) }.commit()
+        plain.edit().remove(STARTS).remove(FIRST_AT).apply { if (signedOut) putBoolean(REPLACED, true) }.commit()
         return k
     }
 
     private fun well(k: SecretKey): SecretKey {
         tries = 0; countedAt = 0
-        if (plain.contains(STARTS)) plain.edit().remove(STARTS).commit()
+        if (plain.contains(STARTS)) plain.edit().remove(STARTS).remove(FIRST_AT).commit()
         return k
     }
 
@@ -105,9 +108,11 @@ class KeyGuard(
         if (tries >= TRIES && isUnlocked()) {
             if (countedAt == 0L || now - countedAt >= LATER_MS) {
                 countedAt = maxOf(now, 1)
-                plain.edit().putInt(STARTS, plain.getInt(STARTS, 0) + 1).commit()
+                val first = plain.getLong(FIRST_AT, 0)
+                plain.edit().putInt(STARTS, plain.getInt(STARTS, 0) + 1)
+                    .apply { if (first == 0L || first > dateMs()) putLong(FIRST_AT, dateMs()) }.commit() // (a date set back: from now)
             }
-            if (plain.getInt(STARTS, 0) >= 2) {
+            if (plain.getInt(STARTS, 0) >= 2 && dateMs() - plain.getLong(FIRST_AT, Long.MAX_VALUE) >= FLOOR_MS) {
                 (try { if (box.has()) box.get() else null } catch (e: Exception) { null })?.let { return well(it) } // one last read
                 return replace()
             }
@@ -132,6 +137,8 @@ class KeyGuard(
         const val TRIES = 3
         const val SPACE_MS = 2_000L
         const val LATER_MS = 24 * 3600_000L
+        const val FLOOR_MS = 6 * 3600_000L
+        private const val FIRST_AT = "first-failed-at"
         private const val STARTS = "failed-starts"
         private const val REPLACED = "key-replaced"
 
