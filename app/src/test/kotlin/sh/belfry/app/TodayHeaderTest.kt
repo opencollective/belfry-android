@@ -129,55 +129,20 @@ class TodayHeaderTest : DemoShots() {
         val a = TwoAccountsApp(scope).also { app = it }
         a.start()
         compose.setContent { BelfryTheme { CompositionLocalProvider(LocalNetworkImages provides false) { AppRoot(a.state) } } }
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("today-header", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("today", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         return a
     }
 
-    private fun headerAddress(): String =
-        compose.onNodeWithTag("today-header-address", useUnmergedTree = true).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString("")
-
-    /** home/switch-1 … switch-3: switching from another place (here Calendar) lands on that belfry's Today. */
-    @Test fun aSwitchLandsOnToday() {
+    /** All accounts are open together (2026-12-25): another one coming to the front (a link, a sign-in) never moves what is on screen. */
+    @Test fun anotherAccountInFrontLeavesTheScreenAlone() {
         val a = wholeApp()
+        a.until("both demo accounts are open") { a.state.sessionOf(a.second.accountId) != null && a.state.sessions.value.count { it.localOnly } == 2 }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("place-header", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("place-calendar", useUnmergedTree = true).performClick()
         compose.waitForIdle()
-        assertEquals(0, compose.onAllNodesWithTag("today-header", useUnmergedTree = true).fetchSemanticsNodes().size)
-        // what the drawer's switcher does (AccountsList → AccountsUi.switchTo → AppState.switchTo)
         kotlinx.coroutines.runBlocking { assertTrue(a.state.switchTo(a.second.accountId)) }
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("today-header", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("home", useUnmergedTree = true).assertExists()
-        val sam = a.state.session.value!!
-        assertEquals(a.second.accountId, sam.accountId)
-        compose.waitUntil(10_000) { headerAddress() == (sam.world.value.myAddress ?: sam.community.domain) }
-    }
-
-    /** home/today-belfry-tap: a row of the menu switches, and the app shows that account's Today. */
-    @Test fun theMenuSwitchesToThatAccountsToday() {
-        val a = wholeApp()
-        val before = headerAddress()
-        compose.onNodeWithTag("today-header", useUnmergedTree = true).performClick()
         compose.waitForIdle()
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("today-account-other", useUnmergedTree = true).fetchSemanticsNodes().size == 2 }
-        // the demo account "Sam" is the first other one (the list's order)
-        compose.onAllNodesWithTag("today-account-other", useUnmergedTree = true)[0].performClick()
-        a.until("switched") { a.state.session.value?.accountId == a.second.accountId }
-        compose.waitUntil(10_000) {
-            compose.onAllNodesWithTag("today-header", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() && headerAddress() != before
-        }
-        compose.onNodeWithTag("home", useUnmergedTree = true).assertExists()
-    }
-
-    /** No polling: Today and its menu ask nothing of a belfry whose account is not open; the mark is the push code's set. */
-    @Test fun theMenuAsksNothingOfTheOtherBelfries() {
-        val a = wholeApp()
-        a.state.unreadAccounts = { setOf(a.otherBelfry) }
-        a.state.refreshAccounts()
-        a.until("the mark is known") { a.otherBelfry in a.state.accounts.value.unread }
-        compose.onNodeWithTag("today-header", useUnmergedTree = true).performClick()
-        compose.waitForIdle()
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("today-account-news", useUnmergedTree = true).fetchSemanticsNodes().size == 1 }
-        Thread.sleep(500)
-        compose.waitForIdle()
-        assertTrue(a.asked.toString(), a.asked.none { it.endsWith("hillside.example") })
+        assertEquals(a.second.accountId, a.state.session.value!!.accountId)
+        compose.onNodeWithTag("calendar", useUnmergedTree = true).assertExists()
     }
 }
