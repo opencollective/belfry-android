@@ -59,6 +59,7 @@ import sh.belfry.core.model.GroupLine
 import sh.belfry.core.model.GroupLines
 import sh.belfry.core.model.Special
 import sh.belfry.core.model.World
+import sh.belfry.core.model.reads
 import sh.belfry.core.outbox.OutboxItem
 
 /*
@@ -76,14 +77,22 @@ internal fun Session.groupLocked(h: String): Boolean = enc3View?.groupPrivate(h)
 fun GroupLock(groupId: String) {
     var open by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf(false) }
-    Box(
+    // MSG-110: an agent the belfry runs among its members: the single lock; not known yet which those are: none
+    val world = LocalWorld.current
+    val reads = world.reads(world.group(groupId)?.members.orEmpty())
+    if (reads == sh.belfry.core.model.Reads.Unknown) return
+    val agents = (reads as? sh.belfry.core.model.Reads.Belfry)?.agents
+    if (agents != null) {
+        BelfryLockButton { sheet = true }
+        if (sheet) AgentLockSheet(agents, many = true, onClose = { sheet = false }, onWho = { sheet = false; open = true })
+    } else Box(
         Modifier.size(32.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button) { sheet = true }
             .semantics { contentDescription = GroupEncText.LOCK }.testTag("enc3-group-lock"),
         contentAlignment = Alignment.Center,
     ) {
         Icon(BelfryIcons.DoubleLock, contentDescription = null, tint = Belfry.colors.text, modifier = Modifier.size(17.dp))
     }
-    if (sheet) E2ELockSheet(onClose = { sheet = false }, onWho = { sheet = false; open = true })
+    if (sheet && agents == null) E2ELockSheet(onClose = { sheet = false }, onWho = { sheet = false; open = true })
     if (open) GroupWhoSheet(groupId) { open = false }
 }
 
@@ -123,6 +132,9 @@ internal fun ColumnScope.GroupWhoBody(groupId: String) {
 internal fun ColumnScope.GroupWhoContent(who: GroupWho, world: World, onRemove: (suspend (sh.belfry.core.engine.MyReader) -> Unit)? = null) {
     val c = Belfry.colors
     var removing by remember { mutableStateOf<sh.belfry.core.engine.MyReader?>(null) }
+    val reads = world.reads(who.others.map { it.account })
+    val run = (reads as? sh.belfry.core.model.Reads.Belfry)?.agents?.map { world.displayName(it) }
+    val unknown = reads == sh.belfry.core.model.Reads.Unknown
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
         Icon(BelfryIcons.Shield, contentDescription = null, tint = c.text, modifier = Modifier.size(28.dp))
         Spacer(Modifier.width(12.dp))
@@ -131,7 +143,7 @@ internal fun ColumnScope.GroupWhoContent(who: GroupWho, world: World, onRemove: 
                 Text(GroupEncText.CANT_CHECK, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, modifier = Modifier.testTag("enc3-group-cant"))
                 Text(GroupEncText.cantCheckText(who.name), fontSize = 15.sp, lineHeight = 21.sp, color = c.text)
             } else {
-                Text(GroupEncText.lead(who.people, who.name), fontSize = 16.sp, lineHeight = 22.sp, color = c.text, modifier = Modifier.testTag("enc3-group-lead"))
+                Text(if (run != null) sh.belfry.core.model.Reads.belfryWords(run, group = true) else if (unknown) sh.belfry.core.model.Reads.unknownWords(group = true) else GroupEncText.lead(who.people, who.name), fontSize = 16.sp, lineHeight = 22.sp, color = c.text, modifier = Modifier.testTag("enc3-group-lead"))
             }
         }
     }
@@ -158,12 +170,12 @@ internal fun ColumnScope.GroupWhoContent(who: GroupWho, world: World, onRemove: 
     if (who.mail) {
         Text(WhoText.MAIL, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text)
         Spacer(Modifier.height(6.dp))
-        Text(GroupEncText.MAIL_NOTE, fontSize = 14.sp, lineHeight = 20.sp, color = c.text, modifier = Modifier.testTag("enc3-group-mail"))
+        Text(if (run == null && !unknown) GroupEncText.MAIL_NOTE else GroupEncText.MAIL_NOTE_READ, fontSize = 14.sp, lineHeight = 20.sp, color = c.text, modifier = Modifier.testTag("enc3-group-mail"))
         Spacer(Modifier.height(12.dp))
     }
-    Text(WhoText.HOW, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text)
+    if (!unknown) Text(WhoText.HOW, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text)
     Spacer(Modifier.height(6.dp))
-    Text(WhoText.HOW_1, fontSize = 14.sp, lineHeight = 20.sp, color = c.text)
+    if (!unknown) Text(if (run != null) WhoText.howAgents(run) else WhoText.HOW_1, fontSize = 14.sp, lineHeight = 20.sp, color = c.text)
     Spacer(Modifier.height(8.dp))
     Text(WhoText.HOW_2, fontSize = 14.sp, lineHeight = 20.sp, color = c.text)
     Spacer(Modifier.height(12.dp))

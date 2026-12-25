@@ -1277,7 +1277,7 @@ class Session(
     private fun ctx(): WorldContext = WorldContext(
         me = me, domain = community.domain, communityName = community.name,
         communityAdmins = community.admins.toSet() + extraAdmins, groupsKey = community.groupsKey ?: groupsKey, bridgeKey = bridge, zone = zone,
-        groupsRelay = community.groupsRelay, agents = community.agents, agentNames = community.agentNames, kinds = HashMap(kinds),
+        groupsRelay = community.groupsRelay, agents = community.agents, agentNames = community.agentNames, agentsRun = community.agentsRun, kinds = HashMap(kinds),
         groupsAbsent = groupsAbsent, placeNames = placeNames, belfryKey = community.belfryPubkey,
         mailAddresses = HashMap(mailAddresses), mailOff = HashSet(mailOff), groupsRelayKey = groupsRelayKey,
         ownDomains = community.ownDomains, shownDomain = community.shownDomain, appGroups = appGroups,
@@ -2191,7 +2191,7 @@ class Session(
                 when (val got = Discovery.revalidate(community.domain, http, etag, community.mainRelay, community.groupsRelay)) {
                     is Revalidated.NotModified -> {
                         val doc = community.encrypted
-                        if (doc == null) { etag = null; continue } // a copy from an older build: read it whole once
+                        if (doc == null || community.agentsRun == null) { etag = null; continue } // a copy from an older build (nothing about `encrypted` or `agents_run`): read it whole once
                         encRead(doc)
                     }
                     is Revalidated.Fresh -> {

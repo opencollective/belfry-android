@@ -4085,3 +4085,13 @@ Tests `RelayTest`, `Enc3DevicesTest`, `StatusTest`.
 - **ENC-111:** a device added and removed again while this one was away has no card (before: a notice until OK, §17.7).
 - **Refusals this app has no words for** (`ServerWords`): the belfry's `message` of a 4xx answer, plain text, one line, at most 300 characters; never of a 5xx; the app's own words for a known `error` first.
 - **An invite's sign-in key** is kept under the belfry's domain AND the token until the join worked: another belfry naming the same token never gets the same key.
+
+### 19.101 Who can read it when the belfry runs an agent (MSG-104, MSG-110; server docs/belfry-agents.md §13; iOS SPEC 19.97)
+
+The belfry holds the device key of the agents it runs, so what is encrypted for one of them it can open, answered or not. Until 0.29.4 this app showed the double lock there: a promise that didn't hold.
+
+- belfry.json `agents_run` (64-hex keys only) and `agents_run_models` (`model_name`, `provider`; one with a line break or over 60 characters is left out) are kept with the community's record (`AgentsRun`). A record from an older build, or the defaults, says null: not known. belfry.json is then read whole once, whatever its ETag.
+- `World.reads(people)`: **TheyAlone** (the double lock); **Belfry(agents)** (one of the others is in `agents_run`: the single lock and the "Through your belfry" path, stored encrypted here or not, in a conversation and in a private group); **Unknown** (an agent, anybody's, is among them and `agents_run` was never read here: no lock and no promise, "Not known yet if your belfry can read this conversation. This device finds out once it reaches the belfry."). Between people nothing changes, nor for a member's own agent.
+- The path names the readers: the people's devices, the belfry ("Runs Lou and passes your messages to it."), each agent by its name with "Claude Haiku through OpenRouter" under it; model and provider are never readers of their own. The empty conversation and Who can read this say the same.
+
+Tests `AgentsRunTest`, `AgentLockTest`; pictures `Enc3ScreensShotsTest` (agent*).

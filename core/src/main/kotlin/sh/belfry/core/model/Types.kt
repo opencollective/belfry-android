@@ -24,6 +24,8 @@ data class WorldContext(
     val agents: Map<String, String> = emptyMap(),
     /** belfry.json `agent_names`: the name a member gave their agent (UI-65), shown before its own profile name. */
     val agentNames: Map<String, String> = emptyMap(),
+    /** belfry.json `agents_run`: the agents the belfry runs itself; null = never read on this device (MSG-110). */
+    val agentsRun: AgentsRun? = null,
     /** What the belfry's register says each key is (`POST /whois`): "member", "agent" or "guest".
      *  Empty on an old belfry, offline or in the demo: join and label events decide then. */
     val kinds: Map<String, String> = emptyMap(),

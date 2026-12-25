@@ -49,6 +49,8 @@ object GroupEncText {
     /** Where the composer was, in a group I was removed from (the line in the feed says the rest). */
     const val REMOVED_BAR = "You’re no longer a member of this group."
     const val MAIL_NOTE = "E-mail to this group reaches the belfry’s mail server unencrypted and is encrypted as soon as it arrives. Once here, the belfry can’t read it."
+    /** The same where the belfry runs an agent among the members, or that isn't known yet (MSG-110): no promise. */
+    const val MAIL_NOTE_READ = "E-mail to this group reaches the belfry’s mail server unencrypted and is encrypted as soon as it arrives."
 
     fun lead(n: Int, name: String): String = "Only the devices of these $n people can read $name. Someone who joins later can’t read what was said before."
     fun cantCheckText(name: String): String = "This device couldn’t confirm which devices can read $name. It keeps trying."

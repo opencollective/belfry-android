@@ -49,6 +49,7 @@ import sh.belfry.core.engine.WhoCanRead
 import sh.belfry.core.engine.WhoText
 import sh.belfry.core.mail.MailThreads
 import sh.belfry.core.model.World
+import sh.belfry.core.model.reads
 
 /*
  * Format 3, the screens of encrypted people conversations (SPEC 19.84; Encrypted canvas encrypted/conversation,
@@ -130,11 +131,13 @@ internal fun ColumnScope.WhoContent(who: WhoCanRead, world: World, mailName: Str
     var removing by remember { mutableStateOf<sh.belfry.core.engine.MyReader?>(null) }
     var removeError by remember { mutableStateOf<String?>(null) }
     val remove: (sh.belfry.core.engine.MyReader) -> (() -> Unit)? = { d -> if (onRemove == null || d.here) null else ({ removeError = null; removing = d }) }
+    val reads = if (who.mail) sh.belfry.core.model.Reads.TheyAlone else world.reads(who.others.map { it.account })
+    val run = (reads as? sh.belfry.core.model.Reads.Belfry)?.agents?.map { world.displayName(it) }
     val first = who.others.map { o -> (world.realName(o.account).ifEmpty { world.displayName(o.account) }).split(' ').first() }
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(BelfryIcons.Shield, contentDescription = null, tint = c.text, modifier = Modifier.size(28.dp))
         Spacer(Modifier.width(12.dp))
-        Text(WhoText.lead(who.mail, first), fontSize = 16.sp, lineHeight = 22.sp, color = c.text, modifier = Modifier.weight(1f).testTag("enc3-who-lead"))
+        Text(if (run != null) sh.belfry.core.model.Reads.belfryWords(run, group = false) else if (reads == sh.belfry.core.model.Reads.Unknown) sh.belfry.core.model.Reads.unknownWords(group = false) else WhoText.lead(who.mail, first), fontSize = 16.sp, lineHeight = 22.sp, color = c.text, modifier = Modifier.weight(1f).testTag("enc3-who-lead"))
     }
     if (who.mail || who.others.isNotEmpty()) {
         WhoHead(WhoText.OTHERS)
@@ -166,10 +169,10 @@ internal fun ColumnScope.WhoContent(who: WhoCanRead, world: World, mailName: Str
         Text(WhoText.MAIL, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text)
         Spacer(Modifier.height(6.dp))
         Text(WhoText.mailText(mailName), fontSize = 14.sp, lineHeight = 20.sp, color = c.text, modifier = Modifier.testTag("enc3-who-mail-text"))
-    } else {
+    } else if (reads != sh.belfry.core.model.Reads.Unknown) {
         Text(WhoText.HOW, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text)
         Spacer(Modifier.height(6.dp))
-        Text(WhoText.HOW_1, fontSize = 14.sp, lineHeight = 20.sp, color = c.text, modifier = Modifier.testTag("enc3-who-how"))
+        Text(if (run != null) WhoText.howAgents(run) else WhoText.HOW_1, fontSize = 14.sp, lineHeight = 20.sp, color = c.text, modifier = Modifier.testTag("enc3-who-how"))
         Spacer(Modifier.height(8.dp))
         Text(WhoText.HOW_2, fontSize = 14.sp, lineHeight = 20.sp, color = c.text)
     }

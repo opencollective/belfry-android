@@ -123,6 +123,9 @@ object WhoText {
         else -> "Only the devices of the people here can read this conversation."
     }
 
+    /** MSG-110, in place of [HOW_1] where the belfry runs an agent among the people. */
+    fun howAgents(names: List<String>): String = "Each message is encrypted on the device that sends it, for the devices above. Your belfry holds the key of ${sh.belfry.core.model.Reads.names(names)}, so it can read what is written here and passes it to the model that answers. No other member can read it."
+
     fun devices(n: Int): String = if (n == 1) "1 device" else "$n devices"
 
     /** "Sam Rivera (you)": my name in the section's head. */

@@ -141,6 +141,21 @@ class Enc3ScreensShotsTest : DemoShots() {
 
     // encrypted/email-who is gone: since MSG-103 an e-mail header carries only the through-the-belfry lock (OutsideShotsTest)
 
+    /** MSG-110: Pip is an agent the belfry runs, or this device never read which ones it runs (RUN null). */
+    private fun pip(run: sh.belfry.core.model.AgentsRun?): String {
+        val pip = "n:" + Demo.pip.pubkey
+        Enc3Fixture.install(session, mapOf(pip to long, trioPip to long))
+        session.community = session.community.copy(agentsRun = run)
+        kotlinx.coroutines.runBlocking { session.settle() }
+        return pip
+    }
+    private val trioPip get() = "n:" + listOf(Demo.maya.pubkey, Demo.pip.pubkey).sorted().joinToString(",")
+    private val runsPip get() = sh.belfry.core.model.AgentsRun(setOf(Demo.pip.pubkey), mapOf(Demo.pip.pubkey to sh.belfry.core.model.AgentModel("Claude Haiku", "OpenRouter")))
+
+    @Test fun agentTheBelfryRuns() { val c = pip(runsPip); demoScreenShot("enc3-agent-run-lock", act = { compose.onNodeWithTag("belfry-lock").performClick() }) { ConversationScreen(c) } }
+    @Test fun agentTheBelfryRunsInAGroup() { pip(runsPip); demoScreenShot("enc3-agent-run-lock-many", act = { compose.onNodeWithTag("belfry-lock").performClick() }) { ConversationScreen(trioPip) } }
+    @Test fun agentNotKnownYet() { val c = pip(null); demoShot("enc3-agent-run-unknown") { ConversationScreen(c) } }
+
     /** encrypted/edge-21st: the twenty-first device, its final words. */
     @Test fun edge21st() {
         everything()

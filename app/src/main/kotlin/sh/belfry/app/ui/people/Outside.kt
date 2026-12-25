@@ -131,7 +131,7 @@ internal fun LockPathSheet(sheet: LockPath.Sheet, onClose: () -> Unit, onWho: ((
             Column(Modifier.fillMaxWidth()) {
                 sheet.stops.forEachIndexed { i, st ->
                     PathStop(st)
-                    sheet.edges.getOrNull(i)?.let { PathEdge(it) }
+                    sheet.edges.getOrNull(i)?.let { if (it.isEmpty()) Spacer(Modifier.height(10.dp)) else PathEdge(it) }
                 }
             }
             Spacer(Modifier.height(18.dp))
@@ -162,6 +162,7 @@ private fun glyph(g: LockPath.Glyph) = when (g) {
     LockPath.Glyph.BELFRY -> BelfryIcons.Bell
     LockPath.Glyph.DEVICES -> BelfryIcons.Devices
     LockPath.Glyph.MAIL -> BelfryIcons.Mail
+    LockPath.Glyph.AGENT -> sh.belfry.app.ui.kit.MoreIcons.Bot
 }
 
 /** The stops' 36 dp circles line up; a stretch's dashed line and lock sit under their centre. */
@@ -246,6 +247,13 @@ private fun PathEdge(words: String) {
         Spacer(Modifier.width(12.dp))
         Text(words, fontSize = 14.sp, color = c.muted)
     }
+}
+
+/** MSG-110: a conversation or private group with an agent the belfry runs: the path through the belfry; ONWHO: its last row, for more than two. */
+@Composable
+internal fun AgentLockSheet(agents: List<String>, many: Boolean, onClose: () -> Unit, onWho: (() -> Unit)?) {
+    val world = LocalWorld.current
+    LockPathSheet(LockPath.agents(communityName(), agents.map { world.displayName(it) to world.ctx.agentsRun?.models?.get(it) }, many), onClose, onWho.takeIf { many })
 }
 
 /** The end-to-end lock (a member conversation, a private group, Notes): the path, then "See who can read it ›" (ONWHO). */

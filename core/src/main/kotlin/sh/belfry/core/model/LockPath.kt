@@ -7,11 +7,12 @@ package sh.belfry.core.model
  * so they compare at a glance. Every word is here.
  */
 object LockPath {
-    enum class Kind { OUTSIDE, E2E, MAIL_TEAM, MAIL_OWN }
-    enum class Glyph { PHONE, RELAYS, BELFRY, DEVICES, MAIL }
+    enum class Kind { OUTSIDE, E2E, MAIL_TEAM, MAIL_OWN, AGENT }
+    enum class Glyph { PHONE, RELAYS, BELFRY, DEVICES, MAIL, AGENT }
     /** Who can read it, at a stop: green "Can't read it", orange "Can read it" / "Reads it as it passes". */
     enum class Pill(val words: String, val reads: Boolean) {
-        CANT_READ("Can't read it", false), CAN_READ("Can read it", true), READS_PASSING("Reads it as it passes", true)
+        CANT_READ("Can't read it", false), CAN_READ("Can read it", true), READS_PASSING("Reads it as it passes", true),
+        READS_TO_ANSWER("Reads it to answer", true)
     }
 
     /** One stop. KEY: "Holds your Nostr key." before SUB (the belfry of an outside conversation). HOT: highlighted (it reads). */
@@ -32,6 +33,25 @@ object LockPath {
     fun belfryName(community: String): String {
         val n = community.trim().ifEmpty { return "Your belfry" }
         return if (n.split(Regex("\\s+")).last().equals("belfry", ignoreCase = true)) n else "$n Belfry"
+    }
+
+    /**
+     * MSG-110: agents the belfry runs are among the people (the web's `agent` path): the readers are the people, the belfry and
+     * each agent by its NAME, its model and provider under it, never readers of their own. MANY: a group, not me and it alone.
+     */
+    fun agents(community: String, agents: List<Pair<String, AgentModel?>>, many: Boolean): Sheet {
+        val names = Reads.names(agents.map { it.first })
+        val several = agents.size > 1
+        return Sheet(
+            Kind.AGENT, THROUGH,
+            listOf(
+                Stop(Glyph.DEVICES, if (many) "The devices of the people here" else "Your devices"),
+                Stop(Glyph.BELFRY, belfryName(community), "and passes ${if (many) "the" else "your"} messages to ${if (several) "them" else "it"}.", key = "Runs $names", pill = Pill.READS_PASSING),
+            ) + agents.map { (n, m) -> Stop(Glyph.AGENT, n, m?.words, pill = if (many) Pill.CAN_READ else Pill.READS_TO_ANSWER) },
+            listOf("Encrypted") + agents.indices.map { i -> if (i == 0) "Encrypted on the way (HTTPS)" else "" },
+            if (many) "Not end-to-end encrypted: $names ${if (several) "are" else "is"} here too." else "Not end-to-end encrypted: $names has to read it to answer.",
+            if (many) "Only the people here see this conversation." else "No other member sees this conversation.",
+        )
     }
 
     /** CHANNEL: the channel whose inbox keeps a team e-mail ("contact" → "#contact"). */
@@ -69,6 +89,7 @@ object LockPath {
                 listOf("Usually encrypted", "Encrypted"),
                 "Like any e-mail, it's not end-to-end encrypted.", "Comments for the team never leave the belfry.",
             )
+            Kind.AGENT -> agents(community, emptyList(), true) // (made by [agents], which knows them)
             Kind.MAIL_OWN -> Sheet(
                 kind, THROUGH,
                 listOf(
@@ -95,7 +116,7 @@ object LockPath {
             st.key?.let { append(it).append(' ') }
             st.sub?.let { append(it).append(". ") }
             st.pill?.let { append(it.words).append(". ") }
-            s.edges.getOrNull(i)?.let { append(it).append(". ") }
+            s.edges.getOrNull(i)?.takeIf { it.isNotEmpty() }?.let { append(it).append(". ") }
         }
         append(s.line)
         s.line2?.let { append(' ').append(it) }

@@ -85,6 +85,7 @@ import sh.belfry.core.model.SharedBlock
 import androidx.compose.runtime.collectAsState
 import sh.belfry.core.engine.ActionException
 import sh.belfry.core.model.World
+import sh.belfry.core.model.reads
 
 /** One conversation: direct messages between members, or an e-mail thread with someone outside. */
 @Composable
@@ -148,7 +149,11 @@ fun ConversationScreen(conv: String) {
     // the one switch for version-1 lock screens (Session.format3Here): never on a format-3 belfry, runtime up or not
     val f3here by session.format3Here.collectAsState()
     val format3 = enc3?.format3 == true || f3here
-    val enc3Lock = enc3?.locks(conv, mail, newMail) == true
+    // MSG-110: the double lock only when nobody but its people can read it; with an agent the belfry runs the single one,
+    // stored encrypted here or not; while it isn't known which agents the belfry runs, none
+    val reads = if (mail || newMail || outside) sh.belfry.core.model.Reads.TheyAlone else world.reads(peers)
+    val enc3Lock = enc3?.locks(conv, mail, newMail) == true && reads == sh.belfry.core.model.Reads.TheyAlone
+    val agentsHere = (reads as? sh.belfry.core.model.Reads.Belfry)?.agents
     val firstEnc = if (enc3 != null && !mail) enc3.firstKeyAt(conv) else null
     var whoOpen by remember(conv) { mutableStateOf(false) }
     // MSG-104 / messages/e2e-lock-sheet: the end-to-end lock opens the path first; its last row opens Who can read this
@@ -269,6 +274,8 @@ fun ConversationScreen(conv: String) {
             else if (writingLine == null && todoPeople != null && !agentConv && todoPeople.count { it != world.me } >= 2 && shownTodos.isNotEmpty()) ({ ConvTodoFaces(todoPeople, shownTodos) })
             else null,
             titleMark = if (outside || mail) ({ BelfryLockButton { lockOpen = true } })
+            else if (agentsHere != null) ({ BelfryLockButton { e2eOpen = true } })
+            else if (reads == sh.belfry.core.model.Reads.Unknown) null
             else if (enc3Lock) ({ Enc3Lock { if (whoOpen) whoOpen = false else e2eOpen = true } })
             else if (!format3 && (seal != null || (!newMail && (sealState.earlierLocked || sealState.waitingKeys)))) ({ SealLock { nav.go(Routes.encryption(conv)) } }) else null,
             actions = {
@@ -290,11 +297,7 @@ fun ConversationScreen(conv: String) {
                         "Its subject names the thread. It goes out from ${world.myAddress ?: "your address here"}; answers land in the thread."
                     } else if (toSelf) {
                         sh.belfry.core.model.Notes.EMPTY_TEXT
-                    } else if (peers.size > 1) {
-                        "Only the people here can read them."
-                    } else {
-                        "Only you two can read them."
-                    },
+                    } else sh.belfry.core.model.Reads.empty(reads, peers.size > 1),
                     icon = if (toSelf) BelfryIcons.Note else BelfryIcons.Mail,
                 )
             }
@@ -443,11 +446,12 @@ fun ConversationScreen(conv: String) {
         if (plusOpen) DmPlusSheet(conv, composer, onClose = { plusOpen = false }, onRecord = { recording = true }, onTodo = if (todosHere) ({ newTodoOpen = true }) else null)
         if (newTodoOpen && todoPeople != null) NewConvTodoSheet(conv, todoPeople, newTodoFor) { newTodoOpen = false; newTodoFor = null }
         if (recording) DmRecorderSheet(conv) { recording = false }
-        if (e2eOpen) E2ELockSheet(onClose = { e2eOpen = false }, onWho = { e2eOpen = false; whoOpen = true })
-        if (whoOpen && enc3Lock && !beside) WhoCanReadSheet(conv) { whoOpen = false }
+        if (e2eOpen && agentsHere != null) AgentLockSheet(agentsHere, many = peers.count { it != world.me } > 1, onClose = { e2eOpen = false }, onWho = { e2eOpen = false; whoOpen = true })
+        else if (e2eOpen) E2ELockSheet(onClose = { e2eOpen = false }, onWho = { e2eOpen = false; whoOpen = true })
+        if (whoOpen && (enc3Lock || agentsHere != null) && !beside) WhoCanReadSheet(conv) { whoOpen = false }
     }
     // encrypted/laptop-who: beside the conversation when the window has room for both
-    if (whoOpen && enc3Lock && beside) WhoCanReadPanel(conv) { whoOpen = false }
+    if (whoOpen && (enc3Lock || agentsHere != null) && beside) WhoCanReadPanel(conv) { whoOpen = false }
     }
 }
 
