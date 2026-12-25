@@ -7,7 +7,7 @@ package sh.belfry.core.model
  * so they compare at a glance. Every word is here.
  */
 object LockPath {
-    enum class Kind { OUTSIDE, E2E, MAIL_TEAM, MAIL_OWN, AGENT }
+    enum class Kind { OUTSIDE, E2E, MAIL_TEAM, MAIL_CHANNEL, MAIL_OWN, AGENT }
     enum class Glyph { PHONE, RELAYS, BELFRY, DEVICES, MAIL, AGENT }
     /** Who can read it, at a stop: green "Can't read it", orange "Can read it" / "Reads it as it passes". */
     enum class Pill(val words: String, val reads: Boolean) {
@@ -89,6 +89,10 @@ object LockPath {
                 listOf("Usually encrypted", "Encrypted"),
                 "Like any e-mail, it's not end-to-end encrypted.", "Comments for the team never leave the belfry.",
             )
+            // PRIV-55: a channel's inbox is read by every member of the belfry; only a private group's by its team alone
+            Kind.MAIL_CHANNEL -> of(Kind.MAIL_TEAM, community, channel).let { s ->
+                s.copy(kind = kind, stops = s.stops.dropLast(1) + Stop(Glyph.DEVICES, "Every member's devices"), line2 = "Comments never leave the belfry; every member can read them.")
+            }
             Kind.AGENT -> agents(community, emptyList(), true) // (made by [agents], which knows them)
             Kind.MAIL_OWN -> Sheet(
                 kind, THROUGH,

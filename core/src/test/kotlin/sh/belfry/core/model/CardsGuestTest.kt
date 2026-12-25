@@ -157,7 +157,7 @@ class CardsGuestTest {
         assertEquals("Already a member", Followers.alreadyHere(pod, guestHere = false))
         assertEquals("Already in", Followers.alreadyHere(group(ChannelType.POD, "Finance", closed = true), guestHere = false))
 
-        assertEquals("Only followers of #Hello see this.", Followers.onlySee(channel, "#Hello"))
-        assertEquals("Only members of Finance see this.", Followers.onlySee(pod, "Finance"))
+        assertEquals("Every member of Riverside can read this.", Followers.onlySee(channel, "Riverside"))
+        assertEquals("Every member of Riverside can read this.", Followers.onlySee(pod, "Riverside"), "closed is not private")
     }
 }

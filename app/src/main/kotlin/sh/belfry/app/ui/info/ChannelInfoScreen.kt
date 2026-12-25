@@ -56,6 +56,7 @@ import sh.belfry.core.model.ChannelPosts
 import sh.belfry.core.model.PostKind
 import sh.belfry.app.ui.cards.GroupJoinChoices
 import sh.belfry.core.model.World
+import sh.belfry.core.model.whoReads
 
 /** The tabs of a channel's page, in the web's order (c6579a0). */
 object InfoTab {
@@ -238,6 +239,7 @@ fun AboutBody(g: Group, compact: Boolean = false, onMembers: () -> Unit = {}, on
                 Text(when { g.isPrivate -> "private: only invited people"; g.closed -> "closed: apply, admins admit"; else -> "open: any member joins" }, fontSize = 15.sp, color = c.text, modifier = Modifier.padding(vertical = 4.dp))
             }
         }
+        if (!compact && !appGroup) Text(world.whoReads(g), fontSize = 13.sp, lineHeight = 18.sp, color = c.muted, modifier = gap.testTag("info-who-reads"))
         if (!compact && g.closed && !g.isPrivate) Text("Question: " + (g.prompt?.ifBlank { null } ?: "—"), fontSize = 13.sp, lineHeight = 18.sp, color = c.muted, modifier = gap)
         Row(gap) {
             when {
@@ -423,7 +425,7 @@ fun ChannelSettingsForm(g: Group, onClose: () -> Unit, askPublicAtOnce: Boolean 
         Spacer(Modifier.height(6.dp))
         ActionGroup(Modifier.testTag("settings-page")) {
             val rows = buildList {
-                add(Triple(ChannelAccess.MEMBERS, BelfryIcons.Lock, "Members only" to "Everyone with a pass in this belfry"))
+                add(Triple(ChannelAccess.MEMBERS, BelfryIcons.Users, "Members only" to "Everyone with a pass in this belfry"))
                 if (!isPriv) add(Triple(ChannelAccess.PUBLIC, BelfryIcons.Globe, "Public" to "Anyone on the web can read it. Only members write."))
             }
             rows.forEachIndexed { i, (a, icon, words) ->
@@ -449,9 +451,9 @@ fun ChannelSettingsForm(g: Group, onClose: () -> Unit, askPublicAtOnce: Boolean 
         Spacer(Modifier.height(6.dp))
         ActionGroup(Modifier.testTag("settings-access")) {
             val rows = buildList {
-                add(Triple(ChannelAccess.MEMBERS, BelfryIcons.Lock, "Members only" to "Everyone with a pass in this belfry"))
+                add(Triple(ChannelAccess.MEMBERS, BelfryIcons.Users, "Members only" to "Everyone with a pass in this belfry"))
                 add(Triple(ChannelAccess.PUBLIC, BelfryIcons.Globe, "Public" to "Anyone on the web can read it. Only members write."))
-                if (mayClose(g)) add(Triple(ChannelAccess.CLOSED, Icons.Outlined.PersonAdd, "Closed" to sh.belfry.core.model.Followers.closedLine(g)))
+                if (mayClose(g)) add(Triple(ChannelAccess.CLOSED, Icons.Outlined.PersonAdd, "Closed" to "Every member of ${session.community.name} can read it. " + sh.belfry.core.model.Followers.closedLine(g)))
             }
             rows.forEachIndexed { i, (a, icon, words) ->
                 if (i > 0) Hairline()

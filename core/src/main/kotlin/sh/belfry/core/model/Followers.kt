@@ -41,6 +41,7 @@ object Followers {
         else -> "Already a member"
     }
 
-    /** An internal comment in an e-mail thread: who sees it (web MailPost.tsx). */
-    fun onlySee(g: Group?, where: String): String = "Only ${if (followsIt(g)) "followers" else "members"} of $where see this."
+    /** A comment under an e-mail that isn't e-mailed: who sees it (PRIV-55: only a private group keeps it to its people). */
+    fun onlySee(g: Group?, community: String): String =
+        if (g?.isPrivate == true) "The people in this group can read this." else "Every member of ${community.ifEmpty { "this belfry" }} can read this."
 }

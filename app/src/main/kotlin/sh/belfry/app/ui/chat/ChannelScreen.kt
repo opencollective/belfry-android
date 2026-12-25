@@ -764,7 +764,7 @@ fun NewTodoContent(groupId: String?, onDone: () -> Unit, initial: String = "", f
     )
     Spacer(Modifier.height(10.dp))
     Text(
-        if (groupId == null) sh.belfry.core.model.PersonalTodos.HINT else "Everyone in the channel sees it under the channel's name. Anyone can take it or tick it off.",
+        if (groupId == null) sh.belfry.core.model.PersonalTodos.HINT else (if (LocalWorld.current.group(groupId)?.isPrivate == true) "Everyone in the group sees it." else "Every member of ${LocalWorld.current.ctx.communityName.ifEmpty { "this belfry" }} can see it.") + " Anyone can take it or tick it off.",
         fontSize = 13.sp, color = Belfry.colors.muted, modifier = Modifier.testTag("todo-hint"),
     )
 }

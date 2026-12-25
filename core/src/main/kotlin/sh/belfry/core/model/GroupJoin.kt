@@ -22,6 +22,9 @@ enum class GroupJoin(val key: String, val label: String, val sub: String) {
     val closed: Boolean get() = this != OPEN
     val isPrivate: Boolean get() = this == PRIVATE
 
+    /** PRIV-55, under the choice in New group: only Private limits reading; Closed says who joins and writes. */
+    fun reads(community: String): String = if (isPrivate) "Only the people in it can read it." else "Every member of ${community.ifEmpty { "this belfry" }} can read it."
+
     /** The access a new group is made with: a new Closed group starts with no question (its Settings add one). */
     fun access(): PodAccess = PodAccess(closed = closed, isPrivate = isPrivate)
 
@@ -61,3 +64,10 @@ fun World.pickableMembers(query: String): List<String> {
 
 /** Add PUBKEYS to group ID: one 9000 each, `["p", <pubkey>, "member"]`, by an admin of the group (its creator). */
 fun Actions.addMembers(id: String, pubkeys: List<String>): List<Draft> = pubkeys.distinct().map { admit(id, it) }
+
+/**
+ * PRIV-55: who can read G, in one sentence, wherever that is said. The groups relay hides a place from the belfry's members only
+ * when it is `private`; `closed` limits who joins and who writes.
+ */
+fun World.whoReads(g: Group): String =
+    if (g.isPrivate) "The people in this group can read it." else "Every member of ${ctx.communityName.ifEmpty { "this belfry" }} can read it."

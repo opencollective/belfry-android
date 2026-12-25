@@ -241,10 +241,14 @@ internal fun kindOfId(id: String): RefKind = when {
     else -> RefKind.CHANNEL
 }
 
-/** Can I open group G? Not a closed one I'm not in, not a members-only one as a guest. */
+/**
+ * Can I open group G? Not a private one I'm not in, not a members-only one as a guest. A closed group or channel opens for every
+ * member of the belfry, read only (PRIV-55, the lead 2026-12-25); an event's chat, a proposal's and an application's group stay
+ * shut for who isn't in them.
+ */
 fun World.canOpenRef(g: Group): Boolean {
     if (me in g.members) return true
-    if (g.closed) return false
+    if (g.closed && (amGuest || g.isPrivate || !(g.isPod || g.type == ChannelType.CHANNEL) || AppGroups.isAppGroup(g.id))) return false
     if (amGuest && channelAccess(g) != ChannelAccess.PUBLIC) return false
     return true
 }

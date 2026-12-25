@@ -146,6 +146,7 @@ fun CreatePodScreen(parent: String) {
                 Muted("Who can join")
                 Spacer(Modifier.height(6.dp))
                 GroupJoinChoices(join, { join = it })
+                Muted(join.reads(world.ctx.communityName), Modifier.padding(top = 6.dp).testTag("group-reads"))
             }
             BusyButton(
                 "Next",

@@ -266,8 +266,8 @@ internal fun OutsideLockSheet(onClose: () -> Unit) = LockPathSheet(LockPath.of(L
 
 /** The lock of an e-mail thread: a member's own (Messages), or TEAM, a channel's shared inbox CHANNEL. */
 @Composable
-internal fun MailLockSheet(team: Boolean = false, channel: String? = null, onClose: () -> Unit) =
-    LockPathSheet(LockPath.of(if (team) LockPath.Kind.MAIL_TEAM else LockPath.Kind.MAIL_OWN, communityName(), channel), onClose)
+internal fun MailLockSheet(team: Boolean = false, channel: String? = null, private: Boolean = false, onClose: () -> Unit) =
+    LockPathSheet(LockPath.of(if (team && private) LockPath.Kind.MAIL_TEAM else if (team) LockPath.Kind.MAIL_CHANNEL else LockPath.Kind.MAIL_OWN, communityName(), channel), onClose)
 
 /** messages/outside-requests-row: at the top of Messages while requests wait. */
 @Composable

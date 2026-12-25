@@ -4095,3 +4095,13 @@ The belfry holds the device key of the agents it runs, so what is encrypted for 
 - The path names the readers: the people's devices, the belfry ("Runs Lou and passes your messages to it."), each agent by its name with "Claude Haiku through OpenRouter" under it; model and provider are never readers of their own. The empty conversation and Who can read this say the same.
 
 Tests `AgentsRunTest`, `AgentLockTest`; pictures `Enc3ScreensShotsTest` (agent*).
+
+### 19.102 Closed is not private (PRIV-55; the lead, 2026-12-25; server requirements/privacy.md; iOS SPEC 19.98)
+
+The groups relay hides a place from the belfry's members only when it is `private`; `closed` limits who joins and who writes. So one sentence, wherever the app says who reads (`World.whoReads`): "The people in this group can read it." for a private group, "Every member of <community> can read it." for everything else.
+
+- New group: that line under the choice (`GroupJoin.reads`). About and Settings → Closed say it. No lock for "Members only": the people icon.
+- A new to-do in a channel or group: "Every member of <community> can see it." / "Everyone in the group sees it." An e-mail in a channel: "Every member's devices", "Comments never leave the belfry; every member can read them."; only a private group's team is alone with it.
+- A link into a closed group or channel opens for every member of the belfry, read only ("Ask to join" where the field would be). Still shut: a private group, anything closed for a guest, an event's chat, a proposal's, an application's. A member reads "You’re not in it" there, without a lock.
+
+Tests `WhoReadsTest`.

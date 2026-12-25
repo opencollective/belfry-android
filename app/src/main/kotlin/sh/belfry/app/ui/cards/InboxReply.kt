@@ -557,7 +557,7 @@ internal fun MailComposeSheet(groupId: String, t: InboxThread, draft: Message?, 
                         composer.clear(); session.saveDraft(sh.belfry.core.model.ComposerDraft.mail(last.m.id), "")
                         onDismiss()
                     },
-                    icon = BelfryIcons.Edit, sub = "An internal draft: only the team sees it", enabled = text.isNotBlank(),
+                    icon = BelfryIcons.Edit, sub = "An internal draft: it isn’t e-mailed", enabled = text.isNotBlank(),
                     modifier = Modifier.testTag("compose-save"),
                 )
                 if (mine) BusyRow("Delete draft", onClick = { session.deleteMessage(groupId, draft!!.id); onDismiss() }, icon = BelfryIcons.Trash, danger = true, modifier = Modifier.testTag("compose-delete"))

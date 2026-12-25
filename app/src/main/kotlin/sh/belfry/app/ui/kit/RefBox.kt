@@ -97,7 +97,7 @@ fun RefBox(target: RefTarget, modifier: Modifier = Modifier) {
                     Avatar(f.pubkey, f.name, picture = f.picture, size = 40.dp)
                 }
                 else -> Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(c.bg), contentAlignment = Alignment.Center) {
-                    Icon(iconOf(seen), contentDescription = null, tint = c.muted, modifier = Modifier.size(20.dp))
+                    Icon(iconOf(seen, world.amGuest), contentDescription = null, tint = c.muted, modifier = Modifier.size(20.dp))
                 }
             }
             Spacer(Modifier.width(12.dp))
@@ -150,7 +150,7 @@ fun RefBox(target: RefTarget, modifier: Modifier = Modifier) {
                     }
                     is RefSeen.Locked -> {
                         Text(lockedWords(seen.kind).replaceFirstChar { it.uppercase() }, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.muted)
-                        Line("Only members of ${world.ctx.communityName.ifEmpty { "this belfry" }} can open it")
+                        Line(if (world.amGuest) "Only members of ${world.ctx.communityName.ifEmpty { "this belfry" }} can open it" else "You’re not in it")
                     }
                     is RefSeen.Deleted -> Text(deletedWords(seen.kind).replaceFirstChar { it.uppercase() }, fontSize = 15.sp, color = c.muted)
                     is RefSeen.Loading -> if (waited) {
@@ -167,8 +167,8 @@ fun RefBox(target: RefTarget, modifier: Modifier = Modifier) {
 private val REF_WS = Regex("\\s+")
 private val DROP_DAY_FMT = java.time.format.DateTimeFormatter.ofPattern("MMM d", java.util.Locale.ENGLISH)
 
-private fun iconOf(seen: RefSeen): ImageVector = when (seen) {
-    is RefSeen.Locked -> BelfryIcons.Lock
+private fun iconOf(seen: RefSeen, guest: Boolean): ImageVector = when {
+    seen is RefSeen.Locked && guest -> BelfryIcons.Lock // (a member who isn't in a place reads that in words: closed is not private)
     else -> when (seen.kind) {
         RefKind.CHANNEL -> BelfryIcons.Hash
         RefKind.GROUP -> BelfryIcons.Pod
