@@ -40,7 +40,7 @@ object TodayFixture {
 
 /**
  * A whole app (AppState + Onboarding) with two demo accounts, the first one open, and a third
- * account in another belfry (hillside.example) that is never opened. Every HTTP call is refused
+ * account in another belfry (hillside.example), all opened once the app comes to the front (`state.wake()`). Every HTTP call is refused
  * and its host written down in [asked], so a test can say nothing was asked of that belfry.
  */
 class TwoAccountsApp(scope: CoroutineScope) {
@@ -71,7 +71,7 @@ class TwoAccountsApp(scope: CoroutineScope) {
         until("the list shows three") { state.accounts.value.list.accounts.size == 3 }
     }
 
-    fun stop() { state.session.value?.stop() }
+    fun stop() { state.sessions.value.forEach { it.stop() } }
 
     fun until(what: String, test: () -> Boolean) {
         repeat(400) { if (test()) return; Thread.sleep(25) }

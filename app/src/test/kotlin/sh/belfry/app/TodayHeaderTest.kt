@@ -136,6 +136,7 @@ class TodayHeaderTest : DemoShots() {
     /** All accounts are open together (2026-12-25): another one coming to the front (a link, a sign-in) never moves what is on screen. */
     @Test fun anotherAccountInFrontLeavesTheScreenAlone() {
         val a = wholeApp()
+        a.state.wake() // the fixture added accounts behind the app's back; coming to the front opens what is not open yet
         a.until("both demo accounts are open") { a.state.sessionOf(a.second.accountId) != null && a.state.sessions.value.count { it.localOnly } == 2 }
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("place-header", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("place-calendar", useUnmergedTree = true).performClick()
