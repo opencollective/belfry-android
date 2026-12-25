@@ -54,6 +54,7 @@ import sh.belfry.app.ui.shell.mentionsOfMe
 import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.model.charterToAgree
 import sh.belfry.core.model.comingUp
+import sh.belfry.core.model.isLocked
 import sh.belfry.core.model.myPods
 import sh.belfry.core.model.myTodos
 import sh.belfry.core.model.townChannels

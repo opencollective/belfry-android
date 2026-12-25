@@ -73,6 +73,7 @@ import sh.belfry.core.model.Group
 import sh.belfry.core.model.MembersFold
 import sh.belfry.core.model.allPods
 import sh.belfry.core.model.calendarList
+import sh.belfry.core.model.isAgent
 import sh.belfry.core.model.memberKeys
 import sh.belfry.core.model.onDay
 import sh.belfry.core.net.DirMember
