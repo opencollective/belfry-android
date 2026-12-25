@@ -141,8 +141,10 @@ public class Check extends Instrumentation {
 
     /** The new version itself, running: it opened the account, holds the key, and writes its record through the real Keystore. */
     private void live(Context c) throws Exception {
-        Object state = call(c.getApplicationContext(), "getState");
-        runOnMainSync(() -> { try { call(state, "boot"); } catch (Exception e) { throw new RuntimeException(e); } });
+        final Object[] made = new Object[2]; // the app's state is made on the main thread, as its screen does
+        runOnMainSync(() -> { try { made[0] = call(c.getApplicationContext(), "getState"); call(made[0], "boot"); } catch (Exception e) { made[1] = e; } });
+        if (made[1] != null) throw (Exception) made[1];
+        Object state = made[0];
         Object session = null;
         for (int i = 0; i < 120 && session == null; i++) { session = call(call(state, "getSession"), "getValue"); if (session == null) Thread.sleep(250); }
         must(session != null, "the account opened by itself");
