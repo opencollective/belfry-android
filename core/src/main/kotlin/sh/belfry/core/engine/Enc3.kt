@@ -47,6 +47,10 @@ interface Enc3Ports {
     /** Background work (cancelled at sign-out). */
     fun later(block: suspend () -> Unit)
     fun nowMs(): Long
+    /** Milliseconds that never jump (not the time of day): how long ago something was asked. */
+    fun runningMs(): Long = nowMs()
+    /** [block] in MS from now; the periodic look ([Enc3.tick]) does the same work, so a fake may leave it out. */
+    fun after(ms: Long, block: suspend () -> Unit) {}
 }
 
 /** Is this device on its account's current list (docs/encrypted.md §3, §17.4)? */
@@ -113,9 +117,21 @@ class Enc3(
     private var chainsVersion = -1
     private val partners = java.util.Collections.synchronizedSet(sortedSetOf<String>())
     private val wanted = java.util.Collections.synchronizedSet(sortedSetOf<String>())
-    private val wantAsked = ConcurrentHashMap<String, Long>()
     /** The review's P2.5: what is known of a list counts only after one complete read of it on this connection. */
     private val readOn = ConcurrentHashMap<String, Int>()
+
+    // §28: what waits for somebody's lists. [turn] numbers what happens in order: no clock decides which of two came first.
+    private val turn = java.util.concurrent.atomic.AtomicLong()
+    /** ACCOUNT → the turn its newest whole read BEGAN. */
+    private val readBegan = ConcurrentHashMap<String, Long>()
+    private val waits = Any()
+    /** An event → the turn it was first held for somebody's lists; gone once it is decided. */
+    private val heldFrom = HashMap<String, Long>()
+    private val waitsFor = HashMap<String, Set<String>>()
+    private val waitedBy = HashMap<String, MutableSet<String>>()
+    private val asks = ListAsks()
+    private var readingLists = false
+    private var askTimer = false
     @Volatile private var chatSessions: Int? = null
 
     /** Lists among EVENTS (the store at start, the relay's events live): true when one was new. */
@@ -179,16 +195,77 @@ class Enc3(
         return changed
     }
 
-    /** People whose lists something here waits on (a key or a seal): on the live subscription, and read now (at most every 30 s each). */
+    /**
+     * ACCOUNT's lists were read whole (signed in, to the end) in a read that BEGAN after event ID was first held here (§28):
+     * only that can refuse it. A read from before proves nothing (the device may have been listed since), and no date the
+     * sender wrote decides. Asked for the first time, ID counts as held from now. Ask this BEFORE looking at the lists: a
+     * list that comes in between is then never missed.
+     */
+    fun readSince(id: String, account: String): Boolean {
+        val from = synchronized(waits) { heldFrom.getOrPut(id) { turn.incrementAndGet() } }
+        return (readBegan[account] ?: 0L) > from
+    }
+
+    /** ID waits for the lists of ACCOUNTS and of nobody else: they are followed live while it does, and asked for now unless read since. */
+    fun waitFor(id: String, accounts: Collection<String>) {
+        val who = accounts.filter { Enc.isKey(it) && devices(it) != Devices.Service }.toSet()
+        waits(id, who)
+        want(who.filter { !readSince(id, it) })
+    }
+
+    private fun waits(id: String, who: Set<String>) = synchronized(waits) {
+        for (a in waitsFor[id].orEmpty() - who) {
+            val by = waitedBy[a] ?: continue
+            by.remove(id)
+            if (by.isEmpty()) { waitedBy.remove(a); wanted.remove(a); asks.drop(a) } // a stranger's junk never keeps the places of real people
+        }
+        for (a in who) waitedBy.getOrPut(a) { HashSet() }.add(id)
+        if (who.isEmpty()) waitsFor.remove(id) else waitsFor[id] = who
+    }
+
+    /** ID is taken, refused or let go: nothing waits for it. */
+    fun decided(id: String) = synchronized(waits) {
+        if (heldFrom.remove(id) != null) waits(id, emptySet())
+    }
+
+    /** Whose lists are followed only because something waits for them (tests). */
+    internal val followed: Set<String> get() = synchronized(wanted) { wanted.toSet() }
+
+    /** People whose lists something here waits on: on the live subscription, and read as [ListAsks] says. */
     fun want(accounts: Collection<String>) {
-        val keys = accounts.filter { Enc.isKey(it) }
-        val fresh = keys.filter { synchronized(partners) { it !in partners } && wanted.add(it) }
+        val keys = accounts.filter { Enc.isKey(it) }.distinct().take(ListAsks.AT_ONCE)
+        if (keys.isEmpty()) return
+        val room = MAX_FOLLOWED - wanted.size
+        val fresh = keys.filter { synchronized(partners) { it !in partners } && it !in wanted }.take(maxOf(0, room)).filter { wanted.add(it) }
         if (fresh.isNotEmpty()) ports.resubscribe()
-        val now = ports.nowMs()
-        val ask = keys.filter { k -> wantAsked[k]?.let { now - it <= 30_000 } != true }
-        if (ask.isEmpty() || ports.belfryKey() == null) return
-        ask.forEach { wantAsked[it] = now }
-        ports.later { readLists(ask, 5_000) }
+        val now = ports.runningMs()
+        val newest = keys.associateWith { chainOnly(it)?.current?.id }
+        synchronized(waits) { for (k in keys) asks.want(k, newest[k], now) }
+        readWanted()
+    }
+
+    /** The one place that reads lists for what waits: one read at a time. Off line nothing is asked; [tick] does it after. */
+    private fun readWanted() {
+        if (ports.belfryKey() == null || ports.connection() == null) return
+        val now = ports.runningMs()
+        var timer: Long? = null
+        val batch = synchronized(waits) {
+            if (readingLists) return
+            val next = asks.next(now)
+            if (next.isNotEmpty()) readingLists = true
+            else asks.nextAt()?.let { if (!askTimer) { askTimer = true; timer = maxOf(100L, it - now) } }
+            next
+        }
+        timer?.let { ms -> ports.after(ms) { synchronized(waits) { askTimer = false }; readWanted() } }
+        if (batch.isEmpty()) return
+        ports.later {
+            var ok = false
+            try { ok = readLists(batch, 5_000) } finally {
+                synchronized(waits) { readingLists = false; if (!ok) asks.failed(batch, ports.runningMs()) }
+            }
+            if (ok) { takeEnvelopes(); onKeys?.invoke() } // what waited is judged again, also when no list was new
+            readWanted()
+        }
     }
 
     /** ACCOUNTS' lists read whole now; true when the read completed (they count as known on this connection). */
@@ -197,10 +274,11 @@ class Enc3(
         val list = accounts.filter { Enc.isKey(it) }.distinct()
         if (list.isEmpty()) return true
         val conn = ports.connection() ?: return false
+        val began = turn.incrementAndGet() // what is listed or comes later may not be in it
         val got = ports.query(Filters.of(kinds = listOf(Enc.LIST), authors = listOf(b), tags = mapOf("p" to list)), pageMs) ?: return false
         if (got.events.isNotEmpty()) { ports.addEvents(got.events); offer(got.events) }
         if (!got.complete) return false
-        list.forEach { readOn[it] = conn }
+        list.forEach { readOn[it] = conn; readBegan.merge(it, began) { x, y -> maxOf(x, y) } }
         check()
         return true
     }
@@ -254,6 +332,7 @@ class Enc3(
         val c = chainOnly(me)
         if (c != null && device.pubkey !in c.current.devices && c.current.devices.size >= Enc.MAX_LIST) chatSessions = ports.chatSessions() ?: chatSessions
         check()
+        readWanted()
     }
 
     /** "Try again": my list read again now (and my sessions), then the state. */
@@ -626,6 +705,8 @@ class Enc3(
     /** Envelopes (8571) for my account, by id (at most [MAX_ENVELOPES]), and those judged for good. */
     private val envs = LinkedHashMap<String, Event>()
     private val envSeen = HashSet<String>()
+    /** Envelopes whose lists were read whole and still name nobody's list here: judged again only when a list comes. */
+    private val parked: MutableSet<String> = ConcurrentHashMap.newKeySet()
     /** alias → a complete `#d` read found envelopes and none has an entry for this device ("can't be read"). */
     private val noEntry = ConcurrentHashMap<String, Boolean>()
     private val dAsked = ConcurrentHashMap<String, Long>()
@@ -643,7 +724,7 @@ class Enc3(
                 if (envs.putIfAbsent(e.id, e) == null) fresh = true
             }
             val over = envs.size - MAX_ENVELOPES
-            if (over > 0) envs.keys.take(over).forEach { envs.remove(it) } // the oldest offered go (read again by #d when needed)
+            if (over > 0) envs.keys.take(over).forEach { envs.remove(it); parked.remove(it); decided(it) } // the oldest offered go (read again by #d when needed)
         }
         return fresh
     }
@@ -660,7 +741,7 @@ class Enc3(
         if (todo.isEmpty()) return false
         val sk = secret
         var added = false
-        fun done(e: Event) = synchronized(envs) { envSeen.add(e.id); envs.remove(e.id) }
+        fun done(e: Event) { synchronized(envs) { envSeen.add(e.id); envs.remove(e.id) }; parked.remove(e.id); decided(e.id) }
         for (e in todo) {
             val o = try { EncKeys.openPeopleEnvelope(sk, e) } catch (x: Exception) { done(e); continue }
             checkEntries(e)
@@ -669,8 +750,18 @@ class Enc3(
             val K = Enc.one(r, "K")
             if (K == null || Enc.one(e, "d") != EncKeys.alias(K, me)) { done(e); continue }
             val people = Enc.values(r, "p")
+            // whose lists it names: one of them may be behind (a new device made this key)
+            val named = people.distinct().filter { p -> devices(p) != Devices.Service && r.tags.any { it.size >= 3 && it[0] == "list" && it[1] == p } }
+            val read = e.id !in parked && named.map { readSince(e.id, it) }.all { it }
             when (EncKeys.acceptKeyRumor(r, me, ::devices, nowS())) {
-                sh.belfry.core.enc.Verdict.WAIT -> { want(people); continue } // judged again when the lists come
+                // §28: refused once all of them were read whole since it came and it still can't be judged (junk naming accounts
+                // without a list); never while the lists of one have a gap
+                sh.belfry.core.enc.Verdict.WAIT -> {
+                    if (e.id in parked) continue
+                    // refused, but kept aside: taken if one of their lists ever comes; nobody is followed or asked for it any more
+                    if (read && named.none { chainOnly(it)?.gaps == true }) { parked.add(e.id); decided(e.id) } else waitFor(e.id, named)
+                    continue
+                }
                 sh.belfry.core.enc.Verdict.NO -> { done(e); continue }
                 sh.belfry.core.enc.Verdict.OK -> {}
             }
@@ -714,8 +805,9 @@ class Enc3(
     /**
      * An 8572 for me (§6): its key by its `d` (my alias of K), taken from the envelopes here or asked by `#d` (once a
      * minute, whatever came live: a forged empty answer never stops it); opened; the seal's signer judged at the outer
-     * date (§18.2, §21); the rumor's people equal the key's. A wait is never a drop: a signer on no list of the author
-     * is dropped only after a complete read of the author's whole chain on this connection still lists it nowhere.
+     * date (§18.2, §21); the rumor's people equal the key's. A device the author's lists held here don't have, or not at
+     * that date, is refused only after a whole read of them that BEGAN after the message came, and never while they have a
+     * gap (§28, [readSince]); what no list can change is refused at once.
      */
     suspend fun open(e: Event): Opened3 {
         if (e.kind != Enc.MSG || Enc.one(e, "p") != me || e.tags.any { it.isNotEmpty() && it[0] == "h" }) return Opened3.Drop
@@ -726,18 +818,34 @@ class Enc3(
             askEnvelopes(d)
             return Opened3.Wait(noEntry[d] == true, null)
         }
-        val o = try { sh.belfry.core.enc.EncMessages.openPeopleMessage(key.secret, e) } catch (x: Exception) { return Opened3.Drop }
+        val o = try { sh.belfry.core.enc.EncMessages.openPeopleMessage(key.secret, e) } catch (x: Exception) { decided(e.id); return Opened3.Drop }
         val author = o.rumor.pubkey
         val people = EncKeys.peopleId(key.people.ifEmpty { listOf(me) })
-        return when (sh.belfry.core.enc.EncMessages.acceptPeopleMessage(e, o.seal, o.rumor, people, devices(author))) {
+        return when (byLists(e.id, author) { sh.belfry.core.enc.EncMessages.acceptPeopleMessage(e, o.seal, o.rumor, people, it) }) {
             sh.belfry.core.enc.Verdict.OK -> { noteEncrypted(key.conv, key.at); Opened3.Ok(o.rumor, key.conv, key, o.seal.pubkey) }
             sh.belfry.core.enc.Verdict.NO -> Opened3.Drop
-            sh.belfry.core.enc.Verdict.WAIT -> {
-                val c = chainOnly(author)
-                if (c != null && !c.gaps && readHere(author) && c.lists.none { o.seal.pubkey in it.devices }) Opened3.Drop
-                else { want(listOf(author)); Opened3.Wait(false, key.conv) }
-            }
+            sh.belfry.core.enc.Verdict.WAIT -> Opened3.Wait(false, key.conv)
         }
+    }
+
+    /**
+     * Event ID of ACCOUNT judged by its devices (§28): RULE's answer, except that a NO a newer list could turn around waits
+     * (ACCOUNT's lists asked for) until they were read whole since ID came; a WAIT that such a read of lists without a gap
+     * did not settle is a NO. OK and NO end the waiting.
+     */
+    internal fun byLists(id: String, account: String, rule: (Devices) -> sh.belfry.core.enc.Verdict): sh.belfry.core.enc.Verdict {
+        val read = readSince(id, account) // before the lists are looked at
+        val d = devices(account)
+        val v = rule(d)
+        val open = when (v) {
+            sh.belfry.core.enc.Verdict.OK -> false
+            sh.belfry.core.enc.Verdict.WAIT -> true
+            sh.belfry.core.enc.Verdict.NO -> d is Devices.Listed && rule(Devices.Unknown) == sh.belfry.core.enc.Verdict.WAIT // everything but the lists is right
+        }
+        if (!open) { decided(id); return v }
+        if (read && d is Devices.Listed && !d.chain.gaps) { decided(id); return sh.belfry.core.enc.Verdict.NO }
+        waitFor(id, listOf(account))
+        return sh.belfry.core.enc.Verdict.WAIT
     }
 
     /** ALIAS's envelopes asked by `#p` + `#d` (at most once a minute): each one tried (a junk one never blocks), capped. */
@@ -869,6 +977,8 @@ class Enc3(
         const val NO_KEY_FOR_RECEIPT = "a receipt never makes a key"
         /** A new key could not be kept on this phone: nothing goes under it. */
         const val NOT_KEPT = "the new key could not be saved on this phone"
+        /** Accounts followed on the live subscription only because something waits for their lists. */
+        const val MAX_FOLLOWED = 300
         const val MAX_ENVELOPES = 2_000
         /** Envelopes tried under one alias at most (§17.12: junk never blocks, and never without end). */
         const val MAX_PER_ALIAS = 50

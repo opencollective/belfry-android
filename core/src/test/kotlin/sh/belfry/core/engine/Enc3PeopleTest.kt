@@ -523,8 +523,12 @@ class Enc3PeopleTest {
         // the agent got the key as a reader; a seal of its own as Bob is refused
         val r = GiftWrap.rumor(14, bob.pubkey, listOf(listOf("p", alice.pubkey)), "the agent as Bob", nowMs / 1000)
         val forged = EncMessages.peopleMessage(Hex.decode(agent.secretHex), r, K.pub, listOf(alice.pubkey), bob.pubkey).single()
+        assertIs<Enc3.Opened3.Wait>(a.e3.open(forged), "her newest list might name it a device (§28): read once more first")
+        assertTrue(a.e3.readLists(listOf(bob.pubkey), 1000))
         assertEquals(Enc3.Opened3.Drop, a.e3.open(forged))
         a.receive(listOf(forged))
+        assertTrue(a.e3.readLists(listOf(bob.pubkey), 1000))
+        a.dm.process()
         assertEquals(listOf("hi Alice"), a.snapshot().thread(conv(bob)).map { it.text })
     }
 

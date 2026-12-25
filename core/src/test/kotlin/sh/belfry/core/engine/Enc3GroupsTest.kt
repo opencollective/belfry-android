@@ -130,7 +130,7 @@ class Enc3GroupsTest {
         })
         val me get() = account.pubkey
 
-        init { e3.offer(main.filter { it.kind == Enc.LIST }) }
+        init { e3.onKeys = { gr.poke() }; e3.offer(main.filter { it.kind == Enc.LIST }) }
 
         /** The session's decision (as Session.encWriteGroup): format 3, then the checks. */
         fun write(kind: Int = 9, tags: List<Tag> = listOf(listOf("h", g))): EncWrite = runBlocking {

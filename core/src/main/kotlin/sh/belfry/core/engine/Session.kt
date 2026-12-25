@@ -346,6 +346,8 @@ class Session(
             override fun resubscribe() { mainRelay?.let { r -> if (r.isUp) subscribeLive(Target.MAIN, r) } }
             override fun later(block: suspend () -> Unit) = launchSafely(block)
             override fun nowMs(): Long = System.currentTimeMillis()
+            override fun runningMs(): Long = System.nanoTime() / 1_000_000
+            override fun after(ms: Long, block: suspend () -> Unit) = launchSafely { delay(ms); block() }
         }, kept)
     }
 
@@ -888,12 +890,23 @@ class Session(
         addToLog(got.events)
         dm.process()
         rereadNotesOnce()
+        secondLookOnce()
         // SPEC 19.85: asks and answers of my account and packs for me, whole (few, and an answer settles a card for good)
         if (enc3Devices != null) {
             val dev = Paging.all { f -> r.queryKnown(listOf(f), 8_000) }(Filters.of(kinds = listOf(sh.belfry.core.enc.Enc.PACK, sh.belfry.core.enc.Enc.ASK, sh.belfry.core.enc.Enc.ANSWER), tags = mapOf("p" to listOf(me))))
             addToLog(dev.events)
             enc3Devices?.offer(dev.events)
         }
+    }
+
+    /** §28, once after the update: the encrypted messages of the last 30 days this phone had marked seen are judged again. */
+    private suspend fun secondLookOnce() {
+        if (localOnly || enc3 == null || store.get(sh.belfry.core.dm.DirectMessages.K_SECOND_LOOK) != null) return
+        val r = mainRelay ?: return
+        val since = clock() - sh.belfry.core.dm.DirectMessages.SECOND_LOOK_DAYS * 86_400
+        val got = Paging.all { f -> r.queryKnown(listOf(f), 8_000) }(Filters.of(kinds = listOf(sh.belfry.core.enc.Enc.MSG), since = since, tags = mapOf("p" to listOf(me))))
+        dm.secondLook(got.events)
+        if (got.complete) store.set(sh.belfry.core.dm.DirectMessages.K_SECOND_LOOK, "1")
     }
 
     /**

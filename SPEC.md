@@ -4038,3 +4038,14 @@ one wins (date, then id); every 2101 / 2103 / 1010 of that to-do dated AFTER it 
 invalid tag makes an ordinary to-do. Order: new 2100, state, old place; into a channel or group the state and the old place wait
 until the 2100 is out. Leaving an encrypted place for one with other readers asks first. `core/model/TodoMove.kt`,
 `core/engine/TodoMoves.kt`; tests `TodoMoveVectorsTest`, `TodoMovesTest`, app `TodoMoveTest`.
+
+### 19.97 What a device added since writes waits for its list (the lead, 2026-12-25; server docs/encrypted.md §28; iOS SPEC 19.99; vectors/new-device.json)
+
+Until 0.29.3 a message by a device this phone's lists didn't have yet could be dropped for good: a read of the author's lists from earlier on the same connection counted as proof, though the device may have been added since. Now (`Enc3.byLists`, `readSince`, `waitFor`):
+
+- **What waits:** every refusal a newer list could turn around: the device is on none of the author's lists held here, or not at that date (taken off, not yet on). The same for the maker of a key envelope (a people conversation and a private group) and for a key pack to this phone. What no list can change is refused at once: a copy that doesn't open, other people or another group than the key's, another account's rumor.
+- **What refuses:** one whole read of that author's lists, signed in, to its end, that BEGAN after the event was first held here. The order is counted (`turn`), never read off a clock, and no date of the sender's decides. While the lists held have a gap nothing is refused. A key envelope naming accounts without any list here is set aside after such a read and taken if a list comes.
+- **Asking** (`ListAsks`): at once, by the phone itself, also for a member I only share a group with. One read answers for all that waits; per author the reads come 10 s, 30 s, 2 min, then 10 min apart until their list changes; 30 s after no answer; at most 200 accounts a read, and after 5 reads in a row one a second. Somebody is followed on the live subscription only while something waits for them (at most 300).
+- **The second look**, once after the update (`dm-second-look`): the encrypted messages of the last 30 days marked seen are judged again, since the ones refused were not told apart. One that is here already changes nothing; one written on this phone and discarded stays away; one that comes back (`Dm.late`) is never unread nor announced, and stays away with an outside person I blocked, or when it is dated up to the moment I deleted their conversation. While one waits it shows nothing. Private groups need none: their messages are judged again at every start.
+
+`vectors/new-device.json` is made here by `tools/vectors/gen-new-device.mjs` (the web's `core.ts`, fixed keys and dates) and shared with iOS and the web, byte for byte. Tests `NewDeviceTest`.

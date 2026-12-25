@@ -165,6 +165,8 @@ data class Dm(
     val outside: String? = null,
     /** Format 3: the device whose seal it came under (my own notes from my other devices get receipts, MSG-106). */
     val device: String? = null,
+    /** An older build refused it and the second look took it (docs/encrypted.md §28): never unread, never announced (ONB-83). */
+    val late: Boolean = false,
 ) {
     val isMail: Boolean get() = kind == 1301
     val isFile: Boolean get() = kind == DmFiles.KIND
@@ -211,6 +213,7 @@ data class Dm(
         if (outsideId != null) put("outsideId", JsonPrimitive(outsideId))
         if (outside != null) put("outside", JsonPrimitive(outside))
         if (device != null) put("device", JsonPrimitive(device))
+        if (late) put("late", JsonPrimitive(true))
     }
 
     companion object {
@@ -253,6 +256,7 @@ data class Dm(
                 outsideId = o.s("outsideId"),
                 outside = o.s("outside"),
                 device = o.s("device"),
+                late = o["late"].bool() ?: false,
             )
         }
     }
@@ -434,7 +438,7 @@ class DmSnapshot(
     private val allThreads: List<DmThread> by lazy {
         byConv.map { (conv, list) ->
             val upTo = read.readUpTo('d', conv, now)
-            DmThread(conv, list.last(), if (conv == notesConv) 0 else list.count { !it.mine && it.at > upTo }, list.size)
+            DmThread(conv, list.last(), if (conv == notesConv) 0 else list.count { !it.mine && !it.late && it.at > upTo }, list.size)
         }.sortedByDescending { it.last.at }
     }
 
@@ -834,6 +838,11 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     private val kept3 = LinkedHashMap<String, Event>()
     private val kept3State = HashMap<String, Int>()
     private var kept3Written: List<String>? = null
+    /**
+     * Copies marked seen that are judged once more (§28, 2026-12-25: an older build refused what a device added since
+     * wrote). Kept until each is decided: one may wait for a list over a restart.
+     */
+    private val again = HashSet<String>()
     /** Format 3: my messages on their way (rid → what makes their copies again with fresh dates), until every copy is out. */
     private val encOut = LinkedHashMap<String, Held>()
     /** Format 3: the key K a message's copies are under (files: their copies are queued by the session). */
@@ -849,7 +858,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             compareBy<Map.Entry<String, Event>> { if (kept3State[it.key] == K3_SILENT) 0 else 1 }
                 .thenBy { it.value.createdAt }
         ).take(over).map { it.key }
-        victims.forEach { kept3.remove(it); kept3State.remove(it); items.remove("p:$it") }
+        victims.forEach { kept3.remove(it); kept3State.remove(it); items.remove("p:$it"); host.enc3?.decided(it) }
     }
 
     private fun heldJson(m: Map<String, Held>): String = buildJsonObject {
@@ -878,6 +887,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     private fun load() {
         parseJsonOrNull(store.get(K_ITEMS) ?: "").arr()?.forEach { el -> el.obj()?.let(Dm::fromJson)?.let { items[it.rid] = it } }
         parseJsonOrNull(store.get(K_SEEN) ?: "").arr()?.forEach { el -> el.str()?.let(seen::add) }
+        parseJsonOrNull(store.get(K_AGAIN) ?: "").arr()?.forEach { el -> el.str()?.let(again::add) }
         parseJsonOrNull(store.get(K_REPORTS) ?: "").obj()?.forEach { (k, v) ->
             v.obj()?.let { reports[k] = Report(it.s("status") ?: Report.QUEUED, it.s("details") ?: "", it["at"].long()) }
         }
@@ -934,6 +944,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 }
                 putIfChanged(K_ITEMS, JsonArray(items.values.map { it.toJson() }).toString())
                 putIfChanged(K_SEEN, JsonArray(seen.map { JsonPrimitive(it) }).toString())
+                putIfChanged(K_AGAIN, JsonArray(again.map { JsonPrimitive(it) }).toString())
                 putIfChanged(K_REPORTS, buildJsonObject {
                     for ((k, r) in reports) put(k, buildJsonObject { put("status", JsonPrimitive(r.status)); put("details", JsonPrimitive(r.details)); r.at?.let { put("at", JsonPrimitive(it)) } })
                 }.toString())
@@ -1095,20 +1106,27 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val got = try { e3.open(e) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { Enc3.Opened3.Wait(false, null) }
         when (got) {
             is Enc3.Opened3.Ok -> {
-                try { takeEnc3Rumor(got.rumor, got.device) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { }
+                val second = synchronized(lock) { e.id in again }
+                // looked at again: here already, or written on this phone and discarded since: nothing more to do
+                val had = second && (synchronized(lock) { got.rumor.id in items } || (got.rumor.pubkey == host.me && got.device == e3.device.pubkey))
+                if (!had) try { takeEnc3Rumor(got.rumor, got.device) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { }
+                synchronized(lock) {
+                    if (second && !had) items[got.rumor.id]?.let { items[got.rumor.id] = it.copy(late = true) }
+                    again.remove(e.id)
+                }
                 synchronized(lock) { seen.add(e.id); backlog.removeAll { it.id == e.id }; kept3.remove(e.id); kept3State.remove(e.id); items.remove("p:" + e.id) }
             }
             is Enc3.Opened3.Wait -> synchronized(lock) {
                 backlog.removeAll { it.id == e.id }
                 kept3[e.id] = e
                 // a copy carrying a receipt (receipts.md §3) shows nothing while it waits: no placeholder, no count
-                val silent = EncMessages.isReceipt(e)
+                val silent = EncMessages.isReceipt(e) || e.id in again // (one judged again: most were read long ago)
                 kept3State[e.id] = when { silent -> K3_SILENT; got.unreadable -> K3_UNREADABLE; got.conv != null -> K3_PLACED; else -> K3_OPENING }
                 // its conversation is known (its key is here): "Opening this message…" there until it opens
                 if (!silent && got.conv != null && "p:" + e.id !in items) items["p:" + e.id] = Dm("p:" + e.id, got.conv, "", false, e.createdAt, 14, "", opening = true)
                 capKept3()
             }
-            Enc3.Opened3.Drop -> synchronized(lock) { seen.add(e.id); backlog.removeAll { it.id == e.id }; kept3.remove(e.id); kept3State.remove(e.id); items.remove("p:" + e.id) }
+            Enc3.Opened3.Drop -> synchronized(lock) { again.remove(e.id); seen.add(e.id); backlog.removeAll { it.id == e.id }; kept3.remove(e.id); kept3State.remove(e.id); items.remove("p:" + e.id) }
         }
     }
 
@@ -1384,7 +1402,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             if (synchronized(lock) { e.id !in seen }) continue
             val r: Event? = try {
                 when {
-                    e.kind == Enc.MSG -> (host.enc3?.open(e) as? sh.belfry.core.engine.Enc3.Opened3.Ok)?.rumor
+                    e.kind == Enc.MSG -> (host.enc3?.open(e) as? sh.belfry.core.engine.Enc3.Opened3.Ok)?.rumor.also { if (it == null) host.enc3?.decided(e.id) } // (only a look: nothing waits for it)
                     e.kind == 1059 && sh.belfry.core.sealed.Sealing.isSealed(e) -> host.sealed?.openMineQuietly(e)
                     e.kind == 1059 -> GiftWrap.unwrap(e, host.signer)?.rumor?.takeIf { r ->
                         // §12: plain NIP-17 from an account with a device list, dated from format 3 on, is not read
@@ -1399,6 +1417,26 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         }
         if (got > 0) publish()
         got
+    }
+
+    /**
+     * §28, once after the update: of EVENTS (the 8572s for me of the last [SECOND_LOOK_DAYS] days), those marked seen here are
+     * judged once more. An older build refused what a device added since wrote, for good, and didn't keep which. One that is
+     * here already changes nothing; one that comes back is never unread nor announced ([Dm.late]); what I deleted or blocked
+     * stays away ([Outside.visible]).
+     */
+    suspend fun secondLook(events: Collection<Event>) {
+        if (host.enc3 == null) return
+        synchronized(lock) {
+            for (e in events) {
+                if (e.kind != Enc.MSG || (e.id !in seen && e.id !in again) || !e.hasTag("p", host.me) || e.tags.any { it.isNotEmpty() && it[0] == "h" }) continue
+                again.add(e.id)
+                seen.remove(e.id)
+                if (backlog.none { it.id == e.id }) backlog.add(e)
+            }
+        }
+        publish() // not seen, and why, written first: the app may be closed before all are judged
+        process()
     }
 
     /**
@@ -2580,6 +2618,10 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         const val NOTES_CHAIN = "notes-chain"
         const val K_ITEMS = "dm-items"
         const val K_SEEN = "dm-seen"
+        /** Copies marked seen, judged once more and not decided yet; and set once that look was asked for (§28). */
+        const val K_AGAIN = "dm-again"
+        const val K_SECOND_LOOK = "dm-second-look"
+        const val SECOND_LOOK_DAYS = 30L
         const val K_REPORTS = "dm-reports"
         const val K_OPENED = "dm-opened"
         const val OPENED_DAYS = 30L

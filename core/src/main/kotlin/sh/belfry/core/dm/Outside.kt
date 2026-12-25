@@ -137,8 +137,12 @@ object Outside {
         if (!isOutside(conv)) return list
         if (!view.on) return emptyList()
         val k = key(conv)
-        val iWrote = list.any { it.mine }
-        return list.filter { it.mine || placeOf(view.people, k, it.at, iWrote) != Place.HIDDEN }
+        val e = view.people[k]
+        // back at the second look (encrypted.md §28): away with a person I blocked, and with what I deleted, by the MOMENT I
+        // deleted it (`upto` is only the newest message shown then); mine too, or it would make the conversation mine again
+        val here = list.filterNot { it.late && (e?.s == State.BLOCKED || (e?.s == State.DELETED && it.at <= maxOf(e.at, e.upto ?: 0))) }
+        val iWrote = here.any { it.mine }
+        return here.filter { it.mine || placeOf(view.people, k, it.at, iWrote) != Place.HIDDEN }
     }
 
     /** An outside conversation that waits in Message requests: nobody here wrote back, not accepted (MSG-99). */

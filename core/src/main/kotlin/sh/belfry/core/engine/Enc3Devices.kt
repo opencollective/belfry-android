@@ -133,8 +133,12 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
         if (c == null || c.gaps) return false // judged again when my lists are whole
         var added = false
         for (p in todo) {
+            val read = enc3.readSince(p.id, me)
+            val o = try { EncPacks.openPack(secret, me, p, (if (read) chain() else null) ?: c) } catch (e: Exception) { null }
+            if (o == null && !read) { enc3.waitFor(p.id, listOf(me)); continue } // §28: my own lists here may be behind: judged again once they are read
             packSeen.add(p.id)
-            val o = try { EncPacks.openPack(secret, me, p, c) } catch (e: Exception) { null } ?: continue
+            enc3.decided(p.id)
+            if (o == null) continue
             val v1 = LinkedHashMap<String, String>()
             for (k in o.keys) when (k) {
                 is PackKey.People -> {
@@ -184,10 +188,10 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
 
     /** The periodic look: asked before and still missing messages → asked again after 24 h or on a new device of mine. */
     suspend fun tick() {
+        if (packs.keys.any { it !in packSeen }) takePacks()
         val a = asked() ?: return
         val c = chain() ?: return
         if (ports.missing() > 0 && EncDevice.mayAsk(a, nowS(), c.current.devices)) ask()
-        if (packs.keys.any { it !in packSeen }) takePacks()
     }
 
     // ---- on my other devices: the card, Share, Remove (§7.4–§7.7, §17.6, §17.7) ----------------------

@@ -83,6 +83,8 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
     private val judged = HashMap<String, Int>()
     /** Keys whose entries seen don't add up to the set they claim. */
     private val cantAddUp = HashSet<String>()
+    /** Envelopes refused for good: after a whole read of their maker's lists since they came, or for what no list can change. */
+    private val refusedKeys = HashSet<String>()
     /** "h/K": a complete `#d` read found envelopes and none has an entry for this device. */
     private val noEntry = HashSet<String>()
     private val asked = HashMap<String, Long>()
@@ -176,20 +178,22 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
         // can publish a decoy with the same d = K and an unlisted maker; a refused one never hides the real key. The first
         // accepted wins; only when none is accepted and one waits for a list does the key wait.
         var g: GroupKey? = null
-        val waitFor = LinkedHashSet<String>()
+        var waits = false
         val sk = e3.secret
         for (env in list) {
             val opened = try { EncKeys.openGroupEnvelope(sk, env, h) } catch (x: Exception) { null } ?: continue // a bad envelope: skipped
-            when (EncKeys.acceptGroupKey(opened, e3.devices(opened.account), e3.nowS())) {
+            // refused before (a decoy, or a maker not listed then): taken if a list came since, never waited or asked for again
+            if (env.id in refusedKeys) { if (EncKeys.acceptGroupKey(opened, e3.devices(opened.account), e3.nowS()) == Verdict.OK) { g = opened; break } else continue }
+            // §28: a member's new device may have made it. Nothing else asks for the lists of somebody I only share a group
+            // with: [Enc3.byLists] does, at once
+            when (e3.byLists(env.id, opened.account) { EncKeys.acceptGroupKey(opened, it, e3.nowS()) }) {
                 Verdict.OK -> { g = opened; break }
-                Verdict.WAIT -> waitFor += opened.account
-                Verdict.NO -> {} // refused (a decoy, or a maker not listed then): the next one is tried
+                Verdict.WAIT -> waits = true
+                Verdict.NO -> refusedKeys.add(env.id)
             }
         }
-        if (g == null) {
-            if (waitFor.isEmpty()) return Look.None
-            e3.want(waitFor.toList()); return Look.Wait
-        }
+        if (g == null) return if (waits) Look.Wait else Look.None
+        for (env in list) e3.decided(env.id) // the key is here: a decoy beside it waits for nobody
         val svc = g.account == ports.groupsKey() || g.account == ports.belfryKey()
         val mine = g.account == e3.me && e3.chainOnly(e3.me)?.lists?.any { g.maker in it.devices } == true
         val rec = judgeSet(ConvKey(K, g.secret, Enc3.groupConv(h), g.maker, g.at, mine, svc, group = true, lists = "", claimed = g.set), list)
@@ -223,7 +227,6 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
     fun judge(): List<Event> {
         val out = ArrayList<Event>()
         val asks = ArrayList<Pair<String, String>>()
-        val wants = LinkedHashSet<String>()
         synchronized(lock) {
             // P1.3 / P2.3: more envelope events of a held key arrived: its entries judged again against its set
             for ((name, m) in envs) {
@@ -263,15 +266,9 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
                 }
                 val o = try { EncMessages.openGroupMessage(k.secret, e) } catch (x: Exception) { settle(id); continue }
                 val author = o.rumor.pubkey
-                when (EncMessages.acceptGroupMessage(e, o.seal, o.rumor, h, e3.devices(author))) {
+                when (e3.byLists(id, author) { EncMessages.acceptGroupMessage(e, o.seal, o.rumor, h, it) }) {
                     Verdict.NO -> { settle(id); continue }
-                    Verdict.WAIT -> {
-                        // §28: dropped only once the author's whole chain, read complete on this connection, lists the signer nowhere
-                        val c = e3.chainOnly(author)
-                        if (c != null && !c.gaps && e3.readHere(author) && c.lists.none { o.seal.pubkey in it.devices }) settle(id)
-                        else wants += author
-                        continue
-                    }
+                    Verdict.WAIT -> continue // §28: the author's lists are asked for; refused only by a read that began since
                     Verdict.OK -> {}
                 }
                 settle(id)
@@ -281,14 +278,13 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
                 out += o.rumor.copy(sig = "") // the group's event (mentions from the rumor only, §18.8)
             }
         }
-        if (wants.isNotEmpty()) e3.want(wants)
         for ((h, K) in asks) ask(h, K)
         if (out.isNotEmpty()) ports.opened(out)
         onChange?.invoke()
         return out
     }
 
-    private fun settle(id: String) { msgs.remove(id); notNow.remove(id); sealed.remove(id); done.add(id) }
+    private fun settle(id: String) { msgs.remove(id); notNow.remove(id); sealed.remove(id); done.add(id); e3.decided(id) }
 
     /** The world moved: messages of an application's or hosts' group judged again when that group's member list did. */
     fun membersMoved() {
