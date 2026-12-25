@@ -259,7 +259,7 @@ object AndroidPush {
             if (!note.domain.equals(a.domain, ignoreCase = true)) continue
             val session = openSessions.firstOrNull { it.accountId == a.id }
             // my own copy of a DM I just sent (NIP-17), or my messages / active channel are on screen: nothing to tell
-            if (session != null && Push.quiet(note, System.currentTimeMillis(), session.lastDmSentMs, foreground && a.id in dmShown)) return null
+            if (session != null && Push.quiet(note, System.currentTimeMillis(), session.lastDmSentMs, foreground && dmShown.containsKey(a.id))) return null
             if (foreground && note.type != "dm" && note.channel != null && activeChannel.get() == (a.id to note.channel)) return null
             // CH-96: never a notification for an unverified sender's e-mail (older belfries still push them)
             session?.let { s -> if (Push.fromUnverified(note, s.world.value, s::messageIdFor)) return null }
