@@ -51,10 +51,11 @@ class Enc3MeShotsTest : DemoShots() {
 
     /** ENC-112: my sign-in on the community's website, and a key the belfry's answers don't name. */
     @Test fun devicesWebsite() {
-        Enc3Fixture.install(session, emptyMap())
-        session.demoEnc3View = sh.belfry.core.engine.DemoEnc3View(myDevices = (session.demoEnc3View as sh.belfry.core.engine.DemoEnc3View).myDevices, mySessions = listOf(
-            Enc3Fixture.sessions[0], Enc3Fixture.sessions[1].copy(applicationName = "", device = "Chrome on Mac", bunkerPubkey = "", chat = false, website = "opensourcevillage.org")))
-        session.demoEnc3Device(mine())
+        val st = mine() // (sets the demo's own list: changed after it)
+        val view = session.demoEnc3View as DemoEnc3View
+        session.demoEnc3View = DemoEnc3View(myDevices = view.myDevices, mySessions = view.mySessions!!.filter { it.clientPubkey != tablet }
+            .map { if (it.clientPubkey == mac) it.copy(applicationName = "", device = "Chrome on Mac", bunkerPubkey = "", chat = false, website = "opensourcevillage.org") else it })
+        session.demoEnc3Device(st)
         demoShot("enc3-devices-website") { DevicesScreen() }
     }
 
