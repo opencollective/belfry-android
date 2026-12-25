@@ -50,6 +50,7 @@ class Connections(private val scope: CoroutineScope) {
     fun add(role: String, r: Relay): Relay {
         entries.removeAll { it.role == role }
         entries.add(Entry(role, r))
+        r.inFront = { foreground }
         return r
     }
 
@@ -64,7 +65,7 @@ class Connections(private val scope: CoroutineScope) {
     suspend fun checkAll() {
         val list = entries.toList()
         list.map { e -> scope.async(Dispatchers.Default) { if (e.relay.isUp) e.relay.probe() } }.awaitAll()
-        for (e in list) e.relay.wake()
+        for (e in list) e.relay.startOver()
     }
 
     /** Starts the foreground check of quiet sockets. */

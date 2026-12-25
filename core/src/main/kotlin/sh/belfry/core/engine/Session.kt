@@ -1680,7 +1680,7 @@ class Session(
         for (t in Target.entries) {
             val r = relay(t) ?: continue
             r.authSigner = signer
-            r.redialWhenRefused = true // a refused AUTH after an earlier sign-in this run: redialled once (never the signer's relay)
+            r.redialWhenRefused = true // a refused sign-in is tried again after 30 s, 2 min, then every 5 min (never the signer's relay)
             r.onEvent = { _, e -> if (!typingEngine.offer(e)) incoming.trySend(Incoming.Ev(e)) } // typing: live only, never stored
             r.known = { id -> synchronized(logLock) { id in logIds } }
             r.onEose = { sub ->
@@ -1727,7 +1727,7 @@ class Session(
         jobs += scope.launch(Dispatchers.Default) {
             while (isActive) {
                 delay(WATCHDOG_MS)
-                if (_status.value.online) for (t in Target.entries) relay(t)?.let { if (!it.isUp && !it.signInFailing) it.wake() } // (one that never signs us in keeps its longer waits)
+                if (_status.value.online) for (t in Target.entries) relay(t)?.let { if (!it.isUp) it.wake() }
                 if (store.outbox().any { it.status != OutboxStatus.FAILED }) requestFlush()
             }
         }

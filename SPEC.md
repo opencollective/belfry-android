@@ -4065,11 +4065,15 @@ Tests `Enc3DevicesTest`, `MyDeviceTextTest`, `Enc3DeviceTest`, NetTest.
 
 A relay that never answers our NIP-42 AUTH still answers the check for dead sockets ("sign in first" is an answer), so nothing dropped its socket: the phone stayed signed out until the connection fell by itself. Seen in the code after a test timed out; not known to have happened on a phone.
 
-- `Relay.watchSignIn`: no answer in 10 s, counted from when the signed AUTH was SENT, drops the socket; a new one signs in again. Each time in a row the answer gets longer (up to 60 s) and, from the second on, so does the pause before the next connection (5 s, 10 s … 5 min). Opening the app connects at once; the 15 s watchdog keeps the pause. The same for a relay that closes a question with "auth-required" and never sends a challenge.
+The waits are the same in every app (the lead, from iOS):
+
+- **No answer** 10 s after the signed AUTH was SENT, or 10 s after an "auth-required" without any challenge: the socket is dropped. A new one after 1, 2, 4, 8, 16, 30 s, then every 30 s while the app is on screen; in the background the pause goes on doubling up to 5 min. Only a sign-in that worked starts the pauses over, never a connection that merely opens.
+- **The relay says no:** the socket stays, for what is public; a new connection after 30 s, 2 min, then every 5 min (a new member the relay doesn't know yet, a clock that was off). The session's two relays only, never the signer's. Before: one redial, and only after an earlier sign-in.
+- **The app comes to the front, the network changes, Retry** (`startOver`): the pauses start over and it connects at once, a refused socket is replaced. Something waiting to be sent connects at once too, without starting them over. The 15 s watchdog keeps the pause.
 - The signature is the belfry's signer's: its wait has its own end (45 s) and never counts as the relay's.
 - Diagnostics tells the two apart: "the relay did not answer our sign-in", "the signer did not sign our sign-in".
 - After two in a row the person reads the usual "Connecting…" (`Status.signInFailing`), never that they aren't let in: a timeout is no word about membership.
-- A refusal is an answer: unchanged (one redial).
+- Of a refusal Diagnostics shows only what stands before the first ":", at most 40 characters: the rest can hold a name. "No access" is shown only when the belfry itself says so, as before.
 
 ENC-112: Remove answered 404 reads my list again: the key is gone = done, no error; still there = "This session wasn’t found. Try again in a few minutes."
 

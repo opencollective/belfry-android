@@ -172,9 +172,6 @@ class Relay(
     private var challenged = false
     /** The relay answered our AUTH on the current socket with a refusal (not merely in flight). */
     private var refusedHere = false
-    /** Some socket of this relay was signed in during this run; [redialed]: one redial since then. */
-    private var authOkOnce = false
-    private var redialed = false
     /** The socket on which a wait for AUTH ended with no challenge at all: a relay that doesn't ask; never waited on again. */
     private var noChallengeOn: WebSocket? = null
     private val authWaiters = ArrayList<CompletableDeferred<Unit>>()
@@ -186,8 +183,8 @@ class Relay(
     @Volatile private var heardAt = 0L
 
     /**
-     * A socket whose AUTH this relay refused after it had signed us in before in this run is dropped by the next
-     * [probe] and opened again, once (set by the session for its main and groups relays only).
+     * A refused sign-in is tried again on a new connection ([redialAfterRefusal]); set by the session for its main and groups
+     * relays only, never for the signer's.
      */
     @Volatile var redialWhenRefused: Boolean = false
 
@@ -201,6 +198,13 @@ class Relay(
     @Volatile var signInAnswerMs: Long = SIGN_IN_ANSWER_MS
     /** Sign-ins in a row that came to nothing: no answer from the relay, or no signature from the signer. */
     private var signInsLost = 0
+    /** Which of the growing pauses comes next: after a lost sign-in ([signInPause]), after a refusal ([refusedWaitsMs]). Back to the first with a sign-in that worked, or [startOver]. */
+    private var signInStep = 0
+    private var refusedStep = 0
+    /** The app is on screen (the session's [Connections] says): a phone in a pocket waits longer. */
+    @Volatile var inFront: () -> Boolean = { true }
+    /** The pauses before a new connection after a refused sign-in, the last one repeated (a seam for tests). */
+    @Volatile var refusedWaitsMs: LongArray = REFUSED_WAITS_MS
     /** Two sign-ins in a row came to nothing: whatever the socket's state, the person is told it is still connecting. */
     val signInFailing: Boolean get() = synchronized(lock) { signInsLost >= 2 && !authed }
     /** How long the signer may take for our sign-in's signature (a seam for tests). */
@@ -252,9 +256,21 @@ class Relay(
         if (!isUp) scope.launch { tryConnect() }
     }
 
-    /** A wake-up (online again, foreground, watchdog): forget the backoff and reconnect now if down. */
+    /**
+     * The app came to the front, the network changed, or Retry: every pause starts over, a refused socket is replaced, and a
+     * relay that is down is connected now.
+     */
+    fun startOver() {
+        val refused = synchronized(lock) {
+            signInStep = 0; refusedStep = 0
+            socket.takeIf { redialWhenRefused && refusedHere && !authed }
+        }
+        if (refused != null) scope.launch { redialRefused(refused) } else wake()
+    }
+
+    /** A dead socket or the watchdog: forget the backoff and reconnect now if down, unless this is the pause after a lost sign-in. */
     fun wake() {
-        val wanted = synchronized(lock) { attempts = 0; keep }
+        val wanted = synchronized(lock) { attempts = 0; keep && signInStep == 0 }
         if (wanted && !isUp) {
             reconnectJob?.cancel()
             scope.launch { tryConnect() }
@@ -268,26 +284,11 @@ class Relay(
      * (the caller's [onDisconnect] runs, as for any drop). Returns false when it was dropped.
      */
     suspend fun probe(timeoutMs: Long = probeMs): Boolean {
-        val (ws, unauthed) = synchronized(lock) {
-            if (isOpen && !probing) {
-                probing = true
-                // PR #2 review (the lead's 2a): only a relay that opted in (the session's main and groups relays,
-                // never the signer's), only after the relay actually REFUSED our AUTH on this socket (never while it is
-                // in flight), only when this relay signed us in earlier in this run (a guest never on the whitelist,
-                // a session refused on bunker.belfry.sh: never), and once per successful sign-in (no reconnect loop)
-                val redial = redialWhenRefused && refusedHere && !authed && authOkOnce && !redialed
-                if (redial) redialed = true
-                socket to redial
-            } else null to false
+        val ws = synchronized(lock) {
+            if (isOpen && !probing) { probing = true; socket } else null
         }
         if (ws == null) return true
         try {
-            // A socket whose NIP-42 AUTH was refused cannot receive live events: drop it so keepConnected() reconnects (once).
-            if (unauthed) {
-                ws.cancel()
-                dropped(ws)
-                return false
-            }
             val id = "p" + Random.hex(4)
             val box = QueryBox()
             synchronized(lock) { if (socket === ws) queries[id] = box }
@@ -320,6 +321,10 @@ class Relay(
         close()
     }
 
+    /** The pause after lost sign-ins: 1, 2, 4, 8, 16, 30 s, then every 30 s; in the background on to 5 minutes. Under [lock]. */
+    private fun signInPause(): Long =
+        if (signInStep == 0) 0 else minOf(if (inFront()) 30_000L else SIGN_IN_AGAIN_MAX_MS, 1_000L shl minOf(signInStep - 1, 15))
+
     private suspend fun tryConnect() {
         try {
             connect()
@@ -333,8 +338,8 @@ class Relay(
         val wait = synchronized(lock) {
             if (!keep) return
             attempts++
-            // a relay (or a signer) that never answers our sign-in opens fine each time: it isn't dialled without end
-            maxOf(Backoff.delayMs(attempts), if (signInsLost < 2) 0 else minOf(SIGN_IN_AGAIN_MAX_MS, 5_000L shl minOf(signInsLost - 2, 6)))
+            // a relay (or a signer) that never answers our sign-in opens fine each time: only a sign-in starts these over
+            maxOf(Backoff.delayMs(attempts), signInPause())
         }
         reconnectJob?.cancel()
         reconnectJob = scope.launch {
@@ -634,12 +639,31 @@ class Relay(
      * [keepConnected] opens a new one, later each time in a row. A refusal is an answer: never here ([redialWhenRefused]).
      */
     private fun watchSignIn(ws: WebSocket, sent: String?) {
-        val wait = synchronized(lock) { minOf(signInAnswerMs shl minOf(signInsLost, 3), maxOf(signInAnswerMs, SIGN_IN_ANSWER_MAX_MS)) } // (a slow relay gets longer)
         scope.launch {
-            delay(wait)
+            delay(signInAnswerMs)
             val lost = synchronized(lock) { socket === ws && isOpen && !authed && (if (sent != null) authEventId == sent else !challenged) }
             if (lost) signInLost(ws, NO_ANSWER)
         }
+    }
+
+    /**
+     * The relay said no to our sign-in on WS. The socket stays for what is public; a new connection asks again after 30 s, 2 min,
+     * then every 5 min: a no can pass by itself (a new member the relay doesn't know yet, a clock that was off). Only for a relay
+     * whose owner wants it ([redialWhenRefused]).
+     */
+    private fun redialAfterRefusal(ws: WebSocket) {
+        if (!redialWhenRefused) return
+        val wait = synchronized(lock) { refusedWaitsMs[minOf(refusedStep++, refusedWaitsMs.size - 1)] }
+        scope.launch { delay(wait); redialRefused(ws) }
+    }
+
+    /** WS, still refused, makes place for a new connection now. */
+    private suspend fun redialRefused(ws: WebSocket) {
+        if (!synchronized(lock) { socket === ws && refusedHere && !authed && keep }) return
+        ws.cancel()
+        dropped(ws)
+        reconnectJob?.cancel()
+        if (!isUp) tryConnect()
     }
 
     /** The sign-in on WS came to nothing (WHY for Diagnostics: the relay or the signer): who waits is told, the socket is dropped. */
@@ -647,6 +671,7 @@ class Relay(
         val waiters = synchronized(lock) {
             if (socket !== ws) return
             signInsLost++
+            signInStep++
             val w = authWaiters.toList(); authWaiters.clear(); w
         }
         waiters.forEach { it.completeExceptionally(RelayException("timeout: sign-in to the relay")) }
@@ -686,7 +711,7 @@ class Relay(
                         authAnswer = true
                         authEventId = null
                         authed = ok
-                        if (ok) { authOkOnce = true; redialed = false; signInsLost = 0 } else if (socket === ws) refusedHere = true
+                        if (ok) { signInsLost = 0; signInStep = 0; refusedStep = 0 } else if (socket === ws) refusedHere = true
                         waiters = authWaiters.toList()
                         authWaiters.clear()
                     } else {
@@ -704,6 +729,7 @@ class Relay(
                         val why = reason.ifEmpty { "restricted: sign-in refused" }
                         waiters.forEach { it.completeExceptionally(RelayException(why)) }
                         onAuthRefused?.invoke(why)
+                        redialAfterRefusal(ws)
                     }
                     return
                 }
@@ -756,13 +782,14 @@ class Relay(
         const val PROBE_MS = 5_000L
         /** How long a one-shot read waits for the relay's AUTH before it goes out (SPEC 19.91). */
         const val AUTH_WAIT_MS = 5_000L
-        /** Our sign-in unanswered for this long after it was sent: the socket is dropped (longer each time in a row, up to the maximum). */
+        /** Our sign-in unanswered for this long after it was sent: the socket is dropped (the same in every app). */
         const val SIGN_IN_ANSWER_MS = 10_000L
-        const val SIGN_IN_ANSWER_MAX_MS = 60_000L
         /** The signer's own end ([sh.belfry.core.net.BunkerSigner] gives up sooner by itself, most often). */
         const val SIGNER_MS = 45_000L
-        /** After sign-ins that came to nothing, the next connection waits up to this long. */
+        /** The longest pause after sign-ins that came to nothing, in the background. */
         const val SIGN_IN_AGAIN_MAX_MS = 300_000L
+        /** A new connection after a refused sign-in: 30 s, 2 min, then every 5 min. */
+        val REFUSED_WAITS_MS = longArrayOf(30_000, 120_000, 300_000)
         /** [SignInNote.why]: which of the two said nothing. */
         const val NO_ANSWER = "no answer"
         const val NO_SIGNATURE = "no signature"
@@ -790,7 +817,8 @@ class Relay(
 /** How the relay answered our NIP-42 sign-in: OK or refused, when (wall clock, ms), and the refusal's machine word only (never its text). */
 data class SignInNote(val ok: Boolean, val atMs: Long, val why: String) {
     companion object {
-        /** "restricted: not you" → "restricted": the NIP-01 prefix, never the relay's words (UI-18). */
-        fun word(reason: String): String = reason.substringBefore(':').trim().lowercase().filter { it in 'a'..'z' || it == '-' }.take(30).ifEmpty { "refused" }
+        /** "restricted: not you" → "restricted": what stands before the first ":", at most 40 characters; the rest can hold a name (UI-18). */
+        fun word(reason: String): String = if (':' !in reason) "refused" else
+            reason.substringBefore(':').trim().lowercase().filter { it in 'a'..'z' || it == '-' || it == ' ' }.take(40).trim().ifEmpty { "refused" }
     }
 }

@@ -322,9 +322,13 @@ class RelayTest {
         assertTrue(relay.probe(2_000), "the socket passes the usual check")
         until("a second try") { f.auths.get() >= 2 }
         until("both came to nothing") { relay.signInFailing }
+        relay.wake()
+        delay(200)
+        assertEquals(2, f.opens, "the watchdog keeps the pause")
         assertEquals(Relay.NO_ANSWER, relay.signIn?.why)
         assertTrue(refusals.isNotEmpty() && refusals.none { Access.aboutMembership(it) }, "never read as \"not a member\"")
-        until("signed in at last", 15_000) { relay.isAuthenticated }
+        relay.startOver() // the app comes to the front: at once
+        until("signed in at last", 1_500) { relay.isAuthenticated }
         assertFalse(relay.signInFailing)
         assertEquals(3, f.opens)
         relay.stop()
@@ -575,14 +579,12 @@ class RelayTest {
     }
 
     /**
-     * PR #2 review (the lead's 2a): a socket whose AUTH was refused is redialled by [Relay.probe] only when the relay
-     * asks for it ([Relay.redialWhenRefused]: the session's main and groups relays, never the signer's), only after this
-     * relay signed us in earlier in the run (a guest never on the whitelist, a session refused on bunker.belfry.sh: never
-     * dropped), and once per successful sign-in (no reconnect loop, no battery drain).
+     * SPEC 19.99: a refused sign-in keeps its socket (what is public still comes) and is tried again on a new connection after a
+     * pause that grows, at once when the app comes to the front. Only for a relay whose owner wants it (never the signer's).
      */
     @Test
-    fun aRefusedSignInIsRedialledOnceAndOnlyAfterAnEarlierOne() = runBlocking<Unit> {
-        val f = fake(auth = true, connections = 6)
+    fun aRefusedSignInIsTriedAgainLater() = runBlocking<Unit> {
+        val f = fake(auth = true, connections = 8)
         val member = LocalSigner.random()
         val refuse = java.util.concurrent.atomic.AtomicBoolean(true)
         val signer = object : sh.belfry.core.nostr.Signer by member {
@@ -590,49 +592,44 @@ class RelayTest {
                 if (!refuse.get()) template
                 else template.copy(tags = template.tags.map { if (it.firstOrNull() == "challenge") listOf("challenge", "wrong") else it }))
         }
-        // never signed in here (a guest, a session stored under another domain): refused, and kept as it is
-        val guest = Relay(f.url, client, scope).apply { authSigner = signer; redialWhenRefused = true; probeMs = 1000 }
-        val guestRefusals = java.util.concurrent.atomic.AtomicInteger()
-        guest.onAuthRefused = { guestRefusals.incrementAndGet() }
-        guest.keepConnected()
-        until("the guest refused") { guestRefusals.get() == 1 }
-        assertTrue(guest.probe(), "never signed in on this relay: not dropped")
-        assertTrue(guest.probe(), "nor the second time")
-        delay(300)
-        assertEquals(1, f.opens, "no reconnect")
-        guest.stop()
-        // a relay that did not ask for it (the signer's): never dropped, even after an earlier sign-in
-        refuse.set(false)
-        val bunker = Relay(f.url, client, scope).apply { authSigner = signer; probeMs = 1000 }
+        // a relay that did not ask for it (the signer's): refused, and kept as it is
+        val bunker = Relay(f.url, client, scope).apply { authSigner = signer; probeMs = 1000; refusedWaitsMs = longArrayOf(100) }
         val bunkerRefusals = java.util.concurrent.atomic.AtomicInteger()
         bunker.onAuthRefused = { bunkerRefusals.incrementAndGet() }
         bunker.keepConnected()
-        until("the signer's relay signed in") { bunker.isAuthenticated }
-        refuse.set(true)
-        f.sockets.toList().forEach { it.close(1001, "bye") }
-        until("the signer's relay refused on its new socket") { bunkerRefusals.get() == 1 && bunker.isUp }
-        assertTrue(bunker.probe(), "not asked to redial: kept")
-        delay(300)
-        assertEquals(3, f.opens)
+        until("the signer's relay refused") { bunkerRefusals.get() == 1 }
+        assertTrue(bunker.probe()); bunker.startOver(); delay(400)
+        assertEquals(1, f.opens, "not asked to redial: kept")
         bunker.stop()
-        // signed in, then refused on a new socket: dropped by the probe and opened again once, then left alone
-        refuse.set(false)
-        val r = Relay(f.url, client, scope).apply { authSigner = signer; redialWhenRefused = true; probeMs = 1000 }
+        // the session's: again after the first pause, then after the longer one
+        val r = Relay(f.url, client, scope).apply { authSigner = signer; redialWhenRefused = true; probeMs = 1000; refusedWaitsMs = longArrayOf(400, 60_000) }
         val refusals = java.util.concurrent.atomic.AtomicInteger()
         r.onAuthRefused = { refusals.incrementAndGet() }
         r.keepConnected()
-        until("signed in") { r.isAuthenticated }
-        refuse.set(true)
-        f.sockets.toList().forEach { it.close(1001, "bye") }
-        until("refused on the new socket") { refusals.get() == 1 && r.isUp }
-        assertEquals(5, f.opens)
-        assertTrue(!r.probe(), "redialled once")
-        until("opened again and refused again", ms = 8000) { refusals.get() == 2 && r.isUp }
-        assertEquals(6, f.opens)
-        assertTrue(r.probe(), "the second refusal is kept: no loop")
-        delay(300)
-        assertEquals(6, f.opens)
+        until("refused") { refusals.get() == 1 && r.isUp }
+        assertEquals("restricted", r.signIn?.why)
+        assertTrue(r.probe(), "a check doesn't redial")
+        assertEquals(2, f.opens, "its socket stays")
+        until("again after the first pause, refused again") { refusals.get() == 2 && r.isUp }
+        delay(700)
+        assertEquals(3, f.opens, "the next pause is the long one")
+        r.wake()
+        delay(200)
+        assertEquals(3, f.opens, "the watchdog changes nothing")
+        // the app comes to the front, and the relay knows the member by now
+        refuse.set(false)
+        r.startOver()
+        until("signed in at once") { r.isAuthenticated }
+        assertEquals(4, f.opens)
         r.stop()
+    }
+
+    @Test fun onlyTheWordsBeforeTheColonOfARefusal() {
+        val w = sh.belfry.core.net.SignInNote
+        assertEquals("restricted", w.word("restricted: sam@example.org is not a member"))
+        assertEquals("rate limited", w.word("Rate limited: slow down"))
+        assertEquals("refused", w.word("sam@example.org is not a member"))
+        assertEquals(40, w.word("a".repeat(90) + ": x").length)
     }
 
     @Test
