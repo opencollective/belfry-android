@@ -89,6 +89,8 @@ class FakeRelay(
     val stored = CopyOnWriteArrayList<Event>()
     val published = CopyOnWriteArrayList<Event>()
     val sockets = CopyOnWriteArrayList<WebSocket>()
+    /** Every sign-in as it came, right or wrong. */
+    val signIns = CopyOnWriteArrayList<Event>()
     /** The last key that signed in, on any socket. */
     @Volatile var authedAs: String? = null
     @Volatile var opens = 0
@@ -226,6 +228,7 @@ class FakeRelay(
             }
             "AUTH" -> {
                 val ev = Event.fromJson(arr[1])!!
+                signIns.add(ev)
                 if (auths.incrementAndGet() <= silentAuths) return
                 val ok = ev.kind == 22242 && ev.isValid() && ev.tag("challenge") == challenge && ev.tag("relay") == url
                 if (ok) { authedAs = ev.pubkey; authBy[webSocket] = ev.pubkey }
