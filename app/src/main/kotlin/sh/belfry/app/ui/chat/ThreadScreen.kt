@@ -68,8 +68,8 @@ fun ThreadScreen(
     val world = LocalWorld.current
     val session = LocalSession.current
     androidx.compose.runtime.DisposableEffect(groupId) {
-        sh.belfry.app.push.AndroidPush.activeChannel.set(groupId)
-        onDispose { sh.belfry.app.push.AndroidPush.activeChannel.compareAndSet(groupId, null) }
+        sh.belfry.app.push.AndroidPush.channelShown(session.accountId, groupId)
+        onDispose { sh.belfry.app.push.AndroidPush.channelGone(session.accountId, groupId) }
     }
     // SPEC 19.88: a push names a private group's outer 8572; resolve reactively once decrypted
     val resolvedRootId = remember(rootId, world) { session.messageIdFor(rootId) }

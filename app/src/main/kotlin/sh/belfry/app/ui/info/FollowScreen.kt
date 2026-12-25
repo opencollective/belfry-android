@@ -84,7 +84,7 @@ fun FollowScreen(id: String, preloaded: Follows? = null) {
     }
     val context = LocalContext.current
     LaunchedEffect(Unit) { AndroidPush.refreshState(context, session) }
-    val pushState = AndroidPush.state.collectAsState().value
+    val pushState = AndroidPush.stateOf(session).collectAsState().value
     val turnOn = rememberTurnOnNotifications()
 
     InfoPage("Notifications", subtitle = label) {

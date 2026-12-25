@@ -91,9 +91,10 @@ import sh.belfry.core.model.reads
 @Composable
 fun ConversationScreen(conv: String) {
     // while this is on screen, a "dm" push is not shown (the person is reading their messages)
-    DisposableEffect(Unit) {
-        AndroidPush.dmScreens.incrementAndGet()
-        onDispose { AndroidPush.dmScreens.decrementAndGet() }
+    val account = LocalSession.current.accountId
+    DisposableEffect(account) {
+        AndroidPush.dmShown(account, true)
+        onDispose { AndroidPush.dmShown(account, false) }
     }
     // MSG-105: a socket that died silently is found sooner while a conversation is open (never for e-mail: no live copy)
     sh.belfry.app.ui.kit.PrivateOnScreen(!conv.startsWith("m:"))

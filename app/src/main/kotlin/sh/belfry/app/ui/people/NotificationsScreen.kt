@@ -107,7 +107,7 @@ fun NotificationsScreen(
     var levelOf by remember { mutableStateOf<String?>(null) }
     val turnOn = rememberTurnOnNotifications()
     LaunchedEffect(Unit) { AndroidPush.refreshState(context, session) }
-    val pushState = state ?: AndroidPush.state.collectAsState().value
+    val pushState = state ?: AndroidPush.stateOf(session).collectAsState().value
 
     suspend fun reload() {
         failed = null

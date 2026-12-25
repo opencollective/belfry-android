@@ -168,8 +168,8 @@ fun ChannelScreen(
     val guestTopic = sh.belfry.core.model.GuestTopic.here(guestReading, guestInfo?.channel, guestInfo?.card, groupId) && !world.isLocked(groupId)
 
     if (!embedded) androidx.compose.runtime.DisposableEffect(groupId) {
-        sh.belfry.app.push.AndroidPush.activeChannel.set(groupId)
-        onDispose { sh.belfry.app.push.AndroidPush.activeChannel.compareAndSet(groupId, null) }
+        sh.belfry.app.push.AndroidPush.channelShown(session.accountId, groupId)
+        onDispose { sh.belfry.app.push.AndroidPush.channelGone(session.accountId, groupId) }
     }
     LaunchedEffect(groupId, g != null) { if (g != null) session.markSeen(groupId) }
     // a new event made from this channel's ＋: its URL waits in the composer, ready to send

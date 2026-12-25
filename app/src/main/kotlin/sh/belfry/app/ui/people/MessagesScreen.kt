@@ -99,9 +99,10 @@ fun MessagesScreen(
     menuBadge: Int = 0,
 ) {
     // while this is on screen, a "dm" push is not shown (the person is reading their messages)
-    DisposableEffect(Unit) {
-        AndroidPush.dmScreens.incrementAndGet()
-        onDispose { AndroidPush.dmScreens.decrementAndGet() }
+    val account = LocalSession.current.accountId
+    DisposableEffect(account) {
+        AndroidPush.dmShown(account, true)
+        onDispose { AndroidPush.dmShown(account, false) }
     }
     val c = Belfry.colors
     val world = LocalWorld.current

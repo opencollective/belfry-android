@@ -69,15 +69,20 @@ object AndroidPush {
 
     /** The app is in the foreground (BelfryApp's lifecycle observer). */
     @Volatile var foreground = false
-    /** The open account's session (BelfryApp keeps it): what it knows drops an unverified sender's e-mail (CH-96). */
-    @Volatile var openSession: sh.belfry.core.engine.Session? = null
-    /** Messages or a conversation is on screen (counted by those screens). */
-    val dmScreens = java.util.concurrent.atomic.AtomicInteger(0)
-    /** Channel currently visible in the foreground, if any (suppresses redundant push alerts). */
-    val activeChannel = java.util.concurrent.atomic.AtomicReference<String?>(null)
+    /** The open accounts (BelfryApp keeps them): what a session knows drops an unverified sender's e-mail (CH-96). */
+    @Volatile var openSessions: List<Session> = emptyList()
+    /** Account → how many of its message screens show (Messages, a conversation). */
+    private val dmShown = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    fun dmShown(account: String, on: Boolean) { dmShown.merge(account, if (on) 1 else -1) { a, b -> (a + b).takeIf { it > 0 } } }
+    /** The channel on screen, if any (no alert for it): its account AND its id, since every belfry has a `general`. */
+    private val activeChannel = java.util.concurrent.atomic.AtomicReference<Pair<String, String>?>(null)
+    fun channelShown(account: String, group: String) = activeChannel.set(account to group)
+    fun channelGone(account: String, group: String) { activeChannel.updateAndGet { if (it == account to group) null else it } }
 
-    private val _state = MutableStateFlow(PushState.NEEDS_PERMISSION)
-    val state: StateFlow<PushState> = _state
+    private val states = java.util.concurrent.ConcurrentHashMap<String, MutableStateFlow<PushState>>()
+    private fun held(account: String) = states.getOrPut(account) { MutableStateFlow(PushState.NEEDS_PERMISSION) }
+    /** How this account's notifications stand (each belfry takes the registration on its own). */
+    fun stateOf(session: Session): StateFlow<PushState> = held(session.accountId)
 
     /** Is Firebase configured in this build and started? */
     fun available(context: Context): Boolean =
@@ -90,10 +95,11 @@ object AndroidPush {
     val needsRuntimePermission: Boolean get() = Build.VERSION.SDK_INT >= 33
 
     /** The state for this session without registering (the screen's first look). */
-    fun refreshState(context: Context, session: Session?) {
-        val now = _state.value
-        _state.value = when {
-            session?.localOnly == true -> PushState.DEMO
+    fun refreshState(context: Context, session: Session) {
+        val state = held(session.accountId)
+        val now = state.value
+        state.value = when {
+            session.localOnly -> PushState.DEMO
             !available(context) -> PushState.NOT_IN_BUILD
             !permitted(context) -> PushState.NEEDS_PERMISSION
             now == PushState.ON || now == PushState.FAILED -> now
@@ -114,13 +120,13 @@ object AndroidPush {
     /**
      * The accounts that are not open register this device too, each with its own belfry and its
      * own key K (the same FCM token), so their notifications keep coming: once per launch, after
-     * the open account. One account per belfry ([AccountList.pushOwners]: a belfry keeps one owner
-     * per device token), so a second identity in the open account's belfry is skipped.
+     * the open ones ([open], account ids). One account per belfry ([AccountList.pushOwners]: a belfry keeps one owner
+     * per device token), so a second identity in one belfry is skipped.
      */
-    suspend fun registerOthers(context: Context, onboarding: Onboarding, current: String) {
+    suspend fun registerOthers(context: Context, onboarding: Onboarding, open: Set<String>) {
         if (!available(context) || !permitted(context)) return
         val secrets = Secrets(context)
-        val owners = try { onboarding.accounts.pushOwners().filter { it.id != current } } catch (e: Exception) { emptyList() }
+        val owners = try { onboarding.accounts.pushOwners().filter { it.id !in open } } catch (e: Exception) { emptyList() }
         if (owners.isEmpty()) return
         val token = withTimeoutOrNull(20_000) { fcmToken() } ?: return
         for (a in owners) {
@@ -156,12 +162,13 @@ object AndroidPush {
     suspend fun register(context: Context, session: Session) {
         ensureChannels(context)
         refreshState(context, session)
+        val state = held(session.accountId)
         if (session.localOnly || !available(context) || !permitted(context)) return
-        _state.value = PushState.REGISTERING
+        state.value = PushState.REGISTERING
         val secrets = Secrets(context)
         val token = withTimeoutOrNull(20_000) { fcmToken() }
-        if (token == null) { _state.value = PushState.FAILED; return }
-        _state.value = try {
+        if (token == null) { state.value = PushState.FAILED; return }
+        state.value = try {
             session.registerPush(token, deviceKey(secrets, session.slot), deviceName())
             secrets.set(Slots.key(S_TOKEN, session.slot), token)
             PushState.ON
@@ -189,7 +196,7 @@ object AndroidPush {
             val nm = context.getSystemService(NotificationManager::class.java)
             if (last) nm?.cancelAll() else nm?.activeNotifications?.forEach { if (it.tag?.startsWith("$slot|") == true) nm.cancel(it.tag, it.id) }
         } catch (e: Exception) { }
-        _state.value = PushState.NEEDS_PERMISSION
+        states.remove(session.accountId)
     }
 
     /**
@@ -240,10 +247,9 @@ object AndroidPush {
      * A data message arrived: decrypt data.b and post it. Each account registered its own key K
      * with its belfry, so the key that opens the payload says whose notification it is (the
      * tap rule of SPEC 19.19 is then applied with that account's belfry). Nothing is shown for a payload no account's
-     * key opens, or when signed out. [openAccount]: the account that is open in the app, if any.
-     * Returns the account it was for when that is not the open one (its dot in the switcher).
+     * key opens, or when signed out. Returns the account it was for when that one is not open (its dot in the list).
      */
-    fun show(context: Context, payload: String, lastDmSentMs: Long = 0L, openAccount: String? = null): String? {
+    fun show(context: Context, payload: String): String? {
         val secrets = Secrets(context)
         val list = accounts(secrets)
         for (a in list.accounts) {
@@ -251,15 +257,15 @@ object AndroidPush {
             val key = secrets.get(Slots.key(S_KEY, a.slot)) ?: continue
             val note = Push.open(payload, key) ?: continue
             if (!note.domain.equals(a.domain, ignoreCase = true)) continue
-            val open = (openAccount ?: list.current) == a.id
+            val session = openSessions.firstOrNull { it.accountId == a.id }
             // my own copy of a DM I just sent (NIP-17), or my messages / active channel are on screen: nothing to tell
-            if (open && Push.quiet(note, System.currentTimeMillis(), lastDmSentMs, foreground && dmScreens.get() > 0)) return null
-            if (open && foreground && note.type != "dm" && note.channel != null && activeChannel.get() == note.channel) return null
+            if (session != null && Push.quiet(note, System.currentTimeMillis(), session.lastDmSentMs, foreground && a.id in dmShown)) return null
+            if (foreground && note.type != "dm" && note.channel != null && activeChannel.get() == (a.id to note.channel)) return null
             // CH-96: never a notification for an unverified sender's e-mail (older belfries still push them)
-            if (open) openSession?.let { s -> if (Push.fromUnverified(note, s.world.value, s::messageIdFor)) return null }
-            if (!open) try { secrets.set(Slots.key(S_UNREAD, a.slot), "1") } catch (e: Exception) { }
+            session?.let { s -> if (Push.fromUnverified(note, s.world.value, s::messageIdFor)) return null }
+            if (session == null) try { secrets.set(Slots.key(S_UNREAD, a.slot), "1") } catch (e: Exception) { }
             post(context, note, Push.target(note, a.domain), a, several = list.accounts.size > 1)
-            return if (open) null else a.id
+            return if (session != null) null else a.id
         }
         return null
     }

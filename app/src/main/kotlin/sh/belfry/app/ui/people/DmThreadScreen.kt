@@ -103,9 +103,10 @@ internal fun RepliesLink(n: Int, onOpen: () -> Unit) {
  */
 @Composable
 fun DmThreadScreen(conv: String, root: String) {
-    DisposableEffect(Unit) {
-        AndroidPush.dmScreens.incrementAndGet()
-        onDispose { AndroidPush.dmScreens.decrementAndGet() }
+    val account = LocalSession.current.accountId
+    DisposableEffect(account) {
+        AndroidPush.dmShown(account, true)
+        onDispose { AndroidPush.dmShown(account, false) }
     }
     val c = Belfry.colors
     val world = LocalWorld.current

@@ -840,6 +840,15 @@ class Onboarding(
         found
     }
 
+    /**
+     * An account opened beside the others (all accounts are open together): not started, and which one is the current one is not
+     * changed. Null when it isn't on the list or can't be read just now; the list is never changed for it.
+     */
+    suspend fun openBeside(id: String): Session? = withContext(Dispatchers.Default) { accounts[id]?.let { reopen(it) } }
+
+    /** An account that is open already becomes the current one (the one that opens first next time). */
+    suspend fun select(id: String) { withContext(Dispatchers.Default) { changeAccounts { it.select(id) } } }
+
     private suspend fun reopen(rec: AccountRecord): Session? {
         val s = saved(rec.slot) ?: return null
         if (AccountList.id(s.community.domain, s.pubkey) != rec.id) return null

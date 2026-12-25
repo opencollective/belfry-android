@@ -45,7 +45,7 @@ class AppStateTest {
     private val onboarding = Onboarding(vault, stores, http, scope, { 1_800_000_000L }, ZoneOffset.UTC)
     private val state = AppState(onboarding, scope)
 
-    @After fun tearDown() { state.session.value?.stop(); scope.cancel(); main.close() }
+    @After fun tearDown() { state.sessions.value.forEach { it.stop() }; scope.cancel(); main.close() }
 
     /** Waits without holding the thread: the app's own work goes on meanwhile. */
     private suspend fun until(what: String, test: () -> Boolean) {
@@ -91,7 +91,73 @@ class AppStateTest {
         until("the account opens by itself") { sickState.phase.value is Phase.SignedIn }
         assertEquals(id(2, "two.example"), sickState.session.value!!.accountId)
         assertEquals(sh.belfry.core.engine.VaultTrouble.NONE, sickState.vaultTrouble.value)
-        sickState.session.value!!.stop()
+        sickState.sessions.value.forEach { it.stop() }
+    }
+
+    private fun open() = state.sessions.value.map { it.accountId }.toSet()
+
+    /** Every account opens, beside the one in front; bringing another to the front stops none, signing out of one leaves the rest. */
+    @Test
+    fun allAccountsAreOpenTogether() = runBlocking<Unit>(main) {
+        threeAccounts()
+        val all = setOf(id(1, "one.example"), id(2, "two.example"), id(3, "one.example"))
+        state.boot()
+        until("all three are open") { open() == all }
+        assertEquals("the one open last is in front", id(2, "two.example"), state.session.value!!.accountId)
+        assertEquals("opening the others changes nothing about which was last", id(2, "two.example"), onboarding.accounts.current)
+        val before = state.sessions.value
+        assertTrue(state.switchTo(id(3, "one.example")))
+        assertEquals(id(3, "one.example"), state.session.value!!.accountId)
+        assertEquals("kept for the next start", id(3, "one.example"), onboarding.accounts.current)
+        assertTrue("the same sessions, none opened again", before.size == state.sessions.value.size && before.zip(state.sessions.value).all { (a, b) -> a === b })
+        // one that is not in front signs out: nothing moves
+        val one = state.sessionOf(id(1, "one.example"))!!
+        state.signOut(who = one)
+        assertEquals(setOf(id(2, "two.example"), id(3, "one.example")), open())
+        assertEquals(id(3, "one.example"), (state.phase.value as Phase.SignedIn).session.accountId)
+        // the one in front signs out: the other comes to the front, the session it had
+        val two = state.sessionOf(id(2, "two.example"))!!
+        state.signOut()
+        until("the other is in front") { (state.phase.value as? Phase.SignedIn)?.session === two }
+        assertEquals(listOf(two), state.sessions.value)
+        state.signOut()
+        until("signed out") { state.phase.value is Phase.SignedOut }
+        assertTrue(state.sessions.value.isEmpty())
+    }
+
+    /** What is written in one community is in that community's store alone, whichever is in front. */
+    @Test
+    fun whatIsWrittenStaysInItsAccount() = runBlocking<Unit>(main) {
+        threeAccounts()
+        state.boot()
+        until("all three are open") { state.sessions.value.size == 3 }
+        state.sessionOf(id(1, "one.example"))!!.store.set("draft", "for one")
+        assertNull(state.sessionOf(id(2, "two.example"))!!.store.get("draft"))
+        assertNull("another account in the same belfry", state.sessionOf(id(3, "one.example"))!!.store.get("draft"))
+    }
+
+    /** An account whose session can't be read holds nobody up, stays on the list, and opens when the app comes back to the front. */
+    @Test
+    fun oneThatCannotOpenHoldsNobodyUp() = runBlocking<Unit>(main) {
+        threeAccounts()
+        var reads = false
+        val lost = Slots.key(Onboarding.V_SESSION, "")
+        val sick = object : sh.belfry.core.engine.Vault by vault {
+            override fun get(name: String): String? = if (!reads && name == lost) null else vault.get(name)
+            override fun has(name: String): Boolean = vault.get(name) != null
+        }
+        val st = AppState(Onboarding(sick, stores, http, scope, { 1_800_000_000L }, ZoneOffset.UTC), scope)
+        var told = 0
+        st.onAllOpen = { told++ }
+        st.boot()
+        until("gone through all") { told == 1 }
+        assertEquals(setOf(id(2, "two.example"), id(3, "one.example")), st.sessions.value.map { it.accountId }.toSet())
+        assertEquals(3, onboarding.accounts.accounts.size)
+        reads = true
+        st.wake()
+        until("the third too") { st.sessionOf(id(1, "one.example")) != null }
+        assertEquals(id(2, "two.example"), st.session.value!!.accountId)
+        st.sessions.value.forEach { it.stop() }
     }
 
     /** One account reads, the one open last doesn't: the first opens, the other stays on the list and is the one opened once it reads. */

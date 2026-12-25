@@ -38,18 +38,23 @@ class BelfryApp : Application() {
 
     @Volatile private var built = false
     @Volatile private var othersRegistered = false
-    @Volatile private var readWatch: kotlinx.coroutines.Job? = null
+    private val readWatch = HashMap<String, kotlinx.coroutines.Job>()
 
     /** A notification came for an account that is not open: the switcher shows its dot. */
     fun accountsChanged() { if (built) state.refreshAccounts() }
 
-    /** The accounts that are not open register this device for their pushes too (once per launch, and on a new token). */
-    suspend fun registerOtherAccounts(open: sh.belfry.core.engine.Session) {
-        AndroidPush.registerOthers(this, onboarding, open.accountId)
+    /** The accounts that could not be opened register this device for their pushes too (once per launch, and on a new token). */
+    suspend fun registerOtherAccounts() {
+        AndroidPush.registerOthers(this, onboarding, openSessions().map { it.accountId }.toSet())
     }
 
-    /** The signed-in session, when the app's state exists already (for the push service). */
-    fun currentSession(): sh.belfry.core.engine.Session? = if (built) state.session.value else null
+    /** One of the open accounts, when it is the one of its belfry that gets the notifications (a belfry keeps one owner per device). */
+    suspend fun registerOpen(s: sh.belfry.core.engine.Session) {
+        if (s.localOnly || try { onboarding.accounts.pushOwners().any { it.id == s.accountId } } catch (e: Exception) { true }) AndroidPush.register(this, s)
+    }
+
+    /** The open accounts, when the app's state exists already (for the push service). */
+    fun openSessions(): List<sh.belfry.core.engine.Session> = if (built) state.sessions.value else emptyList()
 
     /** Foreground → wake the relays; connectivity → online / offline (SPEC 4). */
     private fun wire(state: AppState) {
@@ -57,25 +62,31 @@ class BelfryApp : Application() {
         // push: register on every start once allowed; remove this phone before signing out
         state.onSignedIn = { s ->
             // read elsewhere (SPEC 19.27): the delivered notifications of what is read go
-            readWatch?.cancel()
-            readWatch = scope.launch(Dispatchers.Default) {
+            readWatch.remove(s.accountId)?.cancel()
+            readWatch[s.accountId] = scope.launch(Dispatchers.Default) {
                 kotlinx.coroutines.flow.combine(s.readState, s.dms) { r, d -> Triple(r, d.unreadTotal, d.lockedCount) }.collect { (r, n, l) ->
                     AndroidPush.clearRead(this@BelfryApp, s, r, n, l)
                 }
             }
             scope.launch(Dispatchers.Default) {
-                try { AndroidPush.register(this@BelfryApp, s) } catch (e: Exception) { }
-                if (!othersRegistered) {
-                    othersRegistered = true
-                    try { registerOtherAccounts(s) } catch (e: Exception) { }
-                }
+                try { registerOpen(s) } catch (e: Exception) { }
+            }
+        }
+        state.onAllOpen = {
+            if (!othersRegistered) {
+                othersRegistered = true
+                scope.launch(Dispatchers.Default) { try { registerOtherAccounts() } catch (e: Exception) { } }
             }
         }
         state.unreadAccounts = { AndroidPush.unread(this) }
         state.clearUnread = { id -> AndroidPush.clearUnread(this, id) }
         state.beforeSignOut = { s -> AndroidPush.unregister(this@BelfryApp, s) }
         // "Show others when I'm typing" belongs to the device (docs/typing.md §4): every session hears it
-        scope.launch { state.session.collect { s -> s?.sendTyping = sh.belfry.app.ui.people.TypingSetting.on(this@BelfryApp); AndroidPush.openSession = s } }
+        scope.launch { state.sessions.collect { l -> val on = sh.belfry.app.ui.people.TypingSetting.on(this@BelfryApp); l.forEach { it.sendTyping = on }; AndroidPush.openSessions = l } }
+        // two accounts in one belfry: its notifications go to the one last in front
+        scope.launch(Dispatchers.Default) {
+            state.session.collect { s -> if (s != null && openSessions().count { it.community.domain == s.community.domain } > 1) try { registerOpen(s) } catch (e: Exception) { } }
+        }
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 AndroidPush.foreground = true; state.wake()
@@ -87,7 +98,7 @@ class BelfryApp : Application() {
             override fun onStop(owner: LifecycleOwner) {
                 AndroidPush.foreground = false
                 state.background()
-                try { state.session.value?.flushRead() } catch (e: Exception) { } // what I read goes to my other devices now
+                for (s in state.sessions.value) try { s.flushRead() } catch (e: Exception) { } // what I read goes to my other devices now
             }
         })
         try {

@@ -90,7 +90,7 @@ fun NotifyBody(groupId: String, push: NotificationSettings? = null, follows: Str
         }
     }
     if (state == null) LaunchedEffect(Unit) { AndroidPush.refreshState(context, session) }
-    val pushState = state ?: AndroidPush.state.collectAsState().value
+    val pushState = state ?: AndroidPush.stateOf(session).collectAsState().value
     val turnOn = rememberTurnOnNotifications()
 
     Text("Notify me about $label", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = c.text, modifier = Modifier.padding(bottom = 8.dp))

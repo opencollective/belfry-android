@@ -13,10 +13,9 @@ class BelfryMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         val payload = message.data["b"] ?: return
         val app = application as? BelfryApp
-        val session = app?.currentSession()
         try {
             // for an account that is not open: its dot in the switcher
-            val other = AndroidPush.show(applicationContext, payload, session?.lastDmSentMs ?: 0L, session?.accountId)
+            val other = AndroidPush.show(applicationContext, payload)
             if (other != null) app?.accountsChanged()
         } catch (e: Exception) { /* never crash on a push */ }
     }
@@ -24,10 +23,10 @@ class BelfryMessagingService : FirebaseMessagingService() {
     /** A new FCM token: register it with the belfry now if signed in (else at the next start). */
     override fun onNewToken(token: String) {
         val app = application as? BelfryApp ?: return
-        val session = app.currentSession() ?: return
+        val open = app.openSessions().ifEmpty { return }
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
-            try { AndroidPush.register(applicationContext, session) } catch (e: Exception) { }
-            try { app.registerOtherAccounts(session) } catch (e: Exception) { }
+            for (s in open) try { app.registerOpen(s) } catch (e: Exception) { }
+            try { app.registerOtherAccounts() } catch (e: Exception) { }
         }
     }
 }

@@ -5,6 +5,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -85,6 +87,20 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
 
     private val _session = MutableStateFlow<Session?>(null)
     val session: StateFlow<Session?> = _session
+
+    private val _sessions = MutableStateFlow<List<Session>>(emptyList())
+    /**
+     * Every account that is open, all at the same time (Xavier, 2026-12-25: the app is about the person, across their
+     * communities). [session] is the one in front: where a link, a new message or a sign-in goes when nothing says otherwise.
+     */
+    val sessions: StateFlow<List<Session>> = _sessions
+    /** The open session of account ID, or null. */
+    fun sessionOf(id: String): Session? = _sessions.value.firstOrNull { it.accountId == id }
+
+    /** One account is opened or signed out at a time: an account never gets two sessions on its one store. */
+    private val oneAtATime = kotlinx.coroutines.sync.Mutex()
+    /** The app is in the background: what opens now is told so. */
+    @Volatile private var away = false
 
     /** A fixed message for the sign-in screen (a sign-in that did not work), or null. */
     private val _message = MutableStateFlow<String?>(null)
@@ -378,10 +394,10 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
     @Volatile private var wanted: String? = null
     /** The link whose account the person picked (or just signed in for): not asked again. */
     @Volatile private var picked: InviteLink? = null
-    private var watcher: Job? = null
+    private val watchers = HashMap<String, Job>()
 
     // ---- format 3, part 5 (SPEC 19.85; docs/encrypted.md §16.6, §26): this device was removed by another of mine ----
-    private var removedWatch: Job? = null
+    private val removedWatch = HashMap<String, Job>()
     private val _removedDevice = MutableStateFlow<sh.belfry.core.enc.RemovedHere?>(null)
     /** Set once this account was wiped because another of my devices removed this one: the screen encrypted/removed-device. */
     val removedDevice: StateFlow<sh.belfry.core.enc.RemovedHere?> = _removedDevice
@@ -394,12 +410,12 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
      * ([Onboarding.signOut]); then the screen says so.
      */
     private fun watchRemoved(s: Session) {
-        removedWatch?.cancel()
-        removedWatch = scope.launch {
+        removedWatch.remove(s.accountId)?.cancel()
+        removedWatch[s.accountId] = scope.launch {
             val r = s.enc3Removed.first { it != null } ?: return@launch
-            if (_session.value !== s) return@launch
+            if (sessionOf(s.accountId) !== s) return@launch
             _removedDevice.value = r
-            signOut(revoke = false)
+            signOut(revoke = false, who = s)
         }
     }
 
@@ -435,17 +451,20 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
     }
 
     /**
-     * Opens another account of this device: the open one is stopped (its relays and subscriptions
-     * end; what its outbox holds stays queued until it is opened again) and the other starts from
-     * what its own store holds. False when that account cannot be opened.
+     * Brings another account of this device to the front; the others stay open. One that isn't open
+     * yet starts from what its own store holds. False when that account cannot be opened.
      */
     suspend fun switchTo(id: String): Boolean {
         if (_session.value?.accountId == id) return true
         // in the app's own scope: the screen that asked goes away with the account it showed
         return scope.async {
             if (_session.value?.accountId == id) return@async true
-            val s = try { onboarding.resume(id) } catch (e: Exception) { null }
-            if (s == null) { refreshAccounts(); false } else { enter(s); true }
+            oneAtATime.withLock {
+                val open = sessionOf(id)
+                if (open != null) onboarding.select(id)
+                val s = open ?: try { onboarding.resume(id) } catch (e: Exception) { null }
+                if (s == null) { refreshAccounts(); false } else { enter(s); true }
+            }
         }.await()
     }
 
@@ -481,10 +500,10 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
         }
     }
 
-    /** The open account's name, address and picture, kept for the switcher as its session learns them. */
+    /** An open account's name, address and picture, kept for the list of accounts as its session learns them. */
     private fun watch(s: Session) {
-        watcher?.cancel()
-        watcher = scope.launch(Dispatchers.Default) {
+        watchers.remove(s.accountId)?.cancel()
+        watchers[s.accountId] = scope.launch(Dispatchers.Default) {
             s.world.map { w ->
                 val me = w.profiles[w.me]
                 val guest = s.guest.value != null || w.amGuest
@@ -497,12 +516,14 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
                 val (name, address, community, picture, role) = v
                 try {
                     val list = onboarding.describe(s.accountId, name, address, community, picture, s.guest.value != null, role, v[5])
-                    _accounts.value = _accounts.value.copy(list = list)
+                    _accounts.update { it.copy(list = list) }
                 } catch (e: Exception) { }
             }
         }
     }
 
+    /** Told once every account that can be opened is open (the app registers the rest for push). */
+    @Volatile var onAllOpen: (() -> Unit)? = null
     /** Told when a session starts (the app registers it for push). */
     @Volatile var onSignedIn: ((Session) -> Unit)? = null
     /** Runs before signing out, while the session can still sign (push: remove this phone). */
@@ -577,7 +598,7 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
                 if (got != null) {
                     val (claimed, group) = got
                     if (s == null || claimed.accountId == s.accountId) cardIn(claimed, group) else {
-                        try { claimed.stop() } catch (e: Exception) { }
+                        oneAtATime.withLock { live(claimed) }
                         val rec = withContext(Dispatchers.Default) { accountsNow()[claimed.accountId] }
                         _alsoSignedIn.value = AlsoSignedIn(claimed.accountId, rec?.address?.ifEmpty { null } ?: rec?.name?.ifEmpty { null } ?: "another account", claimed.community.domain, group)
                         refreshAccounts()
@@ -590,19 +611,57 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
     /** Accounts opened again on a moved relay since the app started ([enter]). */
     private val relaysReopened: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
-    /** [fresh]: this session was just made by a sign-in or a join (not reopened, not switched to). */
-    private fun enter(s: Session, fresh: Boolean = false) {
-        // one account is live at a time: the one that was open stops
-        val old = _session.value
-        if (old != null && old !== s) try { old.stop() } catch (e: Exception) { }
+    /** Account S is open from here on: started, told apart from the others, watched. An earlier session of the SAME account stops. */
+    private fun live(s: Session) {
+        val was = sessionOf(s.accountId)
+        if (was === s) return
+        if (was != null) try { was.stop() } catch (e: Exception) { }
         s.onBecameMember = { channel -> reopenAsMember(s, channel) }
         // belfry.json moved a relay (SRV-78): the account opens again on the new one; outbox and store carry over
         // (once per account while the app runs: a record that failed to save never reopens it in a loop)
         s.onRelaysChanged = { if (relaysReopened.add(s.accountId)) reopenAsMember(s, null) }
-        // signing in to an account that was here already opened it (one account, one session)
-        if (fresh) onboarding.takeAlreadySignedIn()?.let { _notice.value = "You're already signed in as $it" }
         s.start()
         s.setOnline(online)
+        if (away) s.background()
+        _sessions.update { l -> if (was != null) l.map { if (it === was) s else it } else l + s }
+        watch(s)
+        watchRemoved(s)
+        // its dot goes: what is new in it shows by itself (the vault decrypts with the Keystore: not on the main thread)
+        scope.launch {
+            withContext(Dispatchers.Default) { try { clearUnread?.invoke(s.accountId) } catch (e: Exception) { } }
+            refreshAccounts()
+        }
+        try { onSignedIn?.invoke(s) } catch (e: Exception) { }
+    }
+
+    /** Account S is open no longer (signed out). */
+    private fun drop(s: Session) {
+        watchers.remove(s.accountId)?.cancel()
+        _sessions.update { l -> l.filter { it !== s } }
+    }
+
+    /**
+     * Opens every other account of this device beside the one in front, one after the other. One that can't be opened (its
+     * session can't be read just now) holds nobody up and is tried again when the app comes to the front.
+     */
+    private fun openOthers() {
+        scope.launch {
+            for (a in withContext(Dispatchers.Default) { accountsNow() }.accounts) oneAtATime.withLock {
+                if (sessionOf(a.id) != null || _session.value == null) return@withLock
+                val s = try { onboarding.openBeside(a.id) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null } ?: return@withLock
+                // signed in to it, or signed out of everything, in the meantime: that one stays
+                if (sessionOf(a.id) != null || _session.value == null) { s.stop(); return@withLock }
+                live(s)
+            }
+            try { onAllOpen?.invoke() } catch (e: Exception) { }
+        }
+    }
+
+    /** [fresh]: this session was just made by a sign-in or a join (not reopened, not switched to). S comes to the front. */
+    private fun enter(s: Session, fresh: Boolean = false) {
+        live(s)
+        // signing in to an account that was here already opened it (one account, one session)
+        if (fresh) onboarding.takeAlreadySignedIn()?.let { _notice.value = "You're already signed in as $it" }
         _session.value = s
         _joinOffer.value = null
         _adding.value = null
@@ -611,14 +670,7 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
         _phase.value = Phase.SignedIn(s)
         _vaultTrouble.value = sh.belfry.core.engine.VaultTrouble.NONE
         if (fresh) scope.launch(Dispatchers.Default) { try { onboarding.vaultTold() } catch (e: Exception) { } }
-        // its dot in the switcher goes (the vault decrypts with the Keystore: not on the main thread)
-        scope.launch {
-            withContext(Dispatchers.Default) { try { clearUnread?.invoke(s.accountId) } catch (e: Exception) { } }
-            refreshAccounts()
-        }
-        watch(s)
-        watchRemoved(s)
-        try { onSignedIn?.invoke(s) } catch (e: Exception) { }
+        openOthers()
         // (the vault decrypts with the Keystore: not on the main thread)
         scope.launch {
             val invite = withContext(Dispatchers.Default) { try { onboarding.pendingInvite } catch (e: Exception) { null } }
@@ -642,10 +694,12 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
      */
     private fun reopenAsMember(s: Session, channel: String?) {
         scope.launch {
-            if (_session.value !== s) return@launch
-            if (!channel.isNullOrEmpty()) _openAfter.value = s.community.domain to channel
-            val next = try { onboarding.resume(s.accountId) } catch (e: Exception) { null } ?: return@launch
-            if (_session.value === s) enter(next)
+            oneAtATime.withLock {
+                if (sessionOf(s.accountId) !== s) return@withLock
+                val next = try { onboarding.openBeside(s.accountId) } catch (e: Exception) { null } ?: return@withLock
+                // only for the account in front: another one's channel never opens over what the person is doing
+                if (_session.value === s) { if (!channel.isNullOrEmpty()) _openAfter.value = s.community.domain to channel; enter(next) } else live(next)
+            }
         }
     }
 
@@ -690,6 +744,7 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
             try { beforeSignOut?.invoke(guest) } catch (e: Exception) { }
             try { onboarding.signOut(guest, revoke = !signIn.moved) } catch (e: Exception) { }
         }
+        drop(guest)
         signIn.channel?.takeIf { it.isNotEmpty() }?.let { _openAfter.value = community.domain to it }
         enter(next, fresh = true)
         _notice.value = "Signed in as " + sh.belfry.core.model.GuestSignInRule.addressToSay(signIn.nip05, address, community.domain)
@@ -882,40 +937,50 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
     }
 
     /**
-     * Signs out of the open account only and wipes this device's copy of it; another account of
-     * this device, if there is one, opens next. Returns the address that also ends the browser's
+     * Signs out of one account only ([who]; the one in front when not said) and wipes this device's copy of it; the others
+     * stay open, and one of them comes to the front. Returns the address that also ends the browser's
      * session with the belfry (null for the demo); the caller may open it. The work runs in the
      * app's own scope: the screen that asked goes away meanwhile.
      */
-    suspend fun signOut(revoke: Boolean = true): String? {
-        val s = _session.value ?: return null
-        watcher?.cancel()
-        _phase.value = Phase.Loading
-        return scope.async {
+    suspend fun signOut(revoke: Boolean = true, who: Session? = null): String? {
+        val s = who ?: _session.value ?: return null
+        watchers.remove(s.accountId)?.cancel()
+        if (_session.value === s) _phase.value = Phase.Loading
+        return scope.async { oneAtATime.withLock {
             val url = withContext(Dispatchers.Default) {
                 // the belfry forgets this phone's push device first (signed by the session), then the session is revoked
                 try { beforeSignOut?.invoke(s) } catch (e: Exception) { }
                 try { onboarding.signOut(s, revoke) } catch (e: Exception) { null }
             }
-            if (_session.value === s) _session.value = null
-            val next = try { onboarding.resume() } catch (e: Exception) { null }
+            drop(s)
+            if (_session.value !== s) { refreshAccounts(); return@withLock url } // another one is in front: it stays there
+            _session.value = null
+            val current = withContext(Dispatchers.Default) { accountsNow() }.current
+            val next = current?.let { sessionOf(it) } ?: try { onboarding.resume() } catch (e: Exception) { null } ?: _sessions.value.firstOrNull()
             if (next != null) enter(next) else {
                 refreshAccounts()
                 _phase.value = Phase.SignedOut
             }
             url
-        }.await()
+        } }.await()
     }
 
     /** The app came to the foreground. */
-    fun wake() { _session.value?.wake() }
+    fun wake() {
+        away = false
+        for (s in _sessions.value) s.wake()
+        if (_session.value != null) openOthers()
+    }
 
     /** The app went to the background: quiet sockets are no longer asked (SPEC 19.50). */
-    fun background() { _session.value?.background() }
+    fun background() {
+        away = true
+        for (s in _sessions.value) s.background()
+    }
 
     fun setOnline(value: Boolean, networkChanged: Boolean = false) {
         online = value
-        _session.value?.setOnline(value, networkChanged)
+        for (s in _sessions.value) s.setOnline(value, networkChanged)
     }
 }
 
