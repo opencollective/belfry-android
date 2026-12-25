@@ -366,6 +366,26 @@ class RelayTest {
         relay.stop()
     }
 
+    /** MSG-115: a relay that wants a sign-in and is slow to ask: its public answer is never "nothing there". */
+    @Test
+    fun anUnsignedAnswerIsNeverWholeWhereASignInIsWanted() = runBlocking<Unit> {
+        val f = FakeRelay(requireAuth = true, publicBeforeAuth = { false }, authDelayMs = 2_500).also { it.expect(2); fakes.add(it) }
+        val r = Relay(f.url, client, scope)
+        r.authSigner = LocalSigner.random()
+        r.authWaitMs = 200
+        r.connect()
+        val ask = listOf(Filters.of(kinds = listOf(39000)))
+        assertNotNull(r.queryAuthed(ask, 1_000, tries = 1), "not known to ask: read as it is")
+        r.signInExpected = true
+        assertNull(r.queryAuthed(ask, 1_000, tries = 1), "the belfry's own: not known until signed in")
+        until("it asks and signs in") { r.isAuthenticated }
+        assertNotNull(r.queryAuthed(ask, 1_000, tries = 1))
+        // the connection breaks: it isn't forgotten
+        r.signInExpected = false
+        assertTrue(r.wantsSignIn)
+        r.close()
+    }
+
     /** "Sign in first", and no challenge to sign: the same end. */
     @Test
     fun aRelayThatWantsASignInAndNeverAsks() = runBlocking<Unit> {

@@ -197,8 +197,14 @@ class Relay(
     /** How many events came on subscription SUB since it was last asked: many = the relay may have cut its answer at its own limit. */
     fun received(sub: String): Int = synchronized(lock) { sent[sub] ?: 0 }
 
-    /** The relay asked for a sign-in on this socket. */
-    val wantsSignIn: Boolean get() = synchronized(lock) { challenged }
+    /**
+     * This relay wants a sign-in: its owner knows ([signInExpected]: the belfry's own relays), or it asked once in this run. Never
+     * forgotten, however often the connection breaks before the challenge: an answer without it shows only what is public, so it
+     * is never "nothing there" (MSG-115).
+     */
+    val wantsSignIn: Boolean get() = authSigner != null && (signInExpected || askedOnce)
+    @Volatile var signInExpected: Boolean = false
+    @Volatile private var askedOnce = false
 
     private var keep = false
     private var probing = false
@@ -630,13 +636,13 @@ class Relay(
         val signedIn = awaitSignIn(minOf(timeoutMs, authWaitMs))
         val asks = synchronized(lock) { socket !== before || challenged || authEventId != null }
         // refused, or a challenge not answered in time, or the socket changed meanwhile: nothing known
-        if (authSigner != null && !signedIn && asks) return null
+        if (authSigner != null && !signedIn && (asks || wantsSignIn)) return null
         val box = QueryBox()
         val a = ask(filters, timeoutMs, box) ?: return null
         val same = synchronized(lock) { socket === before }
         if (!a.second || box.closed || !same) return null
         // the relay asked for AUTH after the REQ went out: the answer may hold only its public part
-        if (authSigner != null && !box.authedAtSend && synchronized(lock) { challenged }) return null
+        if (!box.authedAtSend && (wantsSignIn || (authSigner != null && synchronized(lock) { challenged }))) return null
         return a.first
     }
 
@@ -649,7 +655,7 @@ class Relay(
         val ws = synchronized(lock) {
             if (authed) return true
             val s = socket ?: return false
-            if (noChallengeOn === s) return false
+            if (noChallengeOn === s && !wantsSignIn) return false
             s
         }
         return try {
@@ -776,6 +782,7 @@ class Relay(
             "AUTH" -> {
                 val challenge = arr.getOrNull(1).str() ?: return
                 val signer = authSigner ?: return
+                askedOnce = true
                 synchronized(lock) { if (socket === ws) challenged = true }
                 _state.value = RelayState.AUTH
                 scope.launch {

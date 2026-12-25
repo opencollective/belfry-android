@@ -49,11 +49,12 @@ class CatchUpSessionTest : PrivateGroupSessions() {
         val rumor = EncKeys.keyRumor(bobPhone.pubkey, key.secret, listOf(KeyPerson(account.pubkey, aliceList.id), KeyPerson(bob.pubkey, bobList.id)), t0 + 10)
         val env = EncKeys.peopleEnvelopes(Hex.decode(bobPhone.secretHex), rumor, listOf(EnvelopeFor(account.pubkey, listOf(phone.pubkey)), EnvelopeFor(bob.pubkey, listOf(bobPhone.pubkey))))
             .single { it.hasTag("p", account.pubkey) }
-        fun dm(text: String): Event {
-            val r = GiftWrap.rumor(14, bob.pubkey, listOf(listOf("p", account.pubkey)), text, now())
-            return EncMessages.peopleMessage(Hex.decode(bobPhone.secretHex), r, key.pub, listOf(account.pubkey), bob.pubkey).single { it.hasTag("p", account.pubkey) }
+        fun dm(text: String, at: Long): Event {
+            val r = GiftWrap.rumor(14, bob.pubkey, listOf(listOf("p", account.pubkey)), text, at)
+            val f = sh.belfry.core.enc.Fixed(at, at, sh.belfry.core.crypto.Keys.generateSecret(), { sh.belfry.core.crypto.Keys.generateSecret() }, ByteArray(32))
+            return EncMessages.peopleMessage(Hex.decode(bobPhone.secretHex), r, key.pub, listOf(account.pubkey), bob.pubkey, f).single { it.hasTag("p", account.pubkey) }
         }
-        val all = (1..4).map { dm("private $it") }
+        val all = (1..4).map { dm("private $it", now() - 100 + it * 10) }
         m.stored.addAll(listOf(env) + all)
         store.addEvents(listOf(env, all.last()))
         m.cut = 2

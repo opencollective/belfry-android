@@ -1426,7 +1426,7 @@ class Session(
                 // from its start, page by page; a break goes on where it stopped, at the next look or start (MSG-115)
                 val x = Stream("enc-group:$h", Target.GROUPS, 3600, { encIn(listOf(h)) }) { isEnc(it) && it.tag("h") == h }
                 var whole = false
-                for (wait in listOf(0L) + BEHIND_AGAIN_MS) { delay(wait); if (r.isAuthenticated && readStream(x)) { whole = true; break } }
+                for (wait in listOf(0L, BEHIND_AGAIN_MS, BEHIND_AGAIN_MS)) { delay(wait); if (r.isAuthenticated && readStream(x)) { whole = true; break } }
                 if (!whole) continue
                 synchronized(encSeenLock) { store.set(K_ENC_GROUPS_SEEN, (encGroupsSeen() + h).distinct().joinToString(",")) }
                 store.remove("$K_CATCH_UP:enc-group:$h")
@@ -1599,15 +1599,22 @@ class Session(
 
     private val readingBehind = java.util.concurrent.atomic.AtomicBoolean(false)
     private val readBehindAgain = java.util.concurrent.atomic.AtomicBoolean(false)
-    @Volatile private var behindTries = 0
+    /** After a break: no new try before this ([Relay.nowMs]), but for a new sign-in. */
+    @Volatile private var behindHold = 0L
+    private val behindTimer = java.util.concurrent.atomic.AtomicBoolean(false)
 
     /**
      * What is missing of each stream, private messages first, one read at a time with a pause between pages (every device of a
-     * person starts after an update). What broke off goes on where it stopped: 10 s, 30 s, 2 min later, then at the next sign-in.
+     * person starts after an update). What broke off goes on where it stopped, a minute later or at the next sign-in.
      */
     private fun readBehind(encAlways: Boolean = false) {
         if (localOnly || stopped) return
-        if (encAlways) encDue = true
+        if (encAlways) { encDue = true; behindHold = 0 } // a new sign-in
+        val hold = behindHold - Relay.nowMs()
+        if (hold > 0) {
+            if (behindTimer.compareAndSet(false, true)) launchSafely { try { delay(behindHold - Relay.nowMs()) } finally { behindTimer.set(false) }; readBehind() }
+            return
+        }
         readBehindAgain.set(true)
         if (!readingBehind.compareAndSet(false, true)) return
         launchSafely {
@@ -1622,9 +1629,10 @@ class Session(
                     for (x in listOf(groupsRead) + mainRead) if (!x.at.whole || behindCut.remove(x.key)) if (!readStream(x)) ok = false
                 }
             } finally { readingBehind.set(false) }
-            if (ok) behindTries = 0
-            else if (behindTries < BEHIND_AGAIN_MS.size) { val wait = BEHIND_AGAIN_MS[behindTries++]; launchSafely { delay(wait); readBehind() } }
-            if (readBehindAgain.get()) readBehind()
+            // a read that broke off isn't started again by what it has just stored (new groups, new subscriptions): only after a pause,
+            // or on a new sign-in
+            if (!ok) behindHold = Relay.nowMs() + BEHIND_AGAIN_MS
+            if (!ok || readBehindAgain.get()) readBehind()
         }
     }
     @Volatile private var encDue = false
@@ -1635,7 +1643,7 @@ class Session(
     private suspend fun readStream(x: Stream): Boolean {
         val r = relay(x.target) ?: return true
         val f = x.filter() ?: return true
-        if (!r.isAuthenticated) return false
+        if (!r.isAuthenticated) return true // its sign-in starts it
         // what a hole held is unread only when newer than my own read mark there; nothing here ever notifies
         return x.at.run(clock, { since, until -> r.queryKnown(listOf(JsonObject(f + buildMap<String, kotlinx.serialization.json.JsonElement> { put("since", JsonPrimitive(since)); if (until != null) put("until", JsonPrimitive(until)); put("limit", JsonPrimitive(Paging.PAGE)) })), PAGE_MS) },
             { events -> addToLog(events) }, { delay(BEHIND_PAUSE_MS) })
@@ -1656,7 +1664,7 @@ class Session(
         }
         // A new belfry's groups relay has no channel yet: the first member in opens #general. Once.
         // (Not a guest in guest mode: reading leaves no trace.)
-        if (firstChannelTried || reading) return
+        if (firstChannelTried || reading || (!authed && groupsRelay?.wantsSignIn == true)) return // (unsigned: only what is public, never "no channel")
         val any = synchronized(logLock) { log.any { it.kind == 39000 } }
         if (any) return
         firstChannelTried = true
@@ -1762,6 +1770,7 @@ class Session(
         for (t in Target.entries) {
             val r = relay(t) ?: continue
             r.authSigner = signer
+            r.signInExpected = r.url.startsWith("wss://") // the belfry's own relays always ask (a test's plain ws:// one is believed once it did)
             r.redialWhenRefused = true // a refused sign-in is tried again after 30 s, 2 min, then every 5 min (never the signer's relay)
             r.onEvent = { _, e -> if (!typingEngine.offer(e)) incoming.trySend(Incoming.Ev(e)) } // typing: live only, never stored
             r.known = { id -> synchronized(logLock) { id in logIds } }
@@ -1789,6 +1798,7 @@ class Session(
                 lookRemoved() // a relay refused my session: was this device removed? (SPEC 19.85)
             }
             r.onAuthenticated = {
+                behindHold = 0L // (a new connection: what broke off may go on now)
                 // sealed: first device / request again when AUTH lands late (64a07fa); chains before the flush
                 if (t == Target.MAIN) sealed?.trace("auth (session)")
                 if (t == Target.MAIN && sealed != null) launchSafely { sealedStart(); requestFlush() } else requestFlush()
@@ -4540,7 +4550,7 @@ class Session(
         private const val PAGE_MS = 10_000L
         /** Between two pages of a long read. */
         internal const val BEHIND_PAUSE_MS = 400L
-        private val BEHIND_AGAIN_MS = listOf(10_000L, 30_000L, 120_000L)
+        internal const val BEHIND_AGAIN_MS = 60_000L
         const val K_NAME_DUE = "welcome-name-due"
         /** §29: the model the belfry last took for my session. */
         const val K_DEVICE_NAMED = "session-device-named"
