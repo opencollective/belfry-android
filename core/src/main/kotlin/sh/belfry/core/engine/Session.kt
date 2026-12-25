@@ -1636,8 +1636,9 @@ class Session(
         val r = relay(x.target) ?: return true
         val f = x.filter() ?: return true
         if (!r.isAuthenticated) return false
+        // what a hole held is unread only when newer than my own read mark there; nothing here ever notifies
         return x.at.run(clock, { since, until -> r.queryKnown(listOf(JsonObject(f + buildMap<String, kotlinx.serialization.json.JsonElement> { put("since", JsonPrimitive(since)); if (until != null) put("until", JsonPrimitive(until)); put("limit", JsonPrimitive(Paging.PAGE)) })), PAGE_MS) },
-            { events -> addToLog(events) }, // (unread only when newer than my own read mark there; nothing here ever notifies) { delay(BEHIND_PAUSE_MS) })
+            { events -> addToLog(events) }, { delay(BEHIND_PAUSE_MS) })
     }
 
     private suspend fun onGroupsEose(authed: Boolean) {
