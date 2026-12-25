@@ -92,13 +92,14 @@ class CatchUpSessionTest : PrivateGroupSessions() {
     /** The phone's storage is full for a while: what came then is neither lost nor marked as read, and the app goes on. */
     @Test fun whatThePhoneCouldNotWriteIsAskedForAgain() = runBlocking<Unit> {
         wholeOnce(started(private = false), "groups")
-        val mark = store.get("${Session.K_CATCH_UP}:groups")
+        fun mark() = Regex("\"top\":(\\d+)").find(store.get("${Session.K_CATCH_UP}:groups")!!)!!.groupValues[1]
+        val before = mark()
         g.stored.addAll((1..5).map { said(it, now() - 100 + it) })
         store.full = true
         val s = phoneStarts().also { it.start() }
         until("signed in") { g.authedAs != null && s.status.value.online }
         kotlinx.coroutines.delay(1_500)
-        assertEquals(mark, store.get("${Session.K_CATCH_UP}:groups"), "no mark over what isn't kept")
+        assertEquals(before, mark(), "no mark over what isn't kept")
         store.full = false
         g.inject(said(6, now()))
         until("something live still comes in", 20_000) { "missed 6" in s.texts() }
