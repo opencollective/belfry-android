@@ -1588,12 +1588,16 @@ class Session(
             val first = incoming.receive()
             val batch = arrayListOf(first)
             while (batch.size < 1000) batch.add(incoming.tryReceive().getOrNull() ?: break)
-            addToLog(batch.filterIsInstance<Incoming.Ev>().map { it.e })
+            // the phone may refuse a write (its storage is full): nothing of it is held in memory either, no mark moves over it, and it
+            // is asked for again; the app goes on taking in what comes
+            try { addToLog(batch.filterIsInstance<Incoming.Ev>().map { it.e }) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { notKept = true }
             val groupsEose = batch.filterIsInstance<Incoming.Eose>().filter { it.target == Target.GROUPS }
             if (groupsEose.isNotEmpty()) onGroupsEose(groupsEose.any { it.authed })
             // (an answer given before the sign-in the relay wants shows only what is public: never "no read state there")
             if (batch.any { it is Incoming.Eose && it.target == Target.MAIN && (it.authed || mainRelay?.wantsSignIn != true) }) { readSync.relayAnswered(); pinSync.relayAnswered() }
             for (e in batch.filterIsInstance<Incoming.Eose>()) if (e.authed && !localOnly) liveAnswered(e.target, e.many)
+            if (notKept && !localOnly) launchSafely { delay(BEHIND_AGAIN_MS); readBehind() }
         }
     }
 
@@ -1628,6 +1632,7 @@ class Session(
 
     /** The live subscription of T answered whole: its streams are up to date, unless the answer may be cut or one was never read whole: read then. */
     private fun liveAnswered(t: Target, many: Boolean) {
+        if (notKept) { liveStreams(t).forEach { behindCut.add(it.key) }; readBehind(); return }
         val now = clock()
         for (x in liveStreams(t)) if (!many && x.at.since() != null) x.at.answered(minOf(latest(x.mine), now))
         if (many || liveStreams(t).any { !it.at.whole }) readBehind()
@@ -1658,11 +1663,14 @@ class Session(
             try {
                 while (readBehindAgain.getAndSet(false)) {
                     ok = true
+                    val lost = notKept
+                    if (lost) { encDue = true; (listOf(groupsRead) + mainRead).forEach { behindCut.add(it.key) } }
                     val enc = encDue
                     encDue = false
                     if (enc || !encPeople.at.whole) { if (!readStream(encPeople)) { ok = false; encDue = true } }
                     if (enc || !encGroupsRead.at.whole) { if (!readStream(encGroupsRead)) { ok = false; encDue = true } }
-                    for (x in listOf(groupsRead) + mainRead) if (!x.at.whole || behindCut.remove(x.key)) if (!readStream(x)) ok = false
+                    for (x in listOf(groupsRead) + mainRead) if (!x.at.whole || behindCut.remove(x.key)) if (!readStream(x)) { ok = false; behindCut.add(x.key) }
+                    if (lost && ok) notKept = false
                 }
             } finally { readingBehind.set(false) }
             // a read that broke off isn't started again by what it has just stored (new groups, new subscriptions): only after a pause,
@@ -1672,6 +1680,8 @@ class Session(
         }
     }
     @Volatile private var encDue = false
+    /** Something live could not be written on this phone: no live answer moves a mark until every stream was read again. */
+    @Volatile private var notKept = false
     /** Streams whose live answer may have been cut. */
     private val behindCut: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
@@ -1681,8 +1691,9 @@ class Session(
         val f = x.filter() ?: return true
         if (!r.isAuthenticated) return true // its sign-in starts it
         // what a hole held is unread only when newer than my own read mark there; nothing here ever notifies
-        return x.at.run(clock, { since, until -> r.queryKnown(listOf(JsonObject(f + buildMap<String, kotlinx.serialization.json.JsonElement> { put("since", JsonPrimitive(since)); if (until != null) put("until", JsonPrimitive(until)); put("limit", JsonPrimitive(Paging.PAGE)) })), PAGE_MS) },
-            { events -> addToLog(events) }, { delay(BEHIND_PAUSE_MS) })
+        return try { x.at.run(clock, { since, until -> r.queryKnown(listOf(JsonObject(f + buildMap<String, kotlinx.serialization.json.JsonElement> { put("since", JsonPrimitive(since)); if (until != null) put("until", JsonPrimitive(until)); put("limit", JsonPrimitive(Paging.PAGE)) })), PAGE_MS) },
+            { events -> addToLog(events) }, { delay(BEHIND_PAUSE_MS) }) }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { false } // (not written here: the mark and the place stay)
     }
 
     private suspend fun onGroupsEose(authed: Boolean) {

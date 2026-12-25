@@ -126,6 +126,20 @@ class CatchUpTest {
         assertEquals(0L to null, s.asked.first())
     }
 
+    @Test fun aPageThatCantBeWrittenMovesNothing() = runBlocking<Unit> {
+        val s = Server((1..30).map { ev(100_000L + it * 5000) }.toMutableList(), cut = 10)
+        s.answers = 2
+        assertFalse(s.read(stream()))
+        val before = kept
+        kotlin.test.assertFailsWith<IllegalStateException> {
+            stream().run({ 1_000_000 }, { _, _ -> listOf(ev(400_000)) to true }, { error("the storage is full") })
+        }
+        assertEquals(CatchUp(3600, { before }, {}).since(), stream().since(), "the mark stays")
+        s.answers = Int.MAX_VALUE
+        assertTrue(s.read(stream()))
+        assertEquals(s.all(), s.got.toSet(), "and nothing is skipped")
+    }
+
     @Test fun aDateFromTheFutureDoesntPushTheMark() = runBlocking<Unit> {
         val s = Server(mutableListOf(ev(500), ev(9_000_000)))
         val x = stream()

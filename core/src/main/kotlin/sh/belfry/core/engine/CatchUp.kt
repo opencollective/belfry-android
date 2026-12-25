@@ -57,7 +57,8 @@ class CatchUp(private val overlap: Long, private val load: () -> String?, privat
 
     /**
      * Reads what is missing. PAGE asks for the newest events from since to until (inclusive): the events, and whether the answer
-     * is whole (the relay's own end, signed in); null: no answer. APPLY takes each page as it comes. NOW caps a date from the
+     * is whole (the relay's own end, signed in); null: no answer. APPLY writes each page to the store before anything here moves; when it
+     * throws, neither the mark nor the place in the history does. NOW caps a date from the
      * future. True: everything read; false: it broke off, the rest is kept for the next time.
      */
     suspend fun run(now: () -> Long, page: suspend (since: Long, until: Long?) -> Pair<List<Event>, Boolean>?, apply: suspend (List<Event>) -> Unit, pause: suspend () -> Unit = {}): Boolean {
