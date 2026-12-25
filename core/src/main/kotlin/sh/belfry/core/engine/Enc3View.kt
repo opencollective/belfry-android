@@ -154,7 +154,7 @@ object MyDeviceText {
     const val ACTIVE_FOR = 5 * 60L
 
     fun byClientKey(rows: List<SessionInfo>): Map<String, SessionInfo> =
-        rows.filter { !it.clientPubkey.isNullOrEmpty() }.associateBy { it.clientPubkey!! }
+        rows.filter { !it.clientPubkey.isNullOrEmpty() }.sortedBy { it.website != null }.associateBy { it.clientPubkey!! }
 
     /** KNOWN false: /me/sessions hasn't answered (null: the row shows a placeholder bar). S null once known: neither a session nor a website sign-in of mine (ENC-112). */
     fun name(s: SessionInfo?, known: Boolean): String? {

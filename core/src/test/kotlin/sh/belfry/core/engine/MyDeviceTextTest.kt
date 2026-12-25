@@ -55,7 +55,7 @@ class MyDeviceTextTest {
         assertEquals("Active 26 Nov at 23:35", MyDeviceText.line(s(last = "2026-11-26T23:35:00Z"), true, now, zone))
         assertEquals("Active 2 Oct at 18:30", MyDeviceText.line(s(last = "2026-10-02T18:30:00+00:00"), true, now, zone))
         assertEquals("Never used", MyDeviceText.line(s(last = null), true, now, zone))
-        assertEquals(null, MyDeviceText.line(null, true, now, zone), "nothing is known of it")
+        assertNull(MyDeviceText.line(null, true, now, zone)) // nothing is known of it
         assertNull(MyDeviceText.line(s(last = "2026-11-30T14:56:00Z"), false, now, zone))
         assertFalse(MyDeviceText.line(s(last = "2026-10-02T18:30:00Z"), true, now, zone)!!.contains("Added"))
     }

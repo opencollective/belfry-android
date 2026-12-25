@@ -262,7 +262,7 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
         val c = chain()
         if (c == null || device.pubkey !in c.current.devices) throw ActionException("not_listed", EncDeviceText.FAILED)
         if (card.reader) ports.agentReads(card.device, false)
-        else ports.revoke(card.device, bunkerOf(card.device), device.pubkey)
+        else revokeKey(card.device)
         if (!card.gone) answer(card, AnswerWord.REMOVED)
         // a reader's card: the screen names the agent (its member name; the core has no names of members)
         notices += if (card.reader) EncDeviceText.agentOff(card.name ?: EncDeviceText.AGENT) else EncDeviceText.removed(card.name)
@@ -301,7 +301,7 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
     suspend fun removeListed(key: String, reader: Boolean) {
         if (key == device.pubkey) throw ActionException("this_device", EncDeviceText.FAILED)
         if (reader) { agentReads(key, false); return }
-        ports.revoke(key, bunkerOf(key), device.pubkey)
+        revokeKey(key)
         val listed = chain()?.current?.devices?.contains(device.pubkey) == true
         _state.value.cards.firstOrNull { !it.reader && !it.gone && it.device == key }?.let { if (listed) answer(it, AnswerWord.REMOVED) }
         removedFirst += key
@@ -329,7 +329,7 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
     /** Remove on the first screen: a device's session revoked (by = this device), or my agent's access off. */
     suspend fun removeFirst(row: FirstRow) {
         if (row.device == device.pubkey) throw ActionException("this_device", EncDeviceText.FAILED)
-        if (row.reader) ports.agentReads(row.device, false) else ports.revoke(row.device, bunkerOf(row.device), device.pubkey)
+        if (row.reader) ports.agentReads(row.device, false) else revokeKey(row.device)
         removedFirst += row.device
         refresh()
     }
@@ -367,7 +367,15 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
 
     private fun nameOf(d: String): String? = names()[d]
 
-    private fun bunkerOf(d: String): String? = sessionRows[d]?.bunkerPubkey?.ifEmpty { null }
+    private fun bunkerOf(d: String): String? = bunkers[d]
+    private val bunkers = ConcurrentHashMap<String, String>()
+
+    /** Ends D: its session in the signer and, when it is (also) a sign-in on the website, that one by its key. */
+    private suspend fun revokeKey(d: String) {
+        val bunker = bunkerOf(d)
+        if (bunker != null || d !in sites()) ports.revoke(d, bunker, device.pubkey)
+        if (d in sites()) ports.revoke(d, null, device.pubkey)
+    }
 
     /** ENC-112: my sign-ins on the community's website (key → its domain): on my list, but they read only application threads. */
     private fun sites(): Map<String, String> {
@@ -385,9 +393,11 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
         val rows = ports.sessions() ?: return
         val m = LinkedHashMap(names())
         val site = LinkedHashMap(sites())
-        for (r in rows) {
+        // a key in both lists counts as a website sign-in (ENC-112)
+        for (r in rows.sortedBy { it.website != null }) {
             val k = r.clientPubkey ?: continue
             sessionRows[k] = r
+            if (r.bunkerPubkey.isNotEmpty()) bunkers[k] = r.bunkerPubkey
             if (r.website != null) { site[k] = r.website; MyDeviceText.name(r, true)?.let { m[k] = it }; continue }
             site.remove(k)
             val n = (r.device?.takeIf { it.isNotBlank() } ?: r.applicationName.takeIf { it.isNotBlank() })?.trim()?.take(60) ?: continue

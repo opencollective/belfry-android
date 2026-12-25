@@ -281,6 +281,16 @@ class Enc3DevicesTest {
         // Remove: by its key, it has no session in the signer
         runBlocking { ph.d.removeListed(laptop.pubkey, false) }
         assertEquals(Triple(laptop.pubkey, null, phone.pubkey), ph.dp.revoked.single())
+        // in both lists: a website sign-in, whichever comes first; Remove ends both
+        val twice = Dev(phone)
+        twice.lists(l1); twice.lists(l2)
+        val site = ph.dp.rows[1]
+        twice.dp.rows = listOf(site) + twice.dp.rows
+        runBlocking { twice.d.readNames(force = true) }
+        assertTrue(twice.d.state.value.cards.isEmpty())
+        assertEquals("example.org", MyDeviceText.byClientKey(twice.dp.rows)[laptop.pubkey]?.website)
+        runBlocking { twice.d.removeListed(laptop.pubkey, false) }
+        assertEquals(listOf("c".repeat(64), null), twice.dp.revoked.map { it.second })
         // a device of mine that is none: its card names it and offers Share
         ph.lists(l3)
         assertFalse(ph.d.state.value.cards.single().known)
