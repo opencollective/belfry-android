@@ -269,8 +269,9 @@ fun CreateEventScreen(channel: String, openPicker: String? = null, showErrors: B
     val world = LocalWorld.current
     val nav = LocalNav.current
     val context = LocalContext.current
-    val zone = world.ctx.zone
     val old = remember(edit) { edit?.let { world.eventByKey(it) } }
+    // an event's times are said and changed in its own time zone, wherever the host is; a new one takes the phone's
+    val zone = remember(old) { old?.takeIf { !it.allDay }?.tz?.let { z -> try { java.time.ZoneId.of(z) } catch (e: Exception) { null } } ?: world.ctx.zone }
     if (edit != null && old == null) {
         CardScreen("Edit the event") { sh.belfry.app.ui.kit.EmptyState("This event is not here (yet)", icon = BelfryIcons.Calendar) }
         return
@@ -291,6 +292,8 @@ fun CreateEventScreen(channel: String, openPicker: String? = null, showErrors: B
     var fetching by remember { mutableStateOf<String?>(null) }
     var fetchedFor by remember { mutableStateOf(old?.website ?: "") }
     var timesEdited by remember { mutableStateOf(old != null) }
+    // an event without an end: the form shows one, and it is written only once the host picked it
+    var endPicked by remember { mutableStateOf(old == null || old.end != null) }
     var description by remember { mutableStateOf(old?.description ?: "") }
     var cover by remember { mutableStateOf(old?.cover) }
     var visibility by remember { mutableStateOf(old?.visibility ?: Visibility.MEMBERS) }
@@ -507,8 +510,8 @@ fun CreateEventScreen(channel: String, openPicker: String? = null, showErrors: B
                         done = true
                         val n = EventForm(
                             title = title.trim(), description = description.trim(), allDay = allDay,
-                            start = start.toEpochSecond(), end = end.toEpochSecond(),
-                            startDate = startDate.toString(), endDate = endDate.toString(), tz = zone.id,
+                            start = start.toEpochSecond(), end = if (endPicked) end.toEpochSecond() else null,
+                            startDate = startDate.toString(), endDate = if (endPicked) endDate.toString() else null, tz = old?.tz ?: zone.id,
                             location = location.trim(), online = link, website = site, visibility = visibility, slug = slug.trim('-'), cover = cover,
                             applicationPrompt = if (byApplication && old == null) question.trim().ifEmpty { "Why would you like to come?" } else null,
                         )
@@ -543,11 +546,11 @@ fun CreateEventScreen(channel: String, openPicker: String? = null, showErrors: B
             val (d, t) = sh.belfry.core.model.EventShape.endFor(startDate, startTime, endDate, endTime, it, startTime, allDay)
             startDate = it; endDate = d; endTime = t
         }
-        Picking.EndDate -> PickDate(endDate, { picking = Picking.None }) { endDate = it }
+        Picking.EndDate -> PickDate(endDate, { picking = Picking.None }) { endDate = it; endPicked = true }
         Picking.StartTime -> PickTime(startTime, { picking = Picking.None }) {
             val (d, t) = sh.belfry.core.model.EventShape.endFor(startDate, startTime, endDate, endTime, startDate, it, allDay)
             startTime = it; endDate = d; endTime = t
         }
-        Picking.EndTime -> PickTime(endTime, { picking = Picking.None }) { endTime = it }
+        Picking.EndTime -> PickTime(endTime, { picking = Picking.None }) { endTime = it; endPicked = true }
     }
 }
