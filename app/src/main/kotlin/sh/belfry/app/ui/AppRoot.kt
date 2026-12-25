@@ -124,8 +124,9 @@ private fun Over(content: @Composable () -> Unit) {
 private fun SignedIn(state: AppState, session: Session) {
     val controller = rememberNavController()
     val shell = remember { ShellState(session.guest.value?.channel ?: "general") }
-    val nav = remember { AppNavigator(controller, shell) }
+    val nav = remember { AppNavigator(controller, shell, session.accountId) }
     val signOut = remember { suspend { state.signOut() } }
+    val sessions by state.sessions.collectAsState()
     val view by state.accounts.collectAsState()
     val accounts = remember(view, session) {
         AccountsUi(
@@ -161,6 +162,8 @@ private fun SignedIn(state: AppState, session: Session) {
     val cardWelcome = remember(cardWelcomed) { sh.belfry.app.ui.printed.CardWelcomeState(cardWelcomed) { state.clearCardWelcome() } }
     CompositionLocalProvider(
         LocalSignOut provides signOut, LocalAccounts provides accounts,
+        sh.belfry.app.ui.nav.LocalSessions provides sessions,
+        sh.belfry.app.ui.nav.LocalSignOutOf provides { s -> state.signOut(who = s) },
         sh.belfry.app.ui.people.LocalGuestSignedIn provides { s, a -> state.guestSignedIn(s, a) },
         sh.belfry.app.ui.printed.LocalCardWelcome provides cardWelcome,
     ) {

@@ -21,17 +21,27 @@ import androidx.compose.ui.unit.dp
 import sh.belfry.app.ui.shell.ChannelDrawer
 import sh.belfry.app.ui.shell.navColumnStays
 
-/** The real [Nav]: navigation-compose behind it. Back only ever pops. */
-class AppNavigator(private val controller: NavHostController, private val shell: ShellState) : Nav {
+/**
+ * The real [Nav]: navigation-compose behind it. Back only ever pops. [front] is the account the home screen shows, [account]
+ * the one of the screen that asks: every route it opens says so ([AccountRoutes]).
+ */
+class AppNavigator(
+    private val controller: NavHostController, private val shell: ShellState,
+    private val front: String, private val account: String = front,
+) : Nav {
     override fun go(route: String) {
-        controller.navigate(route) { launchSingleTop = true }
+        controller.navigate(AccountRoutes.of(route, account)) { launchSingleTop = true }
     }
+
+    override fun inAccount(id: String): Nav = if (id == account) this else AppNavigator(controller, shell, front, id)
 
     override fun back() {
         if (controller.previousBackStackEntry != null) controller.popBackStack()
     }
 
     override fun openChannel(id: String, messageId: String?) {
+        // the home screen shows another community: this one's channel opens over what is there
+        if (account != front) { go(Routes.chat(id, messageId)); return }
         shell.open(id, messageId)
         controller.popBackStack(Routes.HOME, inclusive = false)
     }

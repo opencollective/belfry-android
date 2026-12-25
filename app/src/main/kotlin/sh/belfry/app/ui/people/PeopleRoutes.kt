@@ -1,7 +1,7 @@
 package sh.belfry.app.ui.people
 
 import androidx.navigation.NavGraphBuilder
-import androidx.navigation.compose.composable
+import sh.belfry.app.ui.nav.screen
 import sh.belfry.app.ui.nav.Routes
 import sh.belfry.app.ui.nav.arg
 import sh.belfry.app.ui.nav.optArg
@@ -11,29 +11,29 @@ import sh.belfry.app.ui.nav.optArg
  * The route strings live in Routes.kt.
  */
 fun NavGraphBuilder.peopleRoutes() {
-    composable(Routes.PROFILE, listOf(Routes.optional("group"))) { entry -> ProfileScreen(entry.arg("pubkey"), group = entry.optArg("group")) }
-    composable(Routes.PROFILE_ACTIVITY) { entry -> ProfileActivityScreen(entry.arg("pubkey")) }
-    composable(Routes.PROFILE_CHANNELS) { entry -> ProfileChannelsScreen(entry.arg("pubkey")) }
-    composable(Routes.USER) { entry -> ProfileByNameScreen(entry.arg("username")) }
-    composable(Routes.ME) { MeScreen() }
-    composable(Routes.SESSIONS) { SessionsScreen() }
-    composable(Routes.DEVICES) { DevicesScreen() }
-    composable(Routes.MAIL_CLIENT) { MailClientScreen() }
-    composable(Routes.AGENT_PROMPT) { entry -> AgentPromptScreen(entry.arg("pubkey")) }
-    composable(Routes.NOTIFICATIONS) { NotificationsScreen() }
-    composable(Routes.PRIVACY) { PrivacyScreen() }
-    composable(Routes.BRANDING) { BrandingScreen() }
-    composable(Routes.MEMBERS) { MembersScreen() }
-    composable(Routes.REQUEST) { entry -> RequestScreen(entry.arg("key")) }
-    composable(Routes.PENDING_REQUESTS) { PendingRequestsScreen() }
-    composable(Routes.MESSAGES) { MessagesScreen() }
-    composable(Routes.CONVERSATION) { entry -> ConversationScreen(entry.arg("conv")) }
-    composable(Routes.CONV_TODO) { entry -> ConvTodoScreen(entry.arg("conv"), entry.arg("id")) }
-    composable(Routes.CONV_TODO_MOVE) { entry -> ConvTodoMoveScreen(entry.arg("conv"), entry.arg("id")) }
-    composable(Routes.CONV_TODO_GIVE) { entry -> ConvTodoGiveScreen(entry.arg("conv"), entry.arg("id")) }
-    composable(Routes.NEW_CONVERSATION) { NewConversationScreen() }
-    composable(Routes.MESSAGE_REQUESTS) { MessageRequestsScreen() }
-    composable(Routes.DM_THREAD) { entry -> DmThreadScreen(entry.arg("conv"), entry.arg("root")) }
-    composable(Routes.ENCRYPTION) { entry -> EncryptionScreen(entry.arg("conv")) }
-    composable(Routes.UNLOCK_STEPS) { UnlockStepsScreen() }
+    screen(Routes.PROFILE, listOf(Routes.optional("group"))) { entry -> ProfileScreen(entry.arg("pubkey"), group = entry.optArg("group")) }
+    screen(Routes.PROFILE_ACTIVITY) { entry -> ProfileActivityScreen(entry.arg("pubkey")) }
+    screen(Routes.PROFILE_CHANNELS) { entry -> ProfileChannelsScreen(entry.arg("pubkey")) }
+    screen(Routes.USER) { entry -> ProfileByNameScreen(entry.arg("username")) }
+    screen(Routes.ME) { MeScreen() }
+    screen(Routes.SESSIONS) { SessionsScreen() }
+    screen(Routes.DEVICES) { DevicesScreen() }
+    screen(Routes.MAIL_CLIENT) { MailClientScreen() }
+    screen(Routes.AGENT_PROMPT) { entry -> AgentPromptScreen(entry.arg("pubkey")) }
+    screen(Routes.NOTIFICATIONS) { NotificationsScreen() }
+    screen(Routes.PRIVACY) { PrivacyScreen() }
+    screen(Routes.BRANDING) { BrandingScreen() }
+    screen(Routes.MEMBERS) { MembersScreen() }
+    screen(Routes.REQUEST) { entry -> RequestScreen(entry.arg("key")) }
+    screen(Routes.PENDING_REQUESTS) { PendingRequestsScreen() }
+    screen(Routes.MESSAGES) { MessagesScreen() }
+    screen(Routes.CONVERSATION) { entry -> ConversationScreen(entry.arg("conv")) }
+    screen(Routes.CONV_TODO) { entry -> ConvTodoScreen(entry.arg("conv"), entry.arg("id")) }
+    screen(Routes.CONV_TODO_MOVE) { entry -> ConvTodoMoveScreen(entry.arg("conv"), entry.arg("id")) }
+    screen(Routes.CONV_TODO_GIVE) { entry -> ConvTodoGiveScreen(entry.arg("conv"), entry.arg("id")) }
+    screen(Routes.NEW_CONVERSATION) { NewConversationScreen() }
+    screen(Routes.MESSAGE_REQUESTS) { MessageRequestsScreen() }
+    screen(Routes.DM_THREAD) { entry -> DmThreadScreen(entry.arg("conv"), entry.arg("root")) }
+    screen(Routes.ENCRYPTION) { entry -> EncryptionScreen(entry.arg("conv")) }
+    screen(Routes.UNLOCK_STEPS) { UnlockStepsScreen() }
 }

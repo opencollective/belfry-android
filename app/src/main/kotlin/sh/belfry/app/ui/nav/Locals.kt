@@ -22,6 +22,8 @@ interface Nav {
     fun openChannel(id: String, messageId: String? = null)
     /** Back to the places (pops everything above them), e.g. after picking another place in a wide window's drawer. */
     fun openChannelRoot() {}
+    /** The same, for a screen of account ID: what it opens belongs to that account too. */
+    fun inAccount(id: String): Nav = this
 }
 
 /** For previews and tests: goes nowhere, remembers what was asked. */
