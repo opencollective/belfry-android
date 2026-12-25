@@ -21,7 +21,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -96,7 +95,8 @@ private fun Phases(state: AppState, phase: Phase, adding: Adding?) {
         is Phase.SignedOut -> sh.belfry.app.ui.signin.SignedOutFlow(state)
         is Phase.Joining -> JoinScreen(state, p.link)
         is Phase.SignedIn -> Box(Modifier.fillMaxSize()) {
-            key(p.session) { SignedIn(state, p.session) }
+            // never keyed by the account in front: all are open, and what is on screen stays when another comes to the front
+            SignedIn(state, p.session)
             // Adding another account: the sign-in screens over the app, which stays as it was under them.
             when (val a = adding) {
                 null -> Unit
@@ -124,7 +124,7 @@ private fun Over(content: @Composable () -> Unit) {
 private fun SignedIn(state: AppState, session: Session) {
     val controller = rememberNavController()
     val shell = remember { ShellState(session.guest.value?.channel ?: "general") }
-    val nav = remember { AppNavigator(controller, shell, session.accountId) }
+    val nav = remember(session.accountId) { AppNavigator(controller, shell, session.accountId) }
     val signOut = remember { suspend { state.signOut() } }
     val sessions by state.sessions.collectAsState()
     val view by state.accounts.collectAsState()
@@ -139,11 +139,6 @@ private fun SignedIn(state: AppState, session: Session) {
             applyTo = { c, e, w, a -> state.applyToJoin(c, e, w, a) },
             wayIn = { event, apply -> state.wayInFor(event, apply) },
         )
-    }
-    // The channel that was open last time (not when a channel waits to be opened after signing in).
-    LaunchedEffect(Unit) {
-        val last = withContext(Dispatchers.IO) { session.store.get(ShellState.K_LAST_CHANNEL) }
-        if (last != null && session.guest.value == null && state.openAfter.value?.first != session.community.domain) shell.restore(last)
     }
     // A guest link just used: the loading screen stays until the relay has let this key in and sent
     // what it has (or said no), at most 10 s more.
@@ -185,14 +180,19 @@ private fun SignedIn(state: AppState, session: Session) {
                     welcome = { n, u -> session.welcome(n, u) },
                     onDone = { session.clearNameDue(); nameDue = false },
                 )
-            } else if (LocalStatus.current.access == AccessState.REFUSED && !refusalSetAside) {
+            } else if (sessions.size <= 1 && LocalStatus.current.access == AccessState.REFUSED && !refusalSetAside) {
                 // only when the register confirms it; always a way back to what is on this device
                 NoAccessScreen(onBack = if (session.world.collectAsState().value.groups.isNotEmpty()) ({ refusalSetAside = true }) else null)
             } else {
                 AppNav(controller, shell)
-                GuestJoinHost(onSignIn = { email, channel, moved, nip05 -> state.signInInstead(email, channel, moved, nip05) })
-                sh.belfry.app.ui.people.SealAskHost()
-                sh.belfry.app.ui.people.FreshElsewhereHost()
+                // each account's own questions, whichever is in front
+                for (s in sessions) androidx.compose.runtime.key(s) {
+                    sh.belfry.app.ui.nav.AccountScope(s.accountId) {
+                        GuestJoinHost(onSignIn = { email, channel, moved, nip05 -> state.switchTo(s.accountId); state.signInInstead(email, channel, moved, nip05) })
+                        sh.belfry.app.ui.people.SealAskHost()
+                        sh.belfry.app.ui.people.FreshElsewhereHost()
+                    }
+                }
                 // no first screen of devices (Xavier, 2026-11-24: "I'd just remove this message altogether"; Encrypted canvas v33)
                 OpenAfterSignIn(state)
                 JoinOffer(state)

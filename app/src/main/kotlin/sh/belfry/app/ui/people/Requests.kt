@@ -125,7 +125,10 @@ fun PendingRequestsLine() {
         ) {
             Icon(BelfryIcons.PersonAdd, contentDescription = null, tint = c.text, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(14.dp))
-            Text(RequestText.pending(list.size), fontSize = 16.sp, color = c.text, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                Text(RequestText.pending(list.size), fontSize = 16.sp, color = c.text)
+                sh.belfry.app.ui.panes.RowCommunity()
+            }
             CountBadge(list.size)
             Spacer(Modifier.width(6.dp))
             Icon(BelfryIcons.Chevron, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))

@@ -66,7 +66,10 @@ import sh.belfry.core.net.Role as BelfryRole
  * name, with search. Invite for those who may invite members.
  */
 @Composable
-fun MembersScreen() {
+fun MembersScreen(
+    /** As the place Contacts: its own top (the line under the title, then the actions) in place of ‹ and "Members". */
+    header: (@Composable (sub: String, actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) -> Unit)? = null,
+) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val nav = LocalNav.current
@@ -97,7 +100,9 @@ fun MembersScreen() {
     val mayInvite = world.isCommunityAdmin || (membership.invite == "members" && membership.mayInviteMembers)
     var inviting by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(c.bg).testTag("members")) {
-        TopBar(
+        if (header != null) header("$total ${if (total == 1) "person" else "people"}") {
+            if (mayInvite) IconAction(BelfryIcons.Plus, "Invite someone", { inviting = true }, modifier = Modifier.testTag("members-invite"))
+        } else TopBar(
             PlaceNames.MEMBERS, subtitle = "$total ${if (total == 1) "person" else "people"}",
             navigation = { BackButton { nav.back() } },
             // inviting/sheet-from-members: the ＋ opens the sheet over this list, it never pushes a screen
@@ -158,10 +163,10 @@ fun MembersScreen() {
     }
 }
 
-private fun name(world: World, m: DirMember): String = world.realName(m.pubkey).ifEmpty { m.name }.ifEmpty { World.UNKNOWN }
+internal fun name(world: World, m: DirMember): String = world.realName(m.pubkey).ifEmpty { m.name }.ifEmpty { World.UNKNOWN }
 
 @Composable
-private fun MemberRow(world: World, line: sh.belfry.core.model.MembersFold.Line, roles: sh.belfry.core.net.RolesInfo, query: String, open: (String) -> Unit) {
+internal fun MemberRow(world: World, line: sh.belfry.core.model.MembersFold.Line, roles: sh.belfry.core.net.RolesInfo, query: String, open: (String) -> Unit) {
     val c = Belfry.colors
     val m = line.member
     val role = m.role?.takeIf { it != BelfryRole.MEMBER }?.let { roles.role(it)?.label ?: if (it == BelfryRole.ADMIN) PlaceNames.STEWARD else null }
@@ -179,6 +184,7 @@ private fun MemberRow(world: World, line: sh.belfry.core.model.MembersFold.Line,
             } else if (line.agents.isNotEmpty()) {
                 Text(sh.belfry.core.model.MembersFold.agentsLine(line.agents.size), fontSize = 13.sp, color = c.muted, modifier = Modifier.testTag("member-agents"))
             }
+            sh.belfry.app.ui.panes.RowCommunity()
         }
         if (role != null) {
             Spacer(Modifier.width(10.dp))

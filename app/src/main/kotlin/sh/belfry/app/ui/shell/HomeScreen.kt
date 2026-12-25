@@ -170,7 +170,7 @@ private fun PlaceBody(shell: ShellState, onMenu: (() -> Unit)?, counts: PlaceCou
         ShellState.Place.HOME -> HomePlace(onMenu = onMenu, menuBadge = counts.menu)
         ShellState.Place.CALENDAR -> CalendarPlace(onMenu = onMenu, menuBadge = counts.menu)
         ShellState.Place.MESSAGES -> sh.belfry.app.ui.people.MessagesScreen(place = true, onMenu = onMenu, menuBadge = counts.menu)
-        ShellState.Place.GROUPS -> GroupsPlace(onMenu = onMenu, menuBadge = counts.menu)
+        ShellState.Place.CONTACTS, ShellState.Place.GROUPS -> GroupsPlace(onMenu = onMenu, menuBadge = counts.menu)
         ShellState.Place.TOWN -> {
             if (wide) {
                 val thread = shell.thread

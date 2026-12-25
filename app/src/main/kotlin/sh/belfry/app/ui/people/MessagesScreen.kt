@@ -158,35 +158,7 @@ fun MessagesScreen(
             }
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding(), contentPadding = PaddingValues(vertical = 6.dp)) {
-            // format 3 (SPEC 19.82): this device not on its list after 60 s, or the twenty-first (part 4 draws the final screens)
-            if (enc3.line != null) item(key = "enc3-setup") { Enc3SetupLine(enc3) }
-            // part 5: the warnings, the card of each device added to my list, the lines said once (on top, until answered)
-            if (dev.on) item(key = "enc3-cards") { Enc3DeviceCards() }
-            // format 3 (SPEC 19.83, §9): messages whose key isn't here yet, or that have no copy for this device (part 5 adds Ask)
-            if (dms.unreadableCount > 0 && !dev.on) item(key = "enc3-unreadable") { Enc3CountLine(sh.belfry.core.enc.EncText.unreadable(dms.unreadableCount), "enc3-unreadable") }
-            if (dms.openingCount > 0) item(key = "enc3-opening") { Enc3CountLine(sh.belfry.core.enc.EncText.opening(dms.openingCount), "enc3-opening") }
-            // a device of mine added without a prompt here (canvas v183): on top, until answered
-            if (!v1Off && (seal.added.isNotEmpty() || seal.removedJoinerAt > 0L)) item(key = "seal-added") { AddedDeviceCards() }
-            // a new device (canvas messages/encryption-new-device): earlier messages are locked here; and
-            // sealed messages that came but can't be opened here show in no conversation, so the banner
-            // says how many wait (Xavier's mail to himself on a phone not yet allowed, 2026-11-22)
-            val waitingN = maxOf(dms.lockedCount, seal.demoWaiting)
-            if (v1Off) {
-                // format 3: version-1 messages this device never had are the same Ask (encrypted/transition), at the bottom
-            } else if (seal.waitingFor.isNotEmpty() && !seal.earlierLocked) {
-                // an older device, a letterbox behind (canvas Messages v8 messages/encryption-waiting-device, sealed.md
-                // §5.7): nothing is locked; the newer messages wait for the device that added itself
-                if (waitingN > 0) item(key = "seal-waiting-for") { WaitingForLine(seal, waitingN) }
-            } else if (seal.earlierLocked || dms.lockedCount > 0) {
-                val title = if (dms.lockedCount > 0) sh.belfry.core.model.SealedText.waitingMessages(dms.lockedCount) else sh.belfry.core.model.SealedText.BANNER_TITLE
-                // waiting to be added: the device that holds the key, by name, and when this one asked (Messages v5)
-                item(key = "seal-banner") { EarlierLockedBanner(title, seal.takeIf { it.earlierLocked }) { nav.go(Routes.UNLOCK_STEPS) } }
-            } else if (seal.waitingKeys) {
-                // added, the key on its way (messages/encryption-locked-added): goes by itself
-                item(key = "seal-added-here") { AddedHereBanner(seal) }
-            }
-            // messages/outside-requests-row: first messages from outside wait here, not among the conversations (MSG-99)
-            if (!agentsOnly && dms.requests.isNotEmpty()) item(key = "outside-requests") { MessageRequestsRow(dms.requests) }
+            item(key = "notices") { MessagesNotices(requests = !agentsOnly) }
             items(shown, key = { it.conv }, contentType = { if (it.notes) "notes" else "thread" }) { r ->
                 val t = r.thread
                 // encrypted/list: no lock in the list on a format-3 belfry (SPEC 19.84 / 19.86), the version-1 locked look neither
@@ -240,6 +212,54 @@ fun MessagesScreen(
     if (addingAgent) AddAgentDialog(onDismiss = { addingAgent = false })
 }
 
+/**
+ * What stands over the conversations until it is dealt with: this device's set-up, the cards of new devices, what can't be read
+ * yet, first messages from outside. One account's, in the order they always had; nothing at all when nothing waits. In a list
+ * that mixes communities it says whose it is.
+ */
+@Composable
+internal fun MessagesNotices(requests: Boolean = true) {
+    val session = LocalSession.current
+    val dms = LocalDms.current
+    val nav = LocalNav.current
+    val seal by session.encryption.state.collectAsState()
+    val enc3 by session.enc3State.collectAsState()
+    val dev by rememberEnc3Device()
+    val f3here by session.format3Here.collectAsState()
+    val v1Off = dev.on || f3here
+    Column(Modifier.fillMaxWidth()) {
+        // format 3 (SPEC 19.82): this device not on its list after 60 s, or the twenty-first (part 4 draws the final screens)
+        if (enc3.line != null) Enc3SetupLine(enc3)
+        // part 5: the warnings, the card of each device added to my list, the lines said once (on top, until answered)
+        if (dev.on) Enc3DeviceCards()
+        // format 3 (SPEC 19.83, §9): messages whose key isn't here yet, or that have no copy for this device (part 5 adds Ask)
+        if (dms.unreadableCount > 0 && !dev.on) Enc3CountLine(sh.belfry.core.enc.EncText.unreadable(dms.unreadableCount), "enc3-unreadable")
+        if (dms.openingCount > 0) Enc3CountLine(sh.belfry.core.enc.EncText.opening(dms.openingCount), "enc3-opening")
+        // a device of mine added without a prompt here (canvas v183): on top, until answered
+        if (!v1Off && (seal.added.isNotEmpty() || seal.removedJoinerAt > 0L)) AddedDeviceCards()
+        // a new device (canvas messages/encryption-new-device): earlier messages are locked here; and
+        // sealed messages that came but can't be opened here show in no conversation, so the banner
+        // says how many wait (Xavier's mail to himself on a phone not yet allowed, 2026-11-22)
+        val waitingN = maxOf(dms.lockedCount, seal.demoWaiting)
+        if (v1Off) {
+            // format 3: version-1 messages this device never had are the same Ask (encrypted/transition), at the bottom
+        } else if (seal.waitingFor.isNotEmpty() && !seal.earlierLocked) {
+            // an older device, a letterbox behind (canvas Messages v8 messages/encryption-waiting-device, sealed.md
+            // §5.7): nothing is locked; the newer messages wait for the device that added itself
+            if (waitingN > 0) WaitingForLine(seal, waitingN)
+        } else if (seal.earlierLocked || dms.lockedCount > 0) {
+            val title = if (dms.lockedCount > 0) sh.belfry.core.model.SealedText.waitingMessages(dms.lockedCount) else sh.belfry.core.model.SealedText.BANNER_TITLE
+            // waiting to be added: the device that holds the key, by name, and when this one asked (Messages v5)
+            EarlierLockedBanner(title, seal.takeIf { it.earlierLocked }) { nav.go(Routes.UNLOCK_STEPS) }
+        } else if (seal.waitingKeys) {
+            // added, the key on its way (messages/encryption-locked-added): goes by itself
+            AddedHereBanner(seal)
+        }
+        // messages/outside-requests-row: first messages from outside wait here, not among the conversations (MSG-99)
+        if (requests && dms.requests.isNotEmpty()) MessageRequestsRow(dms.requests)
+    }
+}
+
 /** The Messages list's chips (boards messages/filter-*). Tags `messages-filter-all`, `messages-filter-agents`. */
 enum class MessagesFilter(val label: String) { ALL("All"), AGENTS("Agents") }
 
@@ -264,7 +284,7 @@ internal fun AgentChip() {
 
 /** One of my agents I have not written with yet (board messages/filter-agents): opens our conversation. */
 @Composable
-private fun QuietAgentRow(agent: String, world: World, onClick: () -> Unit) {
+internal fun QuietAgentRow(agent: String, world: World, onClick: () -> Unit) {
     val c = Belfry.colors
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp).testTag("messages-quiet-agent"),
@@ -279,6 +299,7 @@ private fun QuietAgentRow(agent: String, world: World, onClick: () -> Unit) {
                 AgentChip()
             }
             Text("No messages yet", fontSize = 14.sp, color = c.muted, maxLines = 1)
+            sh.belfry.app.ui.panes.RowCommunity()
         }
     }
 }
@@ -289,7 +310,7 @@ private fun QuietAgentRow(agent: String, world: World, onClick: () -> Unit) {
  * read these". Never a count: it is never unread.
  */
 @Composable
-private fun NotesRow(row: sh.belfry.core.dm.MessagesRow, dms: DmSnapshot, world: World, now: Long, sealed: Boolean, locked: Boolean, onClick: () -> Unit) {
+internal fun NotesRow(row: sh.belfry.core.dm.MessagesRow, dms: DmSnapshot, world: World, now: Long, sealed: Boolean, locked: Boolean, onClick: () -> Unit) {
     val c = Belfry.colors
     val last = row.thread?.last
     val preview = if (last == null) sh.belfry.core.model.Notes.EMPTY_PREVIEW
@@ -315,13 +336,14 @@ private fun NotesRow(row: sh.belfry.core.dm.MessagesRow, dms: DmSnapshot, world:
                 }
                 Text(if (locked) sh.belfry.core.model.SealedText.LOCKED_HERE else preview, fontSize = 14.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            sh.belfry.app.ui.panes.RowCommunity()
         }
         if (last != null) sh.belfry.app.ui.kit.TimeAndCount(ChatFormat.short(world, last.at, now), 0, Modifier.align(Alignment.Top))
     }
 }
 
 @Composable
-private fun ThreadRow(t: DmThread, dms: DmSnapshot, world: World, now: Long, typing: sh.belfry.core.typing.TypingState, locked: Boolean = false, onClick: () -> Unit) {
+internal fun ThreadRow(t: DmThread, dms: DmSnapshot, world: World, now: Long, typing: sh.belfry.core.typing.TypingState, locked: Boolean = false, onClick: () -> Unit) {
     val c = Belfry.colors
     val mail = dms.isMail(t.conv)
     // every row: a face, the name in bold, one line: the subject for an e-mail thread, else the last message
@@ -340,7 +362,7 @@ private fun ThreadRow(t: DmThread, dms: DmSnapshot, world: World, now: Long, typ
     val writer = if (others.isEmpty()) null else typing.who(sh.belfry.core.typing.TypingPlace.dm(t.conv)) { pk -> if (t.last.from == pk) t.last.at else 0L }.firstOrNull()
     val agent = agentPeer(t.conv, dms, world)
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp).testTag("conv-row"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ConvFace(t.conv, dms, world)
@@ -365,6 +387,7 @@ private fun ThreadRow(t: DmThread, dms: DmSnapshot, world: World, now: Long, typ
             } else {
                 Text(preview, fontSize = 14.sp, color = if (t.unread > 0) c.text else c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            sh.belfry.app.ui.panes.RowCommunity()
         }
         sh.belfry.app.ui.kit.TimeAndCount(ChatFormat.short(world, t.last.at, now), t.unread, Modifier.align(Alignment.Top), color = c.orange, onColor = c.bg)
     }

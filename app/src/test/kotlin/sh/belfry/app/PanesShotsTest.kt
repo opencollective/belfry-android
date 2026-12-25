@@ -1,0 +1,29 @@
+package sh.belfry.app
+
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import org.junit.Test
+import sh.belfry.app.ui.panes.PanesScreen
+import sh.belfry.app.ui.panes.PanesText
+import sh.belfry.app.ui.panes.PlaceChoices
+import sh.belfry.app.ui.shell.ShellState
+import sh.belfry.app.ui.shell.ShellState.Place
+
+/** The new home, two communities. By hand: -f shots='*PanesShotsTest*'. */
+class PanesShotsTest : TwoCommunities() {
+    private fun place(name: String, p: Place, one: Boolean = false, act: (() -> Unit)? = null) {
+        val c = PlaceChoices(null).also { if (one) it[p] = other.accountId }
+        val shell = ShellState().also { it.place = p }
+        if (act == null) shot(name) { InBoth { PanesScreen(shell, c) } } else screenShot(name, act) { InBoth { PanesScreen(shell, c) } }
+    }
+
+    @Test fun today() = place("panes-today", Place.HOME)
+    @Test fun calendar() = place("panes-calendar", Place.CALENDAR)
+    @Test fun contacts() = place("panes-contacts", Place.CONTACTS)
+    @Test fun messages() = place("panes-messages", Place.MESSAGES)
+    @Test fun messagesOne() = place("panes-messages-one", Place.MESSAGES, one = true)
+    @Test fun messagesChoose() = place("panes-messages-choose", Place.MESSAGES) { compose.onNodeWithText(PanesText.ALL).performClick() }
+    @Test fun messagesNew() = place("panes-messages-new", Place.MESSAGES) { compose.onNodeWithTag("messages-new").performClick() }
+    @Test fun town() = place("panes-town", Place.TOWN)
+}

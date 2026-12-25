@@ -138,6 +138,29 @@ fun InvitedList(events: List<CalEvent>, modifier: Modifier = Modifier) {
     }
 }
 
+/** One account's invitations, not scrolling by itself: a place that mixes communities puts these under one another. */
+@Composable
+internal fun InvitedPart(events: List<CalEvent>) {
+    val session = LocalSession.current
+    val world = LocalWorld.current
+    val nav = LocalNav.current
+    val cohost = rememberShownCohost()
+    val keys = remember(cohost, events) { InvitedNew.keys(cohost, events) }
+    LaunchedEffect(keys) { session.events.markInvitedSeen(keys) }
+    if (cohost.isEmpty() && events.isEmpty()) return
+    Column(Modifier.fillMaxWidth()) {
+        sh.belfry.app.ui.panes.RowCommunity(Modifier.padding(start = 16.dp, top = 16.dp))
+        if (cohost.isNotEmpty()) {
+            SectionHead(CohostText.section(CohostText.TO_COHOST, cohost.size), "invited-cohost-head")
+            for (p in cohost) androidx.compose.runtime.key(p.d) { CohostRow(p) }
+        }
+        if (events.isNotEmpty()) {
+            SectionHead(CohostText.section(CohostText.INVITED, events.size), "invited-events-head")
+            for (e in events.sortedBy { it.start }) androidx.compose.runtime.key(e.coord) { InvitedEventRow(world, e) { nav.go(Routes.event(if (e.remote) e.link else e.coord)) } }
+        }
+    }
+}
+
 @Composable
 private fun SectionHead(text: String, tag: String) {
     val c = Belfry.colors

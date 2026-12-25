@@ -69,31 +69,42 @@ fun MentionsScreen() {
         }
         LazyColumn(Modifier.fillMaxSize()) {
             items(list, key = { it.id }) { e ->
-                val h = e.tag("h")!!
-                val root = e.tag("E") ?: e.tag("e")
-                Row(
-                    Modifier.fillMaxWidth().clickable(role = Role.Button) {
-                        if (e.kind == 1111 && root != null) nav.go(Routes.thread(h, root)) else nav.openChannel(h, e.id)
-                    }.padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Avatar(world.face(e.pubkey), size = 36.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "${world.displayName(e.pubkey)} in ${world.group(h)?.name ?: h}" + if (e.kind == 1111) " · thread" else "",
-                            fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
-                        val text = Markdown.plain(world.namedRefs(e.content)) { npub ->
-                            "@" + (Bech32.npubToHex(npub)?.let { world.displayName(it) } ?: "…")
-                        }
-                        Text(text.ifEmpty { "a photo" }, fontSize = 15.sp, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Text(ChatFormat.day(world, e.createdAt, session.now()), fontSize = 12.sp, color = c.faint)
-                }
+                MentionRow(e)
                 Hairline()
             }
         }
+    }
+}
+
+/** One place somebody named me; a tap opens it. */
+@Composable
+internal fun MentionRow(e: Event) {
+    val c = Belfry.colors
+    val world = LocalWorld.current
+    val session = LocalSession.current
+    val nav = LocalNav.current
+    val h = e.tag("h")!!
+    val root = e.tag("E") ?: e.tag("e")
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button) {
+            if (e.kind == 1111 && root != null) nav.go(Routes.thread(h, root)) else nav.openChannel(h, e.id)
+        }.padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Avatar(world.face(e.pubkey), size = 36.dp)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                "${world.displayName(e.pubkey)} in ${world.group(h)?.name ?: h}" + if (e.kind == 1111) " · thread" else "",
+                fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            val text = Markdown.plain(world.namedRefs(e.content)) { npub ->
+                "@" + (Bech32.npubToHex(npub)?.let { world.displayName(it) } ?: "…")
+            }
+            Text(text.ifEmpty { "a photo" }, fontSize = 15.sp, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            sh.belfry.app.ui.panes.RowCommunity()
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(ChatFormat.day(world, e.createdAt, session.now()), fontSize = 12.sp, color = c.faint)
     }
 }

@@ -117,7 +117,7 @@ fun GroupsPlace(onMenu: (() -> Unit)? = null, menuBadge: Int = 0) {
 }
 
 @Composable
-private fun GroupRow(world: World, g: Group, unread: Int, now: Long, onClick: () -> Unit) {
+internal fun GroupRow(world: World, g: Group, unread: Int, now: Long, onClick: () -> Unit) {
     val c = Belfry.colors
     val mine = world.me in g.members || world.me in g.admins
     val n = g.members.size
@@ -144,6 +144,7 @@ private fun GroupRow(world: World, g: Group, unread: Int, now: Long, onClick: ()
             else Text(g.name, fontSize = 16.sp, fontWeight = if (unread > 0) FontWeight.Bold else FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (said != null) Text(said, fontSize = 14.sp, color = if (unread > 0) c.text else c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(listOfNotNull("$n ${if (n == 1) "member" else "members"}", state).joinToString(" · "), fontSize = 14.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            sh.belfry.app.ui.panes.RowCommunity()
         }
         TimeAndCount(last?.let { sh.belfry.app.ui.chat.ChatFormat.short(world, it.at, now) }, unread, Modifier.align(Alignment.Top), color = c.surface2, onColor = c.text)
     }

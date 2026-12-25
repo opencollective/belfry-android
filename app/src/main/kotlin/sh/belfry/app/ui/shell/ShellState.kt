@@ -50,7 +50,7 @@ class ShellState(initialChannel: String = "general") {
     }
 
     /** The bottom bar's places (Navigation v2): HOME is Today. Create is not one (the composer's ＋). */
-    enum class Place { HOME, CALENDAR, MESSAGES, GROUPS, TOWN }
+    enum class Place { HOME, CALENDAR, CONTACTS, MESSAGES, GROUPS, TOWN }
 
     companion object {
         const val K_LAST_CHANNEL = "ui:last-channel"

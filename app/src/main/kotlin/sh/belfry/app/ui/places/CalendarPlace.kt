@@ -177,13 +177,13 @@ fun CalendarPlace(onMenu: (() -> Unit)? = null, menuBadge: Int = 0) {
 
 
 private val MONTH_YEAR = java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale.ENGLISH)
-private val DAY_TITLE = java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM", java.util.Locale.ENGLISH)
-private val WEEKDAY = java.time.format.DateTimeFormatter.ofPattern("EEEE d", java.util.Locale.ENGLISH)
+internal val DAY_TITLE = java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM", java.util.Locale.ENGLISH)
+internal val WEEKDAY = java.time.format.DateTimeFormatter.ofPattern("EEEE d", java.util.Locale.ENGLISH)
 private val SHORT_DAY = java.time.format.DateTimeFormatter.ofPattern("EEE", java.util.Locale.ENGLISH)
 
 /** The week of DAY (Monday first) with ‹ ›: the picked day filled, today underlined, a dot under days with events. */
 @Composable
-private fun WeekStrip(day: java.time.LocalDate, today: java.time.LocalDate, busy: Set<java.time.LocalDate>, onPick: (java.time.LocalDate) -> Unit) {
+internal fun WeekStrip(day: java.time.LocalDate, today: java.time.LocalDate, busy: Set<java.time.LocalDate>, onPick: (java.time.LocalDate) -> Unit) {
     val c = Belfry.colors
     val monday = day.minusDays((day.dayOfWeek.value - 1).toLong())
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).testTag("week-strip")) {
@@ -217,7 +217,7 @@ private fun WeekStrip(day: java.time.LocalDate, today: java.time.LocalDate, busy
 
 /** An event as the calendar's board shows it: start and end on the left, a bar, the title and where / my state. */
 @Composable
-private fun TimeEventRow(world: sh.belfry.core.model.World, e: sh.belfry.core.model.CalEvent, now: Long, withDay: Boolean, onClick: () -> Unit) {
+internal fun TimeEventRow(world: sh.belfry.core.model.World, e: sh.belfry.core.model.CalEvent, now: Long, withDay: Boolean, onClick: () -> Unit) {
     val c = Belfry.colors
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp).height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.width(64.dp)) {
@@ -230,6 +230,7 @@ private fun TimeEventRow(world: sh.belfry.core.model.World, e: sh.belfry.core.mo
         Column(Modifier.weight(1f)) {
             Text(e.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(listOfNotNull(e.location?.ifEmpty { null }, world.eventStatus(e, now)).joinToString(" · "), fontSize = 14.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            sh.belfry.app.ui.panes.RowCommunity()
         }
         Icon(BelfryIcons.Chevron, contentDescription = null, tint = c.faint, modifier = Modifier.size(18.dp))
     }

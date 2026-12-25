@@ -65,6 +65,7 @@ internal fun NavRow(icon: ImageVector, title: String, sub: String?, onClick: () 
             if (titleLoading) sh.belfry.app.ui.kit.NameSkeleton(Modifier.padding(vertical = 3.dp))
             else Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!sub.isNullOrEmpty()) Text(sub, fontSize = 14.sp, color = c.muted, maxLines = subLines, overflow = TextOverflow.Ellipsis)
+            sh.belfry.app.ui.panes.RowCommunity()
         }
         if (badge > 0) { Spacer(Modifier.width(8.dp)); CountBadge(badge) }
         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = c.faint)
@@ -101,6 +102,7 @@ internal fun EventRow(world: World, e: CalEvent, now: Long, onClick: () -> Unit)
             Text(e.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val time = if (e.allDay) "All day" else ChatFormat.time(world, e.start)
             Text(listOfNotNull(time, world.eventStatus(e, now)).joinToString(" · "), fontSize = 14.sp, color = c.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            sh.belfry.app.ui.panes.RowCommunity()
         }
         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = c.faint)
     }

@@ -91,7 +91,7 @@ class AccountScreensTest : DemoShots() {
         compose.waitForIdle()
         compose.onNodeWithText("next of " + other.me).performClick()
         compose.waitForIdle()
-        // `general` exists in every belfry: the other's opens over what is there, never the one in front
+        // `general` exists in every belfry: it is the other account's that opens
         compose.onNodeWithText("chat general of " + other.me).assertExists()
         go { front.back() }; go { front.back() }; go { front.back() }
         compose.onNodeWithText("home of " + session.me).assertExists()

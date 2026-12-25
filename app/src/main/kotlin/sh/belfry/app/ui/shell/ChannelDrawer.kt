@@ -274,7 +274,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.guestRows(
 }
 
 @Composable
-private fun Section(title: String, plus: (() -> Unit)? = null, plusLabel: String = "New channel in $title", tag: String? = null) {
+internal fun Section(title: String, plus: (() -> Unit)? = null, plusLabel: String = "New channel in $title", tag: String? = null) {
     val c = Belfry.colors
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 14.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title.uppercase(), fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.6.sp, color = c.muted, modifier = Modifier.weight(1f))
@@ -285,7 +285,7 @@ private fun Section(title: String, plus: (() -> Unit)? = null, plusLabel: String
 
 /** CH-120: "Show more" / "Show fewer" under a section (iOS's ⋯ row). */
 @Composable
-private fun MoreRow(words: String, tag: String, onClick: () -> Unit) {
+internal fun MoreRow(words: String, tag: String, onClick: () -> Unit) {
     val c = Belfry.colors
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).testTag(tag).padding(horizontal = 16.dp, vertical = 10.dp),
@@ -298,7 +298,7 @@ private fun MoreRow(words: String, tag: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PlaceRow(icon: ImageVector, title: String, onClick: () -> Unit, on: Boolean = false, badge: Int = 0, muted: Boolean = false, tag: String? = null, quietBadge: Boolean = false) {
+internal fun PlaceRow(icon: ImageVector, title: String, onClick: () -> Unit, on: Boolean = false, badge: Int = 0, muted: Boolean = false, tag: String? = null, quietBadge: Boolean = false) {
     val c = Belfry.colors
     Row(
         Modifier.fillMaxWidth().background(if (on) c.surface else c.bg).clickable(role = Role.Button, onClick = onClick)
@@ -315,7 +315,7 @@ private fun PlaceRow(icon: ImageVector, title: String, onClick: () -> Unit, on: 
 }
 
 @Composable
-private fun ChannelRow(world: World, g: Group, on: Boolean, unread: Int, onClick: () -> Unit, moving: Boolean = false, pinned: Boolean = false) {
+internal fun ChannelRow(world: World, g: Group, on: Boolean, unread: Int, onClick: () -> Unit, moving: Boolean = false, pinned: Boolean = false) {
     val c = Belfry.colors
     Row(
         Modifier.fillMaxWidth().background(if (on || moving) c.surface else c.bg).clickable(role = Role.Button, onClick = onClick)
