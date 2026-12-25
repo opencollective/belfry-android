@@ -50,12 +50,21 @@ import sh.belfry.core.store.Store
 import java.io.IOException
 import java.time.ZoneId
 
+/** What is wrong with the phone's secure storage: it can't be read just now (nothing is lost), or its key had to be replaced (signed out). */
+enum class VaultTrouble { NONE, WAITING, REPLACED }
+
 /**
  * Secure storage for the few secrets (the app implements it with its Keystore-encrypted
  * `Secrets`): the saved session (bunker URL + this device's session key) and the keys of flows
  * in progress. Values are never logged.
  */
 interface Vault {
+    /** How the phone's secure storage does, for the first screen. */
+    fun trouble(): VaultTrouble = VaultTrouble.NONE
+    /** One more try at what [trouble] is about. */
+    fun tryAgain() {}
+    /** They signed in again after [VaultTrouble.REPLACED]. */
+    fun told() {}
     fun get(name: String): String?
     fun set(name: String, value: String)
     fun remove(name: String)
@@ -166,6 +175,13 @@ class Onboarding(
 
     private val accountsLock = Any()
 
+    /** Something is kept under NAME and can't be read just now: nothing may be decided on it being missing. */
+    private fun unreadableNow(name: String): Boolean = vault.get(name) == null && vault.has(name) && !vault.lost(name)
+
+    fun vaultTrouble(): VaultTrouble = vault.trouble()
+    fun tryVault() = vault.tryAgain()
+    fun vaultTold() = vault.told()
+
     /**
      * The accounts on this device and which one is open. A device that had one account before
      * accounts existed gets its list here, the first time it is read: that account in the first
@@ -183,7 +199,8 @@ class Onboarding(
     private fun changeAccounts(f: (AccountList) -> AccountList): AccountList = synchronized(accountsLock) {
         val before = accounts
         val after = f(before)
-        if (after != before) vault.set(V_ACCOUNTS, after.toJsonString())
+        // the list there can't be read just now: never written over with one that forgot it
+        if (after != before && !unreadableNow(V_ACCOUNTS)) vault.set(V_ACCOUNTS, after.toJsonString())
         after
     }
 
@@ -808,6 +825,8 @@ class Onboarding(
             val rec = list.currentAccount ?: break
             found = reopen(rec)
             if (found == null) {
+                // its session is there and can't be read just now: it stays an account (a hiccup must not sign anyone out)
+                if (unreadableNow(Slots.key(V_SESSION, rec.slot))) break
                 list = changeAccounts { it.without(rec.id) }
                 if (id != null) break
             }

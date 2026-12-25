@@ -20,6 +20,8 @@ class NoLinkShotsTest : Shots() {
         PublicAgreement("c".repeat(64), "Leave it better than you found it", "Tidy the hall and the kitchen after use, take your rubbish home, put the chairs back, and tell a steward when something is broken or running out.", 3, 0, 0),
     )
 
+    @Test fun findVaultWaiting() = shot("nolink-find-vault-waiting") { FindContent("", {}, null, {}, {}, {}, why = sh.belfry.app.ui.signin.SignInText.VAULT_WAITING) }
+    @Test fun findVaultReplaced() = shot("nolink-find-vault-replaced") { FindContent("", {}, null, {}, {}, {}, why = sh.belfry.app.ui.signin.SignInText.VAULT_REPLACED) }
     @Test fun find() = shot("nolink-find") { FindContent("", {}, null, {}, {}, {}) }
 
     @Test fun welcome() = shot("nolink-welcome") { WelcomeContent(riverside, {}, {}, {}, {}) }

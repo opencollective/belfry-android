@@ -512,6 +512,30 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
     private var booted = false
     @Volatile private var online = true
 
+    private val _vaultTrouble = MutableStateFlow(sh.belfry.core.engine.VaultTrouble.NONE)
+    /** Signed out, or looking so, because of the phone's secure storage: the first screen says why. */
+    val vaultTrouble: StateFlow<sh.belfry.core.engine.VaultTrouble> = _vaultTrouble
+    @Volatile internal var vaultRetryMs = 5_000L
+
+    /** No session opened: while the phone's secure storage fails it is tried again, and the account opens by itself once it reads. */
+    private fun watchVault() {
+        scope.launch {
+            while (true) {
+                val t = withContext(Dispatchers.Default) { try { onboarding.vaultTrouble() } catch (e: Exception) { sh.belfry.core.engine.VaultTrouble.NONE } }
+                val was = _vaultTrouble.value
+                _vaultTrouble.value = t
+                if (_phase.value is Phase.SignedIn) return@launch
+                if (t != sh.belfry.core.engine.VaultTrouble.WAITING) {
+                    if (was == sh.belfry.core.engine.VaultTrouble.WAITING && t == sh.belfry.core.engine.VaultTrouble.NONE)
+                        (try { onboarding.resume() } catch (e: Exception) { null })?.let { if (_session.value == null) enter(it) else it.stop() }
+                    return@launch
+                }
+                kotlinx.coroutines.delay(vaultRetryMs)
+                withContext(Dispatchers.Default) { try { onboarding.tryVault() } catch (e: Exception) { } }
+            }
+        }
+    }
+
     /** Opens the saved session, if any (works offline). Safe to call more than once. */
     fun boot() {
         if (booted) return
@@ -542,6 +566,7 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
                 }
                 _pendingCode.value = code
                 _phase.value = if (invite != null) Phase.Joining(invite) else Phase.SignedOut
+                watchVault()
             }
             // a card that was being dealt with when the app stopped: its screen again
             if (_card.value == null) _card.value = withContext(Dispatchers.Default) { try { onboarding.pendingCard } catch (e: Exception) { null } }
@@ -584,6 +609,8 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
         // signed in from "This event is for members" as a guest: that event opens in the new session
         eventAfter?.let { ev -> eventAfter = null; if (fresh && ev.domain == s.community.domain) _eventLink.value = ev }
         _phase.value = Phase.SignedIn(s)
+        _vaultTrouble.value = sh.belfry.core.engine.VaultTrouble.NONE
+        if (fresh) scope.launch(Dispatchers.Default) { try { onboarding.vaultTold() } catch (e: Exception) { } }
         // its dot in the switcher goes (the vault decrypts with the Keystore: not on the main thread)
         scope.launch {
             withContext(Dispatchers.Default) { try { clearUnread?.invoke(s.accountId) } catch (e: Exception) { } }
@@ -898,6 +925,9 @@ class SecretsVault(private val secrets: sh.belfry.app.data.Secrets) : Vault {
     override fun set(name: String, value: String) { try { secrets.set(name, value) } catch (e: Exception) { } }
     override fun setChecked(name: String, value: String): Boolean = try { secrets.set(name, value); true } catch (e: Exception) { false }
     override fun has(name: String): Boolean = secrets.has(name)
+    override fun trouble(): sh.belfry.core.engine.VaultTrouble = secrets.trouble()
+    override fun tryAgain() = secrets.tryAgain()
+    override fun told() = secrets.told()
     override fun lost(name: String): Boolean = secrets.lost(name)
     override fun remove(name: String) { try { secrets.remove(name) } catch (e: Exception) { } }
 }

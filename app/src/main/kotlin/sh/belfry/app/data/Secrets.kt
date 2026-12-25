@@ -1,12 +1,8 @@
 package sh.belfry.app.data
 
 import android.content.Context
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
 import android.util.Base64
-import java.security.KeyStore
 import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
@@ -18,32 +14,29 @@ import javax.crypto.spec.GCMParameterSpec
  * [set] throws when the Keystore cannot be used (the caller must not fall back to plain storage);
  * [get] returns null for a missing or unreadable value (e.g. after a restore to another phone).
  */
-class Secrets(context: Context) {
+class Secrets(context: Context, keys: KeyGuard? = null) {
     private val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
-    private fun key(): SecretKey {
-        val ks = KeyStore.getInstance(PROVIDER).apply { load(null) }
-        if (ks.containsAlias(ALIAS)) {
-            (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
-            // the Keystore has it and doesn't give it (a hiccup): a new one under the same name would make everything kept here
-            // unreadable for good (belfry-encryption, 2026-12-23). Only with nothing kept is there nothing to lose
-            if (prefs.all.isNotEmpty()) throw java.security.KeyStoreException("the key is there but can't be read now")
-        }
-        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, PROVIDER)
-        gen.init(
-            KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .build(),
-        )
-        return gen.generateKey()
+    private val guard = keys ?: KeyGuard.of(context.applicationContext) { prefs.all.isEmpty() }
+
+    private fun key(): SecretKey = guard.key()
+
+    private fun refused(): SecretKey = guard.refused { k ->
+        try { Cipher.getInstance(TRANSFORM).init(Cipher.ENCRYPT_MODE, k); true } catch (e: Exception) { !KeyGuard.invalidated(e) }
     }
+
+    /** Reads the key once more; whether anything is wrong with it, for the screens. */
+    fun tryAgain() { try { key() } catch (e: Exception) { /* counted */ } }
+    fun trouble(): sh.belfry.core.engine.VaultTrouble = guard.trouble()
+    fun told() = guard.told()
 
     @Synchronized
     fun set(name: String, value: String) {
         val cipher = Cipher.getInstance(TRANSFORM)
-        cipher.init(Cipher.ENCRYPT_MODE, key())
+        try { cipher.init(Cipher.ENCRYPT_MODE, key()) } catch (e: Exception) {
+            if (!KeyGuard.invalidated(e)) throw e
+            cipher.init(Cipher.ENCRYPT_MODE, refused())
+        }
         val iv = cipher.iv
         // the name is bound to the value, so two entries cannot be swapped in the file
         cipher.updateAAD(name.toByteArray(Charsets.UTF_8))
@@ -59,7 +52,10 @@ class Secrets(context: Context) {
     @Synchronized
     fun get(name: String): String? {
         val stored = prefs.getString(name, null) ?: return null
-        return try { open(name, stored) } catch (e: Exception) { null }
+        return try { open(name, stored) } catch (e: Exception) {
+            if (KeyGuard.invalidated(e)) try { refused() } catch (x: Exception) { /* the next use tries again */ }
+            null
+        }
     }
 
     private fun open(name: String, stored: String): String {
@@ -73,13 +69,12 @@ class Secrets(context: Context) {
 
     /**
      * The value under NAME can never be read again: the Keystore key that wrote it is gone or invalidated (another phone's backup, a
-     * reset), or the value is damaged. Anything else (the Keystore busy or failing) says nothing: false.
+     * reset; [open] then works with the new one), or the value is damaged. Anything else (the Keystore busy or failing) says nothing: false.
      */
     @Synchronized
     fun lost(name: String): Boolean {
         val stored = prefs.getString(name, null) ?: return false
         return try {
-            if (!KeyStore.getInstance(PROVIDER).apply { load(null) }.containsAlias(ALIAS)) return true
             open(name, stored)
             false
         } catch (e: javax.crypto.AEADBadTagException) {
@@ -103,7 +98,7 @@ class Secrets(context: Context) {
     fun wipe() {
         prefs.edit().clear().apply()
         try {
-            KeyStore.getInstance(PROVIDER).apply { load(null) }.deleteEntry(ALIAS)
+            AndroidKeyBox().delete()
         } catch (e: Exception) {
             // no key yet, or no Keystore: nothing to forget
         }
@@ -112,7 +107,6 @@ class Secrets(context: Context) {
     companion object {
         const val ALIAS = "belfry.session"
         private const val FILE = "belfry.secrets"
-        private const val PROVIDER = "AndroidKeyStore"
         private const val TRANSFORM = "AES/GCM/NoPadding"
 
         /** Names used by the app. */

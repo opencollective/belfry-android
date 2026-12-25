@@ -69,6 +69,31 @@ class AppStateTest {
         vault.set(Onboarding.V_ACCOUNTS, list.select(id(2, "two.example")).toJsonString())
     }
 
+    /** The phone's secure storage fails at the start: nobody is signed out by it, the first screen says why, and the account opens once it reads. */
+    @Test
+    fun aHiccupOfTheSecureStorageSignsNobodyOut() = runBlocking<Unit>(main) {
+        threeAccounts()
+        var reads = false
+        var trouble = sh.belfry.core.engine.VaultTrouble.WAITING
+        val sick = object : sh.belfry.core.engine.Vault by vault {
+            // the list reads, the sessions don't: the case where an account used to be taken off the list
+            override fun get(name: String): String? = if (!reads && name.startsWith(Onboarding.V_SESSION)) null else vault.get(name)
+            override fun has(name: String): Boolean = vault.get(name) != null
+            override fun trouble() = if (reads) sh.belfry.core.engine.VaultTrouble.NONE else trouble
+        }
+        val before = vault.get(Onboarding.V_ACCOUNTS)
+        val sickState = AppState(Onboarding(sick, stores, http, scope, { 1_800_000_000L }, ZoneOffset.UTC), scope)
+        sickState.vaultRetryMs = 50
+        sickState.boot()
+        until("says why") { sickState.phase.value is Phase.SignedOut && sickState.vaultTrouble.value == sh.belfry.core.engine.VaultTrouble.WAITING }
+        assertEquals(before, vault.get(Onboarding.V_ACCOUNTS))
+        reads = true
+        until("the account opens by itself") { sickState.phase.value is Phase.SignedIn }
+        assertEquals(id(2, "two.example"), sickState.session.value!!.accountId)
+        assertEquals(sh.belfry.core.engine.VaultTrouble.NONE, sickState.vaultTrouble.value)
+        sickState.session.value!!.stop()
+    }
+
     @Test
     fun addingSwitchingAndSigningOut() = runBlocking<Unit>(main) {
         state.boot()

@@ -3771,6 +3771,11 @@ belfry this device doesn't know as format 3 (`Enc3DeviceState.on`): there Me kee
   `lists` it was last judged with, so it may be written under before its envelopes are offered again, as in a session that never
   stopped; they are judged again when they arrive. Tests:
   `KeysKeptTest`, `AccountsTest.eachAccountKeepsItsConversationKeys`.
+- **The key of the phone's secure storage** (`KeyGuard`; the lead and belfry-encryption, 2026-12-25): replacing it signs the person
+  out, so never for a hiccup. At once when Android says it is invalidated; there but not given: only on an unlocked phone, after
+  three tries (2 s apart) in each of two starts of the app, or again a day later in the same one, and after one last read. Until
+  then nothing is written, no account leaves the list, and the first screen says so and tries again; after it, why they were
+  signed out. The count is in plain preferences. Tests: `KeyGuardTest` (a fake Keystore), `AppStateTest`.
 - **Asked again before it goes** (belfry-ios and the lead, 2026-12-23): files going up and the signer can take minutes, so what a
   write does (clear or encrypted, and for which devices) is decided once more before each file and right before the event leaves
   (`Session.groupMoved`, `Relay.publish`'s gate), always from the log as it is (`groupsNow`), never the world drawn last. Changed:

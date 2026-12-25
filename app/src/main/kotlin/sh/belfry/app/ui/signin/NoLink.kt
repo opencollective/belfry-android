@@ -176,7 +176,9 @@ private fun FindScreen(state: AppState, onCommunity: (Community) -> Unit, onScan
         address = d
         go(d)
     }
+    val trouble by state.vaultTrouble.collectAsState()
     FindContent(
+        why = SignInText.vault(trouble),
         address = address,
         onAddress = { address = it.take(320); error = null },
         error = error,
@@ -188,12 +190,16 @@ private fun FindScreen(state: AppState, onCommunity: (Community) -> Unit, onScan
 
 /** onboarding/no-link-belfry: the belfry's address (or name@address), Scan a QR code, Try the demo. */
 @Composable
-fun FindContent(address: String, onAddress: (String) -> Unit, error: String?, onContinue: suspend () -> Unit, onScan: () -> Unit, onDemo: suspend () -> Unit) {
+fun FindContent(address: String, onAddress: (String) -> Unit, error: String?, onContinue: suspend () -> Unit, onScan: () -> Unit, onDemo: suspend () -> Unit, why: String? = null) {
     val c = Belfry.colors
     val busy = rememberBusy()
     SignedOutPage {
         BelfryMark()
         Spacer(Modifier.height(28.dp))
+        if (why != null) {
+            Text(why, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, color = c.text, modifier = Modifier.testTag("vault-trouble"))
+            Spacer(Modifier.height(24.dp))
+        }
         Text("Find your community", fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, color = c.text)
         Spacer(Modifier.height(8.dp))
         Text("A belfry is your community’s own place. Type its address, or scan the QR code someone shows you.", fontSize = 16.sp, lineHeight = 22.sp, color = c.muted)

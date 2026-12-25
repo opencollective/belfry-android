@@ -275,6 +275,14 @@ private fun openTypedLink(state: AppState, text: String): Boolean {
 
 /** The start screen's and Add an account's words (ONB-91, Xavier's own, 2026-12-14). */
 object SignInText {
+    /** The first screen's line when the phone's secure storage is why nobody is signed in (the lead, 2026-12-25). */
+    const val VAULT_WAITING = "This phone’s secure storage can’t be read right now. Your accounts are still here. Restart the app and try again."
+    const val VAULT_REPLACED = "This phone lost the key to its secure storage, so you were signed out. Sign in again."
+    fun vault(t: sh.belfry.core.engine.VaultTrouble): String? = when (t) {
+        sh.belfry.core.engine.VaultTrouble.NONE -> null
+        sh.belfry.core.engine.VaultTrouble.WAITING -> VAULT_WAITING
+        sh.belfry.core.engine.VaultTrouble.REPLACED -> VAULT_REPLACED
+    }
     const val LOGO_TITLE = "Open Belfry"
     const val LOGO_SUB = "Connect with your community"
     const val ADD_TITLE = "Add an account"
