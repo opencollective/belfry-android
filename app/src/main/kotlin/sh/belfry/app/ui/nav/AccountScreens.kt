@@ -35,13 +35,21 @@ object AccountRoutes {
 /** The open accounts (AppState.sessions): a session that was opened again takes the place of the old one here. */
 val LocalSessions = compositionLocalOf<List<Session>> { emptyList() }
 
+/** The community an opened screen belongs to, for its header; null where there is only one. */
+val LocalScreenCommunity = compositionLocalOf<String?> { null }
+
 /** Signs one account out, whichever is in front; set by AppRoot. */
 val LocalSignOutOf = staticCompositionLocalOf<suspend (Session) -> String?> { { null } }
 
 /** Registers a screen that belongs to an account: use this, never `composable`, for everything but the places themselves. */
 fun NavGraphBuilder.screen(route: String, arguments: List<NamedNavArgument> = emptyList(), content: @Composable (NavBackStackEntry) -> Unit) {
     composable(AccountRoutes.pattern(route), arguments + Routes.optional(AccountRoutes.ACCOUNT)) { entry ->
-        AccountScope(entry.optArg(AccountRoutes.ACCOUNT)) { content(entry) }
+        AccountScope(entry.optArg(AccountRoutes.ACCOUNT)) {
+            // several communities are open: every header says which one this is, before anything is written there (UI-117)
+            val here = LocalSession.current
+            val several = LocalSessions.current.count { it.localOnly == here.localOnly } > 1
+            CompositionLocalProvider(LocalScreenCommunity provides if (several) LocalWorld.current.ctx.communityName.ifEmpty { here.community.name } else null) { content(entry) }
+        }
     }
 }
 

@@ -108,6 +108,36 @@ class AccountScreensTest : DemoShots() {
         compose.onNodeWithText("home of " + session.me).assertExists()
     }
 
+    /** Before anything is written the screen says in which community (UI-117): the two forms and the conversation a message is sent from. */
+    @Test
+    fun whereAMessageIsWrittenSaysItsCommunity() {
+        other.demoCommunityName("Hilltop Makers"); open = listOf(session, other)
+        val conv = other.dms.value.threads.first().conv
+        compose.setContent {
+            controller = rememberNavController()
+            front = AppNavigator(controller, ShellState(), session.accountId)
+            CompositionLocalProvider(LocalSessions provides open, sh.belfry.app.ui.kit.LocalNetworkImages provides false) {
+                SessionScope(session, front) {
+                    NavHost(controller, startDestination = Routes.HOME) {
+                        composable(Routes.HOME) { Text("home") }
+                        screen(Routes.NEW_CONVERSATION) { sh.belfry.app.ui.people.NewConversationScreen() }
+                        screen(Routes.CONVERSATION) { e -> sh.belfry.app.ui.people.ConversationScreen(e.arg("conv")) }
+                    }
+                }
+            }
+        }
+        go { front.inAccount(other.accountId).go(Routes.NEW_CONVERSATION) }
+        compose.onNodeWithText("Hilltop Makers", substring = true).assertExists()
+        go { front.back() }
+        go { front.inAccount(other.accountId).go(Routes.conversation(conv)) }
+        compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Hilltop Makers"), useUnmergedTree = true).assertCountEquals(1)
+        // one community only: no header says it
+        go { front.back() }
+        go { open = listOf(session) }
+        go { front.go(Routes.NEW_CONVERSATION) }
+        compose.onAllNodesWithText(session.community.name).assertCountEquals(0)
+    }
+
     @Test
     fun theRouteSaysTheAccount() {
         assertEquals("me?acc={acc}", AccountRoutes.pattern("me"))

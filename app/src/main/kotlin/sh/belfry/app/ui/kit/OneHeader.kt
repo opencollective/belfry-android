@@ -114,9 +114,11 @@ fun OneHeader(
                         IconRow(titleItems)
                     }
                 }
-                if (items.isNotEmpty()) {
+                val community = sh.belfry.app.ui.nav.LocalScreenCommunity.current
+                val row = if (community == null) items else listOf(RowItem("community", null, community, community, strong = true)) + items
+                if (row.isNotEmpty()) {
                     Spacer(Modifier.height(2.dp))
-                    IconRow(items, Modifier.fillMaxWidth())
+                    IconRow(row, Modifier.fillMaxWidth())
                 }
             }
             actions()
