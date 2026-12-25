@@ -94,6 +94,29 @@ class AppStateTest {
         sickState.session.value!!.stop()
     }
 
+    /** One account reads, the one open last doesn't: the first opens, the other stays on the list and is the one opened once it reads. */
+    @Test
+    fun oneAccountReadsAndOneDoesnt() = runBlocking<Unit>(main) {
+        threeAccounts()
+        var reads = false
+        val lost = Slots.key(Onboarding.V_SESSION, "a2")
+        val sick = object : sh.belfry.core.engine.Vault by vault {
+            override fun get(name: String): String? = if (!reads && name == lost) null else vault.get(name)
+            override fun has(name: String): Boolean = vault.get(name) != null
+        }
+        val before = vault.get(Onboarding.V_ACCOUNTS)
+        val on = Onboarding(sick, stores, http, scope, { 1_800_000_000L }, ZoneOffset.UTC)
+        val s = on.resume()!!
+        assertEquals(id(1, "one.example"), s.accountId)
+        s.stop()
+        assertNull("asked for by name it doesn't open", on.resume(id(2, "two.example")))
+        assertEquals(before, vault.get(Onboarding.V_ACCOUNTS))
+        reads = true
+        val next = on.resume()!!
+        assertEquals(id(2, "two.example"), next.accountId)
+        next.stop()
+    }
+
     @Test
     fun addingSwitchingAndSigningOut() = runBlocking<Unit>(main) {
         state.boot()

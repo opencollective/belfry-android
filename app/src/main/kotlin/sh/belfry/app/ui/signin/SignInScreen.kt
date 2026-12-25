@@ -276,8 +276,9 @@ private fun openTypedLink(state: AppState, text: String): Boolean {
 /** The start screen's and Add an account's words (ONB-91, Xavier's own, 2026-12-14). */
 object SignInText {
     /** The first screen's line when the phone's secure storage is why nobody is signed in (the lead, 2026-12-25). */
-    const val VAULT_WAITING = "This phone’s secure storage can’t be read right now. Your accounts are still here. Restart the app and try again."
-    const val VAULT_REPLACED = "This phone lost the key to its secure storage, so you were signed out. Sign in again."
+    const val VAULT_WAITING = "This phone’s secure storage can’t be read right now. Your accounts are still here. Restart your phone, then open Belfry again."
+    /** What is gone with it: the local store starts empty, and a new session is a new device (its envelopes are another key's). */
+    const val VAULT_REPLACED = "This phone lost the key to its secure storage, so you were signed out. Sign in again. Messages you hadn’t sent yet are gone, and older encrypted messages open only if another of your devices shares them."
     fun vault(t: sh.belfry.core.engine.VaultTrouble): String? = when (t) {
         sh.belfry.core.engine.VaultTrouble.NONE -> null
         sh.belfry.core.engine.VaultTrouble.WAITING -> VAULT_WAITING

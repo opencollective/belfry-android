@@ -49,7 +49,7 @@ class AndroidKeyBox : KeyBox {
  *  - Android says the key is invalidated for good: at once;
  *  - it is there and isn't given: only with the phone unlocked since it started, after [TRIES] tries in each of two starts of the app
  *    (or, an app kept alive for long, again [LATER_MS] after the first), [FLOOR_MS] after the first of them at least (two starts can
- *    be minutes apart, and a Keystore is slow after a system update), and after one last read.
+ *    be minutes apart, and a Keystore is slow after a system update; measured without the phone's clock: [waited]), and after one last read.
  * Until then [key] throws: nothing is written and nothing is lost. What is counted is kept in plain preferences, no secret in it.
  * One per process ([Secrets] is made in several places).
  */
@@ -59,8 +59,6 @@ class KeyGuard(
     private val nothingKept: () -> Boolean,
     private val unlocked: () -> Boolean,
     private val nowMs: () -> Long = SystemClock::elapsedRealtime,
-    /** The date: it survives a restart of the phone. */
-    private val dateMs: () -> Long = System::currentTimeMillis,
 ) {
     private var tries = 0
     private var lastTryAt = 0L
@@ -90,13 +88,13 @@ class KeyGuard(
     private fun make(signedOut: Boolean): SecretKey {
         val k = box.make()
         tries = 0; countedAt = 0
-        plain.edit().remove(STARTS).remove(FIRST_AT).apply { if (signedOut) putBoolean(REPLACED, true) }.commit()
+        plain.edit().remove(STARTS).remove(WAITED).remove(SEEN_AT).apply { if (signedOut) putBoolean(REPLACED, true) }.commit()
         return k
     }
 
     private fun well(k: SecretKey): SecretKey {
         tries = 0; countedAt = 0
-        if (plain.contains(STARTS)) plain.edit().remove(STARTS).remove(FIRST_AT).commit()
+        if (plain.contains(STARTS)) plain.edit().remove(STARTS).remove(WAITED).remove(SEEN_AT).commit()
         return k
     }
 
@@ -108,16 +106,25 @@ class KeyGuard(
         if (tries >= TRIES && isUnlocked()) {
             if (countedAt == 0L || now - countedAt >= LATER_MS) {
                 countedAt = maxOf(now, 1)
-                val first = plain.getLong(FIRST_AT, 0)
-                plain.edit().putInt(STARTS, plain.getInt(STARTS, 0) + 1)
-                    .apply { if (first == 0L || first > dateMs()) putLong(FIRST_AT, dateMs()) }.commit() // (a date set back: from now)
+                plain.edit().putInt(STARTS, plain.getInt(STARTS, 0) + 1).commit()
             }
-            if (plain.getInt(STARTS, 0) >= 2 && dateMs() - plain.getLong(FIRST_AT, Long.MAX_VALUE) >= FLOOR_MS) {
+            if (waited(now) >= FLOOR_MS && plain.getInt(STARTS, 0) >= 2) {
                 (try { if (box.has()) box.get() else null } catch (e: Exception) { null })?.let { return well(it) } // one last read
                 return replace()
             }
         }
         throw KeyStoreException("the key is there but can't be read now", why)
+    }
+
+    /**
+     * How long it has failed, only as far as the phone can prove: the time since it was last seen failing in the same run of the
+     * phone, or since the phone started. The date plays no part, so setting it can't shorten the wait; time switched off isn't counted.
+     */
+    private fun waited(now: Long): Long {
+        val last = plain.getLong(SEEN_AT, -1)
+        val w = plain.getLong(WAITED, 0) + if (last < 0) 0 else if (now >= last) now - last else now
+        plain.edit().putLong(WAITED, w).putLong(SEEN_AT, now).commit()
+        return w
     }
 
     private fun isUnlocked() = try { unlocked() } catch (e: Exception) { false }
@@ -137,8 +144,9 @@ class KeyGuard(
         const val TRIES = 3
         const val SPACE_MS = 2_000L
         const val LATER_MS = 24 * 3600_000L
-        const val FLOOR_MS = 6 * 3600_000L
-        private const val FIRST_AT = "first-failed-at"
+        const val FLOOR_MS = 24 * 3600_000L
+        private const val WAITED = "failed-for"
+        private const val SEEN_AT = "failed-seen-at"
         private const val STARTS = "failed-starts"
         private const val REPLACED = "key-replaced"
 

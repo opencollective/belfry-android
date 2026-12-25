@@ -826,7 +826,11 @@ class Onboarding(
             found = reopen(rec)
             if (found == null) {
                 // its session is there and can't be read just now: it stays an account (a hiccup must not sign anyone out)
-                if (unreadableNow(Slots.key(V_SESSION, rec.slot))) break
+                if (unreadableNow(Slots.key(V_SESSION, rec.slot))) {
+                    // another account that does read opens meanwhile; which one was open last is not changed
+                    if (id == null) for (other in list.accounts) if (other.id != rec.id && found == null) found = reopen(other)
+                    break
+                }
                 list = changeAccounts { it.without(rec.id) }
                 if (id != null) break
             }

@@ -3773,8 +3773,8 @@ belfry this device doesn't know as format 3 (`Enc3DeviceState.on`): there Me kee
   `KeysKeptTest`, `AccountsTest.eachAccountKeepsItsConversationKeys`.
 - **The key of the phone's secure storage** (`KeyGuard`; the lead and belfry-encryption, 2026-12-25): replacing it signs the person
   out, so never for a hiccup. At once when Android says it is invalidated; there but not given: only on an unlocked phone, after
-  three tries (2 s apart) in each of two starts of the app, or again a day later in the same one, at least 6 hours after the first
-  failure, and after one last read. Until
+  three tries (2 s apart) in each of two starts of the app, or again a day later in the same one, at least 24 hours after the first
+  failure (time the phone ran, never its date), and after one last read. Until
   then nothing is written, no account leaves the list, and the first screen says so and tries again; after it, why they were
   signed out. The count is in plain preferences. Tests: `KeyGuardTest` (a fake Keystore), `AppStateTest`.
 - **Asked again before it goes** (belfry-ios and the lead, 2026-12-23): files going up and the signer can take minutes, so what a
