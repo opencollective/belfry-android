@@ -1,0 +1,64 @@
+package sh.belfry.core.engine
+
+import kotlinx.coroutines.runBlocking
+import sh.belfry.core.enc.Enc
+import sh.belfry.core.enc.EncKeys
+import sh.belfry.core.enc.EncMessages
+import sh.belfry.core.crypto.Hex
+import sh.belfry.core.enc.EnvelopeFor
+import sh.belfry.core.enc.KeyPerson
+import sh.belfry.core.dm.GiftWrap
+import sh.belfry.core.nostr.Event
+import sh.belfry.core.nostr.EventTemplate
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/** MSG-115 through a whole session: a phone that was away, on relays that are slow, cut their answers, or say something live first. */
+class CatchUpSessionTest : PrivateGroupSessions() {
+    private fun said(i: Int, at: Long): Event = bob.signNow(EventTemplate(9, "missed $i", listOf(listOf("h", gid)), at))
+    private fun Session.texts() = world.value.messages(gid).map { it.text }.filter { it.startsWith("missed") }.toSet()
+    private suspend fun wholeOnce(s: Session, vararg streams: String) = until("read whole once: ${streams.toList()}") {
+        streams.all { k -> store.get("${Session.K_CATCH_UP}:$k")?.let { "\"top\"" in it && "\"gaps\":[]" in it } == true }
+    }.also { s.stop() }
+
+    @Test fun moreThanTheRelayGivesAtOnce() = runBlocking<Unit> {
+        wholeOnce(started(private = false), "groups")
+        g.stored.addAll((1..250).map { said(it, now() - 500 + it) })
+        g.cut = 110
+        val again = phoneStarts().also { it.start() }
+        until("every one of them", 60_000) { again.texts().size == 250 }
+    }
+
+    @Test fun aRelayThatAnswersAfterSevenSecondsAndSomethingNewerHeldAlready() = runBlocking<Unit> {
+        wholeOnce(started(private = false), "groups", "enc-people")
+        val missed = (1..5).map { said(it, now() - 500 + it) }
+        val live = said(6, now())
+        g.stored.addAll(missed + live)
+        store.addEvents(listOf(live)) // it came live, before the catch-up asked
+        g.slowMs = 7_000; m.slowMs = 7_000
+        val again = phoneStarts().also { it.start() }
+        until("the older ones too", 60_000) { again.texts().size == 6 }
+    }
+
+    /** The case found by reading (2026-12-25): the newest private message is here, the ones before it never came. */
+    @Test fun privateMessagesBeforeTheNewestOneHeld() = runBlocking<Unit> {
+        wholeOnce(started(private = false), "enc-people")
+        val aliceList = m.stored.single { it.kind == Enc.LIST && it.hasTag("p", account.pubkey) }
+        val bobList = m.stored.single { it.kind == Enc.LIST && it.hasTag("p", bob.pubkey) }
+        val key = EncKeys.newKey()
+        val rumor = EncKeys.keyRumor(bobPhone.pubkey, key.secret, listOf(KeyPerson(account.pubkey, aliceList.id), KeyPerson(bob.pubkey, bobList.id)), t0 + 10)
+        val env = EncKeys.peopleEnvelopes(Hex.decode(bobPhone.secretHex), rumor, listOf(EnvelopeFor(account.pubkey, listOf(phone.pubkey)), EnvelopeFor(bob.pubkey, listOf(bobPhone.pubkey))))
+            .single { it.hasTag("p", account.pubkey) }
+        fun dm(text: String): Event {
+            val r = GiftWrap.rumor(14, bob.pubkey, listOf(listOf("p", account.pubkey)), text, now())
+            return EncMessages.peopleMessage(Hex.decode(bobPhone.secretHex), r, key.pub, listOf(account.pubkey), bob.pubkey).single { it.hasTag("p", account.pubkey) }
+        }
+        val all = (1..4).map { dm("private $it") }
+        m.stored.addAll(listOf(env) + all)
+        store.addEvents(listOf(env, all.last()))
+        m.cut = 2
+        val again = phoneStarts().also { it.start() }
+        until("all four", 60_000) { again.dms.value.thread("n:" + bob.pubkey).map { it.text }.toSet() == all.indices.map { "private ${it + 1}" }.toSet() }
+        assertEquals(4, again.dms.value.thread("n:" + bob.pubkey).size, "nothing twice")
+    }
+}

@@ -176,6 +176,29 @@ class Relay(
     private var noChallengeOn: WebSocket? = null
     private val authWaiters = ArrayList<CompletableDeferred<Unit>>()
     private val queries = HashMap<String, QueryBox>()
+    /** Subscription → how many events the relay sent for it since it was last asked (known ones too: [received]). */
+    private val sent = HashMap<String, Int>()
+    /**
+     * Subscription → its id on the wire. Asked again on the same socket (after the sign-in, or with other questions) it gets a new
+     * one ("live~2"): a late end of the first answer is never taken for the second's (MSG-115).
+     */
+    private val wire = HashMap<String, String>()
+    private fun base(wireId: String): String = wireId.substringBeforeLast(AGAIN)
+
+    /** SUB is asked again: its new id, and the one to close. Under [lock]. */
+    private fun again(sub: String): Pair<String, String?> {
+        val old = wire[sub]
+        val next = if (old == null) sub else sub + AGAIN + ((old.substringAfterLast(AGAIN, "1").toIntOrNull() ?: 1) + 1)
+        wire[sub] = next
+        sent.remove(sub)
+        return next to old
+    }
+
+    /** How many events came on subscription SUB since it was last asked: many = the relay may have cut its answer at its own limit. */
+    fun received(sub: String): Int = synchronized(lock) { sent[sub] ?: 0 }
+
+    /** The relay asked for a sign-in on this socket. */
+    val wantsSignIn: Boolean get() = synchronized(lock) { challenged }
 
     private var keep = false
     private var probing = false
@@ -359,6 +382,7 @@ class Relay(
                 LinkedHashMap(subs)
             }
             _state.value = RelayState.UP
+            synchronized(lock) { sent.clear(); wire.clear(); all.keys.forEach { wire[it] = it } }
             for ((id, f) in all) webSocket.send(req(id, f))
             onConnected?.invoke()
         }
@@ -418,7 +442,7 @@ class Relay(
         }
         if (w.wasOpen) dropCounts[0]++ else dropCounts[2]++
         w.list.forEach { it.completeExceptionally(RelayException("connection closed")) }
-        w.boxes.forEach { it.done.complete(Unit) }
+        w.boxes.forEach { it.closed = true; it.done.complete(Unit) } // the connection went: never an answer
         _state.value = RelayState.DOWN
         if (w.wasOpen) {
             onDisconnect?.invoke()
@@ -435,7 +459,7 @@ class Relay(
         }
         ws?.cancel()
         w.list.forEach { it.completeExceptionally(RelayException("connection closed")) }
-        w.boxes.forEach { it.done.complete(Unit) }
+        w.boxes.forEach { it.closed = true; it.done.complete(Unit) }
         _state.value = RelayState.DOWN
     }
 
@@ -457,17 +481,23 @@ class Relay(
     /** Subscribes (replacing a subscription with the same id). Remembered across reconnects. */
     fun subscribe(id: String, filters: List<JsonObject>) {
         synchronized(lock) { subs[id] = filters }
-        openSocket()?.send(req(id, filters))
+        ask(openSocket() ?: return, id, filters)
     }
 
     fun unsubscribe(id: String) {
-        synchronized(lock) { subs.remove(id) }
-        openSocket()?.send(closeMsg(id))
+        val on = synchronized(lock) { subs.remove(id); wire.remove(id) } ?: id
+        openSocket()?.send(closeMsg(on))
     }
 
     private fun resubscribe(ws: WebSocket) {
         val all = synchronized(lock) { LinkedHashMap(subs) }
-        for ((id, f) in all) ws.send(req(id, f))
+        for ((id, f) in all) ask(ws, id, f)
+    }
+
+    private fun ask(ws: WebSocket, id: String, filters: List<JsonObject>) {
+        val (next, old) = synchronized(lock) { again(id) }
+        if (old != null) ws.send(closeMsg(old))
+        ws.send(req(next, filters))
     }
 
     /**
@@ -689,15 +719,15 @@ class Relay(
             "EVENT" -> {
                 val sub = arr.getOrNull(1).str() ?: return
                 val ev = arr.getOrNull(2)?.let { Event.fromJson(it) } ?: return
-                val q = synchronized(lock) { queries[sub] }
+                val q = synchronized(lock) { queries[sub].also { if (it == null && wire[base(sub)] == sub) sent[base(sub)] = (sent[base(sub)] ?: 0) + 1 } }
                 if (q == null && known?.invoke(ev.id) == true) return
                 if (verifySignatures && !ev.isValid()) return
-                if (q != null) q.add(ev) else onEvent?.invoke(sub, ev)
+                if (q != null) q.add(ev) else onEvent?.invoke(base(sub), ev)
             }
             "EOSE" -> {
                 val sub = arr.getOrNull(1).str() ?: return
                 val q = synchronized(lock) { queries[sub] }
-                if (q != null) q.done.complete(Unit) else onEose?.invoke(sub)
+                if (q != null) q.done.complete(Unit) else if (synchronized(lock) { wire[base(sub)] == sub }) onEose?.invoke(base(sub))
             }
             "OK" -> {
                 val id = arr.getOrNull(1).str() ?: return
@@ -741,7 +771,7 @@ class Relay(
                 // it wants a sign-in and hasn't asked for one: its challenge may still come, but not for ever
                 if (authSigner != null && reason.startsWith("auth-required") && synchronized(lock) { !authed && !challenged }) watchSignIn(ws, null)
                 val q = synchronized(lock) { queries[sub] }
-                if (q != null) { q.closed = true; q.done.complete(Unit) } else onClosed?.invoke(sub, reason)
+                if (q != null) { q.closed = true; q.done.complete(Unit) } else if (synchronized(lock) { wire[base(sub)] == sub }) onClosed?.invoke(base(sub), reason)
             }
             "AUTH" -> {
                 val challenge = arr.getOrNull(1).str() ?: return
@@ -782,6 +812,7 @@ class Relay(
         const val PROBE_MS = 5_000L
         /** How long a one-shot read waits for the relay's AUTH before it goes out (SPEC 19.91). */
         const val AUTH_WAIT_MS = 5_000L
+        private const val AGAIN = "~"
         /** Our sign-in unanswered for this long after it was sent: the socket is dropped (the same in every app). */
         const val SIGN_IN_ANSWER_MS = 10_000L
         /** The signer's own end ([sh.belfry.core.net.BunkerSigner] gives up sooner by itself, most often). */
