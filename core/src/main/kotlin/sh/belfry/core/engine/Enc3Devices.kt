@@ -373,8 +373,17 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
     /** Ends D: its session in the signer and, when it is (also) a sign-in on the website, that one by its key. */
     private suspend fun revokeKey(d: String) {
         val bunker = bunkerOf(d)
-        if (bunker != null || d !in sites()) ports.revoke(d, bunker, device.pubkey)
-        if (d in sites()) ports.revoke(d, null, device.pubkey)
+        if (bunker != null || d !in sites()) revokeOne(d, bunker)
+        if (d in sites()) revokeOne(d, null)
+    }
+
+    /** The belfry knows no such session (404): my list read again. Gone from it: done, no error. Still there: said so. */
+    private suspend fun revokeOne(d: String, bunker: String?) {
+        try { ports.revoke(d, bunker, device.pubkey) } catch (e: ActionException) {
+            if (e.code != "not_yet") throw e
+            val read = enc3.readLists(listOf(me), 5_000)
+            if (!read || chain()?.current?.devices?.contains(d) != false) throw ActionException("not_found", EncDeviceText.NOT_FOUND)
+        }
     }
 
     /** ENC-112: my sign-ins on the community's website (key → its domain): on my list, but they read only application threads. */

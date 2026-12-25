@@ -258,6 +258,8 @@ object EncDeviceText {
     const val REMOVE_TEXT = "It’s signed out at once and can’t read new messages.\nIf you didn’t add it, someone used a code sent to your e-mail. Change your e-mail password."
     const val FAILED = "That did not work. Try again."
     const val NOT_YET = "This belfry can’t do that yet."
+    /** ENC-112: the belfry knows no such session, and its key is still on my list (it leaves by itself within minutes). */
+    const val NOT_FOUND = "This session wasn’t found. Try again in a few minutes."
 
     fun cardTitle(name: String?, at: Long, now: Long, zone: ZoneId, h24: Boolean = true): String = "${name ?: NEW_DEVICE} was added · ${time(at, now, zone, h24)}"
     fun sharing(done: Int, total: Int): String = if (total > 0) "Sharing earlier messages… $done of $total" else "Sharing earlier messages…"

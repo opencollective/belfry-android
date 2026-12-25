@@ -197,6 +197,14 @@ class Relay(
     @Volatile var authWaitMs: Long = AUTH_WAIT_MS
     /** A socket quiet longer than this is asked before a send goes into it (a seam for tests). */
     @Volatile var sendQuietMs: Long = SEND_QUIET_MS
+    /** How long our sign-in may go unanswered before the socket is dropped (a seam for tests; [watchSignIn]). */
+    @Volatile var signInAnswerMs: Long = SIGN_IN_ANSWER_MS
+    /** Sign-ins in a row that came to nothing: no answer from the relay, or no signature from the signer. */
+    private var signInsLost = 0
+    /** Two sign-ins in a row came to nothing: whatever the socket's state, the person is told it is still connecting. */
+    val signInFailing: Boolean get() = synchronized(lock) { signInsLost >= 2 && !authed }
+    /** How long the signer may take for our sign-in's signature (a seam for tests). */
+    @Volatile var signerMs: Long = SIGNER_MS
 
     /** How long the open socket has been quiet (ms); 0 when it is not open. */
     fun quietMs(): Long = if (openSocket() == null) 0 else nowMs() - heardAt
@@ -325,7 +333,8 @@ class Relay(
         val wait = synchronized(lock) {
             if (!keep) return
             attempts++
-            Backoff.delayMs(attempts)
+            // a relay (or a signer) that never answers our sign-in opens fine each time: it isn't dialled without end
+            maxOf(Backoff.delayMs(attempts), if (signInsLost < 2) 0 else minOf(SIGN_IN_AGAIN_MAX_MS, 5_000L shl minOf(signInsLost - 2, 6)))
         }
         reconnectJob?.cancel()
         reconnectJob = scope.launch {
@@ -617,6 +626,36 @@ class Relay(
         }
     }
 
+    /**
+     * Our sign-in on WS got no answer: AUTH event SENT (its id) is out and nothing came back in [signInAnswerMs], counted from when
+     * it was SENT (the signature itself comes from the belfry's signer and may be slow: that wait has its own end, [signerMs]); or
+     * (SENT null) the relay closed a question with "auth-required" and never sent a challenge. Such a socket passes every check (a
+     * "sign in first" is an answer too) and would leave the phone signed out for as long as it lives: it is dropped, and
+     * [keepConnected] opens a new one, later each time in a row. A refusal is an answer: never here ([redialWhenRefused]).
+     */
+    private fun watchSignIn(ws: WebSocket, sent: String?) {
+        val wait = synchronized(lock) { minOf(signInAnswerMs shl minOf(signInsLost, 3), maxOf(signInAnswerMs, SIGN_IN_ANSWER_MAX_MS)) } // (a slow relay gets longer)
+        scope.launch {
+            delay(wait)
+            val lost = synchronized(lock) { socket === ws && isOpen && !authed && (if (sent != null) authEventId == sent else !challenged) }
+            if (lost) signInLost(ws, NO_ANSWER)
+        }
+    }
+
+    /** The sign-in on WS came to nothing (WHY for Diagnostics: the relay or the signer): who waits is told, the socket is dropped. */
+    private fun signInLost(ws: WebSocket, why: String) {
+        val waiters = synchronized(lock) {
+            if (socket !== ws) return
+            signInsLost++
+            val w = authWaiters.toList(); authWaiters.clear(); w
+        }
+        waiters.forEach { it.completeExceptionally(RelayException("timeout: sign-in to the relay")) }
+        signIn = SignInNote(false, System.currentTimeMillis(), why)
+        onAuthRefused?.invoke("timeout: sign-in to the relay") // (a timeout: never read as "not a member", Access.aboutMembership)
+        ws.cancel()
+        dropped(ws)
+    }
+
     // ---- receiving ------------------------------------------------------------------------------
 
     private fun handle(ws: WebSocket, text: String) {
@@ -647,7 +686,7 @@ class Relay(
                         authAnswer = true
                         authEventId = null
                         authed = ok
-                        if (ok) { authOkOnce = true; redialed = false } else if (socket === ws) refusedHere = true
+                        if (ok) { authOkOnce = true; redialed = false; signInsLost = 0 } else if (socket === ws) refusedHere = true
                         waiters = authWaiters.toList()
                         authWaiters.clear()
                     } else {
@@ -673,6 +712,8 @@ class Relay(
             "CLOSED" -> {
                 val sub = arr.getOrNull(1).str() ?: return
                 val reason = arr.getOrNull(2).str() ?: ""
+                // it wants a sign-in and hasn't asked for one: its challenge may still come, but not for ever
+                if (authSigner != null && reason.startsWith("auth-required") && synchronized(lock) { !authed && !challenged }) watchSignIn(ws, null)
                 val q = synchronized(lock) { queries[sub] }
                 if (q != null) { q.closed = true; q.done.complete(Unit) } else onClosed?.invoke(sub, reason)
             }
@@ -683,19 +724,15 @@ class Relay(
                 _state.value = RelayState.AUTH
                 scope.launch {
                     try {
-                        val ev = signer.sign(Nip98.relayAuth(url, challenge))
+                        val ev = withTimeout(signerMs) { signer.sign(Nip98.relayAuth(url, challenge)) }
                         val current = synchronized(lock) {
                             if (socket === ws) { authEventId = ev.id; true } else false
                         }
-                        if (current) ws.send("[\"AUTH\"," + ev.toJsonString() + "]")
+                        if (current) { ws.send("[\"AUTH\"," + ev.toJsonString() + "]"); watchSignIn(ws, ev.id) }
                     } catch (e: Exception) {
-                        val waiters = synchronized(lock) { val w = authWaiters.toList(); authWaiters.clear(); w }
-                        waiters.forEach { it.completeExceptionally(RelayException("timeout: sign-in to the relay")) }
-                        signIn = SignInNote(false, System.currentTimeMillis(), "timeout")
-                        onAuthRefused?.invoke("timeout: sign-in to the relay")
                         // Never leave an unauthenticated socket sitting UP: drop it so keepConnected() reconnects
                         // and receives a fresh NIP-42 challenge once the signer is reachable.
-                        if (synchronized(lock) { socket === ws }) drop()
+                        signInLost(ws, NO_SIGNATURE)
                     }
                 }
             }
@@ -719,6 +756,16 @@ class Relay(
         const val PROBE_MS = 5_000L
         /** How long a one-shot read waits for the relay's AUTH before it goes out (SPEC 19.91). */
         const val AUTH_WAIT_MS = 5_000L
+        /** Our sign-in unanswered for this long after it was sent: the socket is dropped (longer each time in a row, up to the maximum). */
+        const val SIGN_IN_ANSWER_MS = 10_000L
+        const val SIGN_IN_ANSWER_MAX_MS = 60_000L
+        /** The signer's own end ([sh.belfry.core.net.BunkerSigner] gives up sooner by itself, most often). */
+        const val SIGNER_MS = 45_000L
+        /** After sign-ins that came to nothing, the next connection waits up to this long. */
+        const val SIGN_IN_AGAIN_MAX_MS = 300_000L
+        /** [SignInNote.why]: which of the two said nothing. */
+        const val NO_ANSWER = "no answer"
+        const val NO_SIGNATURE = "no signature"
         /** A socket quiet for longer is asked before a send goes into it. */
         const val SEND_QUIET_MS = 10_000L
         const val STEP_CHECK = "checking the connection"

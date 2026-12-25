@@ -162,9 +162,11 @@ data class Status(
     val signerTrouble: Boolean = false,
     /** The demo: everything stays on this device. */
     val localOnly: Boolean = false,
+    /** A relay's sign-in came to nothing twice in a row (no answer, no signature): still connecting, whatever its socket says. */
+    val signInFailing: Boolean = false,
 ) {
-    /** The groups relay is connected (or the demo, which needs none). */
-    val connected: Boolean get() = localOnly || groups == RelayState.UP || groups == RelayState.AUTH
+    /** The groups relay is connected and no sign-in keeps failing (or the demo, which needs none). */
+    val connected: Boolean get() = localOnly || (!signInFailing && (groups == RelayState.UP || groups == RelayState.AUTH))
 
     /** One line for a banner; null when there is nothing to say. */
     val banner: String? get() = when {
@@ -1714,7 +1716,10 @@ class Session(
                 subscribeLive(t, r) // catch up from the last event seen
             }
             subscribeLive(t, r)
-            jobs += scope.launch { r.state.collect { s -> setStatus { if (t == Target.GROUPS) it.copy(groups = s) else it.copy(main = s) } } }
+            jobs += scope.launch { r.state.collect { s ->
+                val failing = Target.entries.any { relay(it)?.signInFailing == true }
+                setStatus { (if (t == Target.GROUPS) it.copy(groups = s) else it.copy(main = s)).copy(signInFailing = failing) }
+            } }
             if (_status.value.online) r.keepConnected()
         }
         connections.start()
@@ -1722,7 +1727,7 @@ class Session(
         jobs += scope.launch(Dispatchers.Default) {
             while (isActive) {
                 delay(WATCHDOG_MS)
-                if (_status.value.online) for (t in Target.entries) relay(t)?.let { if (!it.isUp) it.wake() }
+                if (_status.value.online) for (t in Target.entries) relay(t)?.let { if (!it.isUp && !it.signInFailing) it.wake() } // (one that never signs us in keeps its longer waits)
                 if (store.outbox().any { it.status != OutboxStatus.FAILED }) requestFlush()
             }
         }
@@ -1939,6 +1944,8 @@ class Session(
             r.isAuthenticated -> "signed in" + ago
             n == null -> "not signed in"
             n.ok -> "not signed in on this connection (last$ago)"
+            n.why == Relay.NO_ANSWER -> "the relay did not answer our sign-in$ago"
+            n.why == Relay.NO_SIGNATURE -> "the signer did not sign our sign-in$ago"
             else -> "sign-in refused (${n.why})$ago"
         }
     }

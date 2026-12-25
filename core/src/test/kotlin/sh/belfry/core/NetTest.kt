@@ -102,6 +102,9 @@ class FakeRelay(
     @Volatile var closeReqs = false
     /** What [closeReqs] says. */
     @Volatile var closeReason = "error: not now"
+    /** How many sign-ins get no answer at all (their sockets go on answering everything else). */
+    @Volatile var silentAuths = 0
+    val auths = java.util.concurrent.atomic.AtomicInteger()
     /** Refuses an event by what it is (a reason), before [refuse]; null: not refused. */
     @Volatile var refuseEvent: ((Event) -> String?)? = null
 
@@ -214,6 +217,7 @@ class FakeRelay(
             }
             "AUTH" -> {
                 val ev = Event.fromJson(arr[1])!!
+                if (auths.incrementAndGet() <= silentAuths) return
                 val ok = ev.kind == 22242 && ev.isValid() && ev.tag("challenge") == challenge && ev.tag("relay") == url
                 if (ok) { authedAs = ev.pubkey; authBy[webSocket] = ev.pubkey }
                 send(webSocket, "OK", ev.id, ok, if (ok) "" else "restricted: not you")
@@ -298,6 +302,71 @@ class RelayTest {
         val after = r2.queryKnown(listOf(Filters.of(kinds = listOf(8560))))!!
         assertTrue(after.second, "the same query after AUTH is")
         r2.close()
+    }
+
+    /**
+     * SPEC 19.99: a relay that never answers our sign-in goes on answering checks ("sign in first"), so nothing dropped its
+     * socket and the phone stayed signed out for as long as it lived. Now: dropped after the wait, and a new one signs in.
+     */
+    @Test
+    fun aSignInWithoutAnAnswerIsTriedOnANewSocket() = runBlocking<Unit> {
+        val f = fake(auth = true, connections = 6)
+        f.silentAuths = 2
+        val relay = Relay(f.url, client, scope)
+        relay.authSigner = LocalSigner.random()
+        relay.signInAnswerMs = 300
+        val refusals = CopyOnWriteArrayList<String>()
+        relay.onAuthRefused = { refusals.add(it) }
+        relay.keepConnected()
+        until("the first sign-in is out") { f.auths.get() == 1 }
+        assertTrue(relay.probe(2_000), "the socket passes the usual check")
+        until("a second try") { f.auths.get() >= 2 }
+        until("both came to nothing") { relay.signInFailing }
+        assertEquals(Relay.NO_ANSWER, relay.signIn?.why)
+        assertTrue(refusals.isNotEmpty() && refusals.none { Access.aboutMembership(it) }, "never read as \"not a member\"")
+        until("signed in at last", 15_000) { relay.isAuthenticated }
+        assertFalse(relay.signInFailing)
+        assertEquals(3, f.opens)
+        relay.stop()
+    }
+
+    /** The signature is the belfry's signer's and may be slow: the relay's wait starts only once it was sent; no signature has its own end. */
+    @Test
+    fun aSlowSignatureIsNotASilentRelay() = runBlocking<Unit> {
+        val f = fake(auth = true, connections = 4)
+        val member = LocalSigner.random()
+        var slow = 1_200L
+        val relay = Relay(f.url, client, scope)
+        relay.authSigner = object : sh.belfry.core.nostr.Signer by member {
+            override suspend fun sign(template: EventTemplate): Event { delay(slow); return member.sign(template) }
+        }
+        relay.signInAnswerMs = 300
+        relay.keepConnected()
+        until("signed in") { relay.isAuthenticated }
+        assertEquals(1, f.opens, "one socket: a slow signature drops nothing")
+        relay.stop()
+        // no signature at all: its own end, and its own word
+        slow = 60_000
+        relay.signerMs = 200
+        relay.keepConnected()
+        until("the signer said nothing") { relay.signIn?.why == Relay.NO_SIGNATURE }
+        relay.stop()
+    }
+
+    /** "Sign in first", and no challenge to sign: the same end. */
+    @Test
+    fun aRelayThatWantsASignInAndNeverAsks() = runBlocking<Unit> {
+        val f = fake(auth = true, connections = 4)
+        f.sendAuth = false
+        val relay = Relay(f.url, client, scope)
+        relay.authSigner = LocalSigner.random()
+        relay.signInAnswerMs = 300
+        relay.subscribe("live", listOf(Filters.of(kinds = listOf(9))))
+        relay.keepConnected()
+        until("a new socket") { f.opens >= 2 }
+        f.sendAuth = true
+        until("signed in", 15_000) { relay.isAuthenticated }
+        relay.stop()
     }
 
     /**

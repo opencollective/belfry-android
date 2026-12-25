@@ -4060,3 +4060,17 @@ Until 0.29.3 a message by a device this phone's lists didn't have yet could be d
 - `["device", key, "site"]` on a published list is only skipped, as before: what it receives waits for the wire text (belfry-encryption, 2026-12-25).
 
 Tests `Enc3DevicesTest`, `MyDeviceTextTest`, `Enc3DeviceTest`, NetTest.
+
+### 19.99 A sign-in to a relay that gets no answer (the lead, 2026-12-25)
+
+A relay that never answers our NIP-42 AUTH still answers the check for dead sockets ("sign in first" is an answer), so nothing dropped its socket: the phone stayed signed out until the connection fell by itself. Seen in the code after a test timed out; not known to have happened on a phone.
+
+- `Relay.watchSignIn`: no answer in 10 s, counted from when the signed AUTH was SENT, drops the socket; a new one signs in again. Each time in a row the answer gets longer (up to 60 s) and, from the second on, so does the pause before the next connection (5 s, 10 s … 5 min). Opening the app connects at once; the 15 s watchdog keeps the pause. The same for a relay that closes a question with "auth-required" and never sends a challenge.
+- The signature is the belfry's signer's: its wait has its own end (45 s) and never counts as the relay's.
+- Diagnostics tells the two apart: "the relay did not answer our sign-in", "the signer did not sign our sign-in".
+- After two in a row the person reads the usual "Connecting…" (`Status.signInFailing`), never that they aren't let in: a timeout is no word about membership.
+- A refusal is an answer: unchanged (one redial).
+
+ENC-112: Remove answered 404 reads my list again: the key is gone = done, no error; still there = "This session wasn’t found. Try again in a few minutes."
+
+Tests `RelayTest`, `Enc3DevicesTest`, `StatusTest`.

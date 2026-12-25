@@ -96,7 +96,11 @@ class Enc3DevicesTest {
             SessionInfo("Belfry", "Chrome on Android", "", "c".repeat(64), "", null, laptop.pubkey, true),
         )
         override suspend fun sessions(): List<SessionInfo>? = rows
-        override suspend fun revoke(device: String, bunker: String?, by: String) { revoked += Triple(device, bunker, by) }
+        var unknown = false
+        override suspend fun revoke(device: String, bunker: String?, by: String) {
+            if (unknown) throw ActionException("not_yet", sh.belfry.core.enc.EncDeviceText.NOT_YET)
+            revoked += Triple(device, bunker, by)
+        }
         val reads = ArrayList<Pair<String, Boolean>>()
         override suspend fun agentReads(agent: String, reads: Boolean) { this.reads += agent to reads }
         override suspend fun enqueueSigned(e: Event) { queued += e }
@@ -258,6 +262,23 @@ class Enc3DevicesTest {
         val pk = assertNotNull(lap2.e3.key(kp.pub))
         assertFalse(pk.mine)
         assertEquals(Enc3.peopleConv(listOf(alice.pubkey, bob.pubkey), alice.pubkey), pk.conv)
+    }
+
+    /** Remove on a key that is no session any more (404): gone from my list by now = done; still there = said so, the card stays. */
+    @Test fun removingASessionTheBelfryNoLongerKnows() {
+        val ph = Dev(phone)
+        ph.lists(l1); ph.lists(l2)
+        ph.dp.unknown = true
+        val card = ph.d.state.value.cards.single()
+        val e = kotlin.test.assertFailsWith<ActionException> { runBlocking { ph.d.remove(card) } }
+        assertEquals("This session wasn’t found. Try again in a few minutes.", e.message)
+        assertEquals(1, ph.d.state.value.cards.size)
+        assertTrue(ph.dp.queued.isEmpty(), "nothing answered")
+        relay += list(3, l2, listOf(phone.pubkey)) // the belfry took it off meanwhile
+        runBlocking { ph.d.remove(card) }
+        assertTrue(ph.d.state.value.cards.none { !it.gone })
+        ph.ports.up = false // no answer about my list: not known, so not "done"
+        kotlin.test.assertFailsWith<ActionException> { runBlocking { ph.d.removeListed(tablet.pubkey, false) } }
     }
 
     /** ENC-112: my own sign-in on the community's website stands on my list like a device, but is offered and given nothing. */
