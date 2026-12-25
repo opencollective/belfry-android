@@ -253,7 +253,7 @@ class MembersApi(private val api: BelfryApi, private val signer: Signer) {
 
     private fun fail(status: Int, body: JsonObject?, messages: Map<String, String>, fallback: String): Nothing {
         val code = body?.s("error")?.ifEmpty { null } ?: if (status == 0) "network" else "http"
-        throw ApiException(code, status, messages[code] ?: fallback)
+        throw ApiException(code, status, messages[code] ?: ServerWords.of(status, body) ?: fallback)
     }
 
     private suspend fun post(path: String, body: JsonObject, messages: Map<String, String>, fallback: String): JsonObject {
@@ -439,7 +439,7 @@ class MembersApi(private val api: BelfryApi, private val signer: Signer) {
         )
         val DELETE_ERRORS = mapOf(
             "not_empty" to "This channel has messages: archive it instead.",
-            "always_open" to "The Townsquare can’t be deleted.",
+            "always_open" to "The Town square can’t be deleted.",
             "invalid" to "Events and proposals are not deleted here.",
             "not_allowed" to "Only the channel’s admins and the stewards can delete it.",
             "not_admin" to "Only the channel’s admins and the stewards can delete it.",
@@ -589,7 +589,7 @@ suspend fun BelfryApi.mailForward(signer: Signer, body: JsonObject): MailForward
     val (status, b) = signedFetch(signer, community.apiBase + "/mail-forward", "POST", body)
     if (status !in 200..299) {
         val code = b?.s("error") ?: "http"
-        throw ApiException(code, status, MailForwards.ERRORS[code] ?: "That did not work. Try again.")
+        throw ApiException(code, status, MailForwards.ERRORS[code] ?: ServerWords.of(status, b) ?: "That did not work. Try again.")
     }
     return MailForwards.parse(b)
 }

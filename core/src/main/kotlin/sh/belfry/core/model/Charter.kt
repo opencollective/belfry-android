@@ -21,17 +21,19 @@ import sh.belfry.core.outbox.Target
  */
 object PlaceNames {
     /** The on-brand name of a default place, by group id. */
-    val defaults: Map<String, String> = mapOf("general" to "Townsquare")
+    val defaults: Map<String, String> = mapOf("general" to "Town square")
+    /** What a default place was called before: a group named so still has its default name (MOD-1, 2026-12-25). */
+    private val older: Map<String, String> = mapOf("general" to "townsquare")
 
-    /** The name to show instead of NAME, or null to keep it: only while the group's own name is still its default (empty, its id, or "#" + id, any case). */
+    /** The name to show instead of NAME, or null to keep it: only while the group's own name is still its default (empty, its id or the older default, with or without "#", any case). */
     fun display(id: String, name: String): String? {
         val n = defaults[id] ?: return null
         val raw = name.trim().lowercase()
-        return if (raw.isEmpty() || raw == id || raw == "#$id") n else null
+        return if (raw.isEmpty() || raw.removePrefix("#").let { it == id || it == older[id] }) n else null
     }
 
-    /** What to write for a name shown on brand: the id itself (never "Square" on the wire). */
-    fun wire(id: String, name: String): String = if (defaults[id] == name) id else name
+    /** What to write for a name shown on brand: the id itself (never the shown name on the wire, nor the older one). */
+    fun wire(id: String, name: String): String = if (id in defaults && (defaults[id] == name || older[id] == name.trim().removePrefix("#").lowercase())) id else name
 
     /** Members and their requests (the drawer row and its screen). */
     const val MEMBERS = "Members"

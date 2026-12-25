@@ -76,7 +76,7 @@ object MailAlias {
         val code = body?.s("error")?.ifEmpty { null } ?: when (status) {
             403 -> "not_allowed"; 422 -> "invalid"; 503 -> "signer"; 0 -> "network"; else -> "http"
         }
-        return ApiException(code, status, ERRORS[code] ?: FALLBACK)
+        return ApiException(code, status, ERRORS[code] ?: ServerWords.of(status, body) ?: FALLBACK)
     }
 }
 

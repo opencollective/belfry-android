@@ -189,7 +189,7 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
     /** The periodic look: asked before and still missing messages → asked again after 24 h or on a new device of mine. */
     suspend fun tick() {
         if (packs.keys.any { it !in packSeen }) takePacks()
-        if (_state.value.cards.any { !it.known && !it.gone }) readNames()
+        if (_state.value.cards.any { !it.known }) readNames()
         val a = asked() ?: return
         val c = chain() ?: return
         if (ports.missing() > 0 && EncDevice.mayAsk(a, nowS(), c.current.devices)) ask()
@@ -230,7 +230,7 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
         val c = chain() ?: throw ActionException("not_listed", EncDeviceText.FAILED)
         // ENC-112: never to a website sign-in, nor to a key the belfry's answers don't name
         if (sites().containsKey(card.device) || nameOf(card.device) == null) throw ActionException("not_named", EncDeviceText.FAILED)
-        if (card.reader || card.gone || device.pubkey !in c.current.devices || card.device !in c.current.devices ||
+        if (card.reader || device.pubkey !in c.current.devices || card.device !in c.current.devices ||
             !EncLists.listedBefore(c, device.pubkey, card.device)) throw ActionException("not_older", EncDeviceText.FAILED)
         if (!enc3.readMyEnvelopes()) throw ActionException("offline", EncDeviceText.FAILED)
         val list = packKeys(enc3.allKeys(), ports.v1Secrets())
@@ -263,7 +263,7 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
         if (c == null || device.pubkey !in c.current.devices) throw ActionException("not_listed", EncDeviceText.FAILED)
         if (card.reader) ports.agentReads(card.device, false)
         else revokeKey(card.device)
-        if (!card.gone) answer(card, AnswerWord.REMOVED)
+        answer(card, AnswerWord.REMOVED)
         // a reader's card: the screen names the agent (its member name; the core has no names of members)
         notices += if (card.reader) EncDeviceText.agentOff(card.name ?: EncDeviceText.AGENT) else EncDeviceText.removed(card.name)
         refresh()
@@ -303,7 +303,7 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
         if (reader) { agentReads(key, false); return }
         revokeKey(key)
         val listed = chain()?.current?.devices?.contains(device.pubkey) == true
-        _state.value.cards.firstOrNull { !it.reader && !it.gone && it.device == key }?.let { if (listed) answer(it, AnswerWord.REMOVED) }
+        _state.value.cards.firstOrNull { !it.reader && it.device == key }?.let { if (listed) answer(it, AnswerWord.REMOVED) }
         removedFirst += key
         refresh()
     }
@@ -314,9 +314,6 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
         ports.enqueueSigned(e)
         saveAnswered(answeredHere() + (card.device to (device.pubkey to word)))
     }
-
-    /** "added and removed while you were away": OK. */
-    fun goneOk(d: String) { setNote(N_GONE_SEEN, (noteSet(N_GONE_SEEN) + d).joinToString(",")); refresh() }
 
     fun noticeSeen(text: String) { notices.remove(text); refresh() }
 
@@ -440,12 +437,12 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
                 if (a.by != device.pubkey && d !in here) notices += EncDeviceText.answeredElsewhere(nameOf(a.by), nameOf(d), a.answer)
                 shown.remove(d)
             }
-            cards = EncDevice.cards(c, device.pubkey, firstN, askMap, here.keys + counted.keys, noteSet(N_GONE_SEEN))
+            cards = EncDevice.cards(c, device.pubkey, firstN, askMap, here.keys + counted.keys)
                 .filter { it.device !in site } // ENC-112: a sign-in on the website asks for nothing
-                .map { x -> nameOf(x.device).let { x.copy(name = it ?: MyDeviceText.CANT_NAME.takeIf { !x.reader && !x.gone }, known = it != null || x.reader) } }
+                .map { x -> nameOf(x.device).let { x.copy(name = it ?: MyDeviceText.CANT_NAME.takeIf { !x.reader }, known = it != null || x.reader) } }
             // named by no answer so far: asked again now, once each (the periodic look goes on)
-            if (cards.any { !it.known && !it.gone && nameAsked.add(it.device) }) ports.later { readNames(force = true) }
-            cards.filter { !it.gone && !it.reader }.forEach { shown += it.device }
+            if (cards.any { !it.known && nameAsked.add(it.device) }) ports.later { readNames(force = true) }
+            cards.filter { !it.reader }.forEach { shown += it.device }
         }
         val older = EncDevice.older(c, device.pubkey).filter { it !in site }.map { DeviceName(it, nameOf(it)) }
         val first = if (firstScreenSeen || firstScreenDone) emptyList() else EncDevice.firstScreen(c, device.pubkey)
@@ -489,7 +486,6 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
         private const val N_FIRST_N = "p5-first-n"
         private const val N_FIRST_SCREEN = "p5-first-screen"
         private const val N_ANSWERED = "p5-answered"
-        private const val N_GONE_SEEN = "p5-gone-seen"
         private const val N_SHARED_BY = "p5-shared-by"
         private const val N_LOST_OK = "p5-lost-ok"
         private const val N_FORK = "p5-fork"

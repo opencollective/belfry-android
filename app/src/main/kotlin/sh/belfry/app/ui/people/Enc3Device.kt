@@ -95,7 +95,7 @@ internal fun rememberEnc3Device(): androidx.compose.runtime.State<Enc3DeviceStat
 
 /**
  * On top of Messages (encrypted/card, card-sharing, card-shared, card-remove, card-removed, card-answered, laptop-card;
- * edge-added-removed, edge-two-lists): the warnings that don't go by themselves, one card per device added to my list
+ * edge-two-lists): the warnings that don't go by themselves, one card per device added to my list
  * (answered once for every device and conversation; no "Not now"), and the lines said once after a card went.
  * Readers' cards (an agent given access) are part 6.
  */
@@ -116,7 +116,7 @@ internal fun Enc3DeviceCards(modifier: Modifier = Modifier) {
         }
         for (card in st.cards) {
             // part 6 (SPEC 19.86, encrypted/edge-agent-card): my agent was given access
-            if (card.reader) ReaderCard(card) else if (card.gone) GoneCard(card) else AddedCard(card)
+            if (card.reader) ReaderCard(card) else AddedCard(card)
         }
         for (n in st.notices) {
             Row(
@@ -208,20 +208,6 @@ private fun ReaderCard(card: DeviceCard) {
         try { session.enc3Remove(named) } catch (e: Exception) { error = e.shown(EncDeviceText.FAILED) }
         removing = false
     }, onDismiss = { removing = false }, confirmTag = "enc3-reader-remove-confirm")
-}
-
-/** encrypted/edge-added-removed: added and removed while this device was away. A notice, OK only. */
-@Composable
-private fun GoneCard(card: DeviceCard) {
-    val session = LocalSession.current
-    val world = LocalWorld.current
-    Block(BelfryIcons.Shield, EncDeviceText.goneTitle(card.name), "enc3-gone") {
-        Said(EncDeviceText.goneWhen(card.at, card.goneAt, session.now(), world.ctx.zone, rememberH24()), muted = true)
-        Said(EncDeviceText.GONE_TEXT)
-        Row(Modifier.padding(top = 8.dp)) {
-            BusyButton(EncDeviceText.OK, { session.enc3GoneOk(card.device) }, kind = ButtonKind.Ghost, small = true, modifier = Modifier.testTag("enc3-gone-ok"))
-        }
-    }
 }
 
 enum class EarlierWhere { LIST, THREAD }

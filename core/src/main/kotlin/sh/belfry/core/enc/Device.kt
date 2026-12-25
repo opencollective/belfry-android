@@ -25,7 +25,7 @@ data class DeviceName(val key: String, val name: String?)
 
 /**
  * The card on my other devices (§7.4, §17.7, §17.9): DEVICE was added to my list at AT. READER: an agent given access
- * (part 6 draws its card). GONE: added and removed again while this device was away (until GONE_AT; a notice, OK only).
+ * (part 6 draws its card).
  * ASK: the ask it sent, when one was seen (an answer names it).
  */
 data class DeviceCard(
@@ -33,8 +33,6 @@ data class DeviceCard(
     val at: Long,
     val reader: Boolean = false,
     val ask: String? = null,
-    val gone: Boolean = false,
-    val goneAt: Long? = null,
     val name: String? = null,
     /** ENC-112: false = the belfry's answers name no such device of mine (yet): Remove only, nothing is shared with it. */
     val known: Boolean = true,
@@ -166,9 +164,9 @@ object EncDevice {
      * §7.4, §6.4, §17.6, §17.7, §17.9 (the web's `addedDevices`): the cards on this DEVICE for its account's chain C. Only
      * once this device is on the current list; nothing for what the first list this device saw (FIRST_N) already had;
      * a device only when this one was listed before it (only older devices answer) and nobody answered it (ANSWERED);
-     * readers apart (their own card, part 6); a device added and removed again while away = GONE until read (GONE_SEEN).
+     * readers apart (their own card, part 6). A device added and removed again while this one was away has none (ENC-111).
      */
-    fun cards(c: Chain, device: String, firstN: Int, asks: Map<String, AskSeen>, answered: Set<String>, goneSeen: Set<String>): List<DeviceCard> {
+    fun cards(c: Chain, device: String, firstN: Int, asks: Map<String, AskSeen>, answered: Set<String>): List<DeviceCard> {
         if (firstN <= 0) return emptyList()
         val cur = c.current
         if (device !in cur.devices) return emptyList()
@@ -179,13 +177,7 @@ object EncDevice {
             val l = c.listById(ch.list) ?: continue
             for (d in ch.added) {
                 if (d == device || d in answered || !seen.add(d)) continue
-                if (d in cur.devices) {
-                    if (EncLists.listedBefore(c, device, d)) out += DeviceCard(d, l.createdAt, ask = asks[d]?.id)
-                } else if (d !in goneSeen) {
-                    // the first list after it that no longer has it
-                    val at = c.lists.firstOrNull { it.n > l.n && d !in it.devices }?.createdAt
-                    out += DeviceCard(d, l.createdAt, gone = true, goneAt = at)
-                }
+                if (d in cur.devices && EncLists.listedBefore(c, device, d)) out += DeviceCard(d, l.createdAt, ask = asks[d]?.id)
             }
             for (d in ch.readersAdded) if (d in cur.readers && d !in answered && seen.add(d)) out += DeviceCard(d, l.createdAt, reader = true)
         }
@@ -272,10 +264,6 @@ object EncDeviceText {
     }
 
     // ---- the warnings (encrypted/edge-added-removed, edge-two-lists) ----
-    const val GONE_TEXT = "If you didn’t add it, someone used a code sent to your e-mail: change your e-mail password."
-    fun goneTitle(name: String?): String = "${name ?: "A device"} was added and removed while you were away"
-    fun goneWhen(at: Long, goneAt: Long?, now: Long, zone: ZoneId, h24: Boolean = true): String =
-        if (goneAt == null) time(at, now, zone, h24) else "${time(at, now, zone, h24)} to ${clock(goneAt, zone, h24)}"
     const val FORK_TITLE = "Your belfry gave out two different lists of your devices"
     const val FORK_TEXT = "Something is wrong on the belfry’s side. Tell its admins, and check your devices."
     const val STRANGE_TITLE = "A device that was never on your list got your messages"

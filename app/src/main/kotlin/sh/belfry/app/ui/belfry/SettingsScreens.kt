@@ -264,7 +264,7 @@ fun ChannelsSettingsScreen() {
         }
         Spacer(Modifier.height(16.dp))
         BusyButton("New category", onClick = { newCat = true }, kind = ButtonKind.Ghost, icon = Icons.Outlined.Category, modifier = Modifier.fillMaxWidth().testTag("cat-new"))
-        Text("The Townsquare, Members and the Charter are always at the top.", fontSize = 13.sp, color = Belfry.colors.muted, modifier = Modifier.padding(top = 12.dp))
+        Text("The Town square, Members and the Charter are always at the top.", fontSize = 13.sp, color = Belfry.colors.muted, modifier = Modifier.padding(top = 12.dp))
     }
     if (newCat || naming != null) {
         val cat = naming

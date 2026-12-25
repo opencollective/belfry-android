@@ -437,7 +437,7 @@ class EngineTest {
         api.enqueue(MockResponse().setResponseCode(500).setBody("{}"))
         assertFailsWith<OnboardingException> { on.joinAsNew(invitation, "Marcel") }
         val first = signerOf(api.takeRequest().getHeader("Authorization")!!)
-        assertNotNull(vault.get(Onboarding.V_JOIN_KEY))
+        val keptKey = assertNotNull(vault.get(Onboarding.V_JOIN_KEY))
 
         // a second tap signs with the same key: the belfry answers with the same account
         api.enqueue(MockResponse().setResponseCode(503).setBody("{}"))
@@ -446,6 +446,12 @@ class EngineTest {
         assertEquals(first, signerOf(second.getHeader("Authorization")!!))
         assertEquals("{\"name\":\"Marcel\"}", second.body.readUtf8())
         assertEquals("/channel-invites/$token/join", second.path)
+
+        // another belfry with the same token never sees that key
+        api.enqueue(MockResponse().setResponseCode(500).setBody("{}"))
+        assertFailsWith<OnboardingException> { on.joinAsNew(invitation.copy(community = c.copy(domain = "other.example")), "Marcel") }
+        assertTrue(first != signerOf(api.takeRequest().getHeader("Authorization")!!))
+        vault.set(Onboarding.V_JOIN_KEY, keptKey)
 
         // 409: that key belongs to another account in the signer → once more with a fresh key, then give up
         api.enqueue(MockResponse().setResponseCode(409).setBody("{\"error\":\"client_key_taken\"}"))

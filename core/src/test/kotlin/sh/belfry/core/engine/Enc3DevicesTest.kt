@@ -167,7 +167,6 @@ class Enc3DevicesTest {
         ph.lists(l2)
         val card = ph.d.state.value.cards.single()
         assertEquals(laptop.pubkey, card.device)
-        assertFalse(card.gone)
         // the laptop sees no card for the phone (only older devices answer)
         val lap = Dev(laptop)
         lap.lists(l1, l2)
@@ -201,16 +200,13 @@ class Enc3DevicesTest {
         assertTrue(lap.d.state.value.notices.single().contains("shared earlier messages with"), "card-answered: said once")
     }
 
-    @Test fun aDeviceAddedAndRemovedWhileAwayIsANoticeUntilOk() {
+    /** ENC-111 (Xavier, 2026-12-25): a device that came and went while this one was away is not worth a card. */
+    @Test fun aDeviceAddedAndRemovedWhileAwayHasNoCard() {
         val lx = list(2, l1, listOf(phone.pubkey, stranger.pubkey))
         val ly = list(3, lx, listOf(phone.pubkey))
         val ph = Dev(phone)
         ph.lists(l1)
         ph.lists(lx, ly)
-        val g = ph.d.state.value.cards.single()
-        assertTrue(g.gone)
-        assertEquals(ly.createdAt, g.goneAt)
-        ph.d.goneOk(stranger.pubkey)
         assertTrue(ph.d.state.value.cards.isEmpty())
     }
 
@@ -276,7 +272,7 @@ class Enc3DevicesTest {
         assertTrue(ph.dp.queued.isEmpty(), "nothing answered")
         relay += list(3, l2, listOf(phone.pubkey)) // the belfry took it off meanwhile
         runBlocking { ph.d.remove(card) }
-        assertTrue(ph.d.state.value.cards.none { !it.gone })
+        assertTrue(ph.d.state.value.cards.isEmpty())
         ph.ports.up = false // no answer about my list: not known, so not "done"
         kotlin.test.assertFailsWith<ActionException> { runBlocking { ph.d.removeListed(tablet.pubkey, false) } }
     }

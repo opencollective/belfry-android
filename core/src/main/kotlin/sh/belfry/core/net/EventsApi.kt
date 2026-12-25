@@ -30,14 +30,14 @@ import sh.belfry.core.nostr.s
  * `<api base>/events/<link>` (read), `/events/slug`, `PUT /events/<d>/slug`, `POST /events/<d>/join`,
  * `/apply`, `/decide`, and co-host links (`POST /channel-invites` with `role: host`). Every call is
  * signed by the member (NIP-98). Failures are [ApiException]s with fixed messages chosen by the
- * server's `error` key; its own text is never shown.
+ * server's `error` key; for a key not known here, its own words ([ServerWords]).
  */
 class EventsApi(private val api: BelfryApi, private val signer: Signer) {
     private val base: String get() = api.community.apiBase + "/events"
 
     private fun fail(status: Int, body: JsonObject?, fallback: String, own: Map<String, String> = emptyMap()): Nothing {
         val code = body?.s("error")?.ifEmpty { null } ?: if (status == 0) "network" else "http"
-        throw ApiException(code, status, own[code] ?: ERRORS[code] ?: fallback)
+        throw ApiException(code, status, own[code] ?: ERRORS[code] ?: ServerWords.of(status, body) ?: fallback)
     }
 
     /** The event as the belfry tells it to me. Codes: `not_found`, `members_only`. */
@@ -111,7 +111,7 @@ class EventsApi(private val api: BelfryApi, private val signer: Signer) {
             val f = body?.s("field") ?: ""
             throw ApiException("invalid:$f", status, sh.belfry.core.model.HostCodes.fieldMessage(f))
         }
-        throw ApiException(code, status, sh.belfry.core.model.HostCodes.HOST_ERRORS[code] ?: ERRORS[code] ?: sh.belfry.core.model.HostCodes.FAILED)
+        throw ApiException(code, status, sh.belfry.core.model.HostCodes.HOST_ERRORS[code] ?: ERRORS[code] ?: ServerWords.of(status, body) ?: sh.belfry.core.model.HostCodes.FAILED)
     }
 
     /** The event's codes, newest first (hosts only; `GET /events/<link>/codes`). */
@@ -349,7 +349,7 @@ class EventsApi(private val api: BelfryApi, private val signer: Signer) {
             "relay" to "The event could not be reached. Try again.",
             "no_ticket" to "Not a ticket for this event",
             "archived" to "This group is archived: nothing changes in it until it is unarchived.",
-            "always_open" to "The Townsquare can’t be archived.",
+            "always_open" to "The Town square can’t be archived.",
             "update_needed" to UPDATE_NEEDED,
         )
 

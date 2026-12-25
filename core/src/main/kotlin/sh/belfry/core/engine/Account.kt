@@ -553,8 +553,10 @@ class Onboarding(
 
     private suspend fun joinAsNew(link: InviteLink, community: Community, name: String?, retried: Boolean = false): Session = withContext(Dispatchers.Default) {
         val token = link.token
-        val kept = vault.get(V_JOIN_KEY)?.split(" ")?.takeIf { it.size == 2 && it[0] == token && Hex.isKey(it[1]) }?.get(1)
-        val secret = kept ?: Keys.generateSecretHex().also { vault.set(V_JOIN_KEY, "$token $it") }
+        // by belfry AND token: another belfry naming the same token must never be given this one's key
+        val whose = community.domain.lowercase()
+        val kept = vault.get(V_JOIN_KEY)?.split(" ")?.takeIf { it.size == 3 && it[0] == whose && it[1] == token && Hex.isKey(it[2]) }?.get(2)
+        val secret = kept ?: Keys.generateSecretHex().also { vault.set(V_JOIN_KEY, "$whose $token $it") }
         val joined = try {
             BelfryApi(community, http).joinAsNew(token, name, secret)
         } catch (e: ApiException) {

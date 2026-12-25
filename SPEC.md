@@ -4078,3 +4078,10 @@ The waits are the same in every app (the lead, from iOS):
 ENC-112: Remove answered 404 reads my list again: the key is gone = done, no error; still there = "This session wasn’t found. Try again in a few minutes."
 
 Tests `RelayTest`, `Enc3DevicesTest`, `StatusTest`.
+
+### 19.100 Small rules of 25 December (the lead)
+
+- **Town square** (MOD-1; vectors/placenames.json, iOS e380294): `general` reads "Town square", two words, while its own name is a default: empty, its id, or the older "Townsquare", with or without "#". Both names are written back as `general`. Changes 19.31 and 19.40's "Townsquare".
+- **ENC-111:** a device added and removed again while this one was away has no card (before: a notice until OK, §17.7).
+- **Refusals this app has no words for** (`ServerWords`): the belfry's `message` of a 4xx answer, plain text, one line, at most 300 characters; never of a 5xx; the app's own words for a known `error` first.
+- **An invite's sign-in key** is kept under the belfry's domain AND the token until the join worked: another belfry naming the same token never gets the same key.

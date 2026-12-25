@@ -21,7 +21,7 @@ import sh.belfry.core.engine.Demo
 
 /**
  * SPEC 19.85 (format 3, part 5; Encrypted canvas encrypted/new-*, transition, card*, laptop-card, removed-device,
- * signout-only, lost-all*, edge-added-removed, edge-two-lists, first-screen): pictures only, from a made-up part-5 state
+ * signout-only, lost-all*, edge-two-lists, first-screen): pictures only, from a made-up part-5 state
  * (the demo stays format 1). Run by hand: `gh workflow run ci.yml --ref <branch> -f shots='*Enc3DeviceShotsTest*'`.
  */
 class Enc3DeviceShotsTest : DemoShots() {
@@ -119,11 +119,6 @@ class Enc3DeviceShotsTest : DemoShots() {
     @Test fun laptopCard() {
         state(base.copy(cards = listOf(android)))
         demoShot("enc3-laptop-card") { MessagesScreen() }
-    }
-
-    @Test fun addedAndRemoved() {
-        state(base.copy(cards = listOf(DeviceCard("4".repeat(64), DemoShots.NOW - 11 * 3600, gone = true, goneAt = DemoShots.NOW - 10 * 3600, name = "Firefox on Windows"))))
-        demoShot("enc3-edge-added-removed") { MessagesScreen() }
     }
 
     @Test fun twoLists() {

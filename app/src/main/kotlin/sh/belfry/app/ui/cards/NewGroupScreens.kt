@@ -155,7 +155,7 @@ fun CreatePodScreen(parent: String) {
             Muted(
                 when {
                     join == GroupJoin.PRIVATE -> "Only the people you add see it. It is not announced anywhere."
-                    parent == "general" || where == null -> "Announced in the Townsquare. Its question and how requests are accepted are in its Settings."
+                    parent == "general" || where == null -> "Announced in the Town square. Its question and how requests are accepted are in its Settings."
                     else -> "A group inside ${where.name}, announced there."
                 },
             )

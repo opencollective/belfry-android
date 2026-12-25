@@ -585,10 +585,6 @@ class Session(
         withContext(Dispatchers.Default) { guard(); (enc3Devices ?: throw ActionException("not_set_up", sh.belfry.core.enc.EncDeviceText.FAILED)).readerOk(card) }
     }
 
-    fun enc3GoneOk(device: String) {
-        if (localOnly) demoEnc3.value = demoEnc3.value.let { it.copy(cards = it.cards.filter { c -> c.device != device }) } else enc3Devices?.goneOk(device)
-    }
-
     fun enc3NoticeSeen(text: String) {
         if (localOnly) demoEnc3.value = demoEnc3.value.let { it.copy(notices = it.notices - text) } else enc3Devices?.noticeSeen(text)
     }

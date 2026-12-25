@@ -39,7 +39,7 @@ object DemoCards {
         claimed[id]?.let { return CardInfo.Claimed(kind, it, it, invite(id)) }
         return when (id) {
             FREE_GROUP, FREE_TOPIC -> CardInfo.Unclaimed(kind)
-            CLAIMED, CLAIMED_TOPIC -> CardInfo.Claimed(kind, Demo.GENERAL, "Townsquare", invite(id))
+            CLAIMED, CLAIMED_TOPIC -> CardInfo.Claimed(kind, Demo.GENERAL, "Town square", invite(id))
             RETIRED -> CardInfo.Retired(kind, "Sourdough starters")
             ARCHIVED -> CardInfo.Archived(kind, "Book club")
             else -> CardInfo.Unknown

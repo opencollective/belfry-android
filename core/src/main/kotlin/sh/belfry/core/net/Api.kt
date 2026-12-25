@@ -254,7 +254,7 @@ class BelfryApi(val community: Community, private val http: OkHttpClient) {
 
     private fun fail(a: Answer, messages: Map<String, String>, fallback: String): Nothing {
         val code = a.error.ifEmpty { "http" }
-        throw ApiException(code, a.status, messages[code] ?: COMMON[code] ?: fallback)
+        throw ApiException(code, a.status, messages[code] ?: COMMON[code] ?: ServerWords.of(a.status, a.body) ?: fallback)
     }
 
     // ---- branding (branding.py) -------------------------------------------------------------------

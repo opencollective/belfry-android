@@ -62,7 +62,7 @@ object GroupCards {
         val code = body?.s("error")?.ifEmpty { null } ?: when (status) {
             401 -> "unauthorized"; 403 -> "not_allowed"; 404 -> "not_found"; 429 -> "too_many"; 0 -> "network"; else -> "http"
         }
-        return ApiException(code, status, ERRORS[code] ?: FALLBACK)
+        return ApiException(code, status, ERRORS[code] ?: ServerWords.of(status, body) ?: FALLBACK)
     }
 }
 

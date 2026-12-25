@@ -106,11 +106,11 @@ class R5Test {
     fun websiteKeepsItsOwnName() {
         assertNull(PlaceNames.display("website", "website"))
         assertNull(PlaceNames.display("website", ""))
-        assertEquals("Townsquare", PlaceNames.display("general", "general"))
+        assertEquals("Town square", PlaceNames.display("general", "general"))
         val relay = "d".repeat(64)
         fun meta(id: String, name: String) = Event("m-$id", relay, 100, 39000, listOf(listOf("d", id), listOf("name", name)), "")
         val w = World(listOf(meta("general", "general"), meta("website", "website")), emptyList(), WorldContext(me = "a".repeat(64), placeNames = true))
-        assertEquals("Townsquare", w.group("general")?.name)
+        assertEquals("Town square", w.group("general")?.name)
         assertEquals("website", w.group("website")?.name)
         assertEquals("website", w.group("website")?.rawName)
     }
