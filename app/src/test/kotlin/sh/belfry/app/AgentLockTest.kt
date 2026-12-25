@@ -14,7 +14,7 @@ class AgentLockTest : DemoShots() {
     private fun locks(run: AgentsRun?): Pair<Int, Int> {
         val conv = "n:" + Demo.pip.pubkey
         Enc3Fixture.install(session, mapOf(conv to DemoShots.NOW - 86_400))
-        session.community = session.community.copy(agentsRun = run)
+        session.demoAgentsRun(run)
         kotlinx.coroutines.runBlocking { session.settle() }
         compose.setContent { BelfryTheme { InDemo { ConversationScreen(conv) } } }
         compose.waitForIdle()

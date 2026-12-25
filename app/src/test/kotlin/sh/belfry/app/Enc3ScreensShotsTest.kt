@@ -145,7 +145,7 @@ class Enc3ScreensShotsTest : DemoShots() {
     private fun pip(run: sh.belfry.core.model.AgentsRun?): String {
         val pip = "n:" + Demo.pip.pubkey
         Enc3Fixture.install(session, mapOf(pip to long, trioPip to long))
-        session.community = session.community.copy(agentsRun = run)
+        session.demoAgentsRun(run)
         kotlinx.coroutines.runBlocking { session.settle() }
         return pip
     }

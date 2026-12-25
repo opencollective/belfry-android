@@ -269,6 +269,9 @@ class Session(
 ) {
     @Volatile var community: Community = community
         private set
+
+    /** Demo and tests: which agents the belfry runs; null = this device never read it (MSG-110). Nothing in a real session. */
+    fun demoAgentsRun(run: sh.belfry.core.model.AgentsRun?) { if (localOnly) community = community.copy(agentsRun = run) }
     /** For lookups someone waits on (New message's NIP-05): 6 s at most. */
     private val quickHttp: OkHttpClient by lazy { http.newBuilder().callTimeout(6, java.util.concurrent.TimeUnit.SECONDS).build() }
 
