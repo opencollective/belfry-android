@@ -11,6 +11,10 @@ package sh.belfry.core.receipts
 object ReceiptGates {
     @Volatile @JvmField var groupWriter: Boolean = true
     @Volatile @JvmField var privateWriter: Boolean = true
+    /** My read marks (kind 30078, for my other devices): off = kept on this device; those of the others are still read. */
+    @Volatile @JvmField var readMarks: Boolean = true
+    /** A test app: nothing it shows as read leaves the device, to nobody. */
+    fun nothingRead() { groupWriter = false; privateWriter = false; readMarks = false }
 }
 
 /** The setting's words (Messages canvas messages/ticks-setting; receipts.md §5). */

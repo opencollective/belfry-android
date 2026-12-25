@@ -25,6 +25,8 @@ android {
         // Event applications for their hosts (Session.hostApplications): off in every build people get until this app can also
         // answer there (step 3; the lead, 2026-12-23). ci.yml and release.yml check it is off.
         buildConfigField("boolean", "HOST_APPLICATIONS", "false")
+        // the test app beside the real one (build type `panes`): on there only
+        buildConfigField("boolean", "TEST_APP", "false")
     }
 
     // Release signing: only when the keystore is given (release.yml decodes the
@@ -58,6 +60,17 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
+        // "Belfry panes": the new design to try beside the installed app (its own id, name, data and sign-in; the lead,
+        // 2026-12-25). It takes no links, gets no push, never updates itself or the real app, and tells no belfry what was read.
+        create("panes") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".panes"
+            versionNameSuffix = "-panes"
+            buildConfigField("boolean", "PUSH", "false")
+            buildConfigField("boolean", "TEST_APP", "true")
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
         }
@@ -105,6 +118,9 @@ android {
         }
     }
 }
+
+// Firebase knows the real app's id only: the test app has no push
+tasks.matching { it.name == "processPanesGoogleServices" }.configureEach { enabled = false }
 
 // The core's model is immutable data (a new snapshot per change): tell the Compose compiler, so
 // a row whose data is equal is skipped even when its objects were made again.

@@ -79,7 +79,7 @@ fun PlaceHeader(name: String, chosen: Chosen, onChoose: (String?) -> Unit, news:
 @Composable
 fun CommunityMenu(open: Boolean, onDismiss: () -> Unit, chosen: Chosen, news: Map<String, Int>, onChoose: (String?) -> Unit) {
     val c = Belfry.colors
-    DropdownMenu(expanded = open, onDismissRequest = onDismiss, containerColor = c.bg, modifier = Modifier.testTag("community-menu")) {
+    DropdownMenu(expanded = open, onDismissRequest = onDismiss, containerColor = c.bg, border = androidx.compose.foundation.BorderStroke(1.dp, c.text), modifier = Modifier.testTag("community-menu")) {
         for (a in listOf<OpenAccount?>(null) + chosen.all) {
             val on = chosen.one?.id == a?.id
             val n = if (a == null) news.values.sum() else news[a.id] ?: 0

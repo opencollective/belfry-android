@@ -103,7 +103,7 @@ fun TodayPlace(chosen: Chosen, counts: Map<String, PlaceCounts>, header: @Compos
             if (agree.isNotEmpty()) waiting.add(row { NavRow(Icons.Outlined.Description, "${agree.size} new ${if (agree.size == 1) "agreement" else "agreements"} to read", agree.first().title, { a.nav.go(Routes.CHARTER) }, subLines = 2) })
             for (t in a.dms.personalTodos.filter { !it.done }) todos.add(Long.MAX_VALUE - 1 to row { PersonalTodoRow(t) })
             for (r in w.myTodos().first) todos.add((r.task.due ?: Long.MAX_VALUE) to row {
-                TodoListRow(r.group, r.task, sub = listOfNotNull(w.group(r.group)?.name, a.community.takeIf { mixed }).joinToString(" · "))
+                TodoListRow(r.group, r.task, sub = w.group(r.group)?.name)
             })
         }
         for (e in w.comingUp(now)) (if (!w.dayOf(e.start).isAfter(w.dayOf(now))) today else next).add(e.start to row { EventRow(w, e, now) { a.nav.go(Routes.event(e.coord)) } })

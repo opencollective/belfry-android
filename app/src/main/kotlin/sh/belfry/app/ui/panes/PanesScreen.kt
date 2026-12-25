@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -266,7 +267,7 @@ private fun PlaceIcon(p: ShellState.Place, on: Boolean, badge: Int) {
     val (plain, filled) = icons(p)
     BadgedBox(badge = {
         if (badge > 0 && (p == ShellState.Place.CALENDAR || p == ShellState.Place.TOWN)) Badge(containerColor = Belfry.colors.badge, modifier = Modifier.testTag("place-dot-" + p.name.lowercase()))
-        else if (badge > 0) Badge(containerColor = Belfry.colors.badge, contentColor = Belfry.colors.onBadge) { Text(if (badge > 99) "99+" else badge.toString()) }
+        else if (badge > 0) Badge(modifier = Modifier.offset(x = 8.dp, y = (-2).dp), containerColor = Belfry.colors.badge, contentColor = Belfry.colors.onBadge) { Text(if (badge > 99) "99+" else badge.toString()) }
     }) { Icon(if (on) filled else plain, contentDescription = null) }
 }
 

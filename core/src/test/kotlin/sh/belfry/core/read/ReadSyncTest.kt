@@ -42,6 +42,29 @@ class ReadSyncTest {
         try { withTimeout(20_000) { while (!ok()) delay(50) } } catch (e: Exception) { throw AssertionError("timed out: $what") }
     }
 
+    /** The test app: what is read there stays there, what my other devices read still arrives. */
+    @Test
+    fun aTestAppTellsNobodyWhatWasRead() = runBlocking {
+        val gates = sh.belfry.core.receipts.ReceiptGates
+        val real = Device(); val test = Device()
+        try {
+            real.sync.relayAnswered(); test.sync.relayAnswered()
+            real.sync.mark('c', "general", now + 5)
+            until("the real app publishes") { real.published.isNotEmpty() }
+            gates.nothingRead()
+            test.sync.offer(synchronized(relay) { relay.toList() })
+            until("its mark arrives") { test.sync.state.value.c["general"] == now + 5 }
+            test.sync.mark('c', "garden", now + 6)
+            test.sync.flush()
+            delay(4_000)
+            assertEquals(now + 6, test.sync.state.value.c["garden"])
+            assertTrue(test.published.isEmpty())
+        } finally {
+            gates.groupWriter = true; gates.privateWriter = true; gates.readMarks = true
+            real.scope.cancel(); test.scope.cancel()
+        }
+    }
+
     @Test
     fun twoDevices() = runBlocking {
         val phone = Device(seed = mapOf("n:abc" to now - 500))

@@ -74,7 +74,7 @@ object Updater {
     val state: StateFlow<State> = _state
 
     /** Debug and test builds (version 0.1.0) never ask. */
-    val enabled: Boolean get() = !BuildConfig.DEBUG && AppUpdate.parts(BuildConfig.VERSION_NAME) != null
+    val enabled: Boolean get() = !BuildConfig.DEBUG && !BuildConfig.TEST_APP && AppUpdate.parts(BuildConfig.VERSION_NAME) != null
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     fun auto(c: Context): Boolean = prefs(c).getBoolean(K_AUTO, true)

@@ -100,6 +100,7 @@ fun PersonalTodoRow(t: PersonalTodo) {
                 color = if (t.done) c.muted else c.text, textDecoration = if (t.done) TextDecoration.LineThrough else null,
             )
             Text(PersonalTodos.JUST_ME, fontSize = 13.sp, color = c.muted, maxLines = 1)
+            sh.belfry.app.ui.panes.RowCommunity()
         }
         Icon(BelfryIcons.Chevron, null, tint = c.faint, modifier = Modifier.size(16.dp))
     }

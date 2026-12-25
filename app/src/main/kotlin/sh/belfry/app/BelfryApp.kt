@@ -22,6 +22,8 @@ class BelfryApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // the test app: what is read there stays there until the shared cases for reading pass on every app (the lead, 2026-12-25)
+        if (BuildConfig.TEST_APP) sh.belfry.core.receipts.ReceiptGates.nothingRead()
         // §29 (ENC-17): the model as people know it on every session this phone makes, never the user-set device name
         // SRV-78: a plain ws:// relay from belfry.json only in a debug build (tests, a local belfry)
         sh.belfry.core.net.Community.plainRelaysAllowed = BuildConfig.DEBUG

@@ -163,7 +163,7 @@ class ReadSync(
 
     /** 3 s after the last change, at most one every 10 s. */
     private fun schedule(delayMs: Long = DEBOUNCE_MS) {
-        if (!checked || !host.shared() || !needed()) return
+        if (!sh.belfry.core.receipts.ReceiptGates.readMarks || !checked || !host.shared() || !needed()) return
         synchronized(lock) {
             timer?.cancel()
             timer = scope.launch(Dispatchers.Default) {
@@ -177,13 +177,13 @@ class ReadSync(
 
     /** The app goes to the background: publish now what waits (still only after the relay answered). */
     fun flush() {
-        if (!checked || !host.shared() || !needed()) return
+        if (!sh.belfry.core.receipts.ReceiptGates.readMarks || !checked || !host.shared() || !needed()) return
         synchronized(lock) { timer?.cancel(); timer = null }
         scope.launch(Dispatchers.Default) { publishNow() }
     }
 
     private suspend fun publishNow() {
-        if (!checked || !host.shared() || !needed()) return
+        if (!sh.belfry.core.receipts.ReceiptGates.readMarks || !checked || !host.shared() || !needed()) return
         val (out, minAt) = synchronized(lock) { ReadState.merge(_state.value, remote).prune(clock()) to maxOf(remoteAt + 1, clock()) }
         val content = try { host.encryptToSelf(out.serialize()) } catch (e: Exception) {
             val wait = minOf(60_000L, DEBOUNCE_MS * (1L shl minOf(retryStep++, 4)))
