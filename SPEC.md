@@ -4135,3 +4135,6 @@ Tests `CatchUpTest`, `CatchUpSessionTest` (a relay that answers after 7 s, one t
 - The words stay byte for byte when the host left them alone.
 - An event's time zone stays: the form shows and changes its times in the event's own zone. One without a zone gets none; one
   without an end gets one only when the host picks it.
+- A discount code's end is shown and set in the event's time zone (EV-110), the phone's only when the event has none; the form says
+  "Date and time, the event’s time zone" when the two clocks differ. Ticket prices with an end (`price_at`) are not shown or
+  edited here, only kept.

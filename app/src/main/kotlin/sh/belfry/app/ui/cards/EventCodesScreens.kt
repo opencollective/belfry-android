@@ -125,12 +125,12 @@ fun EventCodesScreen(coord: String) {
                     val (ended, active) = list.partition { it.ended }
                     SectionTitle("Active · ${active.size}")
                     ActionGroup {
-                        active.forEach { CodeRow(it, titles) { nav.go(Routes.code(e.coord, it.code)) } }
+                        active.forEach { CodeRow(e, it, titles) { nav.go(Routes.code(e.coord, it.code)) } }
                         ActionRow(HostCodes.NEW, { nav.go(Routes.newCode(e.coord)) }, icon = BelfryIcons.Plus, modifier = Modifier.testTag("codes-new"))
                     }
                     if (ended.isNotEmpty()) {
                         SectionTitle("Ended · ${ended.size}")
-                        ActionGroup { ended.forEach { CodeRow(it, titles) { nav.go(Routes.code(e.coord, it.code)) } } }
+                        ActionGroup { ended.forEach { CodeRow(e, it, titles) { nav.go(Routes.code(e.coord, it.code)) } } }
                     }
                 }
             }
@@ -148,9 +148,9 @@ private fun StateChip(c: EventCode) {
 
 /** One code: the code and its state, what it takes off and for which tickets, the limit it is nearest with a bar. */
 @Composable
-private fun CodeRow(c: EventCode, titles: Map<String, String>, onClick: () -> Unit) {
+private fun CodeRow(e: CalEvent, c: EventCode, titles: Map<String, String>, onClick: () -> Unit) {
     val col = Belfry.colors
-    val zone = LocalWorld.current.ctx.zone
+    val zone = HostCodes.endZone(e, LocalWorld.current.ctx.zone)
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).testTag("code-${c.code}").padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -199,7 +199,7 @@ fun EventCodeScreen(coord: String, code: String) {
                 c == null -> EmptyState(error ?: HostCodes.FAILED, icon = Icons.Outlined.LocalOffer)
                 else -> {
                     CodeHead(e, c)
-                    CodeNumbers(c, session.now())
+                    CodeNumbers(e, c, session.now())
                     CodeUses(c, detail?.uses, loaded)
                     error?.let { Text(it, color = Belfry.colors.danger, fontSize = 14.sp, modifier = Modifier.testTag("code-error")) }
                     if (c.state != "deleted") {
@@ -248,8 +248,8 @@ private fun CodeHead(e: CalEvent, c: EventCode) {
 
 /** Tickets, given, time left: three tiles, each wraps under a large font. */
 @Composable
-private fun CodeNumbers(c: EventCode, now: Long) {
-    val zone = LocalWorld.current.ctx.zone
+private fun CodeNumbers(e: CalEvent, c: EventCode, now: Long) {
+    val zone = HostCodes.endZone(e, LocalWorld.current.ctx.zone)
     val cur = c.currency ?: "EUR"
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Tile(Modifier.weight(1f), c.usedTickets.toString(), c.maxTickets?.let { "of $it tickets" } ?: "tickets · no limit")
@@ -314,7 +314,7 @@ fun NewCodeScreen(coord: String) {
         return
     }
     val col = Belfry.colors
-    val zone = world.ctx.zone
+    val zone = HostCodes.endZone(e, world.ctx.zone)
     val tickets = world.tickets(e).filter { it.cost.price != null && sh.belfry.core.model.Prices.isMoney(it.cost.price!!.currency) }
     var draft by remember(e.d) { mutableStateOf(CodeDraft()) }
     var allTickets by remember(e.d) { mutableStateOf(true) }
@@ -388,7 +388,7 @@ fun NewCodeScreen(coord: String) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(HostCodes.L_ENDS, fontSize = 15.sp, color = col.text)
-                    Text(HostCodes.L_ENDS_SUB, fontSize = 13.sp, color = col.muted)
+                    Text(HostCodes.endsSub(zone, world.ctx.zone, endAt), fontSize = 13.sp, color = col.muted)
                 }
                 Switch(ends, { ends = it; if (it && draft.expiresAt == null) draft = draft.copy(expiresAt = endAt) }, enabled = !done, modifier = Modifier.testTag("code-ends"))
             }
