@@ -248,7 +248,7 @@ internal fun kindOfId(id: String): RefKind = when {
  */
 fun World.canOpenRef(g: Group): Boolean {
     if (me in g.members) return true
-    if (g.closed && (amGuest || g.isPrivate || !(g.isPod || g.type == ChannelType.CHANNEL) || AppGroups.isAppGroup(g.id))) return false
+    if (g.closed && (amGuest || ctx.kinds[me] == "guest" || g.isPrivate || !(g.isPod || g.type == ChannelType.CHANNEL) || AppGroups.isAppGroup(g.id))) return false
     if (amGuest && channelAccess(g) != ChannelAccess.PUBLIC) return false
     return true
 }
