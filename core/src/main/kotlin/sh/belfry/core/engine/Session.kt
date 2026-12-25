@@ -1398,6 +1398,7 @@ class Session(
         }
         countOutbox(box)
         askWhoisAbout(w)
+        groupsJoined(w)
         privateGroupsMoved(w)
         enc3Groups?.membersMoved()
         if (!localOnly && appGroupsMissing(w)) launchSafely { refreshAppGroups() }
@@ -1411,6 +1412,24 @@ class Session(
     private val encSeenLock = Any()
 
     /** The set changed: the live subscription again, and a group new here read from its start once. */
+    /**
+     * MSG-115: a closed or private group I came into (again): what was read before says nothing about it, I didn't see it then. It is
+     * forgotten as read, and asked from its beginning ([catchUpNewGroups], [privateGroupsMoved]).
+     */
+    private fun groupsJoined(w: World) {
+        if (!started || localOnly || !groupsRead.at.whole) return // (the first whole read brings everything anyway)
+        val now = w.allGroups.filter { (it.closed || it.isPrivate) && me in it.members }.map { it.id }.toSet()
+        val before = store.get(K_GROUPS_IN)?.split(',')?.filter { it.isNotEmpty() }?.toSet()
+        if (now == before) return
+        store.set(K_GROUPS_IN, now.joinToString(","))
+        val joined = now - (before ?: return)
+        if (joined.isEmpty()) return
+        synchronized(encSeenLock) { store.set(K_ENC_GROUPS_SEEN, encGroupsSeen().filter { it !in joined }.joinToString(",")) }
+        privateSubscribed = privateSubscribed - joined
+        store.get(K_GROUPS_SEEN)?.let { s -> store.set(K_GROUPS_SEEN, s.split(',').filter { it.isNotEmpty() && it !in joined }.joinToString(",")) }
+        launchSafely { catchUpNewGroups() }
+    }
+
     private fun privateGroupsMoved(w: World) {
         if (!started || localOnly || enc3Groups == null) return
         val now = myPrivateGroups(w)
@@ -1690,16 +1709,11 @@ class Session(
         for (q in GroupPresence.questions(ids)) {
             // its metadata and its own 9007 / 9002 / 9008; only an answer that ends with EOSE after AUTH counts
             // (SPEC 19.91: a REQ before AUTH holds only the public part, and a CLOSED is no answer: never "absent")
-            val answer = r.queryAuthed(listOf(
-                buildJsonObject {
-                    put("kinds", JsonArray(listOf(JsonPrimitive(39000))))
-                    put("#d", JsonArray(q.map { JsonPrimitive(it) }))
-                },
-                buildJsonObject {
-                    put("kinds", JsonArray(listOf(JsonPrimitive(9007), JsonPrimitive(9002), JsonPrimitive(9008))))
-                    put("#h", JsonArray(q.filter { it != "general" }.map { JsonPrimitive(it) }))
-                },
-            ), tries = 2) ?: continue
+            // each question page by page: the groups relay cuts an answer at 1000 events, and a quiet group left out of a cut one
+            // would look deleted (MSG-115)
+            val there = pagesAuthed(r, Filters.of(kinds = listOf(39000), tags = mapOf("d" to q))) ?: continue
+            val told = pagesAuthed(r, Filters.of(kinds = listOf(9007, 9002, 9008), tags = mapOf("h" to q.filter { it != "general" }))) ?: continue
+            val answer = there + told
             val next = _world.value.presenceAfter(q, answer, absent) ?: continue
             addToLog(answer)
             if (next != absent) { absent = next; changed = true }
@@ -1708,6 +1722,19 @@ class Session(
         groupsAbsent = absent
         store.set(K_ABSENT, JsonObject(absent.mapValues { JsonPrimitive(it.value) }).toString())
         rebuild()
+    }
+
+    /** Everything R holds for FILTER, page by page to an empty one ([Relay.queryAuthed]: signed in, ended by the relay); null: not known. */
+    private suspend fun pagesAuthed(r: Relay, filter: JsonObject): List<Event>? {
+        val got = LinkedHashMap<String, Event>()
+        var until: Long? = null
+        while (true) {
+            val page = r.queryAuthed(listOf(JsonObject(filter + buildMap<String, kotlinx.serialization.json.JsonElement> { put("limit", JsonPrimitive(Paging.PAGE)); until?.let { put("until", JsonPrimitive(it)) } })), tries = 2) ?: return null
+            if (page.isEmpty()) return got.values.toList()
+            val fresh = page.count { got.put(it.id, it) == null }
+            val oldest = page.minOf { it.createdAt }
+            until = if (fresh == 0 && oldest == until) oldest - 1 else oldest // (several can share a second)
+        }
     }
 
     /** Waits until everything that arrived is decrypted and [world] is rebuilt (tests, screenshots, the demo). */
@@ -2075,7 +2102,7 @@ class Session(
             var got: List<Event>? = null
             for (n in 0..5) {
                 if (n > 0) kotlinx.coroutines.delay(4_000L * n)
-                got = r.queryAuthed(listOf(Filters.of(kinds = listOf(31922, 31923), limit = 1000, tags = mapOf("d" to batch))), 8_000, tries = 1)
+                got = pagesAuthed(r, Filters.of(kinds = listOf(31922, 31923), tags = mapOf("d" to batch)))
                 if (got != null) break
             }
             if (got == null) { versionsAsked.removeAll(batch.toSet()); continue }
@@ -4310,7 +4337,11 @@ class Session(
         _joinAsked.value = false
         store.remove(K_GROUPS_FULL)
         store.remove(K_GROUPS_MARK)
+        // what a guest was shown is no measure of what a member sees: everything once more (MSG-115)
         groupsRead.at.reset()
+        encGroupsRead.at.reset()
+        encPeople.at.reset()
+        mainRead.forEach { it.at.reset() }
         store.remove(K_GROUPS_SEEN)
         rebuild()
         if (becameMemberTold) return
@@ -4563,6 +4594,8 @@ class Session(
         private val GROUP_STATE_KINDS = setOf(9000, 9001, 9002, 9007, 9008, 9022, 39000, 39001, 39002, 39003)
         /** SPEC 19.88: private groups whose 8571 / 8572 were read from their start once. */
         const val K_ENC_GROUPS_SEEN = "enc-groups-seen"
+        /** The closed and private groups I was in at the last look ([groupsJoined]). */
+        const val K_GROUPS_IN = "groups-in"
         const val K_ADMINS = "extra-admins"
         const val K_ABSENT = "groups-absent"
         const val K_MAIL_ADDRESSES = "mail-addresses"

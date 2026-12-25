@@ -62,4 +62,30 @@ class CatchUpSessionTest : PrivateGroupSessions() {
         until("all four", 60_000) { again.dms.value.thread("n:" + bob.pubkey).map { it.text }.toSet() == all.indices.map { "private ${it + 1}" }.toSet() }
         assertEquals(4, again.dms.value.thread("n:" + bob.pubkey).size, "nothing twice")
     }
+
+    /** A closed group I come into: its older messages were never shown to me, whatever was read before. */
+    @Test fun aGroupIJoinIsReadFromItsBeginning() = runBlocking<Unit> {
+        val club = "pod-club-0001"
+        fun meta(at: Long) = relayKey.signNow(EventTemplate(39000, "", listOf(listOf("d", club), listOf("name", "Club"), listOf("public"), listOf("closed")), at))
+        fun people(at: Long, vararg who: sh.belfry.core.nostr.LocalSigner) = relayKey.signNow(EventTemplate(39002, "", listOf(listOf("d", club)) + who.map { listOf("p", it.pubkey) }, at))
+        g.stored.addAll(listOf(meta(t0), people(t0, bob)))
+        val s = started(private = false)
+        until("read whole once") { store.get("${Session.K_CATCH_UP}:groups")?.let { "\"top\"" in it && "\"gaps\":[]" in it } == true && store.get(Session.K_GROUPS_IN) != null }
+        // hidden from me until now, and much older than what was read
+        g.stored.add(bob.signNow(EventTemplate(9, "from long ago", listOf(listOf("h", club)), t0 - 90 * 86_400)))
+        arrives(people(now(), bob, account))
+        until("its old message", 30_000) { s.world.value.messages(club).any { it.text == "from long ago" } }
+    }
+
+    /** "Is this group gone?": 100 groups in one question, a relay that cuts: a quiet one left out of the answer isn't gone. */
+    @Test fun aQuietGroupIsntGoneBecauseTheAnswerWasCut() = runBlocking<Unit> {
+        val s = started(private = false)
+        val ids = listOf("general") + (1..30).map { "tool-%04d".format(it) }
+        g.stored.addAll(ids.mapIndexed { i, id -> relayKey.signNow(EventTemplate(39000, "", listOf(listOf("d", id), listOf("name", id), listOf("public"), listOf("open")), t0 - i)) })
+        g.stored.addAll((1..60).map { relayKey.signNow(EventTemplate(9002, "", listOf(listOf("h", ids[1 + it % 3]), listOf("name", ids[1 + it % 3])), t0 - it)) })
+        g.cut = 7
+        s.checkPresence(force = true, extra = ids)
+        until("asked, and here") { s.world.value.group(ids.last()) != null }
+        assertEquals(emptyList(), ids.filter { s.world.value.group(it) == null }, "none looks deleted")
+    }
 }

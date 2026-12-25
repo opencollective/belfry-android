@@ -27,6 +27,8 @@ class CatchUp(private val overlap: Long, private val load: () -> String?, privat
     private val lock = Any()
     private var top: Long? = null
     private var gaps: List<Gap> = emptyList()
+    /** Counts [reset]s: a read that was under way then says nothing any more. */
+    private var round = 0
 
     init {
         val o = parseJsonOrNull(load() ?: "").obj()
@@ -51,7 +53,7 @@ class CatchUp(private val overlap: Long, private val load: () -> String?, privat
         if (newest > t) { top = newest; keep() }
     }
 
-    fun reset() = synchronized(lock) { top = null; gaps = emptyList(); keep() }
+    fun reset() = synchronized(lock) { top = null; gaps = emptyList(); round++; keep() }
 
     /**
      * Reads what is missing. PAGE asks for the newest events from since to until (inclusive): the events, and whether the answer
@@ -59,7 +61,7 @@ class CatchUp(private val overlap: Long, private val load: () -> String?, privat
      * future. True: everything read; false: it broke off, the rest is kept for the next time.
      */
     suspend fun run(now: () -> Long, page: suspend (since: Long, until: Long?) -> Pair<List<Event>, Boolean>?, apply: suspend (List<Event>) -> Unit, pause: suspend () -> Unit = {}): Boolean {
-        synchronized(lock) {
+        val mine = synchronized(lock) {
             val g = Gap(since() ?: 0)
             // a gap whose reading never started covers nothing yet: replaced, reaching as far down
             val rest = if (gaps.firstOrNull()?.until == null) gaps.drop(1) else gaps
@@ -68,11 +70,12 @@ class CatchUp(private val overlap: Long, private val load: () -> String?, privat
             // too many breaks: the newest ones read again as one
             if (gaps.size > MAX_GAPS) gaps = listOf(Gap(gaps.take(gaps.size - MAX_GAPS + 1).minOf { it.since })) + gaps.drop(gaps.size - MAX_GAPS + 1)
             keep()
+            round
         }
         val seen = HashSet<String>()
         var first = true
         while (true) {
-            val g = synchronized(lock) { gaps.firstOrNull() } ?: return true
+            val g = synchronized(lock) { if (round != mine) return false; gaps.firstOrNull() } ?: return true
             if (!first) pause()
             first = false
             val (events, answered) = page(g.since, g.until) ?: return false
@@ -80,6 +83,7 @@ class CatchUp(private val overlap: Long, private val load: () -> String?, privat
             if (!answered) return false // what came is kept, but where it stopped isn't known
             val fresh = events.count { seen.add(it.id) }
             synchronized(lock) {
+                if (round != mine) return false
                 if (g.until == null) top = maxOf(top ?: 0, minOf(events.maxOfOrNull { it.createdAt } ?: 0, now()))
                 val oldest = events.minOfOrNull { it.createdAt }
                 val until = when {

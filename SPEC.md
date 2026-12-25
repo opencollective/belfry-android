@@ -4090,6 +4090,7 @@ Until 0.29.4 the catch-up of some streams started at the newest event the phone 
 - **The live subscription** starts at those marks. Answered whole it moves them itself; with 100 events or more on one question its answer may have been cut: the stream is then read page by page.
 - **A question asked again on the same connection** (after the sign-in) gets a new id on the wire (`main~2`), and the first is closed: a late end of the first is never taken for the second's.
 - **Unread:** a message found in a hole counts only when it is newer than my own read mark there. None makes a notification.
-- A new private group and a new channel are read page by page from their start too.
+- A new private group and a new channel are read page by page from their start too. A guest who becomes a member reads every stream once more; a closed or private group I come into (again) is read from its beginning: what was read before says nothing about what I wasn't shown (`groupsJoined`).
+- The groups relay cuts every answer at 1000 events and still says it is the end. "Is this group gone?" and an event's versions are asked page by page too: a quiet group left out of a cut answer isn't gone.
 
 Tests `CatchUpTest`, `CatchUpSessionTest` (a relay that answers after 7 s, one that cuts, one that breaks off, something live first).

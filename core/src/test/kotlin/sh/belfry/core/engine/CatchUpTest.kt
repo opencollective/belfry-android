@@ -99,6 +99,28 @@ class CatchUpTest {
         assertTrue(kept!!.length < 500)
     }
 
+    /** The groups relay cuts every answer at 1000 events and still says it is the end (Open Source Village holds 4662). */
+    @Test fun aRelayThatCutsAtAThousand() = runBlocking<Unit> {
+        val s = Server((1..4662).map { ev(100_000L + it / 3) }.toMutableList(), cut = 1000)
+        assertTrue(s.read(stream()))
+        assertEquals(4662, s.got.size)
+        assertEquals(0, s.asked.count { it.first != 0L })
+    }
+
+    @Test fun aGuestWhoBecomesAMemberReadsEverythingOnceMore() = runBlocking<Unit> {
+        val s = Server((1..5).map { ev(100_000L + it) }.toMutableList())
+        val x = stream()
+        assertTrue(s.read(x))
+        s.events += ev(50_000) // hidden from a guest until now, older than the mark
+        x.reset()
+        assertNull(x.since())
+        assertTrue(s.read(x))
+        assertEquals(s.all(), s.got.toSet())
+        // reset while a read is under way: that read moves nothing any more
+        assertFalse(x.run({ 1_000_000 }, { _, _ -> x.reset(); listOf(ev(900_000)) to true }, {}))
+        assertNull(x.since())
+    }
+
     @Test fun aDateFromTheFutureDoesntPushTheMark() = runBlocking<Unit> {
         val s = Server(mutableListOf(ev(500), ev(9_000_000)))
         val x = stream()
