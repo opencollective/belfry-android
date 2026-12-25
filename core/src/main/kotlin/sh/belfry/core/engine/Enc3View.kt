@@ -143,8 +143,8 @@ object WhoText {
  * chat in a browser); never "A device". The line: last seen / active only, never "Added".
  */
 object MyDeviceText {
-    const val SIGNED_OUT = "A signed-out device"
-    const val SIGNED_OUT_LINE = "No longer signed in"
+    /** ENC-112: on my list, but in none of the belfry's answers about my sessions and website sign-ins. */
+    const val CANT_NAME = "A device this app can’t name"
     const val ACTIVE_NOW = "Active now"
     const val NEVER_USED = "Never used"
     const val CHAT = "Chat in a browser"
@@ -156,10 +156,11 @@ object MyDeviceText {
     fun byClientKey(rows: List<SessionInfo>): Map<String, SessionInfo> =
         rows.filter { !it.clientPubkey.isNullOrEmpty() }.associateBy { it.clientPubkey!! }
 
-    /** KNOWN false: /me/sessions hasn't answered (null: the row shows a placeholder bar). S null once known: signed out. */
+    /** KNOWN false: /me/sessions hasn't answered (null: the row shows a placeholder bar). S null once known: neither a session nor a website sign-in of mine (ENC-112). */
     fun name(s: SessionInfo?, known: Boolean): String? {
         if (!known) return null
-        if (s == null) return SIGNED_OUT
+        if (s == null) return CANT_NAME
+        s.website?.let { site -> return s.device?.trim()?.takeIf { it.isNotEmpty() }?.let { "$it, on $site" } ?: "A browser, on $site" }
         s.device?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
         val app = s.applicationName.trim()
         return when {
@@ -173,11 +174,10 @@ object MyDeviceText {
     /**
      * The lead's wording, the same on all three (2026-11-30): "Active now" (at most 5 minutes) · "Active 12 minutes ago" /
      * "Active 2 hours ago" (today) · "Active yesterday at 9:05" · "Active 26 Nov at 23:35" · "Never used"; with no
-     * session, "No longer signed in"; null while not known.
+     * session, or while not known: null.
      */
     fun line(s: SessionInfo?, known: Boolean, now: Long, zone: java.time.ZoneId, h24: Boolean = true): String? {
-        if (!known) return null
-        if (s == null) return SIGNED_OUT_LINE
+        if (!known || s == null) return null
         val at = sh.belfry.core.enc.EncDeviceText.isoSeconds(s.lastActivity) ?: return NEVER_USED
         val ago = now - at
         if (ago <= ACTIVE_FOR) return ACTIVE_NOW

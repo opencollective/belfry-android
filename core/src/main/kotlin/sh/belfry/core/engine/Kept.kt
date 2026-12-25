@@ -114,6 +114,7 @@ internal object Kept {
                 put("application_name", JsonPrimitive(x.applicationName)); put("device", str(x.device)); put("redirect_origin", JsonPrimitive(x.redirectOrigin))
                 put("bunker_pubkey", JsonPrimitive(x.bunkerPubkey)); put("created_at", JsonPrimitive(x.createdAt)); put("last_activity", str(x.lastActivity))
                 put("client_pubkey", str(x.clientPubkey)); put("chat", JsonPrimitive(x.chat))
+                if (x.website != null) put("website", JsonPrimitive(x.website))
             }
         }))
     }
@@ -125,6 +126,7 @@ internal object Kept {
             applicationName = (x.s("application_name") ?: "").take(120), device = x.s("device")?.take(120), redirectOrigin = x.s("redirect_origin") ?: "",
             bunkerPubkey = x.s("bunker_pubkey") ?: return@mapNotNull null, createdAt = x.s("created_at") ?: "", lastActivity = x.s("last_activity"),
             clientPubkey = x.s("client_pubkey")?.lowercase()?.takeIf { sh.belfry.core.crypto.Hex.isKey(it) }, chat = x["chat"].bool() ?: false,
+            website = x.s("website"),
         )
     }
 

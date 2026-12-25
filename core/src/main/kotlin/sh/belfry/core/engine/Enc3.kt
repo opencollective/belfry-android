@@ -751,15 +751,15 @@ class Enc3(
             if (K == null || Enc.one(e, "d") != EncKeys.alias(K, me)) { done(e); continue }
             val people = Enc.values(r, "p")
             // whose lists it names: one of them may be behind (a new device made this key)
-            val named = people.distinct().filter { p -> devices(p) != Devices.Service && r.tags.any { it.size >= 3 && it[0] == "list" && it[1] == p } }
-            val read = e.id !in parked && named.map { readSince(e.id, it) }.all { it }
+            val whose = people.distinct().filter { p -> devices(p) != Devices.Service && r.tags.any { it.size >= 3 && it[0] == "list" && it[1] == p } }
+            val read = e.id !in parked && whose.map { readSince(e.id, it) }.all { it }
             when (EncKeys.acceptKeyRumor(r, me, ::devices, nowS())) {
                 // §28: refused once all of them were read whole since it came and it still can't be judged (junk naming accounts
                 // without a list); never while the lists of one have a gap
                 sh.belfry.core.enc.Verdict.WAIT -> {
                     if (e.id in parked) continue
                     // refused, but kept aside: taken if one of their lists ever comes; nobody is followed or asked for it any more
-                    if (read && named.none { chainOnly(it)?.gaps == true }) { parked.add(e.id); decided(e.id) } else waitFor(e.id, named)
+                    if (read && whose.none { chainOnly(it)?.gaps == true }) { parked.add(e.id); decided(e.id) } else waitFor(e.id, whose)
                     continue
                 }
                 sh.belfry.core.enc.Verdict.NO -> { done(e); continue }

@@ -81,11 +81,11 @@ fun SessionsScreen() {
     val e = ending
     if (e != null) {
         ConfirmSheet(
-            title = "End the session of ${e.applicationName}?",
+            title = "End the session of ${sessionTitle(e)}?",
             confirmLabel = "End session",
             onConfirm = {
                 try {
-                    session.revokeSession(e.bunkerPubkey)
+                    session.endSession(e)
                     round++
                 } catch (x: ActionException) {
                     error = x.shown("Not ended. Try again.")
@@ -97,6 +97,10 @@ fun SessionsScreen() {
         )
     }
 }
+
+/** What a row is called: its app, or the browser and the website it signed in to (ENC-112). */
+private fun sessionTitle(s: SessionInfo): String =
+    if (s.website != null) sh.belfry.core.engine.MyDeviceText.name(s, true) ?: s.applicationName else s.applicationName
 
 private val DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
 
@@ -148,9 +152,9 @@ fun SessionsContent(
                 rows.forEach { s ->
                     val here = isThis(s)
                     val since = "Since ${sessionDay(s.createdAt)}" + (if (!s.lastActivity.isNullOrEmpty()) " · last used ${sessionDay(s.lastActivity)}" else "")
-                    val device = s.device
+                    val device = s.device.takeIf { s.website == null }
                     ActionRow(
-                        s.applicationName, onClick = null, icon = BelfryIcons.Lock,
+                        sessionTitle(s), onClick = null, icon = BelfryIcons.Lock,
                         sub = if (!device.isNullOrEmpty()) "$device\n$since" else since,
                         trailing = {
                             if (here) Chip("This device") else BusyButton("End", onClick = { onEnd(s) }, kind = ButtonKind.Ghost, small = true)

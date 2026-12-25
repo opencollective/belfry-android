@@ -20,6 +20,15 @@ import sh.belfry.core.enc.EncDeviceText
 
 /** SPEC 19.85 (format 3, part 5): Share goes once per tap, Remove asks first, Ask once; on a made-up part-5 state. */
 class Enc3DeviceTest : DemoShots() {
+    /** ENC-112: no Share for a key nobody names. */
+    @Test fun aDeviceNobodyNamesOffersRemoveOnly() {
+        session.demoEnc3Device(Enc3DeviceState(on = true, listed = true, cards = listOf(card.copy(name = sh.belfry.core.engine.MyDeviceText.CANT_NAME, known = false))))
+        show { Enc3DeviceCards() }
+        waitForText(sh.belfry.core.enc.EncDeviceText.CARD_UNKNOWN)
+        compose.onNodeWithTag("enc3-remove").assertExists()
+        assertEquals(0, compose.onAllNodesWithTag("enc3-share").fetchSemanticsNodes().size)
+    }
+
     private val card = DeviceCard("3".repeat(64), DemoShots.NOW - 600, name = "Chrome on Android")
     private val base = Enc3DeviceState(on = true, listed = true, older = listOf(DeviceName("1".repeat(64), "Safari on iPhone")))
 

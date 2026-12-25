@@ -155,10 +155,10 @@ private fun AddedCard(card: DeviceCard) {
             val p = progress
             Text(EncDeviceText.sharing(p?.first ?: 0, p?.second ?: 0), fontSize = 14.sp, lineHeight = 19.sp, color = Belfry.colors.text,
                 modifier = Modifier.padding(top = 2.dp).testTag("enc3-sharing").semantics { liveRegion = LiveRegionMode.Polite })
-        } else Said(EncDeviceText.CARD_TEXT)
+        } else Said(if (card.known) EncDeviceText.CARD_TEXT else EncDeviceText.CARD_UNKNOWN)
         error?.let { Text(it, fontSize = 14.sp, color = Belfry.colors.text, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp).testTag("enc3-card-error")) }
         Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            BusyButton(
+            if (card.known) BusyButton(
                 if (share.busy) EncDeviceText.SHARING else EncDeviceText.SHARE,
                 onClick = {
                     error = null

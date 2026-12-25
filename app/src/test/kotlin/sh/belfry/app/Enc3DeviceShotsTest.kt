@@ -84,6 +84,12 @@ class Enc3DeviceShotsTest : DemoShots() {
         demoShot("enc3-card") { MessagesScreen() }
     }
 
+    /** ENC-112: a key neither my sessions nor my website sign-ins name: Remove only. */
+    @Test fun cardUnknown() {
+        state(base.copy(cards = listOf(android.copy(name = sh.belfry.core.engine.MyDeviceText.CANT_NAME, known = false))))
+        demoShot("enc3-card-unknown") { MessagesScreen() }
+    }
+
     @Test fun cardSharing() {
         state(base.copy(cards = listOf(android)))
         demoShot("enc3-card-sharing", act = { compose.onNodeWithTag("enc3-share").performClick() }) { MessagesScreen() }

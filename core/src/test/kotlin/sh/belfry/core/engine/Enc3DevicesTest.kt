@@ -91,10 +91,11 @@ class Enc3DevicesTest {
         var v1: Map<String, String> = emptyMap()
         val v1Taken = LinkedHashMap<String, String>()
         var missingN = 0
-        override suspend fun sessions(): List<SessionInfo>? = listOf(
+        var rows = listOf(
             SessionInfo("Belfry", "Pixel 8", "", "b".repeat(64), "", null, phone.pubkey, true),
             SessionInfo("Belfry", "Chrome on Android", "", "c".repeat(64), "", null, laptop.pubkey, true),
         )
+        override suspend fun sessions(): List<SessionInfo>? = rows
         override suspend fun revoke(device: String, bunker: String?, by: String) { revoked += Triple(device, bunker, by) }
         val reads = ArrayList<Pair<String, Boolean>>()
         override suspend fun agentReads(agent: String, reads: Boolean) { this.reads += agent to reads }
@@ -257,6 +258,41 @@ class Enc3DevicesTest {
         val pk = assertNotNull(lap2.e3.key(kp.pub))
         assertFalse(pk.mine)
         assertEquals(Enc3.peopleConv(listOf(alice.pubkey, bob.pubkey), alice.pubkey), pk.conv)
+    }
+
+    /** ENC-112: my own sign-in on the community's website stands on my list like a device, but is offered and given nothing. */
+    @Test fun aWebsiteSignInGetsNoCardAndNoKeysAndAnUnknownKeyOnlyRemove() {
+        val ph = Dev(phone)
+        ph.lists(l1); ph.lists(l2)
+        val unknown = ph.d.state.value.cards.single()
+        assertFalse(unknown.known, "no answer names it yet")
+        assertEquals("A device this app can’t name", unknown.name)
+        kotlin.test.assertFailsWith<ActionException> { runBlocking { ph.d.share(unknown) } }
+        assertTrue(ph.dp.queued.isEmpty(), "nothing shared, nothing answered")
+        // the belfry says what it is: my browser, on the website
+        ph.dp.rows = listOf(ph.dp.rows[0], SessionInfo("", "Chrome on Mac", "", "", "", null, laptop.pubkey, website = "example.org"))
+        runBlocking { ph.d.readNames(force = true) }
+        val st = ph.d.state.value
+        assertTrue(st.cards.isEmpty(), "it asks for nothing: no card")
+        assertTrue(laptop.pubkey in st.devices, "Devices still lists it")
+        assertTrue(ph.d.state.value.onlyDevice == (ph.e3.keyCount > 0), "and it holds no earlier messages")
+        kotlin.test.assertFailsWith<ActionException> { runBlocking { ph.d.share(unknown.copy(known = true)) } }
+        assertTrue(ph.dp.queued.none { it.kind == Enc.PACK })
+        // Remove: by its key, it has no session in the signer
+        runBlocking { ph.d.removeListed(laptop.pubkey, false) }
+        assertEquals(Triple(laptop.pubkey, null, phone.pubkey), ph.dp.revoked.single())
+        // a device of mine that is none: its card names it and offers Share
+        ph.lists(l3)
+        assertFalse(ph.d.state.value.cards.single().known)
+        ph.dp.rows = ph.dp.rows + SessionInfo("Belfry", "Boox Tab", "", "d".repeat(64), "", null, tablet.pubkey, true)
+        runBlocking { ph.d.readNames(force = true) }
+        assertEquals("Boox Tab" to true, ph.d.state.value.cards.single().let { it.name to it.known })
+        // a website sign-in listed before this device can't share either: it is not among "your other devices"
+        val tab = Dev(tablet)
+        tab.lists(l1, l2, l3)
+        tab.dp.rows = ph.dp.rows
+        runBlocking { tab.d.readNames(force = true) }
+        assertEquals(listOf(phone.pubkey), tab.d.state.value.older.map { it.key })
     }
 
     @Test fun packsFromAYoungerOrUnlistedDeviceOrWithGapsAreRefused() {

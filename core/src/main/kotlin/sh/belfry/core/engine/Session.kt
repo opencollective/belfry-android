@@ -4395,6 +4395,14 @@ class Session(
     /** True when this row is the session this app runs on. */
     fun isThisSession(s: SessionInfo): Boolean = (signer as? BunkerSigner)?.bunker?.remotePubkey == s.bunkerPubkey
 
+    /** Ends S: a session in the signer, or a sign-in on the community's website (only its key, ENC-112). */
+    suspend fun endSession(s: SessionInfo) {
+        if (localOnly) return
+        if (s.website == null) return revokeSession(s.bunkerPubkey)
+        val by = deviceKey()?.pubkey ?: return
+        if (!call { it.revokeDevice(signer, null, s.clientPubkey ?: return@call false, by) }) throw ActionException("not_yet", sh.belfry.core.enc.EncDeviceText.FAILED)
+    }
+
     suspend fun revokeSession(bunkerPubkey: String) {
         if (localOnly) return
         call { it.revokeSession(signer, bunkerPubkey) }

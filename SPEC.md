@@ -4049,3 +4049,13 @@ Until 0.29.3 a message by a device this phone's lists didn't have yet could be d
 - **The second look**, once after the update (`dm-second-look`): the encrypted messages of the last 30 days marked seen are judged again, since the ones refused were not told apart. One that is here already changes nothing; one written on this phone and discarded stays away; one that comes back (`Dm.late`) is never unread nor announced, and stays away with an outside person I blocked, or when it is dated up to the moment I deleted their conversation. While one waits it shows nothing. Private groups need none: their messages are judged again at every start.
 
 `vectors/new-device.json` is made here by `tools/vectors/gen-new-device.mjs` (the web's `core.ts`, fixed keys and dates) and shared with iOS and the web, byte for byte. Tests `NewDeviceTest`.
+
+### 19.98 What a new key on my list is (ENC-112; Xavier 2026-12-25 through the lead; server encryption.md, docs/encrypted.md §7.4)
+
+`GET /me/sessions` gives, beside `sessions`, `website`: my own sign-ins on the community's website (`client_pubkey`, `website` = its domain, `device`, dates in seconds). Their keys can stand on my device list. `SessionInfo.website` marks them, `MyDeviceText.name` says "Chrome on Mac, on example.org".
+
+- A website sign-in gets no card, is never offered or given earlier messages (`Enc3Devices.share` refuses), isn't among "your other devices" that can share, and doesn't stop "This is your only device". Me › Devices and Who can read this list it with Remove (`/me/sessions/revoke` with `client_pubkey`); so does Signed-in devices.
+- A key neither list names is asked for again at once, then at most once a minute: until it is known its card says "A device this app can’t name was added", with Remove and no Share; the same name in every list of my devices (before: "A signed-out device · No longer signed in").
+- `["device", key, "site"]` on a published list is only skipped, as before: what it receives waits for the wire text (belfry-encryption, 2026-12-25).
+
+Tests `Enc3DevicesTest`, `MyDeviceTextTest`, `Enc3DeviceTest`, NetTest.

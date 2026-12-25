@@ -19,6 +19,7 @@ import sh.belfry.core.nostr.Nip98
 import sh.belfry.core.nostr.Signer
 import sh.belfry.core.nostr.arr
 import sh.belfry.core.nostr.bool
+import sh.belfry.core.nostr.long
 import sh.belfry.core.nostr.int
 import sh.belfry.core.nostr.obj
 import sh.belfry.core.nostr.parseJsonOrNull
@@ -184,6 +185,8 @@ data class SessionInfo(
     val clientPubkey: String? = null,
     /** True for the belfry's own chat clients (sealed.md §5.2 / §6); false for other approved apps. */
     val chat: Boolean = false,
+    /** ENC-112: a sign-in of mine on the community's website (its domain): only a key, no session in the signer ([bunkerPubkey] is empty). */
+    val website: String? = null,
 )
 
 /**
@@ -583,6 +586,17 @@ class BelfryApi(val community: Community, private val http: OkHttpClient) {
         val a = signed(signer, "$base/me/sessions")
         val b = a.body
         if (!a.ok || b == null) fail(a, emptyMap(), "Your sessions could not be read just now.")
+        // ENC-112: beside `sessions`, never in it: my sign-ins on the community's website (an older belfry says nothing of them)
+        val website = b["website"].arr()?.mapNotNull { el ->
+            val o = el.obj() ?: return@mapNotNull null
+            fun at(k: String) = o[k].long()?.let { java.time.Instant.ofEpochSecond(it).toString() }
+            SessionInfo(
+                applicationName = "", device = o.s("device")?.take(120), redirectOrigin = "", bunkerPubkey = "",
+                createdAt = at("created_at") ?: "", lastActivity = at("last_activity"),
+                clientPubkey = o.s("client_pubkey")?.lowercase()?.takeIf { sh.belfry.core.crypto.Hex.isKey(it) } ?: return@mapNotNull null,
+                website = o.s("website")?.trim()?.take(120)?.ifEmpty { null } ?: community.domain,
+            )
+        }.orEmpty()
         return b["sessions"].arr()?.mapNotNull { el ->
             val o = el.obj() ?: return@mapNotNull null
             SessionInfo(
@@ -595,7 +609,7 @@ class BelfryApi(val community: Community, private val http: OkHttpClient) {
                 clientPubkey = o.s("client_pubkey")?.lowercase()?.takeIf { sh.belfry.core.crypto.Hex.isKey(it) },
                 chat = o["chat"].bool() ?: false,
             )
-        } ?: throw ApiException("odd", a.status, "Your sessions could not be read just now.") // a missing field is not "no sessions"
+        }?.plus(website) ?: throw ApiException("odd", a.status, "Your sessions could not be read just now.") // a missing field is not "no sessions"
     }
 
     suspend fun revokeSession(signer: Signer, bunkerPubkey: String) {

@@ -36,6 +36,8 @@ data class DeviceCard(
     val gone: Boolean = false,
     val goneAt: Long? = null,
     val name: String? = null,
+    /** ENC-112: false = the belfry's answers name no such device of mine (yet): Remove only, nothing is shared with it. */
+    val known: Boolean = true,
 )
 
 /** A row of the first screen after sign-in (§18.3): a device (or my agent, a reader) already on my list, since ADDED_AT. */
@@ -206,9 +208,9 @@ object EncDevice {
     fun shouldWipe(answer: RemovedAnswer?, listReadHere: Boolean, c: Chain?, device: String): Boolean =
         answer?.removed == true && listReadHere && c != null && device !in c.current.devices && device !in c.current.readers
 
-    /** encrypted/signout-only: this DEVICE alone on my current list, holding keys (its earlier messages go with it). */
-    fun onlyDevice(c: Chain?, device: String, keys: Int): Boolean =
-        c != null && c.current.devices == listOf(device) && keys > 0
+    /** encrypted/signout-only: this DEVICE alone on my current list, holding keys (its earlier messages go with it). SITES: my website sign-ins there, which hold none. */
+    fun onlyDevice(c: Chain?, device: String, keys: Int, sites: Set<String> = emptySet()): Boolean =
+        c != null && c.current.devices.filter { it !in sites } == listOf(device) && keys > 0
 }
 
 /**
@@ -245,6 +247,8 @@ object EncDeviceText {
     // ---- the card (encrypted/card …) ----
     const val NEW_DEVICE = "A new device"
     const val CARD_TEXT = "Share your earlier messages with it? If this wasn’t you, remove it."
+    /** ENC-112: the card of a key that neither my sessions nor my website sign-ins name. */
+    const val CARD_UNKNOWN = "If this wasn’t you, remove it."
     const val SHARE = "Share earlier messages"
     const val SHARING = "Sharing…"
     const val REMOVE_DEVICE = "Remove this device"

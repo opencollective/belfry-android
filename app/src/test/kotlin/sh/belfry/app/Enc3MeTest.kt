@@ -84,13 +84,12 @@ class Enc3MeTest : DemoShots() {
         ))
         session.demoEnc3Device(mine())
         show { Enc3DevicesScreen() }
-        waitForText(MyDeviceText.SIGNED_OUT)
-        compose.onNodeWithText(MyDeviceText.SIGNED_OUT_LINE).assertExists()
+        waitForText(MyDeviceText.CANT_NAME)
         compose.onNodeWithText(MyDeviceText.ACTIVE_NOW).assertExists()
         compose.onNodeWithText("Active yesterday at", substring = true).assertExists()
         assertEquals(2, count("enc3-device-row-trash"))
-        compose.onNodeWithContentDescription("Remove ${MyDeviceText.SIGNED_OUT}").performClick()
-        waitForText(EncDeviceText.removeTitle(MyDeviceText.SIGNED_OUT))
+        compose.onNodeWithContentDescription("Remove ${MyDeviceText.CANT_NAME}").performClick()
+        waitForText(EncDeviceText.removeTitle(MyDeviceText.CANT_NAME))
     }
 
     /** UI-67: while /me/sessions hasn't answered, a placeholder bar instead of a name. */
@@ -102,7 +101,7 @@ class Enc3MeTest : DemoShots() {
         assertEquals(1, count("enc3-device-here-placeholder"))
         assertEquals(2, count("enc3-device-row-placeholder"))
         assertEquals(0, compose.onAllNodesWithText("Safari on Mac").fetchSemanticsNodes().size)
-        assertEquals(0, compose.onAllNodesWithText(MyDeviceText.SIGNED_OUT).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText(MyDeviceText.CANT_NAME).fetchSemanticsNodes().size)
     }
 
     @Test fun theTrashAsksFirstThenRevokes() {

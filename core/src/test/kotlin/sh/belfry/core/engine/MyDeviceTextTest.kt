@@ -25,11 +25,19 @@ class MyDeviceTextTest {
         assertEquals(MyDeviceText.CHAT, MyDeviceText.name(s(app = ""), true))
         assertEquals(MyDeviceText.UNNAMED, MyDeviceText.name(s(app = "", chat = false), true))
         // a listed device with no session behind it
-        assertEquals("A signed-out device", MyDeviceText.name(null, true))
+        assertEquals("A device this app can’t name", MyDeviceText.name(null, true))
         // /me/sessions not answered yet: no name (a placeholder bar)
         assertNull(MyDeviceText.name(s(device = "Pixel 8"), false))
         assertNull(MyDeviceText.name(null, false))
         for (x in listOf(s(), s(app = ""), s(app = "", chat = false), null)) assertFalse(MyDeviceText.name(x, true) == "A device")
+    }
+
+    /** ENC-112: "Chrome on Mac, on example.org"; kept for the next start as what it is. */
+    @Test fun aWebsiteSignInSaysWhereItIs() {
+        val w = SessionInfo("", "Chrome on Mac", "", "", "2026-11-01T00:00:00Z", null, "a".repeat(64), website = "example.org")
+        assertEquals("Chrome on Mac, on example.org", MyDeviceText.name(w, true))
+        assertEquals("A browser, on example.org", MyDeviceText.name(w.copy(device = ""), true))
+        assertEquals(listOf(w), Kept.sessions(Kept.sessionsJson(listOf(w))))
     }
 
     @Test fun theLineIsLastSeenOrActiveOnly() {
@@ -47,7 +55,7 @@ class MyDeviceTextTest {
         assertEquals("Active 26 Nov at 23:35", MyDeviceText.line(s(last = "2026-11-26T23:35:00Z"), true, now, zone))
         assertEquals("Active 2 Oct at 18:30", MyDeviceText.line(s(last = "2026-10-02T18:30:00+00:00"), true, now, zone))
         assertEquals("Never used", MyDeviceText.line(s(last = null), true, now, zone))
-        assertEquals("No longer signed in", MyDeviceText.line(null, true, now, zone))
+        assertEquals(null, MyDeviceText.line(null, true, now, zone), "nothing is known of it")
         assertNull(MyDeviceText.line(s(last = "2026-11-30T14:56:00Z"), false, now, zone))
         assertFalse(MyDeviceText.line(s(last = "2026-10-02T18:30:00Z"), true, now, zone)!!.contains("Added"))
     }
@@ -57,7 +65,7 @@ class MyDeviceTextTest {
         val mine = MyDevices(listOf(here, mac, gone), listOf(agent), mapOf(here to 1L, mac to 2L, gone to 3L, agent to 4L), here)
         val sessions = listOf(s(device = "Pixel 8", key = here), s(app = "Chat", key = mac))
         val known = runBlocking { WhoCanRead.of(DemoEnc3View(myDevices = mine, mySessions = sessions), false, emptyList(), sessions) { it } }
-        assertEquals(listOf("Pixel 8", "Chat in a browser", "A signed-out device", null), known.mine.map { it.name })
+        assertEquals(listOf("Pixel 8", "Chat in a browser", "A device this app can’t name", null), known.mine.map { it.name })
         assertTrue(known.mine[0].here)
         assertTrue(known.mine.last().agent)
         val notYet = WhoCanRead.of(DemoEnc3View(myDevices = mine, mySessions = null), false, emptyList(), null) { it }

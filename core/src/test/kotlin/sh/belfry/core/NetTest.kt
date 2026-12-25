@@ -980,6 +980,31 @@ class SignInAndApiTest {
         Unit
     }
 
+    /** ENC-112: my sign-ins on the community's website come beside my sessions, dates in seconds; an older belfry has none. */
+    @Test
+    fun websiteSignIns() = runBlocking {
+        val api = BelfryApi(community(), http)
+        val me = LocalSigner.random()
+        val row = """{"application_name":"Belfry for Android","device":"Pixel 8","redirect_origin":"","bunker_pubkey":"${"b".repeat(64)}","client_pubkey":"${"a".repeat(64)}","created_at":"2026-12-01T00:00:00Z","last_activity":null,"chat":true}"""
+        server.enqueue(json(200, """{"sessions":[$row],"website":[{"client_pubkey":"${"C".repeat(64)}","website":"example.org","device":"Chrome on Mac","created_at":1766620800,"last_activity":1766624400},{"client_pubkey":"no key","website":"example.org"}]}"""))
+        val got = api.sessions(me)
+        assertEquals(2, got.size)
+        assertNull(got[0].website)
+        assertEquals("c".repeat(64), got[1].clientPubkey)
+        assertEquals("example.org" to "Chrome on Mac", got[1].website to got[1].device)
+        assertEquals("2025-12-25T00:00:00Z", got[1].createdAt)
+        assertFalse(got[1].chat)
+        server.takeRequest()
+        server.enqueue(json(200, """{"sessions":[$row]}"""))
+        assertEquals(1, api.sessions(me).size)
+        server.takeRequest()
+        // Remove: by its key, there is no session in the signer
+        server.enqueue(json(200, """{"state":"revoked"}"""))
+        assertTrue(api.revokeDevice(me, null, "c".repeat(64), "a".repeat(64)))
+        assertEquals("""{"client_pubkey":"${"c".repeat(64)}","by":"${"a".repeat(64)}"}""", server.takeRequest().body.readUtf8())
+        Unit
+    }
+
     @Test
     fun guestLinks() = runBlocking {
         val api = BelfryApi(community(), http)

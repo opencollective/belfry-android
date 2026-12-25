@@ -189,6 +189,7 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
     /** The periodic look: asked before and still missing messages → asked again after 24 h or on a new device of mine. */
     suspend fun tick() {
         if (packs.keys.any { it !in packSeen }) takePacks()
+        if (_state.value.cards.any { !it.known && !it.gone }) readNames()
         val a = asked() ?: return
         val c = chain() ?: return
         if (ports.missing() > 0 && EncDevice.mayAsk(a, nowS(), c.current.devices)) ask()
@@ -227,6 +228,8 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
      */
     suspend fun share(card: DeviceCard, progress: (Int, Int) -> Unit = { _, _ -> }) {
         val c = chain() ?: throw ActionException("not_listed", EncDeviceText.FAILED)
+        // ENC-112: never to a website sign-in, nor to a key the belfry's answers don't name
+        if (sites().containsKey(card.device) || nameOf(card.device) == null) throw ActionException("not_named", EncDeviceText.FAILED)
         if (card.reader || card.gone || device.pubkey !in c.current.devices || card.device !in c.current.devices ||
             !EncLists.listedBefore(c, device.pubkey, card.device)) throw ActionException("not_older", EncDeviceText.FAILED)
         if (!enc3.readMyEnvelopes()) throw ActionException("offline", EncDeviceText.FAILED)
@@ -364,7 +367,15 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
 
     private fun nameOf(d: String): String? = names()[d]
 
-    private fun bunkerOf(d: String): String? = sessionRows[d]?.bunkerPubkey
+    private fun bunkerOf(d: String): String? = sessionRows[d]?.bunkerPubkey?.ifEmpty { null }
+
+    /** ENC-112: my sign-ins on the community's website (key → its domain): on my list, but they read only application threads. */
+    private fun sites(): Map<String, String> {
+        val o = parseJsonOrNull(note(N_SITES) ?: return emptyMap()) as? JsonObject ?: return emptyMap()
+        return o.mapNotNull { (k, v) -> v.str()?.let { k to it } }.toMap()
+    }
+    /** Keys on my list nobody named yet, whose names were asked for once at once (then at most once a minute, [tick]). */
+    private val nameAsked = java.util.Collections.synchronizedSet(HashSet<String>())
 
     /** My sessions read again (at most once a minute unless FORCE): names for my devices. */
     suspend fun readNames(force: Boolean = false) {
@@ -373,12 +384,16 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
         namesAskedMs = now
         val rows = ports.sessions() ?: return
         val m = LinkedHashMap(names())
+        val site = LinkedHashMap(sites())
         for (r in rows) {
             val k = r.clientPubkey ?: continue
             sessionRows[k] = r
+            if (r.website != null) { site[k] = r.website; MyDeviceText.name(r, true)?.let { m[k] = it }; continue }
+            site.remove(k)
             val n = (r.device?.takeIf { it.isNotBlank() } ?: r.applicationName.takeIf { it.isNotBlank() })?.trim()?.take(60) ?: continue
             m[k] = n
         }
+        setNote(N_SITES, JsonObject(site.entries.toList().takeLast(60).associate { it.key to JsonPrimitive(it.value) }).toString())
         setNote(N_NAMES, JsonObject(m.entries.toList().takeLast(60).associate { it.key to JsonPrimitive(it.value) }).toString())
         refresh()
     }
@@ -388,6 +403,7 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
     /** Everything again (on each list check, event, answer and action). */
     fun refresh() {
         val c = chain()
+        val site = sites()
         val listed = c != null && device.pubkey in c.current.devices
         // §6.4: the first list of mine this device sees brings no card
         var firstN = note(N_FIRST_N)?.toIntOrNull() ?: 0
@@ -405,10 +421,14 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
                 if (a.by != device.pubkey && d !in here) notices += EncDeviceText.answeredElsewhere(nameOf(a.by), nameOf(d), a.answer)
                 shown.remove(d)
             }
-            cards = EncDevice.cards(c, device.pubkey, firstN, askMap, here.keys + counted.keys, noteSet(N_GONE_SEEN)).map { it.copy(name = nameOf(it.device)) }
+            cards = EncDevice.cards(c, device.pubkey, firstN, askMap, here.keys + counted.keys, noteSet(N_GONE_SEEN))
+                .filter { it.device !in site } // ENC-112: a sign-in on the website asks for nothing
+                .map { x -> nameOf(x.device).let { x.copy(name = it ?: MyDeviceText.CANT_NAME.takeIf { !x.reader && !x.gone }, known = it != null || x.reader) } }
+            // named by no answer so far: asked again now, once each (the periodic look goes on)
+            if (cards.any { !it.known && !it.gone && nameAsked.add(it.device) }) ports.later { readNames(force = true) }
             cards.filter { !it.gone && !it.reader }.forEach { shown += it.device }
         }
-        val older = EncDevice.older(c, device.pubkey).map { DeviceName(it, nameOf(it)) }
+        val older = EncDevice.older(c, device.pubkey).filter { it !in site }.map { DeviceName(it, nameOf(it)) }
         val first = if (firstScreenSeen || firstScreenDone) emptyList() else EncDevice.firstScreen(c, device.pubkey)
             .filter { it.device !in removedFirst }.map { it.copy(name = nameOf(it.device), lastActive = EncDeviceText.isoSeconds(sessionRows[it.device]?.lastActivity)) }
         // part 6: the devices whose card was answered "shared" (here or by another device of mine)
@@ -428,7 +448,7 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
             fork = fork,
             strange = enc3.strangeCount > 0,
             firstScreen = first,
-            onlyDevice = EncDevice.onlyDevice(c, device.pubkey, enc3.keyCount),
+            onlyDevice = EncDevice.onlyDevice(c, device.pubkey, enc3.keyCount, site.keys),
             since3 = ports.since3(),
             devices = c?.current?.devices.orEmpty(),
             readers = c?.current?.readers.orEmpty(),
@@ -445,6 +465,7 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
     }
 
     companion object {
+        private const val N_SITES = "p5-sites"
         private const val N_ASKED = "p5-asked"
         private const val N_FIRST_N = "p5-first-n"
         private const val N_FIRST_SCREEN = "p5-first-screen"
