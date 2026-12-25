@@ -59,6 +59,12 @@ class FlakyVault(private val mem: MemoryVault = MemoryVault()) : Vault by mem {
     override fun setChecked(name: String, value: String): Boolean = if (refusesWrites) false else { writes.add(name); mem.setChecked(name, value) }
 }
 
+/** A store that can refuse events, as a phone whose storage is full. */
+class FlakyStore(private val mem: MemoryStore = MemoryStore()) : sh.belfry.core.store.Store by mem {
+    @Volatile var full = false
+    override fun addEvents(events: List<Event>): List<Event> { if (full && events.isNotEmpty()) throw IOException("the storage is full"); return mem.addEvents(events) }
+}
+
 /** A whole session on fake relays, for private groups: me, Bob and Carol, one phone each. */
 abstract class PrivateGroupSessions {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -94,7 +100,7 @@ abstract class PrivateGroupSessions {
     protected val carolPhone = LocalSigner.random()
     protected val gid = "pod-garden-00"
     protected val t0 = System.currentTimeMillis() / 1000 - 600
-    protected val store = MemoryStore()
+    protected val store = FlakyStore()
     protected val sessions = ArrayList<Session>()
 
     /** What happens while the signer is asked (null: nothing). */

@@ -48,7 +48,7 @@ class OwnDomainsTest {
         assertEquals(emptyList(), plain.otherDomains)
         assertEquals("belfry.sh", plain.shownDomain)
         assertEquals(setOf("belfry.sh"), plain.ownDomains)
-        assertEquals(Community.defaults("belfry.sh").copy(name = "Belfry", encrypted = plain.encrypted, eventApplications = sh.belfry.core.model.ApplyOnWeb.NONE), plain)
+        assertEquals(Community.defaults("belfry.sh").copy(name = "Belfry", encrypted = plain.encrypted, eventApplications = sh.belfry.core.model.ApplyOnWeb.NONE, agentsRun = sh.belfry.core.model.AgentsRun(emptySet())), plain)
         assertFalse(plain.toJsonString().contains("Domain"))
         // the primary is the stored domain, nothing else: the same, shown with the same name
         val same = Community.parse("belfry.sh", doc("""{"domains":{"primary":"belfry.sh","also":[]}}"""))

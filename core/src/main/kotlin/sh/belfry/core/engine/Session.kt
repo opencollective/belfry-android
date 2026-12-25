@@ -877,15 +877,12 @@ class Session(
     }
 
     /**
-     * Format 3 (SPEC 19.83): once per authenticated connection, my envelopes and messages since the last seen (less an
-     * hour) read whole, paged: the live subscription's limit never hides older ones.
+     * Format 3 (SPEC 19.83): once per authenticated connection, my envelopes and messages since the last whole read ([readBehind]),
+     * paged: the live subscription's limit never hides older ones.
      */
     private suspend fun enc3CatchUp() {
         val r = mainRelay ?: return
-        val kinds = listOf(sh.belfry.core.enc.Enc.KEY, sh.belfry.core.enc.Enc.MSG)
-        val since = maxOf(0, latest { it.kind in kinds && it.tag("h") == null && it.hasTag("p", me) } - 3600)
-        val got = Paging.all { f -> r.queryKnown(listOf(f), 8_000) }(Filters.of(kinds = kinds, since = since, tags = mapOf("p" to listOf(me))))
-        addToLog(got.events)
+        readBehind(encAlways = true) // private messages first, from where the last whole read ended (MSG-115)
         dm.process()
         rereadNotesOnce()
         secondLookOnce()
@@ -1153,7 +1150,8 @@ class Session(
     private sealed interface Incoming {
         class Ev(val e: Event) : Incoming
         /** [authed]: the relay had accepted our NIP-42 (or asks for none) when it said EOSE. */
-        class Eose(val target: Target, val authed: Boolean = true) : Incoming
+        /** MANY: so many events that the relay may have cut its answer at its own limit. */
+        class Eose(val target: Target, val authed: Boolean = true, val many: Boolean = false) : Incoming
     }
     private val incoming = Channel<Incoming>(Channel.UNLIMITED)
     private val dirty = Channel<Unit>(Channel.CONFLATED)
@@ -1396,6 +1394,7 @@ class Session(
         }
         countOutbox(box)
         askWhoisAbout(w)
+        groupsJoined(w)
         privateGroupsMoved(w)
         enc3Groups?.membersMoved()
         if (!localOnly && appGroupsMissing(w)) launchSafely { refreshAppGroups() }
@@ -1406,8 +1405,36 @@ class Session(
         if (enc3Groups == null) emptyList() else w.groups.filter { it.isPod && it.closed && it.isPrivate && me in it.members }.map { it.id }.sorted()
 
     @Volatile private var privateSubscribed: List<String> = emptyList()
+    private val encSeenLock = Any()
+    /** Counts the times groups I came into were forgotten as read ([groupsJoined]). */
+    @Volatile private var joinRound = 0
+    /** The private groups being read from their start now. */
+    private val encGroupReads = java.util.concurrent.ConcurrentHashMap<String, Stream>()
 
     /** The set changed: the live subscription again, and a group new here read from its start once. */
+    /**
+     * MSG-115: a closed or private group I came into (again): what was read before says nothing about it, I didn't see it then. It is
+     * forgotten as read, and asked from its beginning ([catchUpNewGroups], [privateGroupsMoved]).
+     */
+    private fun groupsJoined(w: World) {
+        if (!started || localOnly || !groupsRead.at.whole) return // (the first whole read brings everything anyway)
+        val now = w.allGroups.filter { (it.closed || it.isPrivate) && me in it.members }.map { it.id }.toSet()
+        val before = store.get(K_GROUPS_IN)?.split(',')?.filter { it.isNotEmpty() }?.toSet()
+        if (now == before) return
+        store.set(K_GROUPS_IN, now.joinToString(","))
+        val joined = now - (before ?: return)
+        if (joined.isEmpty()) return
+        // a read of theirs still under way saves neither that it is done nor how far it got: the next one starts at the beginning
+        synchronized(encSeenLock) {
+            joinRound++
+            for (h in joined) { encGroupReads.remove(h)?.at?.reset(); store.remove("$K_CATCH_UP:enc-group:$h") }
+            store.set(K_ENC_GROUPS_SEEN, encGroupsSeen().filter { it !in joined }.joinToString(","))
+            store.get(K_GROUPS_SEEN)?.let { s -> store.set(K_GROUPS_SEEN, s.split(',').filter { it.isNotEmpty() && it !in joined }.joinToString(",")) }
+        }
+        privateSubscribed = privateSubscribed - joined
+        launchSafely { catchUpNewGroups() }
+    }
+
     private fun privateGroupsMoved(w: World) {
         if (!started || localOnly || enc3Groups == null) return
         val now = myPrivateGroups(w)
@@ -1416,16 +1443,25 @@ class Session(
         enc3Groups?.poke() // messages of a group that just became known as private are judged now
         val r = groupsRelay ?: return
         if (r.isUp) subscribeLive(Target.GROUPS, r)
-        val seen = store.get(K_ENC_GROUPS_SEEN)?.split(',')?.filter { it.isNotEmpty() }?.toMutableSet() ?: mutableSetOf()
-        val fresh = now - seen
+        val fresh = now - encGroupsSeen().toSet()
         if (fresh.isEmpty()) return
         launchSafely {
             for (h in fresh) {
-                val got = Paging.all { f -> r.queryKnown(listOf(f), 10_000) }(Filters.of(kinds = listOf(sh.belfry.core.enc.Enc.KEY, sh.belfry.core.enc.Enc.MSG), tags = mapOf("h" to listOf(h))))
-                if (!got.complete) continue
-                addToLog(got.events)
-                seen.add(h)
-                store.set(K_ENC_GROUPS_SEEN, seen.joinToString(","))
+                // from its start, page by page; a break goes on where it stopped, at the next look or start (MSG-115)
+                val x = Stream("enc-group:$h", Target.GROUPS, 3600, { encIn(listOf(h)) }) { isEnc(it) && it.tag("h") == h }
+                synchronized(encSeenLock) { encGroupReads[h] = x }
+                var whole = false
+                for (wait in listOf(0L, BEHIND_AGAIN_MS, BEHIND_AGAIN_MS)) {
+                    delay(wait)
+                    if (encGroupReads[h] !== x) break // forgotten meanwhile: another read has it
+                    if (r.isAuthenticated && readStream(x)) { whole = true; break }
+                }
+                synchronized(encSeenLock) {
+                    if (whole && encGroupReads.remove(h, x)) {
+                        store.set(K_ENC_GROUPS_SEEN, (encGroupsSeen() + h).distinct().joinToString(","))
+                        store.remove("$K_CATCH_UP:enc-group:$h")
+                    }
+                }
             }
         }
     }
@@ -1548,11 +1584,112 @@ class Session(
             val first = incoming.receive()
             val batch = arrayListOf(first)
             while (batch.size < 1000) batch.add(incoming.tryReceive().getOrNull() ?: break)
-            addToLog(batch.filterIsInstance<Incoming.Ev>().map { it.e })
+            // the phone may refuse a write (its storage is full): nothing of it is held in memory either, no mark moves over it, and it
+            // is asked for again; the app goes on taking in what comes
+            try { addToLog(batch.filterIsInstance<Incoming.Ev>().map { it.e }) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { notKept = true }
             val groupsEose = batch.filterIsInstance<Incoming.Eose>().filter { it.target == Target.GROUPS }
             if (groupsEose.isNotEmpty()) onGroupsEose(groupsEose.any { it.authed })
-            if (batch.any { it is Incoming.Eose && it.target == Target.MAIN }) { readSync.relayAnswered(); pinSync.relayAnswered() }
+            // (an answer given before the sign-in the relay wants shows only what is public: never "no read state there")
+            if (batch.any { it is Incoming.Eose && it.target == Target.MAIN && (it.authed || mainRelay?.wantsSignIn != true) }) { readSync.relayAnswered(); pinSync.relayAnswered() }
+            for (e in batch.filterIsInstance<Incoming.Eose>()) if (e.authed && !localOnly) liveAnswered(e.target, e.many)
+            if (notKept && !localOnly) launchSafely { delay(BEHIND_AGAIN_MS); readBehind() }
         }
+    }
+
+    // ---- nothing is missed by a break (MSG-115) -----------------------------------------------------------
+
+    /** One stream read whole once, then from where the last finished read ended. */
+    private inner class Stream(val key: String, val target: Target, val overlap: Long, val filter: () -> JsonObject?, val mine: (Event) -> Boolean) {
+        val at = CatchUp(overlap, { store.get("$K_CATCH_UP:$key") }, { if (!stopped) store.set("$K_CATCH_UP:$key", it) })
+    }
+
+    private fun isEnc(e: Event) = e.kind == sh.belfry.core.enc.Enc.KEY || e.kind == sh.belfry.core.enc.Enc.MSG
+    private fun encIn(h: List<String>): JsonObject = Filters.of(kinds = listOf(sh.belfry.core.enc.Enc.KEY, sh.belfry.core.enc.Enc.MSG), tags = mapOf("h" to h))
+
+    /** My encrypted messages with people, and their keys. */
+    private val encPeople by lazy { Stream("enc-people", Target.MAIN, 3600, { if (enc3 == null) null else Filters.of(kinds = listOf(sh.belfry.core.enc.Enc.KEY, sh.belfry.core.enc.Enc.MSG), tags = mapOf("p" to listOf(me))) }) { isEnc(it) && it.tag("h") == null && it.hasTag("p", me) } }
+    /** The private groups read from their start already ([K_ENC_GROUPS_SEEN]). */
+    private val encGroupsRead by lazy { Stream("enc-groups", Target.GROUPS, 3600, { encGroupsSeen().filter { it in privateSubscribed }.takeIf { it.isNotEmpty() && enc3Groups != null }?.let { encIn(it) } }) { isEnc(it) && it.sig.isNotEmpty() && it.tag("h") != null } }
+    private val groupsRead by lazy { Stream("groups", Target.GROUPS, 3600, { Filters.of(kinds = KINDS_GROUPS) }) { it.kind in KINDS_GROUPS } }
+    private val mainRead by lazy {
+        listOf(
+            Stream("main", Target.MAIN, 3600, { Filters.of(kinds = KINDS_MAIN) }) { it.kind in KINDS_MAIN },
+            Stream("profiles", Target.MAIN, 3600, { Filters.of(kinds = listOf(30078), tags = mapOf("d" to listOf(World.PROFILE_D))) }) { it.kind == 30078 && it.hasTag("d", World.PROFILE_D) },
+            Stream("wraps", Target.MAIN, 3 * 86400L, { Filters.of(kinds = listOf(1059), tags = mapOf("p" to listOf(me))) }) { it.kind == 1059 && it.hasTag("p", me) },
+            Stream("old-in", Target.MAIN, 3600, { Filters.of(kinds = listOf(4), tags = mapOf("p" to listOf(me))) }) { it.kind == 4 && it.hasTag("p", me) },
+            Stream("old-out", Target.MAIN, 3600, { Filters.of(kinds = listOf(4), authors = listOf(me)) }) { it.kind == 4 && it.pubkey == me },
+        )
+    }
+    /** What the live subscription of T can bring up to date by itself (its filters start at these streams' [CatchUp.since]). */
+    private fun liveStreams(t: Target): List<Stream> = if (t == Target.GROUPS) listOf(groupsRead) else mainRead
+
+    private fun encGroupsSeen(): List<String> = store.get(K_ENC_GROUPS_SEEN)?.split(',')?.filter { it.isNotEmpty() } ?: emptyList()
+
+    /** The live subscription of T answered whole: its streams are up to date, unless the answer may be cut or one was never read whole: read then. */
+    private fun liveAnswered(t: Target, many: Boolean) {
+        if (notKept) { liveStreams(t).forEach { behindCut.add(it.key) }; readBehind(); return }
+        val now = clock()
+        for (x in liveStreams(t)) if (!many && x.at.since() != null) x.at.answered(minOf(latest(x.mine), now))
+        if (many || liveStreams(t).any { !it.at.whole }) readBehind()
+    }
+
+    private val readingBehind = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val readBehindAgain = java.util.concurrent.atomic.AtomicBoolean(false)
+    /** After a break: no new try before this ([Relay.nowMs]), but for a new sign-in. */
+    @Volatile private var behindHold = 0L
+    private val behindTimer = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * What is missing of each stream, private messages first, one read at a time with a pause between pages (every device of a
+     * person starts after an update). What broke off goes on where it stopped, a minute later or at the next sign-in.
+     */
+    private fun readBehind(encAlways: Boolean = false) {
+        if (localOnly || stopped) return
+        if (encAlways) { encDue = true; behindHold = 0 } // a new sign-in
+        val hold = behindHold - Relay.nowMs()
+        if (hold > 0) {
+            if (behindTimer.compareAndSet(false, true)) launchSafely { try { delay(behindHold - Relay.nowMs()) } finally { behindTimer.set(false) }; readBehind() }
+            return
+        }
+        readBehindAgain.set(true)
+        if (!readingBehind.compareAndSet(false, true)) return
+        launchSafely {
+            var ok = true
+            try {
+                while (readBehindAgain.getAndSet(false)) {
+                    ok = true
+                    val lost = notKept
+                    if (lost) { encDue = true; (listOf(groupsRead) + mainRead).forEach { behindCut.add(it.key) } }
+                    val enc = encDue
+                    encDue = false
+                    if (enc || !encPeople.at.whole) { if (!readStream(encPeople)) { ok = false; encDue = true } }
+                    if (enc || !encGroupsRead.at.whole) { if (!readStream(encGroupsRead)) { ok = false; encDue = true } }
+                    for (x in listOf(groupsRead) + mainRead) if (!x.at.whole || behindCut.remove(x.key)) if (!readStream(x)) { ok = false; behindCut.add(x.key) }
+                    if (lost && ok) notKept = false
+                }
+            } finally { readingBehind.set(false) }
+            // a read that broke off isn't started again by what it has just stored (new groups, new subscriptions): only after a pause,
+            // or on a new sign-in
+            if (!ok) behindHold = Relay.nowMs() + BEHIND_AGAIN_MS
+            if (!ok || readBehindAgain.get()) readBehind()
+        }
+    }
+    @Volatile private var encDue = false
+    /** Something live could not be written on this phone: no live answer moves a mark until every stream was read again. */
+    @Volatile private var notKept = false
+    /** Streams whose live answer may have been cut. */
+    private val behindCut: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** True: read whole (or nothing to read here). */
+    private suspend fun readStream(x: Stream): Boolean {
+        val r = relay(x.target) ?: return true
+        val f = x.filter() ?: return true
+        if (!r.isAuthenticated) return true // its sign-in starts it
+        // what a hole held is unread only when newer than my own read mark there; nothing here ever notifies
+        return try { x.at.run(clock, { since, until -> r.queryKnown(listOf(JsonObject(f + buildMap<String, kotlinx.serialization.json.JsonElement> { put("since", JsonPrimitive(since)); if (until != null) put("until", JsonPrimitive(until)); put("limit", JsonPrimitive(Paging.PAGE)) })), PAGE_MS) },
+            { events -> addToLog(events) }, { delay(BEHIND_PAUSE_MS) }) }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { false } // (not written here: the mark and the place stay)
     }
 
     private suspend fun onGroupsEose(authed: Boolean) {
@@ -1570,7 +1707,7 @@ class Session(
         }
         // A new belfry's groups relay has no channel yet: the first member in opens #general. Once.
         // (Not a guest in guest mode: reading leaves no trace.)
-        if (firstChannelTried || reading) return
+        if (firstChannelTried || reading || (!authed && groupsRelay?.wantsSignIn == true)) return // (unsigned: only what is public, never "no channel")
         val any = synchronized(logLock) { log.any { it.kind == 39000 } }
         if (any) return
         firstChannelTried = true
@@ -1596,16 +1733,11 @@ class Session(
         for (q in GroupPresence.questions(ids)) {
             // its metadata and its own 9007 / 9002 / 9008; only an answer that ends with EOSE after AUTH counts
             // (SPEC 19.91: a REQ before AUTH holds only the public part, and a CLOSED is no answer: never "absent")
-            val answer = r.queryAuthed(listOf(
-                buildJsonObject {
-                    put("kinds", JsonArray(listOf(JsonPrimitive(39000))))
-                    put("#d", JsonArray(q.map { JsonPrimitive(it) }))
-                },
-                buildJsonObject {
-                    put("kinds", JsonArray(listOf(JsonPrimitive(9007), JsonPrimitive(9002), JsonPrimitive(9008))))
-                    put("#h", JsonArray(q.filter { it != "general" }.map { JsonPrimitive(it) }))
-                },
-            ), tries = 2) ?: continue
+            // each question page by page: the groups relay cuts an answer at 1000 events, and a quiet group left out of a cut one
+            // would look deleted (MSG-115)
+            val there = pagesAuthed(r, Filters.of(kinds = listOf(39000), tags = mapOf("d" to q))) ?: continue
+            val told = pagesAuthed(r, Filters.of(kinds = listOf(9007, 9002, 9008), tags = mapOf("h" to q.filter { it != "general" }))) ?: continue
+            val answer = there + told
             val next = _world.value.presenceAfter(q, answer, absent) ?: continue
             addToLog(answer)
             if (next != absent) { absent = next; changed = true }
@@ -1614,6 +1746,19 @@ class Session(
         groupsAbsent = absent
         store.set(K_ABSENT, JsonObject(absent.mapValues { JsonPrimitive(it.value) }).toString())
         rebuild()
+    }
+
+    /** Everything R holds for FILTER, page by page to an empty one ([Relay.queryAuthed]: signed in, ended by the relay); null: not known. */
+    private suspend fun pagesAuthed(r: Relay, filter: JsonObject): List<Event>? {
+        val got = LinkedHashMap<String, Event>()
+        var until: Long? = null
+        while (true) {
+            val page = r.queryAuthed(listOf(JsonObject(filter + buildMap<String, kotlinx.serialization.json.JsonElement> { put("limit", JsonPrimitive(Paging.PAGE)); until?.let { put("until", JsonPrimitive(it)) } })), tries = 2) ?: return null
+            if (page.isEmpty()) return got.values.toList()
+            val fresh = page.count { got.put(it.id, it) == null }
+            val oldest = page.minOf { it.createdAt }
+            until = if (fresh == 0 && oldest == until) oldest - 1 else oldest // (several can share a second)
+        }
     }
 
     /** Waits until everything that arrived is decrypted and [world] is rebuilt (tests, screenshots, the demo). */
@@ -1676,16 +1821,21 @@ class Session(
         for (t in Target.entries) {
             val r = relay(t) ?: continue
             r.authSigner = signer
+            r.signInExpected = r.url.startsWith("wss://") // the belfry's own relays always ask (a test's plain ws:// one is believed once it did)
             r.redialWhenRefused = true // a refused sign-in is tried again after 30 s, 2 min, then every 5 min (never the signer's relay)
             r.onEvent = { _, e -> if (!typingEngine.offer(e)) incoming.trySend(Incoming.Ev(e)) } // typing: live only, never stored
             r.known = { id -> synchronized(logLock) { id in logIds } }
             r.onEose = { sub ->
                 if (isLiveSub(sub)) {
+                    if (r.received(sub) >= CUT_FROM) manyHere[t.ordinal].set(true)
                     // every chunk must have answered; "authed" only when every chunk's answer came after NIP-42
                     val authedAll = liveChunks[t.ordinal].eose(sub, r.isAuthenticated || r.authSigner == null || localOnly)
                     if (authedAll != null) {
                         reopens[t.ordinal] = 0; refusals[t.ordinal] = 0
-                        incoming.trySend(Incoming.Eose(t, authedAll))
+                        // (as many as this on one of its questions: the relay may have stopped at its own limit)
+                        val many = manyHere[t.ordinal].getAndSet(false)
+                        if (many) liveStreams(t).forEach { behindCut.add(it.key) }
+                        incoming.trySend(Incoming.Eose(t, authedAll, many))
                     }
                 }
             }
@@ -1699,10 +1849,12 @@ class Session(
                 lookRemoved() // a relay refused my session: was this device removed? (SPEC 19.85)
             }
             r.onAuthenticated = {
+                behindHold = 0L // (a new connection: what broke off may go on now)
                 // sealed: first device / request again when AUTH lands late (64a07fa); chains before the flush
                 if (t == Target.MAIN) sealed?.trace("auth (session)")
                 if (t == Target.MAIN && sealed != null) launchSafely { sealedStart(); requestFlush() } else requestFlush()
                 if (t == Target.MAIN && enc3 != null) launchSafely { enc3CatchUp() }
+                if (t == Target.GROUPS && enc3 != null) readBehind(encAlways = true)
                 if (t == Target.MAIN) lookRemoved(force = true) // SPEC 19.85: my list can be read whole now
                 if (t == Target.MAIN) launchSafely { nameMySession() } // §29: the phone's model on my session
             }
@@ -1974,7 +2126,7 @@ class Session(
             var got: List<Event>? = null
             for (n in 0..5) {
                 if (n > 0) kotlinx.coroutines.delay(4_000L * n)
-                got = r.queryAuthed(listOf(Filters.of(kinds = listOf(31922, 31923), limit = 1000, tags = mapOf("d" to batch))), 8_000, tries = 1)
+                got = pagesAuthed(r, Filters.of(kinds = listOf(31922, 31923), tags = mapOf("d" to batch)))
                 if (got != null) break
             }
             if (got == null) { versionsAsked.removeAll(batch.toSet()); continue }
@@ -2071,15 +2223,18 @@ class Session(
     private suspend fun catchUpNewGroups() {
         val r = groupsRelay ?: return
         val present = synchronized(logLock) { log.filter { it.kind == 39000 }.mapNotNull { it.tag("d") }.toSet() }
-        val seen = store.get(K_GROUPS_SEEN)?.split(',')?.filter { it.isNotEmpty() }?.toMutableSet()
+        fun stored() = store.get(K_GROUPS_SEEN)?.split(',')?.filter { it.isNotEmpty() }?.toSet()
+        val seen = stored()
         if (seen == null) { store.set(K_GROUPS_SEEN, present.joinToString(",")); return }
         for (id in present - seen) {
             // only a whole answer on a signed-in socket (SPEC 19.91); none, or nothing back: asked again after the next whole answer
-            val got = r.queryAuthed(listOf(Filters.of(kinds = KINDS_GROUPS, limit = 2000, tags = mapOf("h" to listOf(id)))), 10_000) ?: continue
-            if (got.isEmpty()) continue
-            addToLog(got)
-            seen.add(id)
-            store.set(K_GROUPS_SEEN, seen.joinToString(","))
+            val round = joinRound
+            // paged: the relay cuts an answer at its own limit (MSG-115)
+            val got = Paging.all { f -> r.queryKnown(listOf(f), PAGE_MS) }(Filters.of(kinds = KINDS_GROUPS, tags = mapOf("h" to listOf(id))))
+            addToLog(got.events)
+            if (!got.complete || got.events.isEmpty()) continue
+            // (what is stored NOW, never the copy from before the read: a group forgotten meanwhile stays forgotten)
+            synchronized(encSeenLock) { if (round == joinRound) store.set(K_GROUPS_SEEN, (stored().orEmpty() + id).joinToString(",")) }
         }
     }
 
@@ -2091,6 +2246,7 @@ class Session(
 
     /** The live subscription's chunks per target (PR #2 review, the lead's 2b). */
     private val liveChunks = Array(Target.entries.size) { LiveChunks() }
+    private val manyHere = Array(Target.entries.size) { java.util.concurrent.atomic.AtomicBoolean(false) }
 
     /** A CLOSED on one chunk: only that chunk is asked again (the whole subscription when the chunks changed meanwhile). */
     private fun reopenLivePart(t: Target, r: Relay, sub: String) {
@@ -2107,6 +2263,7 @@ class Session(
         val parts = chunkFilters(filters(t))
         val ids = parts.indices.map { liveSubId(it) }
         val prev = liveChunks[t.ordinal].start(ids)
+        manyHere[t.ordinal].set(false)
         parts.forEachIndexed { i, part -> r.subscribe(ids[i], part) }
         for (i in parts.size until prev) r.unsubscribe(liveSubId(i))
     }
@@ -2120,20 +2277,23 @@ class Session(
             if (full) groupsFullAsked = true
             // catch up from the newest event of the last answer given after NIP-42, never from the
             // log's newest (a public answer before AUTH would move it past what was never asked)
-            val mark = store.get(K_GROUPS_MARK)?.toLongOrNull() ?: 0L
+            // (MSG-115: from the last read that finished, once there was one)
+            val mark = groupsRead.at.since()?.let { it + 3600 } ?: store.get(K_GROUPS_MARK)?.toLongOrNull() ?: 0L
             val enc = privateSubscribed.takeIf { it.isNotEmpty() && enc3Groups != null }?.let { ids ->
                 // SPEC 19.88 (§6): my private groups' envelopes and messages, ordinary catch-up (§17.11)
-                val since = maxOf(0, latest { (it.kind == sh.belfry.core.enc.Enc.KEY || it.kind == sh.belfry.core.enc.Enc.MSG) && it.sig.isNotEmpty() && it.tag("h") != null } - 3600)
+                val since = encGroupsRead.at.since() ?: maxOf(0, latest(encGroupsRead.mine) - 3600)
                 listOf(Filters.of(kinds = listOf(sh.belfry.core.enc.Enc.KEY, sh.belfry.core.enc.Enc.MSG), since = since, limit = 2000, tags = mapOf("h" to ids)))
             }.orEmpty()
             // receipts in groups (38576) are not here: their own subscription, only for the groups of receipts.md §2 (watchReceipts)
             return GroupFilters.of(KINDS_GROUPS, if (localOnly) latest { it.kind in kinds } else mark, full) + enc
         }
         val kinds = KINDS_MAIN.toSet()
-        val since = maxOf(0, latest { it.kind in kinds } - 3600)
-        val wraps = maxOf(0, latest { it.kind == 1059 } - 3 * 86400)
-        val old = maxOf(0, latest { it.kind == 4 } - 3600)
-        val extras = maxOf(0, latest { it.kind == 30078 && it.hasTag("d", World.PROFILE_D) } - 3600)
+        // MSG-115: each from its last read that finished; before there was one, from the newest here (what lies before is read apart)
+        fun from(i: Int, newest: Long, overlap: Long) = mainRead[i].at.since() ?: maxOf(0, newest - overlap)
+        val since = from(0, latest { it.kind in kinds }, 3600)
+        val extras = from(1, latest { it.kind == 30078 && it.hasTag("d", World.PROFILE_D) }, 3600)
+        val wraps = from(2, latest { it.kind == 1059 }, 3 * 86400L)
+        val old = minOf(from(3, latest { it.kind == 4 }, 3600), from(4, latest { it.kind == 4 }, 3600))
         return listOf(
             Filters.of(kinds = KINDS_MAIN, since = since, limit = 2000),
             Filters.of(kinds = listOf(30078), since = extras, limit = 2000, tags = mapOf("d" to listOf(World.PROFILE_D))),
@@ -2155,7 +2315,7 @@ class Session(
         ) + enc3?.filters().orEmpty() + listOfNotNull(
             // format 3, people (SPEC 19.83; §6, §18.1): envelopes and messages for me, ordinary catch-up (§17.11)
             // scoped to #p: me (excluding private-group #h events) so group activity never advances DM since
-            enc3?.let { Filters.of(kinds = listOf(sh.belfry.core.enc.Enc.KEY, sh.belfry.core.enc.Enc.MSG), since = maxOf(0, latest { (it.kind == sh.belfry.core.enc.Enc.KEY || it.kind == sh.belfry.core.enc.Enc.MSG) && it.tag("h") == null && it.hasTag("p", me) } - 3600), limit = 300, tags = mapOf("p" to listOf(me))) },
+            enc3?.let { Filters.of(kinds = listOf(sh.belfry.core.enc.Enc.KEY, sh.belfry.core.enc.Enc.MSG), since = encPeople.at.since() ?: maxOf(0, latest(encPeople.mine) - 3600), limit = 300, tags = mapOf("p" to listOf(me))) },
             // SPEC 19.85: packs to me, asks and answers of my account (live; the catch-up reads them whole)
             enc3?.let { Filters.of(kinds = listOf(sh.belfry.core.enc.Enc.PACK, sh.belfry.core.enc.Enc.ASK, sh.belfry.core.enc.Enc.ANSWER), limit = 300, tags = mapOf("p" to listOf(me))) },
         ) + listOf(
@@ -4203,6 +4363,11 @@ class Session(
         _joinAsked.value = false
         store.remove(K_GROUPS_FULL)
         store.remove(K_GROUPS_MARK)
+        // what a guest was shown is no measure of what a member sees: everything once more (MSG-115)
+        groupsRead.at.reset()
+        encGroupsRead.at.reset()
+        encPeople.at.reset()
+        mainRead.forEach { it.at.reset() }
         store.remove(K_GROUPS_SEEN)
         rebuild()
         if (becameMemberTold) return
@@ -4435,6 +4600,14 @@ class Session(
         const val K_GROUPS_FULL = "groups-full-1"
         /** The groups relay's catch-up mark: the newest event this device had at an authenticated EOSE. */
         const val K_GROUPS_MARK = "groups-mark"
+        /** `catch-up:<stream>`: how far each stream was read whole ([CatchUp]). */
+        const val K_CATCH_UP = "catch-up"
+        /** This many events on one live question: its answer may have been cut (the community relay's limit is 300 a filter). */
+        const val CUT_FROM = 100
+        private const val PAGE_MS = 10_000L
+        /** Between two pages of a long read. */
+        internal const val BEHIND_PAUSE_MS = 400L
+        internal const val BEHIND_AGAIN_MS = 60_000L
         const val K_NAME_DUE = "welcome-name-due"
         /** §29: the model the belfry last took for my session. */
         const val K_DEVICE_NAMED = "session-device-named"
@@ -4447,6 +4620,8 @@ class Session(
         private val GROUP_STATE_KINDS = setOf(9000, 9001, 9002, 9007, 9008, 9022, 39000, 39001, 39002, 39003)
         /** SPEC 19.88: private groups whose 8571 / 8572 were read from their start once. */
         const val K_ENC_GROUPS_SEEN = "enc-groups-seen"
+        /** The closed and private groups I was in at the last look ([groupsJoined]). */
+        const val K_GROUPS_IN = "groups-in"
         const val K_ADMINS = "extra-admins"
         const val K_ABSENT = "groups-absent"
         const val K_MAIL_ADDRESSES = "mail-addresses"

@@ -4105,3 +4105,20 @@ The groups relay hides a place from the belfry's members only when it is `privat
 - A link into a closed group or channel opens for every member of the belfry, read only ("Ask to join" where the field would be). Still shut: a private group, anything closed for a guest, an event's chat, a proposal's, an application's. A member reads "You’re not in it" there, without a lock.
 
 Tests `WhoReadsTest`.
+
+### 19.103 Nothing is missed by a break (MSG-115; the lead, 2026-12-25; server requirements/messages.md)
+
+Until 0.29.4 the catch-up of some streams started at the newest event the phone held, minus an hour. A live event that came first, or a read that broke off after its newest page, moved that start past older events, and nothing asked for them again.
+
+- **What counts as an answer:** only the relay's own end of stored events, on a signed-in connection. Time that ran out, a CLOSED, a connection that fell: not known. (Timeouts and CLOSED were right before; a fallen connection now says so by itself.)
+- **`CatchUp`**, one per stream, kept in the store (`catch-up:<stream>`): encrypted messages with people, private groups, channels and groups, and on the community relay events, profiles, wraps and the old messages. `top` = read whole up to there; `gaps` = what broke off below it. A read goes from the newest page down, until an EMPTY page (a relay cuts an answer at its own limit; the community relay's is 300 a question); the next page starts at the same second again. A broken read goes on where it stopped, after what is newer, also at the next start. No `top` yet: once from the beginning.
+- **Order and pace:** private messages first, one read at a time, 0.4 s between pages; after a break again in 60 s, never sooner because of what it has just stored, or at once after a new sign-in.
+- **The belfry's own relays always want a sign-in** (`Relay.wantsSignIn`), however often the connection breaks before they ask: unsigned, an answer shows what is public, moves no mark, and nothing counts as gone or empty.
+- **The live subscription** starts at those marks. Answered whole it moves them itself; with 100 events or more on one question its answer may have been cut: the stream is then read page by page.
+- **A question asked again on the same connection** (after the sign-in) gets a new id on the wire (`main~2`), and the first is closed: a late end of the first is never taken for the second's.
+- **Written first:** a page's events are in the store before its mark or its place in the history moves; both are in the same database file, wiped together. A page the phone can't write (its storage is full) moves nothing and is asked for again; live events that couldn't be written keep every mark where it is until all streams were read again.
+- **Unread:** a message found in a hole counts only when it is newer than my own read mark there. None makes a notification.
+- A new private group and a new channel are read page by page from their start too. A guest who becomes a member reads every stream once more; a closed or private group I come into (again) is read from its beginning: what was read before says nothing about what I wasn't shown (`groupsJoined`).
+- The groups relay cuts every answer at 1000 events and still says it is the end. "Is this group gone?" and an event's versions are asked page by page too: a quiet group left out of a cut answer isn't gone.
+
+Tests `CatchUpTest`, `CatchUpSessionTest` (a relay that answers after 7 s, one that cuts, one that breaks off, something live first).

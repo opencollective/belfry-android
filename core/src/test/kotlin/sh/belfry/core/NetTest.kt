@@ -102,6 +102,10 @@ class FakeRelay(
     @Volatile var closeReqs = false
     /** What [closeReqs] says. */
     @Volatile var closeReason = "error: not now"
+    /** At most this many events per filter, the newest (rnostr's max_limit). */
+    @Volatile var cut = Int.MAX_VALUE
+    /** Every answer comes this late. */
+    @Volatile var slowMs = 0L
     /** How many sign-ins get no answer at all (their sockets go on answering everything else). */
     @Volatile var silentAuths = 0
     val auths = java.util.concurrent.atomic.AtomicInteger()
@@ -160,8 +164,13 @@ class FakeRelay(
     }
 
     private fun answer(ws: WebSocket, sub: String, filters: List<JsonObject>, pick: (Event) -> Boolean) {
-        for (e in stored) if (pick(e) && filters.any { matches(e, it) }) send(ws, "EVENT", sub, e)
-        send(ws, "EOSE", sub)
+        val give = {
+            val out = if (cut == Int.MAX_VALUE) stored.filter { e -> pick(e) && filters.any { matches(e, it) } }
+                else filters.flatMap { f -> stored.filter { pick(it) && matches(it, f) }.sortedByDescending { it.createdAt }.take(cut) }.distinctBy { it.id }
+            for (e in out) send(ws, "EVENT", sub, e)
+            send(ws, "EOSE", sub)
+        }
+        if (slowMs <= 0) give() else Thread { Thread.sleep(slowMs); try { give() } catch (e: Exception) { /* closed */ } }.start()
     }
 
     private fun authed(ws: WebSocket) = !requireAuth || authBy[ws] != null
@@ -184,7 +193,7 @@ class FakeRelay(
         when (arr[0].str()) {
             "REQ" -> {
                 val sub = arr[1].str()!!
-                reqs.add(sub)
+                reqs.add(sub.substringBeforeLast('~')) // (asked again: a new id on the wire)
                 reqTexts.add(text)
                 if (closeReqs) { send(webSocket, "CLOSED", sub, closeReason); return }
                 val filters = arr.drop(2).mapNotNull { it as? JsonObject }
@@ -355,6 +364,26 @@ class RelayTest {
         relay.keepConnected()
         until("the signer said nothing") { relay.signIn?.why == Relay.NO_SIGNATURE }
         relay.stop()
+    }
+
+    /** MSG-115: a relay that wants a sign-in and is slow to ask: its public answer is never "nothing there". */
+    @Test
+    fun anUnsignedAnswerIsNeverWholeWhereASignInIsWanted() = runBlocking<Unit> {
+        val f = FakeRelay(requireAuth = true, publicBeforeAuth = { false }, authDelayMs = 2_500).also { it.expect(2); fakes.add(it) }
+        val r = Relay(f.url, client, scope)
+        r.authSigner = LocalSigner.random()
+        r.authWaitMs = 200
+        r.connect()
+        val ask = listOf(Filters.of(kinds = listOf(39000)))
+        assertNotNull(r.queryAuthed(ask, 1_000, tries = 1), "not known to ask: read as it is")
+        r.signInExpected = true
+        assertNull(r.queryAuthed(ask, 1_000, tries = 1), "the belfry's own: not known until signed in")
+        until("it asks and signs in") { r.isAuthenticated }
+        assertNotNull(r.queryAuthed(ask, 1_000, tries = 1))
+        // the connection breaks: it isn't forgotten
+        r.signInExpected = false
+        assertTrue(r.wantsSignIn)
+        r.close()
     }
 
     /** "Sign in first", and no challenge to sign: the same end. */
