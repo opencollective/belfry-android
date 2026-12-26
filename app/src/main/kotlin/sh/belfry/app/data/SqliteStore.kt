@@ -16,7 +16,10 @@ import sh.belfry.core.store.Store
  * Calls block: use them off the main thread.
  */
 class SqliteStore(context: Context, name: String? = "belfry.db") : Store {
-    private val helper = object : SQLiteOpenHelper(context.applicationContext, name, null, 2) {
+    private val app = context.applicationContext
+    @Volatile private var helper = Helper(app, name)
+
+    private class Helper(context: Context, name: String?) : SQLiteOpenHelper(context, name, null, 2) {
         // Write-ahead log: a batch of events from the relay is one cheap append, and reading (the
         // screens' small look-ups) is not held up by it.
         override fun onConfigure(db: SQLiteDatabase) {
@@ -232,7 +235,12 @@ class SqliteStore(context: Context, name: String? = "belfry.db") : Store {
         }
     }
 
-    fun close() = helper.close()
+    /** Its account left this phone: what unfinished work still writes goes nowhere (memory), never into a file the next account may get. */
+    @Synchronized
+    fun close() {
+        helper.close()
+        helper = Helper(app, null)
+    }
 
     private companion object {
         const val BLOB_STEP = 1024 * 1024

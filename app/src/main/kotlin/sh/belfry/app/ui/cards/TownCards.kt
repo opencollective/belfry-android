@@ -156,7 +156,7 @@ internal fun CardGroupCard(podId: String, message: Message, modifier: Modifier =
             Spacer(Modifier.width(5.dp))
             Text("NEW GROUP", fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp, color = c.muted, maxLines = 1)
         }
-        Text(g.name, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(sh.belfry.app.ui.kit.shownLine(g.name), fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (g.about.isNotEmpty()) LinkText(g.about, fontSize = 15.sp, lineHeight = 20.sp, color = c.text)
         Text(CardAuthors.stewardLine(who, pod = true, count = g.members.size), fontSize = 13.sp, lineHeight = 18.sp, color = c.muted, modifier = Modifier.padding(top = 2.dp).testTag("card-group-card-meta"))
         Spacer(Modifier.height(5.dp))

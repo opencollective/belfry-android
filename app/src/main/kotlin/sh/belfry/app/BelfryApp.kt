@@ -61,6 +61,19 @@ class BelfryApp : Application() {
     /** Foreground → wake the relays; connectivity → online / offline (SPEC 4). */
     private fun wire(state: AppState) {
         built = true
+        // private files of accounts that left (earlier versions left them), and opened ones older than an hour
+        scope.launch(Dispatchers.IO) {
+            try {
+                // a list that can't be read just now says nothing about who left: then nothing is touched
+                val kept = Secrets(this@BelfryApp)
+                val reads = if (kept.has(Onboarding.V_ACCOUNTS)) kept.get(Onboarding.V_ACCOUNTS) != null else !kept.has(Onboarding.V_SESSION) || kept.get(Onboarding.V_SESSION) != null
+                if (reads) {
+                    val ids = onboarding.accounts.accounts.map { it.id }
+                    sh.belfry.app.data.PrivateFiles.sweep(this@BelfryApp, ids)
+                    sh.belfry.app.rec.Recorder.sweep(this@BelfryApp, ids)
+                }
+            } catch (e: Exception) { }
+        }
         // push: register on every start once allowed; remove this phone before signing out
         state.onSignedIn = { s ->
             // read elsewhere (SPEC 19.27): the delivered notifications of what is read go
@@ -86,7 +99,13 @@ class BelfryApp : Application() {
         }
         state.unreadAccounts = { AndroidPush.unread(this) }
         state.clearUnread = { id -> AndroidPush.clearUnread(this, id) }
-        state.beforeSignOut = { s -> AndroidPush.unregister(this@BelfryApp, s) }
+        state.beforeSignOut = { s ->
+            AndroidPush.unregister(this@BelfryApp, s)
+            // what belongs to this account outside its store: decrypted files, recordings, pictures in memory
+            try { sh.belfry.app.rec.Recorder.forget(this@BelfryApp, s.accountId) } catch (e: Exception) { }
+            sh.belfry.app.data.PrivateFiles.forget(this@BelfryApp, s.accountId)
+            sh.belfry.app.ui.kit.ImageBitmapCache.clear()
+        }
         // "Show others when I'm typing" belongs to the device (docs/typing.md §4): every session hears it
         scope.launch { state.sessions.collect { l -> val on = sh.belfry.app.ui.people.TypingSetting.on(this@BelfryApp); l.forEach { it.sendTyping = on }; AndroidPush.openSessions = l } }
         // two accounts in one belfry: its notifications go to the one last in front

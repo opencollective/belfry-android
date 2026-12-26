@@ -184,7 +184,7 @@ private fun FileRow(d: Dm) {
                 busy = true; failed = false
                 scope.launch {
                     val bytes = try { session.dmFile(d) } catch (e: Exception) { null }
-                    failed = bytes == null || !openInViewer(context, bytes, f.name, f.mime)
+                    failed = bytes == null || !openInViewer(context, session.accountId, bytes, f.name, f.mime)
                     busy = false
                 }
             }
@@ -203,12 +203,9 @@ private fun FileRow(d: Dm) {
 }
 
 /** Hands the decrypted file to the phone's viewer through this app's private cache (FileProvider). */
-internal suspend fun openInViewer(context: Context, bytes: ByteArray, name: String, mime: String): Boolean {
+internal suspend fun openInViewer(context: Context, account: String, bytes: ByteArray, name: String, mime: String): Boolean {
     val uri = withContext(Dispatchers.IO) {
-        val dir = File(context.cacheDir, "open").apply { mkdirs() }
-        dir.listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > 3_600_000) it.delete() }
-        val safe = name.replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120).ifBlank { "file" }
-        val f = File(dir, safe)
+        val f = sh.belfry.app.data.PrivateFiles.toOpen(context, account, name)
         f.writeBytes(bytes)
         FileProvider.getUriForFile(context, context.packageName + ".files", f)
     }
@@ -254,7 +251,7 @@ private fun Recording(d: Dm) {
             if (bytes == null) { failed = true; loading = false; return@launch }
             try {
                 val file = withContext(Dispatchers.IO) {
-                    File(context.cacheDir, "play").apply { mkdirs() }.let { dir -> File(dir, (f.ox ?: d.rid).take(32) + ".m4a").also { if (!it.exists()) it.writeBytes(bytes) } }
+                    sh.belfry.app.data.PrivateFiles.toPlay(context, session.accountId, f.ox ?: d.rid).also { if (!it.exists()) it.writeBytes(bytes) }
                 }
                 val mp = MediaPlayer()
                 mp.setDataSource(file.path)

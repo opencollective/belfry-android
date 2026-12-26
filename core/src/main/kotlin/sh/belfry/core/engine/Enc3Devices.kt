@@ -23,6 +23,7 @@ import sh.belfry.core.enc.EncLists
 import sh.belfry.core.enc.EncPacks
 import sh.belfry.core.enc.FirstRow
 import sh.belfry.core.enc.KeyPerson
+import sh.belfry.core.enc.InGroup
 import sh.belfry.core.enc.PackKey
 import sh.belfry.core.enc.RemovedAnswer
 import sh.belfry.core.enc.RemovedHere
@@ -56,6 +57,10 @@ interface Enc3DevicePorts {
     fun missing(): Int
     /** The first read that said this belfry writes format 3 (Unix seconds, 0 unknown). */
     fun since3(): Long
+    /** Am I in these groups NOW: their member lists read whole on the signed-in connection ([Enc3Groups.inGroups]). */
+    suspend fun inGroups(groups: Set<String>): Map<String, InGroup> = groups.associateWith { InGroup.UNKNOWN }
+    /** Keys set aside whose own envelopes are here are held by those ([Enc3Groups.takeAside]). */
+    fun takeAside() {}
     fun later(block: suspend () -> Unit)
 }
 
@@ -122,7 +127,7 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
     /**
      * §7.5 + §16.3 + §17.6 + §18.3: key packs to this device, opened only when my lists are whole (gaps: my whole chain
      * read first; refused while they can't be) and only from a device on my current list listed before this one
-     * ([EncPacks.openPack]). People and group keys are kept to read with (never adopted for sending: `mine` false), a
+     * ([EncPacks.openPack]). A group key is set aside until its group's member list says I'm in it ([judgeAside]). People keys are kept to read with (never adopted for sending: `mine` false), a
      * key held already is never replaced; version-1 secrets go to the version-1 side. True when a key came.
      */
     suspend fun takePacks(): Boolean {
@@ -148,16 +153,28 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
                     val lists = EncKeys.peopleLists(r.tags.filter { it.size >= 3 && it[0] == "list" }.map { it[1] to it[2] })
                     if (enc3.putKey(ConvKey(K, r.content, Enc3.peopleConv(people, me), r.pubkey, r.createdAt, mine = false, lists = lists, people = people, rumor = r))) added = true
                 }
-                is PackKey.Group -> if (enc3.putKey(ConvKey(k.pub, k.secret, Enc3.groupConv(k.group), o.from, p.createdAt, mine = false, group = true))) added = true
+                is PackKey.Group -> enc3.setAside(ConvKey(k.pub, k.secret, Enc3.groupConv(k.group), o.from, p.createdAt, mine = false, group = true), p.id)
                 is PackKey.V1 -> v1[k.lb] = k.secret
             }
             if (v1.isNotEmpty()) try { ports.takeV1(v1) } catch (e: Exception) { }
             setNote(N_SHARED_BY, "${o.from}:${p.createdAt}")
             added = true
         }
+        judgeAside()
         if (added) enc3.onKeys?.invoke()
         refresh()
         return added
+    }
+
+    /** Group keys set aside: held once their group's list, read whole, has me; dropped when it is there without me. Else they stay, and nothing is said. */
+    suspend fun judgeAside() {
+        if (enc3.asideGroups().isEmpty()) return
+        ports.takeAside()
+        val groups = enc3.asideGroups()
+        if (groups.isEmpty()) return
+        var held = false
+        for ((h, said) in ports.inGroups(groups)) if (h in groups && (said == InGroup.IN || said == InGroup.OUT) && enc3.judgeAside(h, said == InGroup.IN)) held = true
+        if (held) enc3.onKeys?.invoke()
     }
 
     // ---- a new device: Ask (§7.3, §16.12) ----------------------------------------------------------
@@ -188,7 +205,7 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
 
     /** The periodic look: asked before and still missing messages → asked again after 24 h or on a new device of mine. */
     suspend fun tick() {
-        if (packs.keys.any { it !in packSeen }) takePacks()
+        if (packs.keys.any { it !in packSeen }) takePacks() else judgeAside()
         if (_state.value.cards.any { !it.known }) readNames()
         val a = asked() ?: return
         val c = chain() ?: return
@@ -233,7 +250,12 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
         if (card.reader || device.pubkey !in c.current.devices || card.device !in c.current.devices ||
             !EncLists.listedBefore(c, device.pubkey, card.device)) throw ActionException("not_older", EncDeviceText.FAILED)
         if (!enc3.readMyEnvelopes()) throw ActionException("offline", EncDeviceText.FAILED)
-        val list = packKeys(enc3.allKeys(), ports.v1Secrets())
+        // only groups I'm in now; one whose list can't be read makes it "try again", one without a list is left out
+        val all = enc3.allKeys()
+        val mine = all.filter { it.group }.mapTo(LinkedHashSet()) { it.conv.removePrefix("g:") }
+        val given = (if (mine.isEmpty()) emptySet() else InGroup.given(mine.associateWith { InGroup.UNKNOWN } + ports.inGroups(mine)))
+            ?: throw ActionException("offline", EncDeviceText.FAILED)
+        val list = packKeys(all.filter { !it.group || it.conv.removePrefix("g:") in given }, ports.v1Secrets())
         val ps = EncPacks.packs(secret, me, card.device, list)
         ps.forEachIndexed { i, p -> ports.enqueueSigned(p); progress(i + 1, ps.size) }
         answer(card, AnswerWord.SHARED)

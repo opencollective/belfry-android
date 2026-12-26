@@ -110,4 +110,42 @@ class DataTest {
         assertNull(secrets.get(Secrets.SESSION_KEY))
         secrets.wipe()
     }
+
+    /** After sign-out: work still going on writes nowhere, and its file isn't there for the next account. */
+    @Test
+    fun aClosedDatabaseNeverWritesToItsFileAgain() {
+        val c: android.content.Context = ApplicationProvider.getApplicationContext()
+        val stores = sh.belfry.app.data.SqliteStores(c)
+        val old = stores.open("a7")
+        old.set("k", "ana's")
+        stores.delete("a7")
+        old.set("late", "ana's") // no crash either
+        org.junit.Assert.assertFalse(c.getDatabasePath("belfry-a7.db").exists())
+        org.junit.Assert.assertNull(stores.open("a7").get("late"))
+        org.junit.Assert.assertNull(stores.open("a7").get("k"))
+        stores.delete("a7")
+    }
+
+    /** Decrypted files: each account its own, each opened file its own folder, gone with the account, after an hour, and what older versions left. */
+    @Test
+    fun privateFilesGoWithTheirAccount() {
+        val c: android.content.Context = ApplicationProvider.getApplicationContext()
+        val now = System.currentTimeMillis()
+        val f = sh.belfry.app.data.PrivateFiles
+        val one = f.toOpen(c, "ana", "../plan.pdf", now).apply { writeText("ana's") }
+        val two = f.toOpen(c, "ben", "../plan.pdf", now).apply { writeText("ben's") }
+        val again = f.toOpen(c, "ana", "../plan.pdf", now).apply { writeText("ana's other") }
+        org.junit.Assert.assertEquals("equal names don't meet", listOf("ana's", "ben's", "ana's other"), listOf(one, two, again).map { it.readText() })
+        org.junit.Assert.assertTrue("inside the folder that is handed out", one.canonicalPath.startsWith(java.io.File(c.cacheDir, "open").canonicalPath + "/"))
+        val voice = f.toPlay(c, "ben", "ab".repeat(32)).apply { writeText("ben's voice") }
+        val left = java.io.File(c.cacheDir, "play/old.m4a").apply { writeText("an earlier version's") }
+        f.forget(c, "ana")
+        org.junit.Assert.assertEquals(listOf(false, true, false, true), listOf(one, two, again, voice).map { it.exists() })
+        f.sweep(c, listOf("ben"), now)
+        org.junit.Assert.assertEquals(listOf(false, true, true), listOf(left, two, voice).map { it.exists() })
+        f.sweep(c, listOf("ben"), now + 3_700_000)
+        org.junit.Assert.assertEquals("opened: an hour; a voice message stays with its account", listOf(false, true), listOf(two, voice).map { it.exists() })
+        f.sweep(c, emptyList(), now)
+        org.junit.Assert.assertFalse(voice.exists())
+    }
 }

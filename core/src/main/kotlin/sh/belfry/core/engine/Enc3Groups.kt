@@ -227,6 +227,7 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
     fun judge(): List<Event> {
         val out = ArrayList<Event>()
         val asks = ArrayList<Pair<String, String>>()
+        takeAside()
         synchronized(lock) {
             // P1.3 / P2.3: more envelope events of a held key arrived: its entries judged again against its set
             for ((name, m) in envs) {
@@ -399,6 +400,33 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
             }
         }
         if (!unsure) e3.neverSeenEncrypted(conv)
+    }
+
+    /** A key set aside (it came in a pack) whose own envelope for this device is here too: held by that, whatever a member list says. */
+    fun takeAside() = synchronized(lock) {
+        for (a in e3.asideKeys()) {
+            val h = a.key.conv.removePrefix("g:")
+            if (envList(h, a.key.pub).isNotEmpty() && !(ports.readsApplications() && sh.belfry.core.model.AppGroups.isAppGroup(h))) keyFor(h, a.key.pub)
+        }
+    }
+
+    /** Am I in GROUPS now? Their member lists asked anew on the signed-in connection; one by the relay that came live since counts when it is newer. */
+    suspend fun inGroups(groups: Set<String>, pageMs: Long = 5_000): Map<String, sh.belfry.core.enc.InGroup> {
+        val out = LinkedHashMap<String, sh.belfry.core.enc.InGroup>()
+        for (some in groups.chunked(50)) {
+            val relay = ports.relayKey()?.takeIf { Enc.isKey(it) }
+            val got = if (relay == null || ports.connection() == null) null else ports.query(Filters.of(kinds = listOf(39000, 39002), tags = mapOf("d" to some)), pageMs)
+            val said = got?.events.orEmpty().filter { (it.kind == 39000 || it.kind == 39002) && it.pubkey == relay && Enc.valid(it) }
+            if (said.isNotEmpty()) ports.addEvents(said)
+            val lists = said.filter { it.kind == 39002 }
+            val there = said.filter { it.kind == 39000 }.mapNotNull { Enc.one(it, "d") }.toSet()
+            for (h in some) {
+                val read = lists.filter { Enc.one(it, "d") == h }.maxWithOrNull(compareBy<Event> { it.createdAt }.thenByDescending { it.id })?.let { it.createdAt to Enc.values(it, "p").toSet() }
+                val live = ports.relayMembersNow(h)?.takeIf { l -> read != null && l.first > read.first }
+                out[h] = sh.belfry.core.enc.InGroup.of(got?.complete == true, h in there, (live ?: read)?.second, e3.me)
+            }
+        }
+        return out
     }
 
     /** The members' list is read again before the next write (a new connection does it too). */

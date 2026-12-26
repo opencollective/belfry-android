@@ -67,6 +67,8 @@ class SealedKeyStore(private val vault: Vault, private val name: String, private
 
     companion object {
         const val V_KEYS = "sealed-keys"
+        /** Every record under NAME goes. */
+        fun forget(vault: Vault, name: String) { vault.remove(name); vault.remove("$name:notes") }
     }
 }
 

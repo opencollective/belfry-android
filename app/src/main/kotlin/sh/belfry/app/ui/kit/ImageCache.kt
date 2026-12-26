@@ -16,6 +16,7 @@ object ImageBitmapCache {
     }
 
     fun get(key: String): ImageBitmap? = cache.get(key)
+    fun clear() = cache.evictAll()
 
     fun put(key: String, bitmap: ImageBitmap): ImageBitmap {
         cache.put(key, bitmap)

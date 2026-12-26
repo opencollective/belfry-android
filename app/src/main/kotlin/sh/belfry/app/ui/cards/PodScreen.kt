@@ -74,7 +74,7 @@ fun PodScreen(id: String) {
                 ChannelIcon(ChannelGlyph.Pod, size = 44.dp)
                 GapW(12)
                 Column(Modifier.weight(1f)) {
-                    Text(g.name, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, color = c.text)
+                    Text(sh.belfry.app.ui.kit.shownLine(g.name), fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, color = c.text)
                     if (parent != null) Muted("A working group inside ${parent.name}")
                 }
             }

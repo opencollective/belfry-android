@@ -4148,3 +4148,18 @@ Tests `CatchUpTest`, `CatchUpSessionTest` (a relay that answers after 7 s, one t
   In code everything stays, except nsec. A one-line text (a list, a title, a quoted message, a preview card) reads the same, plain.
 - Only what is drawn. What is sent, saved, copied, put in a field or opened keeps the whole text. Code: `NoKeys`, `World.shownLine`,
   app `shownLine`; `Markdown.plain` is for showing only. `World.todoTitle` and `withNames` (a to-do made from a message) never use it.
+
+### 19.106 Group keys in key packs, and what an account leaves behind (the lead and belfry-encryption, 26 Dec 2026)
+
+- `vectors/group-key-packs.json` (made here, `tools/group-key-packs-vectors.py`; web and iPhone run the same file). A pack holds only
+  keys of groups the account is in now. A received group key known only from a pack is set aside: it opens nothing, is shown and
+  given nowhere, and no error is said. One complete read (EOSE on the signed-in connection) of the group's 39000 and 39002, both by
+  the relay's own key, judges it once: named = held; a list without me, or a 39000 and no list (the relay keeps it from who isn't
+  in) = dropped for good; nothing at all = still aside. A key that came in the group's own envelope always stays, also when a pack
+  brought it first. Keys kept by earlier versions that came only in a pack are judged once too.
+- Sharing: one group without a complete answer = nothing is sent, "try again"; otherwise the groups that name me, the rest left out.
+  Code: `enc/InGroup`, `Enc3.setAside / judgeAside`, `Enc3Groups.inGroups / takeAside`, `Enc3Devices.judgeAside / share`.
+- An account that leaves the phone takes with it: its database, session, conversation keys, notification key and shown
+  notifications, the files it opened or played (`PrivateFiles`: decrypted, a folder per account and per file; opened ones an hour
+  at most), and its recordings not posted yet, which the sign-out question counts (`LeavingText`). The first slot is given again:
+  a new account's slot is emptied under every name (`Slots.NAMES`), and a closed database never writes to its file again.

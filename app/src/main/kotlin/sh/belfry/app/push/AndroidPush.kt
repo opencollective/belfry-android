@@ -62,9 +62,9 @@ object AndroidPush {
     /** Whose notification it is: an account id (`<pubkey>@<domain>`), SPEC 19.24. */
     const val EXTRA_ACCOUNT = "account"
     // Per account (Slots.key): the first account keeps the names from before accounts.
-    private const val S_KEY = "push-key"
-    private const val S_TOKEN = "push-token"
-    private const val S_UNREAD = "push-unread"
+    private const val S_KEY = Slots.PUSH_KEY
+    private const val S_TOKEN = Slots.PUSH_TOKEN
+    private const val S_UNREAD = Slots.PUSH_UNREAD
     private val ACCOUNT_ID = Regex("^[0-9a-f]{64}@[a-z0-9.-]{4,253}$")
 
     /** The app is in the foreground (BelfryApp's lifecycle observer). */
@@ -188,7 +188,7 @@ object AndroidPush {
         val secrets = Secrets(context)
         val slot = session.slot
         val token = try { secrets.get(Slots.key(S_TOKEN, slot)) } catch (e: Exception) { null }
-        if (token != null && !session.localOnly) withTimeoutOrNull(5_000) { session.unregisterPush(token) }
+        if (token != null && !session.localOnly) try { withTimeoutOrNull(5_000) { session.unregisterPush(token) } } catch (e: Exception) { } // whatever it said: the key and what is shown go
         try { for (n in listOf(S_TOKEN, S_KEY, S_UNREAD)) secrets.remove(Slots.key(n, slot)) } catch (e: Exception) { }
         val last = try { accounts(secrets).accounts.none { it.id != session.accountId } } catch (e: Exception) { true }
         if (last && available(context)) try { FirebaseMessaging.getInstance().deleteToken() } catch (e: Throwable) { }
