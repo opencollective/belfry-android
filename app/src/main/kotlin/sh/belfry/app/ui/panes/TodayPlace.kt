@@ -149,9 +149,10 @@ fun TodayPlace(chosen: Chosen, counts: Map<String, PlaceCounts>, header: @Compos
 @Composable
 private fun NewTodoRow(onClick: () -> Unit) {
     val c = Belfry.colors
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp).testTag("today-new-todo"), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Outlined.RadioButtonUnchecked, contentDescription = null, tint = c.muted, modifier = Modifier.size(24.dp))
-        Spacer(Modifier.width(14.dp))
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(start = 4.dp, end = 10.dp, top = 2.dp, bottom = 2.dp).testTag("today-new-todo"), verticalAlignment = Alignment.CenterVertically) {
+        // in one column with the circles under it
+        androidx.compose.foundation.layout.Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.RadioButtonUnchecked, contentDescription = null, tint = c.muted, modifier = Modifier.size(24.dp)) }
+        Spacer(Modifier.width(6.dp))
         Text("A new to-do", fontSize = 16.sp, color = c.muted)
     }
 }
@@ -182,7 +183,7 @@ fun MeSheet(chosen: Chosen, onDismiss: () -> Unit, onAccounts: () -> Unit) {
         sh.belfry.app.ui.kit.ActionGroup {
             for (a in chosen.all) sh.belfry.app.ui.kit.ActionRow(
                 a.community, onClick = { onDismiss(); a.nav.go(Routes.ME) }, sub = a.world.myAddress ?: "Guest", chevron = true,
-                leading = { sh.belfry.app.ui.places.BelfryMarkView(a.session.branding.logo, 22.dp) }, modifier = Modifier.testTag("me-in-" + a.id),
+                leading = { CommunityMark(a, 24.dp) }, modifier = Modifier.testTag("me-in-" + a.id),
             )
         }
         Spacer(Modifier.height(12.dp))

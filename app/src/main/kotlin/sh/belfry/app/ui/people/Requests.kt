@@ -129,9 +129,7 @@ fun PendingRequestsLine() {
                 Text(RequestText.pending(list.size), fontSize = 16.sp, color = c.text)
                 sh.belfry.app.ui.panes.RowCommunity()
             }
-            CountBadge(list.size)
-            Spacer(Modifier.width(6.dp))
-            Icon(BelfryIcons.Chevron, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
+            CountBadge(list.size, Modifier.testTag("requests-count")) // UI-119: the count at the row's right edge, no › after it
         }
         Hairline()
     }

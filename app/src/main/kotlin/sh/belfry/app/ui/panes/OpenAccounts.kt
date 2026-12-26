@@ -26,7 +26,6 @@ import sh.belfry.app.ui.nav.LocalStatus
 import sh.belfry.app.ui.nav.LocalWorld
 import sh.belfry.app.ui.nav.LocalWorldOrNull
 import sh.belfry.app.ui.nav.Nav
-import sh.belfry.app.ui.places.BelfryMarkView
 import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.dm.DmSnapshot
 import sh.belfry.core.engine.Session
@@ -80,7 +79,7 @@ fun InAccount(a: OpenAccount, mixed: Boolean = false, content: @Composable () ->
 fun RowCommunity(modifier: Modifier = Modifier) {
     val a = LocalRowCommunity.current ?: return
     Row(modifier.padding(top = 2.dp).testTag("row-community"), verticalAlignment = Alignment.CenterVertically) {
-        BelfryMarkView(a.session.branding.logo, 12.dp)
+        CommunityMark(a, 14.dp)
         Spacer(Modifier.width(5.dp))
         Text(a.community, fontSize = 13.sp, color = Belfry.colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }

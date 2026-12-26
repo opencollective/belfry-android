@@ -67,8 +67,9 @@ internal fun NavRow(icon: ImageVector, title: String, sub: String?, onClick: () 
             if (!sub.isNullOrEmpty()) Text(sub, fontSize = 14.sp, color = c.muted, maxLines = subLines, overflow = TextOverflow.Ellipsis)
             sh.belfry.app.ui.panes.RowCommunity()
         }
+        // UI-119: a count is the row's right edge, in place of the ›
         if (badge > 0) { Spacer(Modifier.width(8.dp)); CountBadge(badge) }
-        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = c.faint)
+        else Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = c.faint)
     }
 }
 

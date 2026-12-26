@@ -1,6 +1,18 @@
 package sh.belfry.app.ui.panes
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,7 +46,6 @@ import sh.belfry.app.ui.kit.BelfryIcons
 import sh.belfry.app.ui.kit.BelfrySheet
 import sh.belfry.app.ui.kit.CountBadge
 import sh.belfry.app.ui.kit.TopBar
-import sh.belfry.app.ui.places.BelfryMarkView
 import sh.belfry.app.ui.theme.Belfry
 
 /** Every word of the community filter. */
@@ -55,20 +66,33 @@ class Chosen(val all: List<OpenAccount>, id: String?) {
 }
 
 /**
- * The top of a place (the demo's header): "Messages / All communities", or "<community> / Messages" once one is chosen; a tap on
- * it opens the list of my communities. With a single community there is nothing to choose: the name and [alone] under it.
+ * The top of a place (Xavier, 2026-12-26): its name stays on top whatever is chosen; the line under it is what it shows, "All
+ * communities ⌄" or the chosen one's name with the same caret, and opens the list of my communities. With a single community
+ * there is nothing to choose: [alone] under the name, no caret.
  */
 @Composable
 fun PlaceHeader(name: String, chosen: Chosen, onChoose: (String?) -> Unit, news: Map<String, Int>, alone: String? = null, actions: @Composable RowScope.() -> Unit = {}) {
     if (!chosen.several) { TopBar(name, subtitle = alone, actions = actions); return }
     var open by remember { mutableStateOf(false) }
-    val one = chosen.one
+    val c = Belfry.colors
     Box(Modifier.fillMaxWidth()) {
-        TopBar(
-            one?.community ?: name, subtitle = if (one != null) name else PanesText.ALL, onTitleClick = { open = true }, actions = actions,
-            modifier = Modifier.testTag("place-header"),
-            titleMark = { Icon(BelfryIcons.ChevronDown, contentDescription = PanesText.CHOOSE, tint = Belfry.colors.muted, modifier = Modifier.padding(start = 4.dp).size(16.dp)) },
-        )
+        Column(Modifier.fillMaxWidth().background(c.bg).windowInsetsPadding(WindowInsets.statusBars)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                // the whole of the two lines takes the tap: the second line alone is too small for a finger
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClickLabel = PanesText.CHOOSE) { open = true }
+                        .padding(horizontal = 8.dp, vertical = 4.dp).testTag("place-header"),
+                ) {
+                    Text(name, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(chosen.one?.community ?: PanesText.ALL, fontSize = 14.sp, lineHeight = 18.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).testTag("place-shows"))
+                        Icon(BelfryIcons.ChevronDown, contentDescription = null, tint = c.muted, modifier = Modifier.padding(start = 4.dp).size(16.dp).testTag("place-caret"))
+                    }
+                }
+                actions()
+            }
+            sh.belfry.app.ui.kit.Hairline()
+        }
         Box(Modifier.align(Alignment.BottomStart).padding(start = 12.dp)) {
             CommunityMenu(open, { open = false }, chosen, news, onChoose)
         }
@@ -87,7 +111,7 @@ fun CommunityMenu(open: Boolean, onDismiss: () -> Unit, chosen: Chosen, news: Ma
                 text = { CommunityWords(a, chosen.all, on) },
                 leadingIcon = {
                     if (a == null) Icon(Icons.Outlined.Groups, contentDescription = null, tint = c.text, modifier = Modifier.size(22.dp))
-                    else BelfryMarkView(a.session.branding.logo, 20.dp)
+                    else CommunityMark(a, 22.dp)
                 },
                 trailingIcon = {
                     if (on) Icon(Icons.Outlined.Check, contentDescription = null, tint = c.text, modifier = Modifier.size(20.dp))
@@ -127,7 +151,7 @@ fun rememberDoing(from: List<OpenAccount>, last: String?, onUsed: (String) -> Un
             ActionGroup {
                 for (a in from.sortedBy { if (it.id == last) 0 else 1 }) ActionRow(
                     a.community, onClick = { asking = null; onUsed(a.id); d.act(a) }, sub = if (twins(a, from)) a.world.myAddress else null,
-                    leading = { BelfryMarkView(a.session.branding.logo, 22.dp) }, modifier = Modifier.testTag("in-community-" + a.id),
+                    leading = { CommunityMark(a, 24.dp) }, modifier = Modifier.testTag("in-community-" + a.id),
                 )
             }
             Spacer(Modifier.height(8.dp))

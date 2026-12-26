@@ -178,9 +178,9 @@ private fun ConvTodoRow(t: ConvTodo, agent: Boolean, modifier: Modifier = Modifi
     Row(
         modifier.fillMaxWidth().clickable(onClick = onOpen).background(if (ring == ConvTodoRing.ON_IT && agent) c.accent.copy(alpha = 0.08f) else Color.Transparent)
             .padding(horizontal = 16.dp, vertical = 10.dp).testTag("conv-todo-row-" + t.id),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
     ) {
-        ConvTodoRingView(ring)
+        ConvTodoRingView(ring) // UI-119: 22 dp, level with the title's first line
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -224,7 +224,7 @@ private fun ConvTodoRow(t: ConvTodo, agent: Boolean, modifier: Modifier = Modifi
             else if (t.everybody) EverybodyFace(24.dp) // never Nobody's dashed face
             else if (!t.done) DashedFace(24.dp) // a done one nobody held: no face (To-dos column canvas)
             else Spacer(Modifier.size(24.dp))
-        } else Icon(BelfryIcons.Chevron, null, tint = c.muted, modifier = Modifier.size(16.dp))
+        } else Icon(BelfryIcons.Chevron, null, tint = c.muted, modifier = Modifier.align(Alignment.CenterVertically).size(16.dp))
     }
 }
 

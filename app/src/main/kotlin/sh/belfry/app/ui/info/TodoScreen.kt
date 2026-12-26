@@ -164,11 +164,12 @@ fun TodoListRow(groupId: String, t: Task, sub: String? = null) {
                 .clickable(role = Role.Button, onClickLabel = "Open the to-do") { nav.go(Routes.todo(groupId, t.id)) }
                 .padding(start = 4.dp, end = 10.dp, top = 2.dp, bottom = 2.dp)
                 .testTag("todo-row-" + t.id),
-            verticalAlignment = Alignment.CenterVertically,
+            // UI-119: the circle on the first line of the title, however many lines follow
+            verticalAlignment = Alignment.Top,
         ) {
             TodoTick(groupId, t)
             Spacer(Modifier.width(6.dp))
-            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+            Column(Modifier.weight(1f).padding(top = 11.dp, bottom = 9.dp)) {
                 Text(
                     t.title, fontSize = 16.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     color = if (t.done) c.muted else c.text, textDecoration = if (t.done) TextDecoration.LineThrough else null,
@@ -178,7 +179,7 @@ fun TodoListRow(groupId: String, t: Task, sub: String? = null) {
                 Text((sub?.let { "$it · " } ?: "") + who + comments, fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 sh.belfry.app.ui.panes.RowCommunity()
             }
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = c.faint)
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = c.faint, modifier = Modifier.align(Alignment.CenterVertically))
         }
     }
 }

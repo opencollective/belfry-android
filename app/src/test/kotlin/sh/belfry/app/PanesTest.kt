@@ -1,5 +1,6 @@
 package sh.belfry.app
 
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
@@ -12,6 +13,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,6 +25,7 @@ import sh.belfry.app.ui.panes.PlaceChoices
 import sh.belfry.app.ui.shell.ShellState
 import sh.belfry.app.ui.shell.ShellState.Place
 import sh.belfry.app.ui.theme.BelfryTheme
+import sh.belfry.core.model.myTodos
 
 /** The five places over all my communities (Xavier, 2026-12-25): everything first, one by the title or a held tab, each place its own choice. */
 class PanesTest : TwoCommunities() {
@@ -42,7 +46,9 @@ class PanesTest : TwoCommunities() {
         compose.onNodeWithText(PanesText.ALL).performClick()
         compose.onNodeWithTag("community-all").assertIsSelected()
         pick(other.accountId)
-        compose.onNodeWithText(HILLTOP).assertExists()
+        // the name stays on top, only the line under it changes (Xavier, 2026-12-26)
+        compose.onNodeWithTag("place-header").assert(hasText("Messages") and hasText(HILLTOP))
+        compose.onAllNodesWithTag("place-caret", useUnmergedTree = true).assertCountEquals(1)
         assertEquals("one community: no row says it", 0, rows())
         assertEquals(other.accountId, choices[Place.MESSAGES])
         // another place keeps its own
@@ -119,5 +125,46 @@ class PanesTest : TwoCommunities() {
         // Town: a part per community; a channel opens in its own
         compose.onNodeWithTag("town-list").performScrollToNode(hasTestTag("town-of-" + session.accountId))
         compose.onNodeWithTag("town-of-" + session.accountId).assertExists()
+    }
+
+    private fun tabNumber(place: String): Int = compose.onNodeWithTag("place-$place").fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text).orEmpty().firstNotNullOfOrNull { it.text.toIntOrNull() } ?: 0
+    private fun menuNumber(id: String): Int = compose.onNodeWithTag("community-$id").fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)?.substringBefore(" new")?.toIntOrNull() ?: 0
+
+    /** One way of counting (the lead, 2026-12-26): a tab says the sum of its communities, whatever is chosen, and the list of communities the parts. */
+    @Test
+    fun aTabsNumberIsTheSumOfItsCommunities() {
+        show(Place.HOME)
+        for (p in listOf("home", "contacts", "messages")) {
+            compose.onNodeWithTag("place-$p").performClick()
+            compose.waitForIdle()
+            val tab = tabNumber(p)
+            compose.onNodeWithTag("place-header").performClick()
+            compose.waitForIdle()
+            val parts = listOf(session, other).map { menuNumber(it.accountId) }
+            assertTrue("$p: both have something new", parts.all { it > 0 })
+            assertEquals(p, parts.sum(), tab)
+            pick(other.accountId)
+            assertEquals("$p, one chosen: the tab still counts all", tab, tabNumber(p))
+        }
+        // and the number is the rows': conversations with something unread
+        assertEquals(session.dms.value.threads.count { it.unread > 0 } + other.dms.value.threads.count { it.unread > 0 }, tabNumber("messages"))
+    }
+
+    /** UI-119: a to-do's circle on the first line of its title, however long the row; the count at the row's right edge. */
+    @Test
+    fun circlesOnTheFirstLineAndCountsAtTheEdge() {
+        show(Place.HOME)
+        val ref = session.world.value.myTodos().first.first()
+        compose.onNodeWithTag("today-list").performScrollToNode(hasTestTag("todo-row-" + ref.task.id))
+        val row = compose.onAllNodesWithTag("todo-row-" + ref.task.id).onFirst().fetchSemanticsNode().boundsInRoot
+        val tick = compose.onAllNodesWithTag("todo-tick-" + ref.task.id, useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
+        val px = compose.density.density
+        assertTrue("three lines: ${row.height / px}", row.height / px > 60)
+        assertTrue("the circle's box starts with the row, not in its middle", (tick.top - row.top) / px < 4)
+        compose.onNodeWithTag("place-contacts").performClick()
+        compose.waitForIdle()
+        val line = compose.onAllNodesWithTag("requests-pending").onFirst().fetchSemanticsNode().boundsInRoot
+        val count = compose.onAllNodesWithTag("requests-count", useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
+        assertTrue("nothing after the count", (line.right - count.right) / px <= 17)
     }
 }

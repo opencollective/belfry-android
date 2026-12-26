@@ -90,11 +90,11 @@ fun PersonalTodoRow(t: PersonalTodo) {
         Modifier.fillMaxWidth().background(c.surface)
             .clickable(role = Role.Button, onClickLabel = "Open Notes to myself") { nav.go(Routes.conversation(dms.notesConv)) }
             .padding(start = 4.dp, end = 10.dp, top = 2.dp, bottom = 2.dp).testTag("personal-row-" + t.id),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top, // UI-119: the circle on the first line
     ) {
         PersonalTodoTick(t)
         Spacer(Modifier.width(6.dp))
-        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+        Column(Modifier.weight(1f).padding(top = 11.dp, bottom = 9.dp)) {
             Text(
                 t.title, fontSize = 16.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 color = if (t.done) c.muted else c.text, textDecoration = if (t.done) TextDecoration.LineThrough else null,
@@ -102,7 +102,7 @@ fun PersonalTodoRow(t: PersonalTodo) {
             Text(PersonalTodos.JUST_ME, fontSize = 13.sp, color = c.muted, maxLines = 1)
             sh.belfry.app.ui.panes.RowCommunity()
         }
-        Icon(BelfryIcons.Chevron, null, tint = c.faint, modifier = Modifier.size(16.dp))
+        Icon(BelfryIcons.Chevron, null, tint = c.faint, modifier = Modifier.align(Alignment.CenterVertically).size(16.dp))
     }
 }
 
@@ -118,9 +118,9 @@ fun PersonalTodoCard(t: PersonalTodo) {
             Modifier.widthIn(max = 420.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, c.line, RoundedCornerShape(16.dp)).background(c.surface)
                 .padding(end = 12.dp, bottom = 6.dp).testTag("personal-card-" + t.id),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.Top) {
                 PersonalTodoTick(t)
-                Column(Modifier.weight(1f, fill = false).padding(vertical = 6.dp)) {
+                Column(Modifier.weight(1f, fill = false).padding(top = 11.dp, bottom = 6.dp)) {
                     Text(
                         t.title, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium,
                         color = if (t.done) c.muted else c.text, textDecoration = if (t.done) TextDecoration.LineThrough else null,
