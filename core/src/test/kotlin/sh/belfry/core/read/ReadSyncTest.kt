@@ -56,7 +56,8 @@ class ReadSyncTest {
     fun theTestAppSharesOnlyWhatIsReadFromNowOn() = asTestApp(share = true) {
         runBlocking {
             // the account, as another device left it
-            synchronized(relay) { relay.add(signer.sign(EventTemplate(ReadState.KIND, signer.nip44Encrypt(signer.pubkey, ReadState(s = 100, c = mapOf("general" to now - 900, "kitchen" to now - 50)).serialize()), listOf(listOf("d", ReadState.READ_D)), now - 10))) }
+            val said = signer.sign(EventTemplate(ReadState.KIND, signer.nip44Encrypt(signer.pubkey, ReadState(s = 100, c = mapOf("general" to now - 900, "kitchen" to now - 50)).serialize()), listOf(listOf("d", ReadState.READ_D)), now - 10))
+            synchronized(relay) { relay.add(said) }
             val old = MemoryStore().apply { set(ReadSync.K_STATE, ReadState(s = now - 40, c = mapOf("garden" to now - 5, "general" to now - 3)).serialize()) }
             val app = Device(store = old)
             try {
