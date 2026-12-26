@@ -77,9 +77,16 @@ abstract class PrivateGroupSessions {
     protected val m = FakeRelay(requireAuth = true, strict = true).also { it.expect(8) }
     protected val uploads = CopyOnWriteArrayList<ByteArray>()
     @Volatile protected var onUpload: (() -> Unit)? = null
+    /** What the belfry's register says (`/whois`); null: it doesn't answer. */
+    @Volatile protected var roles: Map<String, String>? = null
+    protected val whoisAsked = java.util.concurrent.atomic.AtomicInteger()
     private val api = MockWebServer().also { srv ->
         srv.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
+                roles?.takeIf { request.path == "/api/whois" }?.let { said ->
+                    whoisAsked.addAndGet(1)
+                    return MockResponse().setBody(said.entries.joinToString(",", """{"people":{""", "}}") { (k, v) -> "\"$k\":\"$v\"" }).setHeader("Content-Type", "application/json")
+                }
                 if (request.path != "/upload") return MockResponse().setResponseCode(404).setBody("{}")
                 uploads.add(request.body.readByteArray())
                 val n = uploads.size
@@ -144,10 +151,10 @@ abstract class PrivateGroupSessions {
     }
 
     /** The app on this phone, opened on what is kept there (not connected yet). DEAD: no relay can be reached. */
-    protected fun phoneStarts(dead: Boolean = false): Session {
+    protected fun phoneStarts(dead: Boolean = false, guest: GuestInfo? = null): Session {
         val c = Community.defaults("example.org").copy(groupsRelay = if (dead) "ws://localhost:9" else g.url, mainRelay = if (dead) "ws://localhost:9" else m.url, belfryPubkey = Enc.pub(belfrySecret),
             apiBase = api.url("/api").toString().trimEnd('/'), blossom = api.url("/").toString().trimEnd('/'))
-        val s = Session(c, store, signer, http, scope, false, { System.currentTimeMillis() / 1000 }, null, ZoneOffset.UTC, testDevice = phone, vault = vault).formatKnownForTests(EncFormatState.DOC_3)
+        val s = Session(c, store, signer, http, scope, false, { System.currentTimeMillis() / 1000 }, guest, ZoneOffset.UTC, testDevice = phone, vault = vault).formatKnownForTests(EncFormatState.DOC_3)
         s.relayInfoRead = { RelayInfo.Read.Key(relayKey.pubkey) }
         sessions.add(s)
         return s

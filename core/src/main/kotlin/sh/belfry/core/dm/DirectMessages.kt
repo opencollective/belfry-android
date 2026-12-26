@@ -884,6 +884,9 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     private val _snapshot = MutableStateFlow(DmSnapshot.empty(host.me))
     val snapshot: StateFlow<DmSnapshot> = _snapshot
 
+    /** Messages that came unencrypted on a format-3 belfry and aren't shown by that copy (ids): an encrypted one is marked by it. */
+    private val plainToo = LinkedHashSet<String>()
+
     /** Messages from before a sign-out that are being sealed anew and sent now (this run). */
     private val resending = HashSet<String>()
 
@@ -933,6 +936,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         capLocked()
         parseJsonOrNull(store.get(K_KEPT3) ?: "").arr()?.forEach { el -> el.obj()?.let { Event.fromJson(it) }?.let { kept3[it.id] = it } }
         heldFrom(store.get(K_ENCOUT), encOut)
+        store.get(K_PLAIN_TOO)?.split(',')?.filterTo(plainToo) { it.isNotEmpty() }
         parseJsonOrNull(store.get(K_MAILOUT) ?: "").arr()?.forEach { el -> el.obj()?.let(MailOut::fromJson)?.let { mailOut[it.emailId] = it } }
         parseJsonOrNull(store.get(K_OPENED) ?: "").obj()?.forEach { (id, v) ->
             v.obj()?.forEach { (a, t) -> t.long()?.let { opened.getOrPut(id) { HashMap() }[a] = it } }
@@ -1000,6 +1004,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 val kept3Ids = kept3.keys.toList()
                 if (kept3Ids != kept3Written) { putIfChanged(K_KEPT3, JsonArray(kept3.values.map { it.toJson() }).toString()); kept3Written = kept3Ids }
                 putIfChanged(K_ENCOUT, heldJson(encOut))
+                putIfChanged(K_PLAIN_TOO, plainToo.joinToString(","))
                 putIfChanged(K_MAILOUT, JsonArray(mailOut.values.map { it.toJson() }).toString())
                 putIfChanged(K_OPENED, buildJsonObject { for ((id, m) in opened) put(id, buildJsonObject { for ((a, t) in m) put(a, JsonPrimitive(t)) }) }.toString())
                 putIfChanged(K_REFUSED, buildJsonObject {
@@ -1185,7 +1190,9 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             // the device it came from (MSG-106): one written here keeps this device; else the seal it opened under
             val from = old?.device ?: device
             items[d.rid] = d.copy(mine = d.mine || old?.mine == true, pending = old?.pending ?: false, failed = old?.failed, notTo = old?.notTo ?: emptyList(),
-                heldSince = old?.heldSince, heldWhy = old?.heldWhy, device = from)
+                heldSince = old?.heldSince, heldWhy = old?.heldWhy, device = from,
+                // §25: it also came, or went, unencrypted: one message, "Not encrypted" for good
+                clear = old != null && (old.clear || old.plain) || d.rid in plainToo)
         }
     }
 
@@ -1360,6 +1367,13 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val opened = GiftWrap.unwrap(wrap, host.signer) ?: return null
         val rumor = opened.rumor
         val conv = DmReader.convOf(rumor, host.me, host.bridgeKey())
+        // §25: the same message came encrypted too (somebody became a member in between), before or after: one message, marked
+        // for good. Kept also when this copy is not shown itself
+        if (rumor.kind == 14 || rumor.kind == DmFiles.KIND) synchronized(lock) {
+            val held = items[rumor.id]
+            if (held != null && held.enc && !held.clear) items[rumor.id] = held.copy(clear = true)
+            else if (held == null && host.format3Since()?.let { rumor.createdAt >= it } == true) { plainToo.add(rumor.id); while (plainToo.size > 500) plainToo.remove(plainToo.first()) }
+        }
         // format 3 (SPEC 19.83): on a belfry this device knows as format 3, an account with a device list writes format
         // 3; its plain NIP-17 dated from then on is dropped (older history stays readable, §12)
         val since3 = host.format3Since()
@@ -1925,6 +1939,46 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             host.addLocalEvents(own)
         }
         for (w in wraps) host.enqueueSigned(Target.MAIN, w, rumor.id)
+    }
+
+    /** An unencrypted message still (partly) in the outbox: its conversation, and whether any copy of it has left already. */
+    class PlainQueued(val conv: String, val left: Boolean)
+
+    private val plainRumors = java.util.concurrent.ConcurrentHashMap<String, Event>()
+    /** Its rumor, from my own copy while that one waits too; null: that copy has left. */
+    private suspend fun plainRumor(rid: String, box: List<OutboxItem>): Event? = plainRumors[rid]
+        ?: box.firstNotNullOfOrNull { it.signed?.takeIf { w -> w.tag("p") == host.me } }?.let { GiftWrap.unwrap(it, host.signer) }?.rumor?.takeIf { it.id == rid }?.also { plainRumors[rid] = it }
+
+    /** §25, for [sh.belfry.core.engine.Session]'s gate: message RID whose unencrypted copies in the outbox are BOX. Null: an e-mail, an outside message, or nothing the gate is about. */
+    suspend fun plainQueued(rid: String, box: List<OutboxItem>): PlainQueued? {
+        val d = synchronized(lock) { items[rid] }
+        val here = box.mapNotNull { it.signed?.tag("p") }.toSet()
+        if (d != null && (d.isMail || Outside.isOutside(d.conv) || !d.conv.startsWith("n:"))) return null
+        // no row (a reaction, a to-do's step): its people are in the rumor; without my own copy some copy has left
+        val conv = d?.conv ?: (plainRumor(rid, box) ?: return null).let { r ->
+            if (r.kind == 1301 || namesBelfry(r) || host.bridgeKey() in r.tagValues("p")) return null
+            MailThreads.nostrConv(r.pubkey, r.tagValues("p"), host.me)
+        }
+        return PlainQueued(conv, left = (MailThreads.peers(conv) + host.me).any { it !in here })
+    }
+
+    /** Some copy of RID left unencrypted before: said for good. */
+    fun staysPlain(rid: String) {
+        if (synchronized(lock) { items[rid]?.clear != false }) return
+        update(rid) { it.copy(clear = true) }
+        publish()
+    }
+
+    /** Nothing of RID has left: its unencrypted copies go, and it is decided and encrypted with the held ones, under the same id. */
+    suspend fun encryptInstead(rid: String, box: List<OutboxItem>) {
+        val r = plainRumor(rid, box) ?: return // (my copy was there a moment ago: looked at again at the next try)
+        val conv = MailThreads.nostrConv(r.pubkey, r.tagValues("p"), host.me)
+        synchronized(lock) { held[rid] = Held(r, MailThreads.peers(conv), true, conv) }
+        update(rid) { it.copy(failed = null, pending = true, heldSince = host.now()) }
+        publish() // kept before its copies go
+        for (o in box) host.dropOutbox(o.localId)
+        plainRumors.remove(rid)
+        host.later(0) { retryHeldNow() }
     }
 
     private fun set(d: Dm) = synchronized(lock) { items[d.rid] = d }
@@ -2696,6 +2750,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         const val K_REFUSED = "dm-refused"
         const val K_KEPT3 = "dm-enc3-kept"
         const val K_ENCOUT = "dm-enc3-out"
+        const val K_PLAIN_TOO = "dm-plain-too"
         /** Messages whose sealed copies waited when this account signed in here with a new device key (ids, by comma). */
         const val K_RESEAL = "dm-enc3-reseal"
         /** Before an id of [K_RESEAL]: only the copy for my own devices waited. */

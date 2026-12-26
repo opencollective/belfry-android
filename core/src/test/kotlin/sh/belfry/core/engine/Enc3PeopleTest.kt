@@ -373,6 +373,26 @@ class Enc3PeopleTest {
         assertEquals(0, a.signer.calls)
     }
 
+    /** §25: one message that came both unencrypted and encrypted (its writer became a member in between): shown once, "Not encrypted" for good. */
+    @Test fun aPairOfOneMessageIsOneAndStaysMarked() = runBlocking<Unit> {
+        for (plainFirst in listOf(true, false)) {
+            relay.clear()
+            val (a, b) = devices(listOf(aliceList, bobList))
+            a.dm.send(conv(bob), "twice")
+            val d = a.snapshot().thread(conv(bob)).single()
+            val rumor = GiftWrap.rumor(14, alice.pubkey, listOf(listOf("p", bob.pubkey)), "twice", d.at)
+            assertEquals(d.rid, rumor.id)
+            val plain = listOf(GiftWrap.wrap(rumor, bob.pubkey, alice))
+            val enc = a.publish()
+            for (x in if (plainFirst) listOf(plain, enc) else listOf(enc, plain)) b.receive(x)
+            val got = b.snapshot().thread(conv(alice)).single()
+            assertTrue(got.enc && got.clear, "plain first: $plainFirst")
+            // the encrypted copy once more (another device's): the mark stays
+            b.receive(enc)
+            assertTrue(b.snapshot().thread(conv(alice)).single().clear)
+        }
+    }
+
     /** §16.6: signed out here and in again, a new device key. Under a day: sealed anew and sent. Older: not sent, Try again. */
     @Test fun whatWaitedWhenSignedOutIsSealedAnewOrSaysItWasntSent() = runBlocking<Unit> {
         val (a, b) = devices(listOf(aliceList, bobList))

@@ -1,0 +1,98 @@
+package sh.belfry.core.engine
+
+import kotlinx.coroutines.runBlocking
+import sh.belfry.core.dm.GiftWrap
+import sh.belfry.core.enc.Enc
+import sh.belfry.core.nostr.Event
+import sh.belfry.core.nostr.EventTemplate
+import sh.belfry.core.outbox.OutboxItem
+import sh.belfry.core.outbox.Target
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+/** docs/encrypted.md §25 "A guest's word must be fresh": nothing private goes unencrypted on an old word that somebody is a guest. Bob came by a guest link. */
+class GuestFreshTest : PrivateGroupSessions() {
+    private val conv get() = "n:" + bob.pubkey
+    private fun clear() = m.published.filter { it.kind == 1059 }
+    private fun encrypted() = m.published.filter { it.kind == Enc.MSG }
+    private fun byLink(): Event = relayKey.signNow(EventTemplate(9000, "", listOf(listOf("h", gid), listOf("p", bob.pubkey), listOf("invited-by", carol.pubkey)), t0 + 5))
+
+    private suspend fun open(said: Map<String, String>?): Session {
+        roles = said
+        store.addEvents(listOf(byLink())); g.stored.add(byLink())
+        return started(private = false).also { it.roleFreshMs = 0 } // every send is a minute later
+    }
+
+    private suspend fun Session.row(text: String) = dm().items.firstOrNull { it.text == text }
+    private fun Session.dm() = dms.value
+
+    @Test fun aGuestWhoBecameAMemberIsWrittenToEncrypted() = runBlocking<Unit> {
+        val s = open(mapOf(bob.pubkey to "guest"))
+        s.sendDm(conv, "still a guest")
+        until("two unencrypted copies") { clear().size == 2 }
+        assertTrue(encrypted().isEmpty())
+        // the app stays open; the belfry makes Bob a member
+        roles = mapOf(bob.pubkey to "member")
+        s.sendDm(conv, "a member now")
+        until("encrypted") { encrypted().size == 2 }
+        assertEquals(2, clear().size, "nothing more went unencrypted")
+    }
+
+    @Test fun noAnswerWaitsWhateverTheJoinEventsSay() = runBlocking<Unit> {
+        val s = open(null)
+        s.sendDm(conv, "who are you?")
+        until("held") { s.row("who are you?")?.heldSince != null }
+        assertTrue(clear().isEmpty() && encrypted().isEmpty())
+        roles = emptyMap() // it answers, and leaves him out: no guest
+        s.settle(); s.retryHeldDms()
+        until("encrypted") { encrypted().size == 2 }
+        assertTrue(clear().isEmpty())
+    }
+
+    @Test fun aGuestStaysUnencryptedAndIsAskedAboutOnceAMinute() = runBlocking<Unit> {
+        val s = open(mapOf(bob.pubkey to "guest")).also { it.roleFreshMs = 60_000 }
+        s.sendDm(conv, "one"); until("one") { clear().size == 2 }
+        val n = whoisAsked.get()
+        s.sendDm(conv, "two"); until("two") { clear().size == 4 }
+        assertEquals(n, whoisAsked.get())
+        assertTrue(s.dm().items.none { it.clear })
+    }
+
+    private suspend fun queued(text: String, vararg to: String): Pair<String, List<OutboxItem>> {
+        val r = GiftWrap.rumor(14, account.pubkey, listOf(listOf("p", bob.pubkey)), text, now())
+        return r.id to to.map { p -> GiftWrap.wrap(r, p, account).let { w -> OutboxItem("local-$text-${p.take(4)}", Target.MAIN, w.kind, w.content, w.tags, w.createdAt, signed = w, dm = r.id) } }
+    }
+
+    /** Queued unencrypted a while ago, or by an earlier version: decided again where it leaves. */
+    @Test fun whatWasQueuedUnencryptedIsEncryptedInstead() = runBlocking<Unit> {
+        val (rid, items) = queued("from before", bob.pubkey, account.pubkey)
+        items.forEach { store.putOutbox(it) }
+        val s = open(mapOf(bob.pubkey to "member"))
+        until("encrypted instead") { encrypted().size == 2 }
+        assertTrue(clear().isEmpty(), "nothing of it went unencrypted")
+        until("one message, under its id") { s.dm().items.filter { it.text == "from before" }.let { l -> l.isEmpty() || l.map { it.rid } == listOf(rid) } }
+    }
+
+    @Test fun aMessageThatPartlyLeftFinishesTheOldWay() = runBlocking<Unit> {
+        val (_, items) = queued("half gone", bob.pubkey)
+        items.forEach { store.putOutbox(it) } // my own copy has left
+        open(mapOf(bob.pubkey to "member"))
+        until("its last copy") { clear().size == 1 }
+        assertTrue(encrypted().isEmpty(), "never made a second time")
+    }
+
+    /** My own session is a guest's: its word is asked for too. */
+    @Test fun aGuestsOwnSessionWaitsWithoutAnAnswer() = runBlocking<Unit> {
+        g.stored.add(meta(false, t0))
+        val s = phoneStarts(guest = GuestInfo("general", saved = true)).also { it.start(); it.roleFreshMs = 0 }
+        until("connected") { m.authedAs != null }
+        s.sendDm(conv, "hello")
+        until("held") { s.row("hello")?.heldSince != null }
+        assertTrue(clear().isEmpty())
+        roles = mapOf(account.pubkey to "guest")
+        until("goes once the belfry says guest", 40_000) { clear().size == 2 }
+        assertNotNull(s.row("hello"))
+    }
+}
