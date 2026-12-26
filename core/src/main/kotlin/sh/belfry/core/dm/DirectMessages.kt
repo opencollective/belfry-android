@@ -1046,7 +1046,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 movedTodos = todosNow.mapValues { (_, l) -> l.filter { it.moved != null } }.filterValues { it.isNotEmpty() },
                 // said once it is through: nothing left to look at again
                 back = if (back.isEmpty() || store.get(K_PLAIN_AGAIN) == null || backlog.any { it.kind != Enc.MSG && it.id in again && failedOpen[it.id]?.nextMs != Long.MAX_VALUE }) emptyList() else back.mapNotNull { items[it] },
-                doubtFrom = if (host.enc3 == null || host.format3Since() == null) null else if (!host.keysWhole()) Long.MIN_VALUE else kept3.values.minOfOrNull { it.createdAt },
+                doubtFrom = if (host.enc3 == null || host.format3Since() == null) null else if (!host.keysWhole()) Long.MIN_VALUE else host.enc3?.cannotTellFrom(kept3.values.toList()),
                 resendingCount = resending.count { rid -> items[rid]?.let { it.failed == null && (it.pending || it.heldSince != null) } == true })
                 // set under the lock: a snapshot made earlier never lands after a newer one
                 .also { _snapshot.value = it }

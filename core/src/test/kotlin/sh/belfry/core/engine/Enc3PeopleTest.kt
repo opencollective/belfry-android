@@ -697,6 +697,26 @@ class Enc3PeopleTest {
         assertFalse(b.snapshot().notEncrypted(b.snapshot().thread(conv(alice)).single()))
     }
 
+    /** "Can't tell" by what can't be opened here: only what is older than this device's first list, and only from its date on. */
+    @Test fun whatCantBeOpenedMarksFromItsDateOnly() = runBlocking<Unit> {
+        val (a, _) = devices(listOf(aliceList, bobList))
+        a.dm.send(conv(bob), "before Bob's tablet")
+        val sent = a.publish()
+        val at = sent.filter { it.hasTag("p", bob.pubkey) }.minOf { it.createdAt }
+        val old = sent.filter { it.hasTag("p", bob.pubkey) }
+        for ((listedAt, marks) in listOf(at + 100 to true, at - 100 to false)) {
+            // Bob's tablet: no entry for it in that key's envelopes
+            val tablet = LocalSigner.random()
+            val b2 = list(bob.pubkey, 2, bobList, listOf(bobPhone.pubkey, tablet.pubkey), at = listedAt)
+            val t = Device(bob, tablet).also { it.e3.offer(listOf(aliceList, bobList, b2)) }
+            t.receive(old)
+            fun plain(text: String, d: Long) = GiftWrap.wrap(GiftWrap.rumor(14, carol.pubkey, listOf(listOf("p", bob.pubkey)), text, d), bob.pubkey, carol)
+            t.receive(listOf(plain("older", at - 500), plain("newer", at + 5)))
+            val m = t.snapshot().thread(conv(carol)).associate { it.text to t.snapshot().notEncrypted(it) }
+            assertEquals(mapOf("older" to false, "newer" to marks), m, "listed at ${listedAt - at}")
+        }
+    }
+
     /** What a build before 0.29.7 had dropped and marked seen: back once, unread as usual, said once. */
     @Test fun whatWasHiddenComesBack() = runBlocking<Unit> {
         val (_, b) = devices(listOf(aliceList, bobList))

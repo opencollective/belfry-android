@@ -3388,8 +3388,9 @@ the screens of parts 4–6 (Who can read this, Ask for earlier messages, the dev
   back once (`Session.plainAgainOnce`, `DirectMessages.plainAgain`: the copies to me since this phone knows format 3, a few at a
   time): unread as usual, no notification, taken-back ones stay away, said on top of Messages ("3 private messages that this app
   had hidden by mistake are back: Lina Moreau, Tom.") and counted in Diagnostics. While this phone can't tell whether a
-  conversation has a key (its keys not read whole, messages it can't open) such a message says "Not encrypted" too
-  (`DmSnapshot.notEncrypted`). A wrap whose opening fails with anything but a lost connection is tried 15 times in all before it
+  conversation has a key such a message says "Not encrypted" too (`DmSnapshot.notEncrypted`): its keys not read whole = all; an
+  envelope or 8572 for my account it can't open, from before it was first on my list = those from that date on
+  (`Enc3.cannotTellFrom`). A wrap whose opening fails with anything but a lost connection is tried 15 times in all before it
   is let go. §17.2: an unencrypted message (NIP-17
   or NIP-04, not e-mail) dated after its conversation's first key known here shows "Not encrypted" (`Dm.clear`, the
   mark and a sheet) and an unencrypted reaction or take-back there never acts; both are judged again whenever keys

@@ -794,6 +794,20 @@ class Enc3(
         return fresh
     }
 
+    /** Envelopes for my account without an entry for this device: their key's alias → the oldest date. */
+    private val noEntry = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /**
+     * §25 "Reading": from when on this device can't tell whether a people conversation has a key: the oldest date of an envelope
+     * or message (UNOPENED: 8572s it can't open) for my account under a key it doesn't hold. Only those from before it was first
+     * on my list: a real key made later has an entry for it, and these kinds can't be backdated. Null: it can tell.
+     */
+    fun cannotTellFrom(unopened: Collection<Event>): Long? {
+        val listed = chainOnly(me)?.lists?.firstOrNull { device.pubkey in it.devices }?.createdAt ?: Long.MAX_VALUE
+        val dates = noEntry.entries.map { it.key to it.value } + unopened.mapNotNull { e -> Enc.one(e, "d")?.let { it to e.createdAt } }
+        return dates.filter { (d, at) -> at < listed && keyByAlias(d) == null }.minOfOrNull { it.second }
+    }
+
     private val waitingEnvelopes: Boolean get() = synchronized(envs) { envs.keys.any { it !in envSeen } }
 
     /**
@@ -810,7 +824,7 @@ class Enc3(
         for (e in todo) {
             val o = try { EncKeys.openPeopleEnvelope(sk, e) } catch (x: Exception) { done(e); continue }
             checkEntries(e)
-            if (o == null) { done(e); continue }
+            if (o == null) { Enc.one(e, "d")?.let { d -> noEntry.merge(d, e.createdAt) { x, y -> minOf(x, y) } }; done(e); continue }
             val r = o.rumor
             val K = Enc.one(r, "K")
             if (K == null || Enc.one(e, "d") != EncKeys.alias(K, me)) { done(e); continue }
