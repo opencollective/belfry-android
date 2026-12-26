@@ -699,6 +699,7 @@ class Session(
         if (localOnly || wrap.kind != 1059 || encFormat.state().format != 3 || sh.belfry.core.sealed.Sealing.isSealed(wrap)) return null
         val box = store.outbox().filter { it.dm == rid && it.signed?.kind == 1059 }
         val p = dm.plainQueued(rid, box) ?: return null
+        if (item.isReceipt) return if (encWriteDm(p.conv).let { it is sh.belfry.core.enc.EncWrite.Clear || it is sh.belfry.core.enc.EncWrite.V1 }) null else SendOutcome.Error("invalid: not sent unencrypted") // gone, in silence
         return when (val w = encWriteDm(p.conv)) {
             is sh.belfry.core.enc.EncWrite.Clear, is sh.belfry.core.enc.EncWrite.V1 -> null
             // with the held ones, which say why they wait and are decided again
@@ -941,8 +942,10 @@ class Session(
         val r = mainRelay ?: return
         readBehind(encAlways = true) // private messages first, from where the last whole read ended (MSG-115)
         dm.process()
+        dm.drawAgain() // the keys are read: what could not be told until now
         rereadNotesOnce()
         secondLookOnce()
+        plainAgainOnce()
         // SPEC 19.85: asks and answers of my account and packs for me, whole (few, and an answer settles a card for good)
         if (enc3Devices != null) {
             val dev = Paging.all { f -> r.queryKnown(listOf(f), 8_000) }(Filters.of(kinds = listOf(sh.belfry.core.enc.Enc.PACK, sh.belfry.core.enc.Enc.ASK, sh.belfry.core.enc.Enc.ANSWER), tags = mapOf("p" to listOf(me))))
@@ -959,6 +962,17 @@ class Session(
         val got = Paging.all { f -> r.queryKnown(listOf(f), 8_000) }(Filters.of(kinds = listOf(sh.belfry.core.enc.Enc.MSG), since = since, tags = mapOf("p" to listOf(me))))
         dm.secondLook(got.events)
         if (got.complete) store.set(sh.belfry.core.dm.DirectMessages.K_SECOND_LOOK, "1")
+    }
+
+    /** §25 "Reading", once after the update ([sh.belfry.core.dm.DirectMessages.plainAgain]): the unencrypted copies to me since this phone knows format 3. A wrap is dated up to two days back. */
+    private suspend fun plainAgainOnce() {
+        val since3 = encFormat.state().format3Since ?: return
+        if (localOnly || store.get(sh.belfry.core.dm.DirectMessages.K_PLAIN_AGAIN) != null) return
+        val r = mainRelay ?: return
+        val got = Paging.all { f -> r.queryKnown(listOf(f), 8_000) }(Filters.of(kinds = listOf(1059, 4), since = maxOf(0, since3 - 3 * 86_400), tags = mapOf("p" to listOf(me))))
+        addToLog(got.events) // kept here: the rest is looked at after a restart too
+        dm.plainAgain(got.events)
+        if (got.complete) { store.set(sh.belfry.core.dm.DirectMessages.K_PLAIN_AGAIN, "1"); dm.drawAgain() }
     }
 
     /**
@@ -2151,6 +2165,7 @@ class Session(
         }
         append("online: ${_status.value.online}, foreground: ${connections.foreground}\n")
         if (!localOnly && _guest.value == null) append(enc3?.storeWords() ?: "encryption keys: no place to keep them on this phone").append('\n')
+        store.get(sh.belfry.core.dm.DirectMessages.K_BACK_COUNT)?.let { append("private messages hidden by an earlier version that came back: ").append(it).append('\n') }
         if (caughtUp) append("caught up on return: ${SendTrace.secs(Relay.nowMs() - caughtUpAt)} ago\n")
         // MSG-105 (the lead, 2026-12-14): the live subscriptions' CLOSED, what arrived encrypted and when, my notes' sends
         for (l in liveDiag.lines(listOf(Target.MAIN.key, Target.GROUPS.key))) append(l).append('\n')
@@ -3592,6 +3607,8 @@ class Session(
      * ("m:<address>"). Returns the conversation it is in now. Throws [ActionException].
      */
     /** Cancels a message held undecided (sealed.md §6): its text, for the composer. */
+    /** The line about messages that came back was read. */
+    fun backSaid() = dm.backSaid()
     suspend fun cancelHeldDm(rid: String): String? = dm.cancelHeld(rid)
 
     /** A conversation's sealed messages, for Share history (§8). */
@@ -4046,6 +4063,7 @@ class Session(
         override fun renamed(from: String, to: String) { trace.rename(from, to) }
         override val enc3: Enc3? get() = this@Session.enc3
         override suspend fun encWrite(conv: String): sh.belfry.core.enc.EncWrite = encWriteDm(conv)
+        override fun keysWhole(): Boolean = enc3 == null || encPeople.at.whole
         override suspend fun enqueueEnc(event: Event, dm: String, key: String): String = this@Session.enqueueEnc(event, dm, key)
         override suspend fun dropOutbox(localId: String) { enqueueLock.withLock { store.dropOutbox(localId) }; countOutbox() } // never brought back by a pass in flight
         override fun format3Since(): Long? = if (localOnly) null else encFormat.state().format3Since
