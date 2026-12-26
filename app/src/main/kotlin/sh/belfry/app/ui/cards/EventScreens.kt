@@ -432,7 +432,7 @@ private fun EventView(e: CalEvent, api: ApiEvent?, ticket: String? = null) {
                     Strip(Modifier.navigationBarsPadding())
                 } else {
                     Strip()
-                    if (!peek) EventTabs(e, goingShown, part) { part = it }
+                    if (!peek) EventTabs(e, goingShown, asking, part) { part = it }
                     when {
                         peek || part == EventPage.Tab.CHAT -> sh.belfry.app.ui.chat.ChannelScreen(
                             e.groupId, Modifier.weight(1f), embedded = true, fieldName = EventPage.shortTitle(e.title), readOnlyHere = peek,

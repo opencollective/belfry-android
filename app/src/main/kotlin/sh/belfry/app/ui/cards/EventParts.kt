@@ -490,8 +490,8 @@ internal fun EventWhere(e: CalEvent, directions: Boolean = false, online: Boolea
     val context = LocalContext.current
     val place = e.location?.trim().orEmpty()
     if (place.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().testTag("event-place")) {
-        Icon(BelfryIcons.MapPin, contentDescription = "Where", tint = c.text, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
+        Icon(BelfryIcons.MapPin, contentDescription = "Where", tint = c.muted, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(12.dp))
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 place, fontSize = 16.sp, color = c.text, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
@@ -504,8 +504,8 @@ internal fun EventWhere(e: CalEvent, directions: Boolean = false, online: Boolea
             BusyButton("Directions", onClick = { openInMaps(context, place) }, kind = ButtonKind.Ghost, small = true, icon = androidx.compose.material.icons.Icons.Outlined.Directions, modifier = Modifier.testTag("event-directions"))
         }
     } else if (online) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().testTag("event-online-where")) {
-        Icon(BelfryIcons.Link, contentDescription = "Where", tint = c.text, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
+        Icon(BelfryIcons.Link, contentDescription = "Where", tint = c.muted, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(12.dp))
         Text("Online", fontSize = 16.sp, color = c.text)
     }
 }

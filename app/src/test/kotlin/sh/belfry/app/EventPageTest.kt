@@ -119,6 +119,21 @@ class EventPageTest : DemoShots() {
         compose.waitUntil(5_000) { field().any { it.contains("half a thought") } }
     }
 
+    /** evp-attendees-host: who asks first, with their number on the tab. */
+    @Test fun attendeesForAHost() {
+        demoShot("evp-attendees-host", act = { tap("event-tab-people") }) { EventScreen(repair.coord) }
+        assertTrue(has("event-asking") && has("event-tab-asking") && has("event-guests"))
+    }
+
+    /** evp-host-on's line, for someone going: on now, until when. */
+    @Test fun onNow() {
+        started()
+        runBlocking { session.events.rsvp(ev(Demo.CALL_D), Rsvp.ACCEPTED) }
+        settle()
+        demoShot("evp-on-now") { EventScreen(ev(Demo.CALL_D).coord) }
+        assertTrue(has("event-on-now") && shows("On now, until"))
+    }
+
     /** Font scale 2: nothing clips; the four tabs stay beside each other. */
     @Test fun fontScale2() {
         @Composable fun Big(content: @Composable () -> Unit) { val d = LocalDensity.current; CompositionLocalProvider(LocalDensity provides Density(d.density, 2f), content = content) }

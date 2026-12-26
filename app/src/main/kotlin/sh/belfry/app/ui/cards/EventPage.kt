@@ -2,10 +2,12 @@ package sh.belfry.app.ui.cards
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -177,26 +179,37 @@ internal fun EventOnNow(until: String?, action: String?, onAction: () -> Unit) {
     Hairline()
 }
 
-/** Updates · Attendees (24) · Chat · Photos. The number stands under its word, so the four fit at a large font. */
+/**
+ * Updates · Attendees (24) · Chat · Photos. The number stands under its word. ASKING: who asks to come, for a host, as a count on
+ * the tab (Xavier, 18 Dec: here, not a button on the event). At a large font they keep their width and slide sideways: no word breaks.
+ */
 @Composable
-internal fun EventTabs(e: CalEvent, going: Int, on: EventPage.Tab, onPick: (EventPage.Tab) -> Unit) {
+internal fun EventTabs(e: CalEvent, going: Int, asking: Int, on: EventPage.Tab, onPick: (EventPage.Tab) -> Unit) {
     val c = Belfry.colors
-    Row(Modifier.fillMaxWidth().testTag("event-tabs"), verticalAlignment = Alignment.Top) {
+    val wide = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f
+    Row(
+        Modifier.fillMaxWidth().then(if (wide) Modifier.horizontalScroll(rememberScrollState()) else Modifier).height(androidx.compose.foundation.layout.IntrinsicSize.Min).testTag("event-tabs"),
+        verticalAlignment = Alignment.Top,
+    ) {
         for (t in EventPage.Tab.entries) {
             val chosen = t == on
+            val n = if (t == EventPage.Tab.PEOPLE) asking else 0
             Column(
-                Modifier.weight(1f).heightIn(min = 48.dp).clickable(role = Role.Tab) { onPick(t) }.semantics { selected = chosen }.testTag("event-tab-" + t.name.lowercase()),
+                (if (wide) Modifier else Modifier.weight(1f)).fillMaxHeight().heightIn(min = 48.dp).clickable(role = Role.Tab) { onPick(t) }
+                    .semantics { selected = chosen; if (n > 0) stateDescription = "$n asking to come" }.testTag("event-tab-" + t.name.lowercase()),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(
-                    EventPage.label(t, e.meeting, going), fontSize = 15.sp, lineHeight = 20.sp, textAlign = TextAlign.Center, fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal,
-                    color = if (chosen) c.text else c.muted, modifier = Modifier.padding(horizontal = 2.dp, vertical = 12.dp),
-                )
+                Row(Modifier.weight(1f).padding(horizontal = if (wide) 16.dp else 2.dp, vertical = 12.dp), verticalAlignment = Alignment.Top) {
+                    Text(
+                        EventPage.label(t, e.meeting, going), fontSize = 15.sp, lineHeight = 20.sp, textAlign = TextAlign.Center, fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal,
+                        color = if (chosen) c.text else c.muted, softWrap = false,
+                    )
+                    if (n > 0) { GapW(2); sh.belfry.app.ui.kit.CountBadge(n, Modifier.testTag("event-tab-asking"), small = true) }
+                }
+                // the line is as wide as its tab
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(2.dp).background(if (chosen) c.text else c.bg))
             }
         }
-    }
-    Row(Modifier.fillMaxWidth()) {
-        for (t in EventPage.Tab.entries) androidx.compose.foundation.layout.Box(Modifier.weight(1f).height(2.dp).background(if (t == on) c.text else c.bg))
     }
     Hairline()
 }
