@@ -26,4 +26,5 @@ class PanesShotsTest : TwoCommunities() {
     @Test fun messagesChoose() = place("panes-messages-choose", Place.MESSAGES) { compose.onNodeWithText(PanesText.ALL).performClick() }
     @Test fun messagesNew() = place("panes-messages-new", Place.MESSAGES) { compose.onNodeWithTag("messages-new").performClick() }
     @Test fun town() = place("panes-town", Place.TOWN)
+    @Test fun townOne() = place("panes-town-one", Place.TOWN, one = true)
 }

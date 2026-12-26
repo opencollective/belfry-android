@@ -81,7 +81,7 @@ class TownFeedTest : TwoCommunities() {
         val now = session.now()
         val ch = world.townFeedChannels().first { it.id != "general" }.id
         // one that names me, long ago in the feed; then many; the newest ones are what the screen shows
-        session.demoAddEvents(listOf(said("Alex, can you?", ch, now - 3000, listOf("p", session.me))) + (1..40).map { said("line $it\\nand its second line", ch, now - 2900 + it) })
+        session.demoAddEvents(listOf(said("Alex, can you?", ch, now - 3000, listOf("p", session.me))) + (1..40).map { said("line $it\nand its second line", ch, now - 2900 + it) })
         val before = mark(ch)
         show(one = true)
         compose.mainClock.advanceTimeBy(600)
