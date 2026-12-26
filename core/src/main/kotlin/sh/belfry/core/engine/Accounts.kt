@@ -47,6 +47,8 @@ data class AccountRecord(
     val closed: String = "",
 ) {
     val isClosed: Boolean get() = closed.isNotEmpty()
+    /** The accounts list's name. A closed one's is its community only: whoever finds a lost phone reads no person's name in it. */
+    val shownName: String get() = (if (isClosed) "" else name).ifEmpty { community.ifEmpty { domain } }
 
     /** The second line of the switcher's row. */
     val line: String get() = when {

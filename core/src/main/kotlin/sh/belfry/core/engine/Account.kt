@@ -556,6 +556,35 @@ class Onboarding(
         Enc3Devices.othersHold(chainOf(rec, s), LocalSigner(s.clientSecret).pubkey, notes)
     }
 
+    /** How many messages of a closed account wait here: written, and the others don't have them. */
+    suspend fun waiting(id: String): Int = withContext(Dispatchers.Default) {
+        val rec = accounts[id] ?: return@withContext 0
+        val store = stores.open(rec.slot)
+        val said = sh.belfry.core.outbox.Outbox.SAID
+        val enc = store.enc()
+        val ids = HashSet<String>()
+        for (o in store.outbox()) {
+            if (o.isReceipt) continue
+            val dm = o.dm
+            if (dm == null) { if (o.kind in said) ids += o.localId; continue }
+            // a private message by its kept text: a to-do's step or a reaction is none, nor is a copy only for my own devices
+            val h = enc[dm]
+            if (h != null && h.first !in said) continue
+            if (o.signed != null && o.signed.tag("p") == rec.pubkey && h?.second != true) continue
+            ids += dm
+        }
+        parseJsonOrNull(store.get(sh.belfry.core.dm.DirectMessages.K_HELD) ?: "").obj()?.forEach { (rid, v) -> if ((v.obj()?.get("rumor").obj()?.get("kind") as? JsonPrimitive)?.content?.toIntOrNull() in said) ids += rid }
+        ids.size
+    }
+
+    /** The private messages whose copies wait: id → the kind inside, and whether it is a note to myself. */
+    private fun Store.enc(): Map<String, Pair<Int?, Boolean>> =
+        parseJsonOrNull(get(sh.belfry.core.dm.DirectMessages.K_ENCOUT) ?: "").obj()?.mapValues { (_, v) ->
+            val r = v.obj()?.get("rumor").obj()
+            val me = r?.s("pubkey") ?: ""
+            (r?.get("kind") as? JsonPrimitive)?.content?.toIntOrNull() to sh.belfry.core.model.Notes.isNotes(v.obj()?.s("conv") ?: "", me)
+        }.orEmpty()
+
     /** Everything this phone keeps of account ID goes; nothing is asked of the belfry (its session there ended). Not for an open one. */
     suspend fun forget(id: String) = withContext(Dispatchers.Default) {
         val rec = accounts[id] ?: return@withContext

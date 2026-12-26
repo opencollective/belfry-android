@@ -105,7 +105,7 @@ private fun Phases(state: AppState, phase: Phase, adding: Adding?) {
             key(p.account.id) {
                 sh.belfry.app.ui.people.ClosedAccountScreen(
                     p.account, others = view.list.accounts.filter { it.id != p.account.id },
-                    othersHold = { state.othersHold(p.account) }, onLogIn = { state.logInClosed(p.account) },
+                    waiting = { state.waiting(p.account) }, othersHold = { state.othersHold(p.account) }, onLogIn = { state.logInClosed(p.account) },
                     onClear = { state.clearClosed(p.account) }, onOpen = { state.switchTo(it) },
                 )
             }

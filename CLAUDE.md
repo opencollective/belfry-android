@@ -1120,3 +1120,9 @@ minSdk 26, JDK 17.
 - Gestures written blind: the photo viewer (pinch, double-tap, swipe down inside a pager) and the
   pull-down's handle. Robolectric drives a double-tap and a swipe; a real finger may differ.
 - The audio player has never made a sound; `POST /meeting-guests` never met a belfry.
+
+## The belfry ended this phone's session (SPEC 19.85, docs/encrypted.md §16.6)
+`removed: true` CLEARS only with `why: you` and the signed lists' proof (`EncDevice.shouldWipe`); every other case CLOSES
+(`AccountRecord.closed`, `Phase.Closed`): everything stays, nothing opens or connects. Never add a path that deletes an
+account's things on a server's word alone. Anything that walks `accounts` must skip or name closed ones. What a closed
+account shows carries no person's name. A new kind of write: decide its place in `Outbox.afterSignIn`.

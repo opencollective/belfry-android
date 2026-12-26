@@ -3556,8 +3556,10 @@ cards) keep showing, and on format 3 they never do.
     belfry adds an account. `Phase.Closed` → `ClosedAccountScreen` (encrypted/signed-out): "You were signed out on this phone.
     Your messages are kept here. They open again when you sign in with the same account. · Log in · Clear everything here"
     (asks once: the only device, or "stay on your other devices" when the newest list names another device that isn't a
-    website; `Onboarding.othersHold`), with "‹Community› no longer accepts this app." for `app_off`, and the phone's other
-    accounts. Closed by `you` without a proof: asked again every 30 s for 5 minutes, then at each start.
+    website; `Onboarding.othersHold`), with "‹Community› no longer accepts this app." for `app_off`, and "3 messages
+    haven't been sent yet." (`Onboarding.waiting`), and the phone's other accounts. No person's name on it nor in the accounts
+    lists for it (`AccountRecord.shownName`): whoever finds a lost phone reads it. Its old device key signs that one question
+    and nothing else, and goes when it clears or before a new session is stored. Closed by `you` without a proof: asked again every 30 s for 5 minutes, then at each start.
   - **Signing in again** with the same account opens it with a new session and a NEW device key (`Onboarding.newDevice`, before
     the account counts as open): nothing the old key sealed or signed goes. What waited (`Outbox.afterSignIn`; the same on the
     three apps): written under a day before, it goes. Older: messages (private, e-mails, files, in groups, thread replies)

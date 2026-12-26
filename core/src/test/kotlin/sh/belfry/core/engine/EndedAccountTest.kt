@@ -159,6 +159,28 @@ class EndedAccountTest {
         assertFalse(new); assertEquals("", rec.slot); assertFalse(again[id]!!.isClosed)
     }
 
+    /** The signed-out screen says how many messages wait: not steps, not what the others already have; never a name. */
+    @Test fun howManyMessagesWait() = runBlocking<Unit> {
+        val (mine, open) = phone()
+        says["one.example"] = answer("belfry", l3)
+        on.checkEnded { it == open }
+        val store = stores.open("")
+        fun sealed(id: String, to: LocalSigner, dm: String) = store.putOutbox(OutboxItem(id, Target.MAIN, Enc.MSG, "", emptyList(), now, signed = Enc.signWith(belfry, Enc.MSG, now, listOf(listOf("p", to.pubkey)), id), dm = dm))
+        fun kept(kind: Int, conv: String) = """{"rumor":{"id":"x","pubkey":"${me.pubkey}","created_at":1,"kind":$kind,"tags":[],"content":"x","sig":""},"to":[],"self":true,"conv":"$conv"}"""
+        val ben = "n:" + other.pubkey
+        store.set(DirectMessages.K_ENCOUT, """{"m1":${kept(14, ben)},"m2":${kept(14, ben)},"step":${kept(2101, ben)}}""")
+        store.set(DirectMessages.K_HELD, """{"m3":${kept(14, ben)}}""")
+        assertEquals(1, on.waiting(mine))
+        sealed("a", other, "m1"); sealed("b", me, "m1"); sealed("c", me, "m2"); sealed("d", other, "step")
+        store.putOutbox(OutboxItem("post", Target.GROUPS, 9, "x", listOf(listOf("h", "general")), now))
+        store.putOutbox(OutboxItem("setting", Target.GROUPS, 9002, "", listOf(listOf("h", "general")), now))
+        assertEquals(3, on.waiting(mine), "m1, m3 and the post")
+        on.describe(mine, "Ana", "ana@one.example", "One", "https://x.example/a.jpg", false)
+        assertEquals("One", on.accounts[mine]!!.shownName)
+        assertEquals("Signed out on this phone", on.accounts[mine]!!.line)
+        assertEquals("Signed out on this phone", on.accounts[mine]!!.menuLine)
+    }
+
     /** What waited when the same account signs in again: by its age and kind; nothing of the old device key goes; safe to do twice. */
     @Test fun whatWaitedGoesAsksOrIsDropped() {
         val store = stores.open("")
