@@ -35,7 +35,7 @@ class GroupKeyPacksTest {
     private val doc = Vectors.load("group-key-packs.json")
 
     @Test
-    fun theFileIsTheSharedOne() = assertEquals("b18a4fac75bcbb00b17dedc910668b2469e52ad60b3b3f30c47be61c5cbfe6af", sha256Hex(Vectors.file("group-key-packs.json").readBytes()))
+    fun theFileIsTheSharedOne() = assertEquals("36643e3b63bcd5d6dfd30b004c08795f3da1c9e650438c97dc9161d34cc33f23", sha256Hex(Vectors.file("group-key-packs.json").readBytes()))
 
     @Test
     fun everyCase() { for (c in doc["cases"].arr()!!) Run(c.obj()!!).go() }
@@ -65,6 +65,11 @@ class GroupKeyPacksTest {
         fun matches(e: Event, f: JsonObject): Boolean =
             wants(f, "kinds")?.let { "${e.kind}" in it } != false && f.keys.filter { it.startsWith("#") }.all { t -> e.tags.any { it.size >= 2 && it[0] == t.drop(1) && it[1] in wants(f, t)!! } }
 
+        fun members(h: String, me: Boolean, at: Long) = EventTemplate(39002, "", listOf(listOf("d", h), listOf("p", maya.pubkey)) + (if (me) listOf(listOf("p", this.me.pubkey)) else emptyList()), at)
+        /** Maya's device list: can the community relay give it? */
+        var makerKnown = true
+        fun known() = if (makerKnown) lists else lists.filter { !it.hasTag("p", maya.pubkey) }
+
         fun answer(f: JsonObject): SealedEngine.Answer? {
             val asked = wants(f, "#d") ?: return SealedEngine.Answer(emptyList(), true)
             val out = ArrayList<Event>()
@@ -75,6 +80,8 @@ class GroupKeyPacksTest {
                 if (how == "nothing") continue
                 val by = if (how == "signed by somebody else") maya else relayKey
                 out += by.signNow(EventTemplate(39000, "", listOf(listOf("d", h), listOf("private"), listOf("closed")), 5000))
+                if (how == "39000, and a list by somebody else") { out += maya.signNow(members(h, true, 6000)); continue }
+                if (how == "older names me, newer doesn't") { out += relayKey.signNow(members(h, true, 5000)); out += relayKey.signNow(members(h, false, 5001)); continue }
                 if (how != "39000 only") out += by.signNow(EventTemplate(39002, "", listOf(listOf("d", h), listOf("p", maya.pubkey)) + (if (how == "without me") emptyList() else listOf(listOf("p", me.pubkey))), 5000))
                 if (how == "not complete") complete = false
             }
@@ -87,7 +94,8 @@ class GroupKeyPacksTest {
                 override fun belfryKey(): String? = Enc.pub(belfry)
                 override fun groupsKey(): String? = null
                 override fun connection(): Int? = 1
-                override suspend fun query(filter: JsonObject, pageMs: Long): SealedEngine.Answer? = SealedEngine.Answer(lists.filter { matches(it, filter) }, true)
+                override suspend fun query(filter: JsonObject, pageMs: Long): SealedEngine.Answer? =
+                    if (!makerKnown && maya.pubkey in wants(filter, "#p").orEmpty()) null else SealedEngine.Answer(lists.filter { matches(it, filter) }, true)
                 override fun addEvents(events: List<Event>) {}
                 override suspend fun chatSessions(): Int? = 1
                 override suspend fun enqueueByDevice(kind: Int, tags: List<Tag>, content: String) {}
@@ -119,14 +127,14 @@ class GroupKeyPacksTest {
                 override fun takeV1(secrets: Map<String, String>) {}
                 override fun missing(): Int = 0
                 override fun since3(): Long = 0
-                override fun takeAside() = groups.takeAside()
+                override fun takeAside(): Set<String> = groups.takeAside()
                 override suspend fun inGroups(groups: Set<String>): Map<String, InGroup> = this@App.groups.inGroups(groups)
                 override fun later(block: suspend () -> Unit) = runBlocking { block() }
             })
 
             init {
-                e3.offer(lists)
-                runBlocking { e3.readLists(listOf(me.pubkey, maya.pubkey), 1000) }
+                e3.offer(known())
+                runBlocking { e3.readLists(listOf(me.pubkey) + (if (makerKnown) listOf(maya.pubkey) else emptyList()), 1000) }
                 groups.offer(envelopes)
                 devices.offer(packs)
             }
@@ -150,6 +158,7 @@ class GroupKeyPacksTest {
                     else ConvKey(pub(n), k(n), Enc3.groupConv(h), hers.pubkey, 2000, mine = false, group = true, claimed = EncKeys.deviceSet(listOf(hers.pubkey, here.pubkey)))
                 }, emptyMap(), emptyMap())
             }
+            if (case["steps"].arr()!!.any { it.obj()!!.s("maker") != null }) makerKnown = false
             var app = App()
             for ((i, el) in case["steps"].arr()!!.withIndex()) {
                 val st = el.obj()!!
@@ -162,6 +171,7 @@ class GroupKeyPacksTest {
                         packs += p; app.devices.offer(p)
                     }
                     "envelope" -> { val e = envelope(st.s("key")!!, st.s("group")!!); envelopes += e; app.groups.offer(listOf(e)); app.need(st.s("group")!!, st.s("key")!!) }
+                    "maker known" -> { makerKnown = true; app.e3.offer(known()); runBlocking { app.e3.readLists(listOf(maya.pubkey), 1000) }; app.groups.poke() }
                     "look" -> app.look()
                     "restart" -> { app = App(); app.look() }
                     "share" -> {

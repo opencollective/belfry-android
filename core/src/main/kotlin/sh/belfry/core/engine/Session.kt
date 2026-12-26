@@ -400,7 +400,7 @@ class Session(
             override fun missing(): Int = dm.snapshot.value.let { it.unreadableCount + it.lockedCount } +
                 privateSubscribed.sumOf { enc3Groups?.waiting(it)?.second ?: 0 }
             override fun since3(): Long = encFormat.state().since3
-            override fun takeAside() { enc3Groups?.takeAside() }
+            override fun takeAside(): Set<String> = enc3Groups?.takeAside() ?: emptySet()
             override suspend fun inGroups(groups: Set<String>): Map<String, sh.belfry.core.enc.InGroup> = enc3Groups?.inGroups(groups) ?: super.inGroups(groups)
             override fun later(block: suspend () -> Unit) = launchSafely(block)
         })

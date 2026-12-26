@@ -23,6 +23,17 @@ public class Check extends Instrumentation {
     static final String BUNKER = "c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5";
     static final String K = "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9";
     static final String SECRET = "0000000000000000000000000000000000000000000000000000000000000003";
+    // the second account: secrets 4 and 5, a key that came in a pack: 6
+    static final String ME2 = "e493dbf1c10d80f3581e4904930b1404cc6c13900ee0758474fa94abe8c4cd13";
+    static final String SECRET2 = "0000000000000000000000000000000000000000000000000000000000000004";
+    static final String K2 = "2f8bde4d1a07209355b4a7250a5c5128e88b84bddc619ab7cba8d569b240efe4";
+    static final String KSECRET2 = "0000000000000000000000000000000000000000000000000000000000000005";
+    static final String KPACK = "fff97bd5755eeea420453a14355235d382f6472f8568a18b2f057a1460297556";
+    static final String KSECRETPACK = "0000000000000000000000000000000000000000000000000000000000000006";
+    static final String DOMAIN2 = "second-check.invalid";
+    static final String ID2 = ME2 + "@" + DOMAIN2;
+    static final String UNSENT2 = "The second account's, never sent";
+    static final String REC2 = "aaaaaaaaaaaaaaaa", RECGONE = "bbbbbbbbbbbbbbbb";
     static final String DOMAIN = "upgrade-check.invalid";
     static final String UNSENT = "Written before the update, never sent";
     static final String ALIAS = "belfry.session";
@@ -43,6 +54,8 @@ public class Check extends Instrumentation {
                 case "unsent": unsent(c); break;
                 case "kept": kept(c); break;
                 case "live": live(c); break;
+                case "second": second(c); break;
+                case "first": first(c); break;
                 case "forget": forget(); break;
                 case "replaced": replaced(c); break;
                 default: throw new IllegalArgumentException("step " + step);
@@ -101,25 +114,86 @@ public class Check extends Instrumentation {
     /** In the released version: one account that can't reach any server, with a conversation key. */
     private void seed(Context c) throws Exception {
         must(!store().containsAlias(ALIAS) && secrets(c).getAll().isEmpty(), "a fresh install");
-        String r = "wss://relay." + DOMAIN;
-        String community = "{\"domain\":\"" + DOMAIN + "\",\"name\":\"Upgrade check\",\"groupsRelay\":\"wss://groups." + DOMAIN + "\",\"mainRelay\":\"" + r + "\",\"signerRelays\":[\"" + r + "\"],"
-            + "\"blossom\":\"https://files." + DOMAIN + "\",\"apiBase\":\"https://api." + DOMAIN + "\",\"channelInvites\":\"\",\"follows\":\"\",\"authorize\":\"\",\"token\":\"\",\"revoke\":\"\",\"logout\":\"\",\"admins\":[],\"chatUrl\":\"https://chat." + DOMAIN + "\"}";
-        write(c, "session", "{\"community\":" + community + ",\"bunkerUrl\":\"bunker://" + BUNKER + "?relay=" + r + "\",\"clientSecret\":\"" + SECRET + "\",\"pubkey\":\"" + ME + "\"}");
+        account(c, "session", DOMAIN, ME, SECRET);
+        account(c, "session@a2", DOMAIN2, ME2, SECRET2);
         String id = ME + "@" + DOMAIN;
-        write(c, "accounts", "{\"v\":1,\"current\":\"" + id + "\",\"next\":2,\"accounts\":[{\"id\":\"" + id + "\",\"slot\":\"\",\"domain\":\"" + DOMAIN + "\",\"pubkey\":\"" + ME + "\",\"name\":\"Ana\",\"address\":\"ana@" + DOMAIN + "\",\"community\":\"Upgrade check\",\"picture\":\"\"}]}");
-        write(c, "enc-keys", "{\"account\":\"" + ME + "\",\"keys\":[{\"K\":\"" + K + "\",\"k\":\"" + SECRET + "\",\"conv\":\"g:pod-garden-00\",\"maker\":\"" + K + "\",\"at\":1766000000,\"mine\":true,\"group\":true,\"lists\":\"x\",\"claimed\":\"x\"}],\"convs\":{\"g:pod-garden-00\":1766000000},\"notes\":{}}");
+        write(c, "accounts", "{\"v\":1,\"current\":\"" + id + "\",\"next\":3,\"accounts\":[" + onList(id, "", DOMAIN, ME, "Ana") + "," + onList(ID2, "a2", DOMAIN2, ME2, "Ben") + "]}");
+        write(c, "enc-keys", "{\"account\":\"" + ME + "\",\"keys\":[" + key(K, SECRET, "g:pod-garden-00", true) + "],\"convs\":{\"g:pod-garden-00\":1766000000},\"notes\":{}}");
+        write(c, "enc-keys@a2", "{\"account\":\"" + ME2 + "\",\"keys\":[" + key(K2, KSECRET2, "g:pod-kitchen-0", true) + "," + key(KPACK, KSECRETPACK, "g:pod-attic-000", false) + "],\"convs\":{\"g:pod-kitchen-0\":1766000000},\"notes\":{}}");
         must(read(c, "session").contains(ME), "the released version's own code wrote the session with the Keystore's key");
         // something only this very key opens
         write(c, "upgrade-probe", "made before the update");
+    }
+
+    private static void account(Context c, String name, String domain, String me, String secret) throws Exception {
+        String r = "wss://relay." + domain;
+        String community = "{\"domain\":\"" + domain + "\",\"name\":\"Upgrade check\",\"groupsRelay\":\"wss://groups." + domain + "\",\"mainRelay\":\"" + r + "\",\"signerRelays\":[\"" + r + "\"],"
+            + "\"blossom\":\"https://files." + domain + "\",\"apiBase\":\"https://api." + domain + "\",\"channelInvites\":\"\",\"follows\":\"\",\"authorize\":\"\",\"token\":\"\",\"revoke\":\"\",\"logout\":\"\",\"admins\":[],\"chatUrl\":\"https://chat." + domain + "\"}";
+        write(c, name, "{\"community\":" + community + ",\"bunkerUrl\":\"bunker://" + BUNKER + "?relay=" + r + "\",\"clientSecret\":\"" + secret + "\",\"pubkey\":\"" + me + "\"}");
+    }
+    private static String onList(String id, String slot, String domain, String me, String name) {
+        return "{\"id\":\"" + id + "\",\"slot\":\"" + slot + "\",\"domain\":\"" + domain + "\",\"pubkey\":\"" + me + "\",\"name\":\"" + name + "\",\"address\":\"\",\"community\":\"Upgrade check\",\"picture\":\"\"}";
+    }
+    /** MINE: made here; else as a released version kept one that came in a key pack (no entry set). */
+    private static String key(String K, String k, String conv, boolean mine) {
+        return "{\"K\":\"" + K + "\",\"k\":\"" + k + "\",\"conv\":\"" + conv + "\",\"maker\":\"" + K + "\",\"at\":1766000000,\"mine\":" + mine + ",\"group\":true," + (mine ? "\"lists\":\"x\",\"claimed\":\"x\"}" : "\"lists\":\"\"}");
+    }
+
+    /** The first is the one that was open when the update came. */
+    private void first(Context c) throws Exception {
+        write(c, "accounts", read(c, "accounts").replace("\"current\":\"" + ID2 + "\"", "\"current\":\"" + ME + "@" + DOMAIN + "\""));
+        must(c.getDatabasePath("belfry-a2.db").exists(), "both accounts have their database");
+    }
+
+    /** The running app switches to the second account, as a tap on it does. */
+    private void second(Context c) throws Exception {
+        Object state = running(c);
+        ClassLoader l = c.getClassLoader();
+        Class<?> cont = l.loadClass("kotlin.coroutines.Continuation");
+        Object none = l.loadClass("kotlin.coroutines.EmptyCoroutineContext").getField("INSTANCE").get(null);
+        Object k = java.lang.reflect.Proxy.newProxyInstance(l, new Class<?>[]{cont}, (on, m, a) -> m.getName().equals("getContext") ? none : null);
+        call(state, "switchTo", ID2, k);
+        Object session = null;
+        for (int i = 0; i < 120; i++) { session = call(call(state, "getSession"), "getValue"); if (session != null && ID2.equals(call(session, "getAccountId"))) break; Thread.sleep(250); }
+        must(session != null && ID2.equals(call(session, "getAccountId")), "the second account opened");
+        Object enc3 = call(session, "getEnc3");
+        must(enc3 != null && call(enc3, "key", K2) != null && call(enc3, "key", K) == null, "it holds its own conversation key, not the first account's");
+        must((Boolean) call(enc3, "storeReady"), "its key record is saved");
+        must(read(c, "enc-keys@a2").contains(KSECRET2) && read(c, "enc-keys@a2").contains(KSECRETPACK), "with both its keys");
+        must(read(c, "enc-keys").contains(SECRET), "and the first account's record is there");
     }
 
     /** After the released version opened the account once (its database is there): a message it could not send. */
     private void unsent(Context c) throws Exception {
         must(read(c, "accounts").contains(ME), "the released version kept the account");
         long now = System.currentTimeMillis() / 1000;
-        try (SQLiteDatabase db = SQLiteDatabase.openDatabase(c.getDatabasePath("belfry.db").getPath(), null, SQLiteDatabase.OPEN_READWRITE)) {
+        put(c, "belfry.db", UNSENT, now);
+        put(c, "belfry-a2.db", UNSENT2, now);
+        // recordings not posted: the second account's, and one of an account that left
+        java.io.File dir = new java.io.File(c.getFilesDir(), "recordings"); dir.mkdirs();
+        for (String[] x : new String[][]{{REC2, ID2}, {RECGONE, "ab".repeat(32) + "@gone.invalid"}}) {
+            text(new java.io.File(dir, x[0] + ".aac"), "sound");
+            text(new java.io.File(dir, x[0] + ".json"), "{\"id\":\"" + x[0] + "\",\"account\":\"" + x[1] + "\",\"groupId\":\"general\",\"startedAt\":1766000000000,\"ms\":1000,\"state\":\"stopped\"}");
+        }
+        for (String d : new String[]{"open", "play"}) { java.io.File f = new java.io.File(c.getCacheDir(), d); f.mkdirs(); text(new java.io.File(f, "left.bin"), "private"); }
+    }
+
+    private static void text(java.io.File f, String s) throws Exception { try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { o.write(s.getBytes("UTF-8")); } }
+
+    private static void put(Context c, String name, String words, long now) {
+        try (SQLiteDatabase db = SQLiteDatabase.openDatabase(c.getDatabasePath(name).getPath(), null, SQLiteDatabase.OPEN_READWRITE)) {
             db.execSQL("INSERT INTO outbox (local_id, created_at, json) VALUES (?, ?, ?)", new Object[]{"local-upgrade", now,
-                "{\"localId\":\"local-upgrade\",\"target\":\"groups\",\"kind\":9,\"content\":\"" + UNSENT + "\",\"tags\":[[\"h\",\"general\"]],\"created_at\":" + now + ",\"attachments\":[],\"status\":\"queued\",\"tries\":0}"});
+                "{\"localId\":\"local-upgrade\",\"target\":\"groups\",\"kind\":9,\"content\":\"" + words + "\",\"tags\":[[\"h\",\"general\"]],\"created_at\":" + now + ",\"attachments\":[],\"status\":\"queued\",\"tries\":0}"});
+        }
+    }
+
+    /** The unsent message of one account is in its own database, and the other's isn't. */
+    private void waits(Context c, String name, String words, String others) {
+        try (SQLiteDatabase db = SQLiteDatabase.openDatabase(c.getDatabasePath(name).getPath(), null, SQLiteDatabase.OPEN_READONLY);
+             Cursor q = db.rawQuery("SELECT json FROM outbox", null)) {
+            StringBuilder all = new StringBuilder();
+            while (q.moveToNext()) all.append(q.getString(0));
+            must(all.indexOf(words) >= 0 && all.indexOf(others) < 0, "the unsent message in " + name + ", and only this account's");
         }
     }
 
@@ -133,21 +207,30 @@ public class Check extends Instrumentation {
         must(!secrets(c).contains("enc-keys:new"), "no record started over");
         SharedPreferences plain = c.getSharedPreferences("belfry.keystore", Context.MODE_PRIVATE);
         must(plain.getAll().isEmpty(), "no failure counted, nothing replaced: " + plain.getAll());
-        try (SQLiteDatabase db = SQLiteDatabase.openDatabase(c.getDatabasePath("belfry.db").getPath(), null, SQLiteDatabase.OPEN_READONLY);
-             Cursor q = db.rawQuery("SELECT json FROM outbox WHERE local_id = 'local-upgrade'", null)) {
-            must(q.moveToFirst() && q.getString(0).contains(UNSENT), "the unsent message");
-        }
+        waits(c, "belfry.db", UNSENT, UNSENT2);
+        must(read(c, "session@a2").contains(SECRET2) && read(c, "accounts").contains(ID2), "the second account and its session");
+        String keys2 = read(c, "enc-keys@a2");
+        must(keys2.contains(KSECRET2) && keys2.contains(KSECRETPACK) && !keys2.contains(SECRET), "the second account's keys, also the one from a pack, not the first's");
+        waits(c, "belfry-a2.db", UNSENT2, UNSENT);
+        java.io.File dir = new java.io.File(c.getFilesDir(), "recordings");
+        must(new java.io.File(dir, REC2 + ".aac").exists() && new java.io.File(dir, REC2 + ".json").exists(), "the second account's recording");
+        must(!new java.io.File(dir, RECGONE + ".aac").exists(), "the recording of an account that left is gone");
+        for (String d : new String[]{"open", "play"}) must(!new java.io.File(new java.io.File(c.getCacheDir(), d), "left.bin").exists(), "what the released version left in " + d + " is gone");
+    }
+
+    private Object running(Context c) throws Exception {
+        final Object[] made = new Object[2]; // the app's state is made on the main thread, as its screen does
+        runOnMainSync(() -> { try { made[0] = call(c.getApplicationContext(), "getState"); call(made[0], "boot"); } catch (Exception e) { made[1] = e; } });
+        if (made[1] != null) throw (Exception) made[1];
+        return made[0];
     }
 
     /** The new version itself, running: it opened the account, holds the key, and writes its record through the real Keystore. */
     private void live(Context c) throws Exception {
-        final Object[] made = new Object[2]; // the app's state is made on the main thread, as its screen does
-        runOnMainSync(() -> { try { made[0] = call(c.getApplicationContext(), "getState"); call(made[0], "boot"); } catch (Exception e) { made[1] = e; } });
-        if (made[1] != null) throw (Exception) made[1];
-        Object state = made[0];
+        Object state = running(c);
         Object session = null;
         for (int i = 0; i < 120 && session == null; i++) { session = call(call(state, "getSession"), "getValue"); if (session == null) Thread.sleep(250); }
-        must(session != null, "the account opened by itself");
+        must(session != null && (ME + "@" + DOMAIN).equals(call(session, "getAccountId")), "the account that was open opened by itself");
         Object enc3 = call(session, "getEnc3");
         must(enc3 != null && call(enc3, "key", K) != null, "the app holds the conversation key");
         call(enc3, "noteEncrypted", "g:pod-after-update", 1766000001L);
