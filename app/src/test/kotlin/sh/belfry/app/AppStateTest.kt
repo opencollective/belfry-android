@@ -160,6 +160,33 @@ class AppStateTest {
         st.sessions.value.forEach { it.stop() }
     }
 
+    /** The belfry ended an account here (SPEC 19.85): it shows closed, the others open from there, and clearing takes only it. */
+    @Test
+    fun aClosedAccountShowsSoAndTheOthersGoOn() = runBlocking<Unit>(main) {
+        threeAccounts()
+        val two = id(2, "two.example")
+        fun close(id: String) = vault.set(Onboarding.V_ACCOUNTS, AccountList.fromJsonString(vault.get(Onboarding.V_ACCOUNTS)!!)!!.closed(id, "belfry").toJsonString())
+        close(two)
+        val told = ArrayList<Pair<String, Boolean>>()
+        state.onEnded = { a, gone -> told += a.id to gone }
+        state.boot()
+        until("the two others are open") { state.sessions.value.map { it.accountId }.toSet() == setOf(id(1, "one.example"), id(3, "one.example")) }
+        assertTrue(state.phase.value is Phase.SignedIn)
+        val front = state.session.value!!
+        // its row: the closed screen over the app, which stays as it is
+        assertTrue(state.switchTo(two))
+        assertEquals(two, state.closedOver.value?.id)
+        assertEquals(front, state.session.value)
+        state.logInClosed(state.closedOver.value!!)
+        assertEquals(Adding.SignIn, state.adding.value)
+        state.cancelAdd()
+        state.clearClosed(state.closedOver.value!!)
+        assertNull(state.closedOver.value)
+        assertEquals(listOf(two to true), told)
+        until("off the list") { state.accounts.value.list.accounts.size == 2 && state.accounts.value.list[two] == null }
+        assertEquals(2, state.sessions.value.size)
+    }
+
     /** One account reads, the one open last doesn't: the first opens, the other stays on the list and is the one opened once it reads. */
     @Test
     fun oneAccountReadsAndOneDoesnt() = runBlocking<Unit>(main) {

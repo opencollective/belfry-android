@@ -135,6 +135,16 @@ class Enc3DeviceShotsTest : DemoShots() {
         RemovedDeviceScreen(RemovedHere(DemoShots.NOW - 120, "Safari on iPhone"), DemoShots.NOW, LocalWorld.current.ctx.zone) {}
     }
 
+    private val closedAccount = sh.belfry.core.engine.AccountRecord("a@riverside.example", "", "riverside.example", "a", community = "Riverside Commons", address = "ana@riverside.example", closed = "belfry")
+
+    @Test fun closedAccount() = demoShot("closed-account") {
+        sh.belfry.app.ui.people.ClosedAccountScreen(closedAccount, emptyList(), { true }, {}, {}, {})
+    }
+
+    @Test fun closedAccountAppOffAndAnother() = demoShot("closed-account-app-off") {
+        sh.belfry.app.ui.people.ClosedAccountScreen(closedAccount.copy(closed = "app_off"), listOf(closedAccount.copy(id = "b", community = "Hilltop", closed = "")), { true }, {}, {}, {})
+    }
+
     /** Part 4's Who can read this with part 5's trash icon on my other devices and my agent (SPEC 19.85). */
     @Test fun whoCanReadTrash() {
         Enc3Fixture.install(session, mapOf(conv to DemoShots.NOW - 30 * 86_400), agent = Demo.lena.pubkey)

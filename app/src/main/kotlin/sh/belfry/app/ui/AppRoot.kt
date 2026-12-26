@@ -97,20 +97,48 @@ private fun Phases(state: AppState, phase: Phase, adding: Adding?) {
         is Phase.SignedIn -> Box(Modifier.fillMaxSize()) {
             // never keyed by the account in front: all are open, and what is on screen stays when another comes to the front
             SignedIn(state, p.session)
-            // Adding another account: the sign-in screens over the app, which stays as it was under them.
-            when (val a = adding) {
-                null -> Unit
-                is Adding.SignIn -> Over { SignInScreen(state, onBack = { state.cancelAdd() }) }
-                is Adding.Join -> Over { JoinScreen(state, a.link) }
-                // a guest told "This event is for members" (SPEC 19.71): this belfry's e-mail log-in or application
-                is Adding.WayIn -> Over {
-                    androidx.activity.compose.BackHandler { state.cancelAdd() }
-                    sh.belfry.app.ui.signin.MemberWayIn(state, a.community, a.apply, onBack = { state.cancelAdd() })
-                }
-                // a belfry's homepage QR code (the lead, 2026-12-14): its Welcome
-                is Adding.Home -> Over { sh.belfry.app.ui.signin.ScannedHome(state, a.domain, a.community, onBack = { state.cancelAdd() }) }
+            val closed by state.closedOver.collectAsState()
+            closed?.let { a ->
+                androidx.activity.compose.BackHandler { state.leaveClosed() }
+                Over { Closed(state, a, onBack = { state.leaveClosed() }) }
             }
+            AddingOver(state, adding)
         }
+        // the belfry ended this account here: closed until the same account signs in again (SPEC 19.85)
+        is Phase.Closed -> Box(Modifier.fillMaxSize()) {
+            Closed(state, p.account)
+            AddingOver(state, adding)
+        }
+    }
+}
+
+/** A closed account's screen; with [onBack] the others are open under it, and it doesn't list them. */
+@Composable
+private fun Closed(state: AppState, a: sh.belfry.core.engine.AccountRecord, onBack: (() -> Unit)? = null) {
+    val view by state.accounts.collectAsState()
+    key(a.id) {
+        sh.belfry.app.ui.people.ClosedAccountScreen(
+            a, others = if (onBack != null) emptyList() else view.list.accounts.filter { it.id != a.id },
+            othersHold = { state.othersHold(a) }, onLogIn = { state.logInClosed(a) },
+            onClear = { state.clearClosed(a) }, onOpen = { state.switchTo(it) }, onBack = onBack,
+        )
+    }
+}
+
+/** Adding another account: the sign-in screens over the app, which stays as it was under them. */
+@Composable
+private fun AddingOver(state: AppState, adding: Adding?) {
+    when (val a = adding) {
+        null -> Unit
+        is Adding.SignIn -> Over { SignInScreen(state, onBack = { state.cancelAdd() }) }
+        is Adding.Join -> Over { JoinScreen(state, a.link) }
+        // a guest told "This event is for members" (SPEC 19.71): this belfry's e-mail log-in or application
+        is Adding.WayIn -> Over {
+            androidx.activity.compose.BackHandler { state.cancelAdd() }
+            sh.belfry.app.ui.signin.MemberWayIn(state, a.community, a.apply, onBack = { state.cancelAdd() })
+        }
+        // a belfry's homepage QR code (the lead, 2026-12-14): its Welcome
+        is Adding.Home -> Over { sh.belfry.app.ui.signin.ScannedHome(state, a.domain, a.community, onBack = { state.cancelAdd() }) }
     }
 }
 

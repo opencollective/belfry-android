@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import sh.belfry.app.ui.kit.ActionGroup
 import sh.belfry.app.ui.kit.ActionRow
 import sh.belfry.app.ui.kit.BelfryIcons
@@ -72,7 +73,7 @@ class Chosen(val all: List<OpenAccount>, id: String?) {
  */
 @Composable
 fun PlaceHeader(name: String, chosen: Chosen, onChoose: (String?) -> Unit, news: Map<String, Int>, alone: String? = null, actions: @Composable RowScope.() -> Unit = {}) {
-    if (!chosen.several) { TopBar(name, subtitle = alone, actions = actions); return }
+    if (!chosen.several && closedHere().isEmpty()) { TopBar(name, subtitle = alone, actions = actions); return }
     var open by remember { mutableStateOf(false) }
     val c = Belfry.colors
     Box(Modifier.fillMaxWidth()) {
@@ -121,8 +122,25 @@ fun CommunityMenu(open: Boolean, onDismiss: () -> Unit, chosen: Chosen, news: Ma
                 modifier = Modifier.testTag("community-" + (a?.id ?: "all")).semantics { selected = on; if (n > 0) stateDescription = "$n new" },
             )
         }
+        // the belfry signed this phone out of these (SPEC 19.85): the rest goes on, and their row says it
+        val accounts = sh.belfry.app.ui.nav.LocalAccounts.current
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        for (a in closedHere()) DropdownMenuItem(
+            text = {
+                Column {
+                    Text(a.community.ifEmpty { a.domain }, fontSize = 16.sp, color = c.text)
+                    Text(a.line, fontSize = 13.sp, color = c.muted)
+                }
+            },
+            leadingIcon = { sh.belfry.app.ui.places.BelfryMarkView(a.logo, 22.dp) },
+            onClick = { onDismiss(); scope.launch { accounts.switchTo(a.id) } },
+            modifier = Modifier.testTag("community-closed-" + a.id),
+        )
     }
 }
+
+@Composable
+private fun closedHere(): List<sh.belfry.core.engine.AccountRecord> = sh.belfry.app.ui.nav.LocalAccounts.current.others.filter { it.isClosed }
 
 /** A community's name; two accounts in one community: my address under it, or nobody could tell them apart. */
 @Composable

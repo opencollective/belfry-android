@@ -230,6 +230,12 @@ internal fun MessagesNotices(requests: Boolean = true) {
     Column(Modifier.fillMaxWidth()) {
         // format 3 (SPEC 19.82): this device not on its list after 60 s, or the twenty-first (part 4 draws the final screens)
         if (enc3.line != null) Enc3SetupLine(enc3)
+        // signed in here again (§16.6): what was written before and goes now; what is older waits for Try again or Discard
+        val status = sh.belfry.app.ui.nav.LocalStatus.current
+        val going = dms.resendingCount + status.going
+        val unsent = dms.unsentCount + status.unsent
+        if (going > 0) Enc3CountLine(sh.belfry.core.enc.EncDeviceText.resending(going), "enc3-resending", BelfryIcons.Info)
+        if (unsent > 0) Enc3CountLine(sh.belfry.core.enc.EncDeviceText.unsent(unsent), "enc3-unsent", BelfryIcons.Info)
         // part 5: the warnings, the card of each device added to my list, the lines said once (on top, until answered)
         if (dev.on) Enc3DeviceCards()
         // format 3 (SPEC 19.83, §9): messages whose key isn't here yet, or that have no copy for this device (part 5 adds Ask)

@@ -85,7 +85,9 @@ data class SendWhy(
             val e = f.error?.takeIf { it.isNotEmpty() } ?: p?.lastSaid?.takeIf { it.isNotEmpty() }
             val refused = e != null && !Outbox.connectionDown(e) && !Outbox.signerDown(e) && Outbox.classify(e) != ErrorClass.DUPLICATE &&
                 !e.startsWith("upload failed")
+            val signedOut = e == sh.belfry.core.enc.EncDeviceText.NOT_SENT // held back when this phone signed in again (§16.6)
             val step = when {
+                signedOut -> "This phone was signed out before it went"
                 e == null && !f.online -> "No connection"
                 e == null -> "No answer in time"
                 Outbox.signerDown(e) -> "Your signer did not answer"
@@ -98,6 +100,7 @@ data class SendWhy(
             val times = when (tries) { 0, 1 -> ""; 2 -> ", twice"; else -> ", $tries times" }
             val who = if (f.byBelfry) "The belfry" else "The relay"
             val summary = when {
+                signedOut -> "It was written more than a day before you signed in again. Try again sends it."
                 refused -> "$who refused your ${f.what.noun}$times. Nothing went out."
                 e == null && !f.online -> "This phone is offline. It is kept here: Try again sends it."
                 else -> "${step}$times. It is kept here: Try again sends it."

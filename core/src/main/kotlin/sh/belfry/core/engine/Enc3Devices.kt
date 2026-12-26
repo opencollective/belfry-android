@@ -87,7 +87,7 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
     private val _state = MutableStateFlow(Enc3DeviceState())
     val state: StateFlow<Enc3DeviceState> = _state
     private val _removed = MutableStateFlow<RemovedHere?>(null)
-    /** §16.6 + §26: set ONLY when the belfry said removed AND its signed lists show this device was dropped. */
+    /** §16.6: set when the belfry said this device's session ended: to clear, or to close ([RemovedHere.clear]). */
     val removed: StateFlow<RemovedHere?> = _removed
 
     /** Cards shown on this device in this run: one answered by another device leaves a line ("… shared … with …"). */
@@ -205,7 +205,7 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
 
     /** The periodic look: asked before and still missing messages → asked again after 24 h or on a new device of mine. */
     suspend fun tick() {
-        lookAgain()
+        lookDropped()
         if (packs.keys.any { it !in packSeen }) takePacks() else judgeAside()
         if (_state.value.cards.any { !it.known }) readNames()
         val a = asked() ?: return
@@ -360,15 +360,12 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
     @Volatile private var removedAskedMs = 0L
     /** The newest list that dropped this device and was asked about at once (each list once). */
     @Volatile private var droppedAsked: String? = null
-    /** Looks left at the [tick]'s pace after `removed: true` without a proof (the next list is on its way). */
-    @Volatile private var looksLeft = SOON_LOOKS
-
     /**
-     * Was this device removed? Asked of the belfry (signed by the device key); only `removed: true` AND the belfry's signed
-     * lists that show it ([EncDevice.dropped]: those held here and the one in the answer) set [removed] (the session then
-     * wipes this account). One condition alone never does; no answer (offline) never does. A device that was closed when it
-     * was removed can read nothing on the relay any more: the answer's list is its proof, so the relay is asked only when
-     * that one is missing (an older belfry). At most every 30 s unless FORCE.
+     * Was this device removed? Asked of the belfry, signed by the device key. No answer (offline) changes nothing. `removed:
+     * true` always ends it here ([removed]): this account is cleared when I asked for it and the belfry's signed lists show
+     * it ([EncDevice.shouldWipe]: those held here and the one in the answer), and closed in every other case (§16.6). A
+     * device that was closed when it was removed can read nothing on the relay any more: the answer's list is its proof, so
+     * the relay is asked only when that one is missing. At most every 30 s unless FORCE.
      */
     suspend fun checkRemoved(force: Boolean = false) {
         if (_removed.value != null) return
@@ -377,20 +374,17 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
         removedAskedMs = now
         val a = ports.removedAnswer() ?: return
         if (!a.removed) return
-        var gone = EncDevice.shouldWipe(a, enc3.chainWith(a.list), device.pubkey)
-        if (!gone && a.list == null && enc3.readLists(listOf(me), 5_000)) gone = EncDevice.shouldWipe(a, enc3.chainWith(null), device.pubkey)
-        if (gone) _removed.value = RemovedHere(a.at, a.byName) else unproven = true
+        var clear = EncDevice.shouldWipe(a, enc3.chainWith(a.list), device.pubkey)
+        if (!clear && a.why == RemovedAnswer.YOU && a.list == null && enc3.readLists(listOf(me), 5_000)) clear = EncDevice.shouldWipe(a, enc3.chainWith(null), device.pubkey)
+        _removed.value = RemovedHere(a.at, a.byName, a.why, clear, a.list)
     }
 
-    /** `removed: true` came without a proof: asked again soon. */
-    @Volatile private var unproven = false
-
-    /** Asked at once when a list that drops this device came in, and soon again while the proof is on its way. */
-    private suspend fun lookAgain() {
-        if (_removed.value != null) return
-        val c = chain()
-        if (EncDevice.dropped(c, device.pubkey) && droppedAsked != c?.current?.id) { droppedAsked = c?.current?.id; checkRemoved(force = true) }
-        else if (unproven && looksLeft > 0 && clockMs() - removedAskedMs >= 30_000) { looksLeft--; unproven = false; checkRemoved() }
+    /** A list that drops this device came in: asked about at once (each list once), not after up to 5 minutes. */
+    private suspend fun lookDropped() {
+        val c = chain() ?: return
+        if (_removed.value != null || droppedAsked == c.current.id || !EncDevice.dropped(c, device.pubkey)) return
+        droppedAsked = c.current.id
+        checkRemoved(force = true)
     }
 
     // ---- names (the devices' own, from /me/sessions; kept for offline) ------------------------------
@@ -526,11 +520,18 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
         private const val N_ASKED = "p5-asked"
         private const val N_FIRST_N = "p5-first-n"
         private const val N_FIRST_SCREEN = "p5-first-screen"
-        private const val SOON_LOOKS = 20 // then every 5 minutes, as the session asks
         private const val N_ANSWERED = "p5-answered"
         private const val N_SHARED_BY = "p5-shared-by"
         private const val N_LOST_OK = "p5-lost-ok"
         private const val N_FORK = "p5-fork"
         private const val N_NAMES = "p5-names"
+        /** What is about this one DEVICE key: gone when the account signs in here with a new one ([Onboarding]). */
+        internal val OF_DEVICE = setOf(N_ASKED, N_FIRST_N, N_LOST_OK, N_SHARED_BY)
+
+        /** DEVICE's list names another device that holds messages (website sign-ins hold none; NOTES know which those are). */
+        internal fun othersHold(c: Chain?, device: String, notes: Map<String, String>): Boolean {
+            val sites = (parseJsonOrNull(notes[N_SITES] ?: "") as? JsonObject)?.keys.orEmpty()
+            return c != null && c.current.devices.any { it != device && it !in sites }
+        }
     }
 }
