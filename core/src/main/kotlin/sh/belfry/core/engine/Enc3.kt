@@ -795,7 +795,7 @@ class Enc3(
     }
 
     /** Envelopes for my account without an entry for this device: their key's alias → the oldest date. */
-    private val noEntry = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val withoutMe = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     /**
      * §25 "Reading": from when on this device can't tell whether a people conversation has a key: the oldest date of an envelope
@@ -804,7 +804,7 @@ class Enc3(
      */
     fun cannotTellFrom(unopened: Collection<Event>): Long? {
         val listed = chainOnly(me)?.lists?.firstOrNull { device.pubkey in it.devices }?.createdAt ?: Long.MAX_VALUE
-        val dates = noEntry.entries.map { it.key to it.value } + unopened.mapNotNull { e -> Enc.one(e, "d")?.let { it to e.createdAt } }
+        val dates = withoutMe.entries.map { it.key to it.value } + unopened.mapNotNull { e -> Enc.one(e, "d")?.let { it to e.createdAt } }
         return dates.filter { (d, at) -> at < listed && keyByAlias(d) == null }.minOfOrNull { it.second }
     }
 
@@ -824,7 +824,7 @@ class Enc3(
         for (e in todo) {
             val o = try { EncKeys.openPeopleEnvelope(sk, e) } catch (x: Exception) { done(e); continue }
             checkEntries(e)
-            if (o == null) { Enc.one(e, "d")?.let { d -> noEntry.merge(d, e.createdAt) { x, y -> minOf(x, y) } }; done(e); continue }
+            if (o == null) { Enc.one(e, "d")?.let { d -> withoutMe.merge(d, e.createdAt) { x, y -> minOf(x, y) } }; done(e); continue }
             val r = o.rumor
             val K = Enc.one(r, "K")
             if (K == null || Enc.one(e, "d") != EncKeys.alias(K, me)) { done(e); continue }
