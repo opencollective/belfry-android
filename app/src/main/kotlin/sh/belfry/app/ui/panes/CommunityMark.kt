@@ -65,7 +65,7 @@ object CommunityMarks {
         val key = key(sources)
         locks.getOrPut(key) { Mutex() }.withLock {
             val f = file(c, key)
-            if (key !in held && f.exists()) BitmapFactory.decodeFile(f.path)?.let { held[key] = it.asImageBitmap() }
+            if (!held.containsKey(key) && f.exists()) BitmapFactory.decodeFile(f.path)?.let { held[key] = it.asImageBitmap() }
             val t = System.currentTimeMillis()
             val old = !f.exists() || t - f.lastModified() > WEEK_MS
             if (old && t - (triedAt[key] ?: 0L) > RETRY_MS) {

@@ -13,6 +13,7 @@ import sh.belfry.app.ui.panes.CommunityMarks
 /** A community's mark: whose it is, where it is asked, and that a small logo on a big white square isn't a dot. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
+@org.robolectric.annotation.Config(sdk = [34])
 class CommunityMarksTest {
     @Test
     fun theUploadedLogoFirstThenWhatItsOwnBelfryDraws() {
