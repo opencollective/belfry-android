@@ -347,9 +347,11 @@ private fun EventView(e: CalEvent, api: ApiEvent?, ticket: String? = null) {
 
     val inChat = g != null && inside
     // someone who hasn't answered reads an open event's chat; the tabs come with an answer
-    val part0 = world.me in g?.members.orEmpty() || world.me in g?.admins.orEmpty() || host || holds || st == MyState.MAYBE || st == MyState.CANT
+    // it is mine: I made it or co-host it. [host] is wider, who may edit it: a community's admin answers like everybody (EV-14)
+    val mineToHost = world.eventRole(e, world.me).let { it == sh.belfry.core.model.EventRole.HOST || it == sh.belfry.core.model.EventRole.COHOST }
+    val part0 = world.me in g?.members.orEmpty() || mineToHost || holds || st == MyState.MAYBE || st == MyState.CANT
     val peek = inChat && plain && !part0
-    val openFacts = unfolded ?: (EventPage.factsOpen(host, st) || !inChat)
+    val openFacts = unfolded ?: (EventPage.factsOpen(mineToHost, st) || !inChat)
     val showTicket = !e.meeting && viewer?.ticketUrl != null && world.showsMyTicket(e) // hosts never: their own event is no ticket to show (Xavier, 2026-11-24)
     val checks = !e.meeting && mayCheck && world.onEventDays(e, now) && e.status != EventStatus.CANCELLED
     val end = world.endOf(e)
@@ -377,7 +379,7 @@ private fun EventView(e: CalEvent, api: ApiEvent?, ticket: String? = null) {
             }
             st == MyState.APPLIED && world.waitingForPayment(e, p) -> { { PartLine(BelfryIcons.Check, "Waiting for the host to confirm your payment", "event-mine") } }
             st == MyState.APPLIED || st == MyState.WAITLIST || st == MyState.DECLINED -> { { RsvpRow(e, p, tks, st, guest, busy, onPick = pick, onTake = take) } }
-            host -> null // "Hosted by you" says it (Xavier, 25 Dec)
+            mineToHost -> null // "Hosted by you" says it (Xavier, 25 Dec)
             st == MyState.TICKET -> if (onLine == EventPage.SHOW_TICKET) null else {
                 {
                     PartLine(BelfryIcons.Check, EventPage.going(now >= end), "event-mine") {
@@ -434,7 +436,7 @@ private fun EventView(e: CalEvent, api: ApiEvent?, ticket: String? = null) {
                     when {
                         peek || part == EventPage.Tab.CHAT -> sh.belfry.app.ui.chat.ChannelScreen(
                             e.groupId, Modifier.weight(1f), embedded = true, fieldName = EventPage.shortTitle(e.title), readOnlyHere = peek,
-                            emptyContent = { EventEmptyChat(goingShown, host, part0) { sheet = EventSheet.Invite } },
+                            emptyContent = { EventEmptyChat(goingShown, mineToHost, part0) { sheet = EventSheet.Invite } },
                         )
                         part == EventPage.Tab.UPDATES -> key("updates") {
                             val chat = remember(e.groupId) { sh.belfry.app.ui.chat.ChatState(e.groupId).also { it.topic = sh.belfry.core.model.Topics.ANNOUNCE } }
@@ -454,7 +456,7 @@ private fun EventView(e: CalEvent, api: ApiEvent?, ticket: String? = null) {
             androidx.activity.compose.BackHandler(enabled = menu) { menu = false }
             OnePulled(menu, onClose = { menu = false }) {
                 EventMenu(
-                    e, inChat && !peek, host, checks, answered = open && !host && (st == MyState.TICKET || st == MyState.MAYBE || st == MyState.CANT), leaves = open && !host && st == MyState.TICKET,
+                    e, inChat && !peek, host, checks, answered = open && !mineToHost && (st == MyState.TICKET || st == MyState.MAYBE || st == MyState.CANT), leaves = open && !mineToHost && st == MyState.TICKET,
                     going = goingShown, asking = asking, tickets = if (plain) 0 else tks.size, facts = { Facts(cut) },
                     onTab = { t -> if (inChat && !peek) { part = t; unfolded = false; menu = false } else if (t == EventPage.Tab.PEOPLE) toPeople() }, open = { menu = false; sheet = it },
                 )
@@ -471,7 +473,7 @@ private fun EventView(e: CalEvent, api: ApiEvent?, ticket: String? = null) {
         // "Tickets" of the menu: all of them, to take while I have none; a host edits them from here
         EventSheet.AllTickets -> sh.belfry.app.ui.kit.BelfrySheet(onDismiss = close, title = "Tickets") {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp).testTag("event-tickets")) {
-                for (t in tks) TicketRow(t, p, onPick = if (open && st == MyState.NONE && !host) ({ pick(t) }) else null, onBuy = buy)
+                for (t in tks) TicketRow(t, p, onPick = if (open && st == MyState.NONE && !mineToHost) ({ pick(t) }) else null, onBuy = buy)
                 if (host && e.isNew && !e.remote) BusyButton("Edit tickets", onClick = { sheet = EventSheet.Tickets }, modifier = Modifier.fillMaxWidth().testTag("menu-tickets"), kind = ButtonKind.Ghost, icon = BelfryIcons.Edit)
             }
         }

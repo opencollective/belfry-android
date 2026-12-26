@@ -27,7 +27,7 @@ object EventPage {
     fun onNow(until: String?): String = "On now" + (until?.let { ", until $it" } ?: "")
 
     /** What the event is stands on the page until I answered; then it is in ⌄ (a maybe still reads it). */
-    fun factsOpen(host: Boolean, st: MyState): Boolean = !host && st != MyState.TICKET && st != MyState.CANT && st != MyState.HOST
+    fun factsOpen(hosts: Boolean, st: MyState): Boolean = !hosts && st != MyState.TICKET && st != MyState.CANT
 
     fun isOn(e: CalEvent, start: Long, end: Long, now: Long): Boolean = e.status != EventStatus.CANCELLED && now in start until end
 

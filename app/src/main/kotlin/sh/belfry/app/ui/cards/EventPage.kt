@@ -122,7 +122,7 @@ internal fun EventFacts(
     val world = LocalWorld.current
     val now = LocalSession.current.now()
     Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).testTag("event-details"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        e.cover?.let { EventCover(it, Modifier.fillMaxWidth().height(140.dp).clip(RoundedCornerShape(16.dp)).testTag("event-cover")) }
+        e.cover?.let { androidx.compose.foundation.layout.Box(Modifier.testTag("event-cover")) { EventCover(it, Modifier.fillMaxWidth().height(140.dp).clip(RoundedCornerShape(16.dp))) } }
         // the bar has it in one line; whole here when it was cut there
         if (title) Text(sh.belfry.app.ui.kit.shownLine(e.title), fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, color = c.text, modifier = Modifier.testTag("event-title-whole"))
         Fact(Icons.Outlined.Schedule, "event-date") {

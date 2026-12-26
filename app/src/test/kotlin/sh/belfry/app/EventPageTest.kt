@@ -64,6 +64,15 @@ class EventPageTest : DemoShots() {
         assertFalse(has("event-menu"))
     }
 
+    /** An admin of the community may edit any event; they answer it like everybody (the demo's person is one). */
+    @Test fun anAdminAnswersToo() {
+        open(swap)
+        assertTrue(world.isCommunityAdmin && swap.creator != session.me)
+        assertTrue(has("rsvp-accepted") && has("event-details"))
+        tap("event-more")
+        compose.onNodeWithTag("event-edit").performScrollTo().assertExists()
+    }
+
     @Test fun going() {
         started()
         runBlocking { session.events.rsvp(swap, Rsvp.ACCEPTED) }
