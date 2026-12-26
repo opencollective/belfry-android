@@ -348,13 +348,18 @@ class Enc3DevicesTest {
     // ---- the removed device (§16.6, §26) ----------------------------------------------------------------
 
     @Test fun theWipeNeedsBothConditions() {
-        val c = EncLists.chainOf(listOf(l1, l2), belfry, alice.pubkey)
-        assertFalse(EncDevice.shouldWipe(RemovedAnswer(true), true, c, laptop.pubkey), "still on my list")
-        assertTrue(EncDevice.shouldWipe(RemovedAnswer(true), true, c, tablet.pubkey))
-        assertFalse(EncDevice.shouldWipe(RemovedAnswer(false), true, c, tablet.pubkey), "the belfry didn't say removed")
-        assertFalse(EncDevice.shouldWipe(null, true, c, tablet.pubkey), "no answer (offline)")
-        assertFalse(EncDevice.shouldWipe(RemovedAnswer(true), false, c, tablet.pubkey), "my list not read whole here")
-        assertFalse(EncDevice.shouldWipe(RemovedAnswer(true), true, null, tablet.pubkey), "no list at all")
+        fun of(vararg l: Event) = EncLists.chainOf(l.toList(), belfry, alice.pubkey)
+        val yes = RemovedAnswer(true)
+        val l4 = list(4, l3, listOf(phone.pubkey, laptop.pubkey))
+        assertFalse(EncDevice.shouldWipe(yes, of(l1, l2, l3), tablet.pubkey), "still on my list")
+        assertTrue(EncDevice.shouldWipe(yes, of(l1, l2, l3, l4), tablet.pubkey))
+        assertTrue(EncDevice.shouldWipe(yes, of(l3, list(9, l4, listOf(phone.pubkey))), tablet.pubkey), "lists in between are missing: still dropped")
+        assertFalse(EncDevice.shouldWipe(RemovedAnswer(false), of(l3, l4), tablet.pubkey), "the belfry didn't say removed")
+        assertFalse(EncDevice.shouldWipe(null, of(l3, l4), tablet.pubkey), "no answer (offline)")
+        assertFalse(EncDevice.shouldWipe(yes, null, tablet.pubkey), "no list at all")
+        assertFalse(EncDevice.shouldWipe(yes, of(l1, l2), tablet.pubkey), "no list ever named it")
+        assertFalse(EncDevice.shouldWipe(yes, of(l3, l4, list(4, l3, listOf(phone.pubkey))), tablet.pubkey), "a fork")
+        assertFalse(EncDevice.shouldWipe(yes, of(l3, l4, list(5, l4, listOf(phone.pubkey, phone.pubkey))), tablet.pubkey), "a newer list that isn't valid")
 
         val tab = Dev(tablet)
         tab.lists(l1, l2, l3)
@@ -377,12 +382,50 @@ class Enc3DevicesTest {
         assertEquals(5000L, tab.d.removed.value?.at)
     }
 
+    /** A device that was closed when it was removed: its session ended, the relay answers it nothing. */
+    @Test fun aDeviceRemovedWhileClosedLearnsItFromTheAnswersList() {
+        val l4 = list(4, l3, listOf(phone.pubkey, laptop.pubkey))
+        fun closed(answer: RemovedAnswer): Dev = Dev(tablet).also { it.lists(l1, l2, l3); it.ports.up = false; it.dp.removed = answer; runBlocking { it.d.checkRemoved(force = true) } }
+        assertEquals("Pixel 8", closed(RemovedAnswer(true, 5000, "Pixel 8", l4)).d.removed.value?.by)
+        assertNull(closed(RemovedAnswer(true, 5000)).d.removed.value, "no list with it")
+        assertNull(closed(RemovedAnswer(false, list = l4)).d.removed.value, "not removed")
+        assertNull(closed(RemovedAnswer(true, list = l3)).d.removed.value, "the list still names it")
+        assertNull(closed(RemovedAnswer(true, list = l2)).d.removed.value, "older than the one held")
+        assertNull(closed(RemovedAnswer(true, list = list(4, l3, listOf(phone.pubkey), account = bob.pubkey))).d.removed.value, "another account's")
+        val forged = Enc.signWith(Keys.generateSecret(), Enc.LIST, l4.createdAt, l4.tags, "")
+        assertNull(closed(RemovedAnswer(true, list = forged)).d.removed.value, "not signed by my belfry")
+        assertNull(closed(RemovedAnswer(true, list = l4.copy(tags = l4.tags + listOf(listOf("device", stranger.pubkey))))).d.removed.value, "changed after it was signed")
+        // the next list was on its way: asked again soon, without anybody doing anything
+        val tab = closed(RemovedAnswer(true, 5000))
+        tab.dp.removed = RemovedAnswer(true, 5000, "Pixel 8", l4)
+        runBlocking { tab.d.tick() }
+        assertNull(tab.d.removed.value, "not before 30 s")
+        nowMs += 31_000
+        runBlocking { tab.d.tick() }
+        assertNotNull(tab.d.removed.value)
+    }
+
+    @Test fun aListThatDropsThisDeviceIsAskedAboutAtOnce() {
+        val tab = Dev(tablet)
+        tab.lists(l1, l2, l3)
+        tab.dp.removed = RemovedAnswer(true, 5000, "Pixel 8")
+        runBlocking { tab.d.tick() }
+        assertNull(tab.d.removed.value)
+        tab.e3.offer(listOf(list(4, l3, listOf(phone.pubkey, laptop.pubkey)))) // live
+        runBlocking { tab.d.tick() }
+        assertNotNull(tab.d.removed.value)
+    }
+
     @Test fun theRemovedAnswerIsReadStrictly() {
         assertNull(RemovedAnswer.parse(null))
         assertNull(RemovedAnswer.parse(buildJsonObject { put("removed", JsonPrimitive("true")) }), "a string is not true")
         assertEquals(RemovedAnswer(false), RemovedAnswer.parse(buildJsonObject { put("removed", JsonPrimitive(false)) }))
         val r = RemovedAnswer.parse(buildJsonObject { put("removed", JsonPrimitive(true)); put("at", JsonPrimitive("2026-11-24T09:52:00Z")); put("by_name", JsonPrimitive("  Safari on iPhone ")) })!!
         assertTrue(r.removed); assertEquals("Safari on iPhone", r.byName); assertEquals(1795513920L, r.at)
+        assertNull(r.list)
+        fun with(l: kotlinx.serialization.json.JsonElement) = RemovedAnswer.parse(buildJsonObject { put("removed", JsonPrimitive(true)); put("list", l) })!!
+        assertEquals(l3, with(l3.toJson()).list)
+        assertNull(with(JsonPrimitive("x")).list)
     }
 
     @Test fun removeRevokesWithByThenAnswers() {
