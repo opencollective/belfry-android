@@ -155,6 +155,15 @@ data class ConvKey(
     }
 }
 
+/** A group key that came in PACKS and isn't used: whether I'm in its group isn't known yet ([sh.belfry.core.enc.InGroup]). */
+data class AsideKey(val key: ConvKey, val packs: Set<String>) {
+    override fun toString(): String = "AsideKey($key)"
+    internal fun toJson(): JsonObject = buildJsonObject { put("key", key.toJson()); put("packs", buildJsonArray { packs.forEach { add(JsonPrimitive(it)) } }) }
+    internal companion object {
+        fun fromJson(o: JsonObject): AsideKey? = o["key"].obj()?.let(ConvKey::fromJson)?.let { AsideKey(it, o["packs"].arr()?.mapNotNull { p -> p.str()?.takeIf(Hex::isKey) }?.toSet() ?: emptySet()) }
+    }
+}
+
 /** A key's rumor (it holds k: kept only in the vault) and who gets an entry: its envelopes made again (SPEC 19.83). */
 data class MadeKey(val rumor: sh.belfry.core.nostr.Event, val per: List<sh.belfry.core.enc.EnvelopeFor>) {
     override fun toString(): String = "MadeKey(${per.size} people)"
@@ -174,7 +183,7 @@ class EncKeyStore(private val vault: Vault, private val name: String, private va
     private val known: Boolean get() = Hex.isKey(account)
 
     /** READ false: something is kept there and it can't be read now (never the same as nothing kept: it is not written over). */
-    class Loaded(val keys: List<ConvKey>, val convs: Map<String, Long>, val notes: Map<String, String>, val read: Boolean = true, val lost: Boolean = false)
+    class Loaded(val keys: List<ConvKey>, val convs: Map<String, Long>, val notes: Map<String, String>, val read: Boolean = true, val lost: Boolean = false, val aside: List<AsideKey> = emptyList())
 
     /** The record beside the first one ([startOver]): written and read back before the unreadable one is touched. */
     private val beside = name + BESIDE
@@ -191,7 +200,7 @@ class EncKeyStore(private val vault: Vault, private val name: String, private va
         if (first == null) return if (vault.has(name) || vault.has(beside)) Loaded(emptyList(), emptyMap(), emptyMap(), read = false, lost = listOf(name, beside).all { !vault.has(it) || vault.lost(it) }) else none
         val a = parse(first) ?: none
         val b = second?.let(::parse) ?: return a
-        return Loaded(a.keys + b.keys, b.convs + a.convs.mapValues { (c, at) -> minOf(at, b.convs[c] ?: at) }, a.notes + b.notes)
+        return Loaded(a.keys + b.keys, b.convs + a.convs.mapValues { (c, at) -> minOf(at, b.convs[c] ?: at) }, a.notes + b.notes, aside = a.aside + b.aside)
     }
 
     /** What is kept can't be read and won't be: the next [save] makes a new record; the old one stays until that is read back. */
@@ -212,18 +221,19 @@ class EncKeyStore(private val vault: Vault, private val name: String, private va
         val keys = o["keys"].arr()?.mapNotNull { it.obj()?.let(ConvKey::fromJson) } ?: emptyList()
         val convs = o["convs"].obj()?.mapNotNull { (c, at) -> at.long()?.let { c to it } }?.toMap() ?: emptyMap()
         val notes = o["notes"].obj()?.mapNotNull { (n, v) -> v.str()?.let { n to it } }?.toMap() ?: emptyMap()
-        return Loaded(keys, convs, notes)
+        return Loaded(keys, convs, notes, aside = o["aside"].arr()?.mapNotNull { it.obj()?.let(AsideKey::fromJson) } ?: emptyList())
     }
 
     private fun written(n: String, v: String): Boolean = vault.setChecked(n, v) && vault.get(n) == v
 
     /** True only when written and read back the same. */
     @Synchronized
-    fun save(keys: Collection<ConvKey>, convs: Map<String, Long>, notes: Map<String, String>): Boolean {
+    fun save(keys: Collection<ConvKey>, convs: Map<String, Long>, notes: Map<String, String>, aside: Collection<AsideKey> = emptyList()): Boolean {
         if (closed || !known) return false
         val v = buildJsonObject {
             put("account", JsonPrimitive(account))
             put("keys", JsonArray(keys.map { it.toJson() }))
+            if (aside.isNotEmpty()) put("aside", JsonArray(aside.map { it.toJson() }))
             put("convs", buildJsonObject { convs.forEach { (c, at) -> put(c, JsonPrimitive(at)) } })
             put("notes", buildJsonObject { notes.forEach { (n, x) -> put(n, JsonPrimitive(x)) } })
         }.toString()

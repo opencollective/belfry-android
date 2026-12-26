@@ -362,6 +362,8 @@ class Enc3(
     // ---- the key store (§5, §16, §17.12) -----------------------------------------------------------
 
     private val keys = LinkedHashMap<String, ConvKey>() // K → key
+    /** Group keys that came in a pack, not used ([setAside]): nothing that opens, shows, sends or shares sees them. Guarded by [keys]. */
+    private val aside = LinkedHashMap<String, AsideKey>()
     private val byAlias = HashMap<String, String>() // alias(K, me) → K (people keys)
     private val convs = HashMap<String, Long>() // a conversation ever seen encrypted → its first key's date
     private val notes = HashMap<String, String>()
@@ -400,6 +402,7 @@ class Enc3(
             return true
         }
         if (l != null) take(l)
+        synchronized(keys) { notes[N_PACK_RULE] = "1" }
         storeRead = true
         storeTroubleAt = 0L
         return true
@@ -408,13 +411,17 @@ class Enc3(
     /** What was kept, put with what is held here by now. */
     private fun take(l: EncKeyStore.Loaded) {
         synchronized(keys) {
-            for (k in l.keys) if (!hold(k)) {
+            // kept before group keys of packs were judged (2026-12-26): one that says no entry set came in a pack; judged once now
+            val old = if (N_PACK_RULE in l.notes) emptySet() else l.keys.filter { it.group && !it.mine && !it.service && it.claimed.isEmpty() }.toSet()
+            for (k in old) if (k.pub !in keys && k.pub !in aside) aside[k.pub] = AsideKey(k, emptySet())
+            for (k in l.keys) if (k !in old && !hold(k)) {
                 // read late: the same key came back from an envelope meanwhile, but only the kept copy knows which envelopes of it
                 // still have to go (belfry-encryption, 2026-12-23)
                 val here = keys[k.pub]
                 if (here != null && here.conv == k.conv && onlyHere(k) && !onlyHere(here))
                     keys[k.pub] = here.copy(mine = k.mine, made = k.made, unconfirmed = k.unconfirmed, entries = k.entries, envLists = k.envLists)
             }
+            for (a in l.aside) if (a.key.pub !in keys && a.key.pub !in aside) aside[a.key.pub] = a
             for ((c, at) in l.convs) convs[c] = minOf(at, convs[c] ?: at)
             for ((n, v) in l.notes) if (n !in notes) notes[n] = v
             // SPEC 19.85 (§17.7): the entries for keys never on my lists stay seen across restarts
@@ -425,6 +432,7 @@ class Enc3(
     private fun hold(k: ConvKey): Boolean {
         if (k.pub in keys) return false // §17.12: the first accepted declaration of a K fixes its conversation
         keys[k.pub] = k
+        aside.remove(k.pub) // it came in an envelope, or its group's list said yes
         if (!k.group) byAlias[EncKeys.alias(k.pub, me)] = k.pub
         val was = convs[k.conv]
         if (was == null || k.at < was) convs[k.conv] = k.at
@@ -439,8 +447,9 @@ class Enc3(
             if (!storeRead && !readStore()) return@synchronized false // never written over
             // given up on, and it reads after all: nothing was forgotten
             s.cameBack()?.let { old -> take(old); if (N_OVER !in old.notes) synchronized(keys) { notes.remove(N_OVER); notes.remove(N_CLEAR) } }
-            val (k, c, n) = synchronized(keys) { unsaved = false; Triple(keys.values.toList(), HashMap(convs), HashMap(notes)) }
-            val ok = s.save(k, c, n)
+            var a: List<AsideKey> = emptyList()
+            val (k, c, n) = synchronized(keys) { unsaved = false; a = aside.values.toList(); Triple(keys.values.toList(), HashMap(convs), HashMap(notes)) }
+            val ok = s.save(k, c, n, a)
             if (!ok) unsaved = true
             storeTroubleAt = if (ok) 0L else storeTroubleAt.takeIf { it != 0L } ?: ports.nowMs()
             ok
@@ -488,6 +497,40 @@ class Enc3(
         val added = synchronized(keys) { hold(k) }
         if (added) { if (onlyHere(k)) persist() else persistSoon() }
         return added
+    }
+
+    // ---- group keys that came in a pack (sh.belfry.core.enc.InGroup) ---------------------------------------
+
+    private fun outMark(pack: String, K: String) = pack.take(16) + K.take(16)
+
+    /** A group key from PACK, until its group's member list was read whole. One held already, or that this pack was refused, isn't. */
+    fun setAside(k: ConvKey, pack: String) {
+        synchronized(keys) {
+            if (k.pub in keys || outMark(pack, k.pub) in notes[N_PACK_OUT].orEmpty().split(' ')) return
+            val was = aside[k.pub]
+            if (was != null && pack in was.packs) return
+            aside[k.pub] = AsideKey(was?.key ?: k, was?.packs.orEmpty() + pack)
+        }
+        persistSoon()
+    }
+
+    /** The groups with a key set aside. */
+    fun asideGroups(): Set<String> = synchronized(keys) { aside.values.mapTo(LinkedHashSet()) { it.key.conv.removePrefix("g:") } }
+    internal fun asideKeys(): List<AsideKey> = synchronized(keys) { aside.values.toList() }
+
+    /** H's member list was read whole: IN = its keys are held from now on; else they go, for good (a new pack is judged anew). */
+    fun judgeAside(h: String, isIn: Boolean): Boolean {
+        val these = synchronized(keys) {
+            val l = aside.values.filter { it.key.conv == groupConv(h) }
+            for (a in l) {
+                aside.remove(a.key.pub)
+                if (isIn) hold(a.key)
+                else notes[N_PACK_OUT] = (notes[N_PACK_OUT].orEmpty().split(' ') + a.packs.map { p -> outMark(p, a.key.pub) }).filter { it.isNotEmpty() }.distinct().joinToString(" ")
+            }
+            l
+        }
+        if (these.isNotEmpty()) persist()
+        return isIn && these.isNotEmpty()
     }
 
     fun key(K: String): ConvKey? = synchronized(keys) { keys[K] }
@@ -567,7 +610,7 @@ class Enc3(
     /** Sign-out: the keys go with the session; a late write is refused. */
     fun wipe() {
         keyStore?.wipe()
-        synchronized(keys) { keys.clear(); byAlias.clear(); convs.clear(); notes.clear() }
+        synchronized(keys) { keys.clear(); aside.clear(); byAlias.clear(); convs.clear(); notes.clear() }
         strange.clear()
     }
 
@@ -991,6 +1034,10 @@ class Enc3(
         private const val N_STRANGE = "strange-entries"
         /** When the record was started over (ms). */
         private const val N_OVER = "started-over"
+        /** Keys of packs whose group I was not in when its list was read: "<pack><key>", 16 characters each. */
+        private const val N_PACK_OUT = "pack-out"
+        /** This record was read by a build that judges the group keys of packs. */
+        private const val N_PACK_RULE = "pack-rule"
         /** The groups a whole read found never encrypted since then. */
         private const val N_CLEAR = "read-clear"
         private const val LOST_TRIES = 3

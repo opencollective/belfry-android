@@ -481,7 +481,8 @@ class Onboarding(
                 }
                 val wasCurrent = accounts.current == b.id
                 vault.remove(Slots.key(V_SESSION, b.slot))
-                vault.remove(Slots.key(SealedKeyStore.V_KEYS, b.slot))
+                for (n in Slots.NAMES) vault.remove(Slots.key(n, b.slot))
+                SealedKeyStore.forget(vault, Slots.key(SealedKeyStore.V_KEYS, b.slot))
                 EncKeyStore.forget(vault, Slots.key(EncKeyStore.V_KEYS, b.slot))
                 changeAccounts { l -> l.without(b.id).let { if (wasCurrent) it.select(a.id) else it } }
                 try { stores.delete(b.slot) } catch (e: Exception) { }
@@ -501,7 +502,13 @@ class Onboarding(
         var fresh = false
         changeAccounts { list -> list.signedIn(domain, pubkey, demo, guest).also { out = it.second; fresh = it.third }.first }
         val rec = out!!
-        if (fresh) withContext(Dispatchers.IO) { stores.open(rec.slot).wipe() }
+        if (fresh) withContext(Dispatchers.IO) {
+            stores.open(rec.slot).wipe()
+            // the first slot is given again after its account left: nothing of that one stays under its names (a merge or a cut-short sign-out)
+            for (n in Slots.NAMES) vault.remove(Slots.key(n, rec.slot))
+            SealedKeyStore.forget(vault, Slots.key(SealedKeyStore.V_KEYS, rec.slot))
+            EncKeyStore.forget(vault, Slots.key(EncKeyStore.V_KEYS, rec.slot))
+        }
         return rec
     }
 
@@ -880,7 +887,7 @@ class Onboarding(
         val slot = session.slot
         session.signOut(revoke)
         vault.remove(Slots.key(V_SESSION, slot))
-        vault.remove(Slots.key(SealedKeyStore.V_KEYS, slot))
+        SealedKeyStore.forget(vault, Slots.key(SealedKeyStore.V_KEYS, slot))
         EncKeyStore.forget(vault, Slots.key(EncKeyStore.V_KEYS, slot)) // format 3's conversation keys (the device's format cache stays)
         changeAccounts { it.without(session.accountId) }
         try { stores.delete(slot) } catch (e: Exception) { }

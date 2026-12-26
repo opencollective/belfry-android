@@ -470,7 +470,7 @@ private fun SealedMediaView(media: Media, session: Session, chat: ChatState, fai
                 scope.launch {
                     val bytes = try { session.sealedMedia(media) } catch (e: Exception) { null }
                     val mime = if (sh.belfry.core.model.SealedMedia.opensHere(media.mime)) media.mime else "application/octet-stream"
-                    failed = bytes == null || !sh.belfry.app.ui.people.openInViewer(context, bytes, name, mime)
+                    failed = bytes == null || !sh.belfry.app.ui.people.openInViewer(context, session.accountId, bytes, name, mime)
                     busy = false
                 }
             }

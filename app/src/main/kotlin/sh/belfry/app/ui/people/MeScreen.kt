@@ -176,21 +176,25 @@ fun MeScreen() {
     LaunchedEffect(leaving) { if (leaving && !session.localOnly) try { session.encryption.refresh() } catch (e: Exception) { } }
     // format 3 (SPEC 19.85, encrypted/signout-only): this device alone on my list, holding keys
     val enc3Dev by session.enc3Device.collectAsState()
-    if (leaving && enc3Dev.on && enc3Dev.onlyDevice && guest == null) {
+    var recordings by remember { mutableStateOf(0) }
+    LaunchedEffect(leaving) { if (leaving) recordings = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { try { sh.belfry.app.rec.Recorder.notPosted(context, session.accountId) } catch (e: Exception) { 0 } } }
+    val lost = sh.belfry.core.model.LeavingText.lost(status.queued + status.failed, recordings)
+    // the only-device question first; what isn't sent yet is still said after it
+    var asked by remember(leaving) { mutableStateOf(false) }
+    if (leaving && !asked && enc3Dev.on && enc3Dev.onlyDevice && guest == null) {
         Enc3OnlyDeviceDialog(
             onAdd = { leaving = false; nav.go(Routes.LINK_DEVICE) },
-            onAnyway = { signOut(); leaving = false },
+            onAnyway = { if (lost != null) asked = true else { signOut(); leaving = false } },
             onDismiss = { leaving = false },
         )
-    } else if (leaving && !enc3Dev.on && !session.format3Here.collectAsState().value && seal.onlyDevice && guest == null) {
+    } else if (leaving && !asked && !enc3Dev.on && !session.format3Here.collectAsState().value && seal.onlyDevice && guest == null) {
         OnlyDeviceDialog(
             sh.belfry.core.model.SealedText.Leaving.SIGN_OUT,
             onLink = { leaving = false; nav.go(Routes.LINK_DEVICE) },
-            onAnyway = { signOut(); leaving = false },
+            onAnyway = { if (lost != null) asked = true else { signOut(); leaving = false } },
             onDismiss = { leaving = false },
         )
     } else if (leaving) {
-        val unsent = status.queued + status.failed
         ConfirmSheet(
             title = "Sign out?",
             confirmLabel = "Sign out",
@@ -199,8 +203,8 @@ fun MeScreen() {
                 signOut()
             },
             onDismiss = { leaving = false },
-            message = if (unsent > 0) {
-                "$unsent ${if (unsent == 1) "message is" else "messages are"} not sent yet and will be lost. Sign out anyway?"
+            message = if (lost != null) {
+                lost
             } else if (guest?.saved == false) {
                 "Your account is not saved: without an e-mail you cannot come back to it. Sign out anyway?"
             } else {

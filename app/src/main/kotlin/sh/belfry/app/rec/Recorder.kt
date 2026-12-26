@@ -290,6 +290,26 @@ object Recorder {
         return Recordings.unfinished(all, live, account).filter { it.ms > 0 }
     }
 
+    /** ACCOUNT leaves this phone: its recordings go, one still running too (the warning before counted them). */
+    suspend fun forget(context: Context, account: String) {
+        val c = context.applicationContext
+        withContext(Dispatchers.Main) { if (_state.value.live && _state.value.meta?.account == account) stop() }
+        withContext(Dispatchers.IO) { for (m in ofAccount(c) { it == account }) discard(c, m.id) }
+    }
+
+    /** At the start: recordings of accounts that are no longer on this phone (earlier versions left them). */
+    fun sweep(context: Context, accounts: Collection<String>) {
+        val c = context.applicationContext
+        for (m in ofAccount(c) { it !in accounts }) if (_state.value.meta?.id != m.id) discard(c, m.id)
+    }
+
+    private fun ofAccount(c: Context, which: (String) -> Boolean): List<RecMeta> =
+        dir(c).listFiles().orEmpty().filter { it.name.endsWith(".json") }.mapNotNull { f -> try { RecMeta.fromJsonString(f.readText()) } catch (e: Exception) { null } }.filter { which(it.account) }
+
+    /** How many recordings of ACCOUNT would be lost with it. Reads the disk. */
+    fun notPosted(context: Context, account: String): Int =
+        unfinished(context, account).size + (if (_state.value.live && _state.value.meta?.account == account) 1 else 0)
+
     /** Forget a recording on this device (posted, or thrown away). From any thread. */
     @Synchronized
     fun discard(context: Context, id: String) {

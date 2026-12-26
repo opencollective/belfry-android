@@ -109,6 +109,7 @@ class Enc3DevicesTest {
         override fun takeV1(secrets: Map<String, String>) { v1Taken.putAll(secrets) }
         override fun missing(): Int = missingN
         override fun since3(): Long = 0
+        override suspend fun inGroups(groups: Set<String>) = groups.associateWith { sh.belfry.core.enc.InGroup.IN } // each case: GroupKeyPacksTest
         override fun later(block: suspend () -> Unit) {}
     }
 

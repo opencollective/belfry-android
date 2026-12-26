@@ -87,6 +87,11 @@ data class AccountRecord(
 /** The names of an account's things. */
 object Slots {
     private val SLOT = Regex("^(a[0-9]{1,9})?$")
+    /** What the app keeps for a slot beside the session and the conversation keys (notifications): `AndroidPush` uses these names. */
+    const val PUSH_KEY = "push-key"
+    const val PUSH_TOKEN = "push-token"
+    const val PUSH_UNREAD = "push-unread"
+    val NAMES = listOf(PUSH_KEY, PUSH_TOKEN, PUSH_UNREAD)
     fun isSlot(s: String): Boolean = SLOT.matches(s)
 
     /** A vault name for this slot: `session` for the first account, `session@a2` for another. */
