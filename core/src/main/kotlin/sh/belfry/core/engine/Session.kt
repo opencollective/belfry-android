@@ -327,6 +327,9 @@ class Session(
     /** This device's key: the NIP-46 client key (tests: [deviceKeyOverride]). Signs format 3's device events locally. */
     private fun deviceKey(): LocalSigner? = (signer as? BunkerSigner)?.device ?: deviceKeyOverride
 
+    /** Whether every key and encrypted message for me was read whole; set once its stream exists. */
+    @Volatile private var peopleRead: (() -> Boolean)? = null
+
     /** This belfry's `encrypted.format` as this device knows it: device-wide per belfry, outside every account slot. */
     private val encFormat: EncFormatCache by lazy { EncFormatCache(keyVault, community.domain) }
 
@@ -641,10 +644,21 @@ class Session(
         val mail = conv.startsWith("m:")
         val peers = if (mail) listOfNotNull(community.belfryPubkey) else sh.belfry.core.mail.MailThreads.peers(conv)
         val w0 = _world.value
-        val guestIn = peers.any { it != me && w0.isGuest(it) }
+        val taken = peers.filterTo(LinkedHashSet()) { it != me && w0.isGuest(it) }
+        val guestIn = taken.isNotEmpty()
         val ever = e?.everEncrypted(conv) == true
         var w = sh.belfry.core.enc.EncWrites.people(conv, encFacts(false), ever, guestIn)
         if (w is sh.belfry.core.enc.EncWrite.Hold && w.reason == sh.belfry.core.enc.HoldReason.FORMAT) w = sh.belfry.core.enc.EncWrites.people(conv, encFacts(true), ever, guestIn)
+        // §25: unencrypted because somebody is taken for a guest, only on the belfry's word of the last minute
+        if (w is sh.belfry.core.enc.EncWrite.Clear) {
+            val meGuest = _guest.value != null
+            if (meGuest) taken.add(me)
+            val roles = rolesNow(taken)
+            w = when {
+                roles == null || (meGuest && roles[me] != "guest") -> sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.FORMAT) // no answer; or I am a member now: the account opens anew
+                else -> sh.belfry.core.enc.EncWrites.people(conv, encFacts(false), ever, taken.any { it != me && roles[it] == "guest" })
+            }
+        }
         if (w is sh.belfry.core.enc.EncWrite.V3) w = when {
             mail && peers.isEmpty() -> sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.NO_LIST) // no belfry key known yet
             else -> e?.peopleReady(if (mail) Enc3.peopleConv(peers, me) else conv, peers + me) ?: sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.NOT_LISTED)
@@ -656,6 +670,45 @@ class Session(
             w = sh.belfry.core.enc.EncWrite.Hold(if (guestIn) sh.belfry.core.enc.HoldReason.GUEST else sh.belfry.core.enc.HoldReason.TOO_MANY)
         if (w is sh.belfry.core.enc.EncWrite.Hold && w.reason == sh.belfry.core.enc.HoldReason.NO_LIST) listsRetrySoon()
         w
+    }
+
+    /** What the register said of somebody, and when, by both clocks (one stands still while the phone sleeps, the other can be set). */
+    private class RoleSaid(val role: String?, val wallMs: Long, val runMs: Long)
+    private val rolesSaid = java.util.concurrent.ConcurrentHashMap<String, RoleSaid>()
+    private val rolesLock = Mutex()
+    @Volatile internal var roleFreshMs = 60_000L
+
+    /**
+     * §25: what KEYS (people of this community taken for guests) are, by the belfry's `/whois` of the last minute; one the answer
+     * leaves out is missing here: no guest. Null: no answer, and then nobody is a guest by what the join events or an older
+     * answer said.
+     */
+    private suspend fun rolesNow(keys: Set<String>): Map<String, String>? = rolesLock.withLock {
+        fun fresh(k: String) = rolesSaid[k]?.let { System.currentTimeMillis() - it.wallMs in 0 until roleFreshMs && Relay.nowMs() - it.runMs in 0 until roleFreshMs } == true
+        val ask = keys.filterNot(::fresh)
+        if (ask.isNotEmpty()) withTimeoutOrNull(10_000) { askRegister(ask) } ?: return@withLock null
+        keys.mapNotNull { k -> rolesSaid[k]?.role?.let { k to it } }.toMap()
+    }
+
+    /**
+     * §25, where it leaves the phone: ITEM is an unencrypted copy of a private message on a format-3 belfry (decided a while ago,
+     * or by an earlier version). Decided again now. Nothing of the message has left yet: it waits, or is made encrypted
+     * instead, from my own copy. Some copy has left: it finishes the old way and says "Not encrypted" for good; it is never
+     * made again. An e-mail or an outside message never comes here. Null: it may go.
+     */
+    private suspend fun plainGate(item: OutboxItem): SendOutcome? {
+        val rid = item.dm ?: return null
+        val wrap = item.signed ?: return null
+        if (localOnly || wrap.kind != 1059 || encFormat.state().format != 3 || sh.belfry.core.sealed.Sealing.isSealed(wrap)) return null
+        val box = store.outbox().filter { it.dm == rid && it.signed?.kind == 1059 }
+        val p = dm.plainQueued(rid, box) ?: return null
+        if (item.isReceipt) return if (encWriteDm(p.conv).let { it is sh.belfry.core.enc.EncWrite.Clear || it is sh.belfry.core.enc.EncWrite.V1 }) null else SendOutcome.Error("invalid: not sent unencrypted") // gone, in silence
+        return when (val w = encWriteDm(p.conv)) {
+            is sh.belfry.core.enc.EncWrite.Clear, is sh.belfry.core.enc.EncWrite.V1 -> null
+            // with the held ones, which say why they wait and are decided again
+            is sh.belfry.core.enc.EncWrite.Hold -> if (p.left) null else { dm.encryptInstead(rid, box); countOutbox(); SendOutcome.Error(heldError(w)) }
+            is sh.belfry.core.enc.EncWrite.V3 -> if (p.left) { dm.staysPlain(rid); null } else { dm.encryptInstead(rid, box); countOutbox(); SendOutcome.Error("waiting: made encrypted instead") }
+        }
     }
 
     /**
@@ -892,8 +945,10 @@ class Session(
         val r = mainRelay ?: return
         readBehind(encAlways = true) // private messages first, from where the last whole read ended (MSG-115)
         dm.process()
+        dm.drawAgain() // the keys are read: what could not be told until now
         rereadNotesOnce()
         secondLookOnce()
+        plainAgainOnce()
         // SPEC 19.85: asks and answers of my account and packs for me, whole (few, and an answer settles a card for good)
         if (enc3Devices != null) {
             val dev = Paging.all { f -> r.queryKnown(listOf(f), 8_000) }(Filters.of(kinds = listOf(sh.belfry.core.enc.Enc.PACK, sh.belfry.core.enc.Enc.ASK, sh.belfry.core.enc.Enc.ANSWER), tags = mapOf("p" to listOf(me))))
@@ -910,6 +965,17 @@ class Session(
         val got = Paging.all { f -> r.queryKnown(listOf(f), 8_000) }(Filters.of(kinds = listOf(sh.belfry.core.enc.Enc.MSG), since = since, tags = mapOf("p" to listOf(me))))
         dm.secondLook(got.events)
         if (got.complete) store.set(sh.belfry.core.dm.DirectMessages.K_SECOND_LOOK, "1")
+    }
+
+    /** §25 "Reading", once after the update ([sh.belfry.core.dm.DirectMessages.plainAgain]): the unencrypted copies to me since this phone knows format 3. A wrap is dated up to two days back. */
+    private suspend fun plainAgainOnce() {
+        val since3 = encFormat.state().format3Since ?: return
+        if (localOnly || store.get(sh.belfry.core.dm.DirectMessages.K_PLAIN_AGAIN) != null) return
+        val r = mainRelay ?: return
+        val got = Paging.all { f -> r.queryKnown(listOf(f), 8_000) }(Filters.of(kinds = listOf(1059, 4), since = maxOf(0, since3 - 3 * 86_400), tags = mapOf("p" to listOf(me))))
+        addToLog(got.events) // kept here: the rest is looked at after a restart too
+        dm.plainAgain(got.events)
+        if (got.complete) { store.set(sh.belfry.core.dm.DirectMessages.K_PLAIN_AGAIN, "1"); dm.drawAgain() }
     }
 
     /**
@@ -1493,14 +1559,21 @@ class Session(
      */
     suspend fun refreshWhois(keys: Collection<String>) {
         if (localOnly || noWhois || keys.isEmpty()) return
+        askRegister(keys)
+    }
+
+    /** [refreshWhois], and whether it answered; what it said is kept with its time ([rolesNow]). */
+    private suspend fun askRegister(keys: Collection<String>): Boolean? {
+        val wall = System.currentTimeMillis(); val run = Relay.nowMs() // as of the asking, not of the answer
         val got = try {
             api().whois(signer, keys)
         } catch (e: ApiException) {
             if (e.status == 404) noWhois = true
-            return
+            return null
         } catch (e: IOException) {
-            return
+            return null
         }
+        for (k in keys) rolesSaid[k] = RoleSaid(got[k], wall, run)
         var changed = false
         for (k in keys) {
             val v = got[k]
@@ -1510,6 +1583,7 @@ class Session(
         // the register says this guest of the device is a member now (a member link, an admin's
         // decision, an accepted request): the guest state goes
         if (kinds[me] == "member" && _guest.value != null) becameMember(null)
+        return true
     }
 
     /**
@@ -1623,6 +1697,7 @@ class Session(
 
     /** My encrypted messages with people, and their keys. */
     private val encPeople by lazy { Stream("enc-people", Target.MAIN, 3600, { if (enc3 == null) null else Filters.of(kinds = listOf(sh.belfry.core.enc.Enc.KEY, sh.belfry.core.enc.Enc.MSG), tags = mapOf("p" to listOf(me))) }) { isEnc(it) && it.tag("h") == null && it.hasTag("p", me) } }
+    init { peopleRead = { encPeople.at.whole } }
     /** The private groups read from their start already ([K_ENC_GROUPS_SEEN]). */
     private val encGroupsRead by lazy { Stream("enc-groups", Target.GROUPS, 3600, { encGroupsSeen().filter { it in privateSubscribed }.takeIf { it.isNotEmpty() && enc3Groups != null }?.let { encIn(it) } }) { isEnc(it) && it.sig.isNotEmpty() && it.tag("h") != null } }
     private val groupsRead by lazy { Stream("groups", Target.GROUPS, 3600, { Filters.of(kinds = KINDS_GROUPS) }) { it.kind in KINDS_GROUPS } }
@@ -1871,6 +1946,7 @@ class Session(
                 if (t == Target.MAIN && enc3 != null) launchSafely { enc3CatchUp() }
                 if (t == Target.GROUPS && enc3 != null) readBehind(encAlways = true)
                 if (t == Target.MAIN) lookRemoved(force = true) // SPEC 19.85: my list can be read whole now
+                if (t == Target.MAIN && dm.hasHeld()) launchSafely { dm.process() }
                 if (t == Target.MAIN) launchSafely { nameMySession() } // §29: the phone's model on my session
             }
             r.onConnected = { requestFlush() }
@@ -1892,6 +1968,8 @@ class Session(
                 delay(WATCHDOG_MS)
                 if (_status.value.online) for (t in Target.entries) relay(t)?.let { if (!it.isUp) it.wake() }
                 if (store.outbox().any { it.status != OutboxStatus.FAILED }) requestFlush()
+                // a guest's session has no format-3 look of its own: what waits for the belfry's word (§25) is decided again here
+                if (enc3 == null && _status.value.online && dm.hasHeld()) try { dm.process() } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { }
             }
         }
         launchSafely { refreshCommunity() }
@@ -2091,6 +2169,7 @@ class Session(
         }
         append("online: ${_status.value.online}, foreground: ${connections.foreground}\n")
         if (!localOnly && _guest.value == null) append(enc3?.storeWords() ?: "encryption keys: no place to keep them on this phone").append('\n')
+        store.get(sh.belfry.core.dm.DirectMessages.K_BACK_COUNT)?.let { append("private messages hidden by an earlier version that came back: ").append(it).append('\n') }
         if (caughtUp) append("caught up on return: ${SendTrace.secs(Relay.nowMs() - caughtUpAt)} ago\n")
         // MSG-105 (the lead, 2026-12-14): the live subscriptions' CLOSED, what arrived encrypted and when, my notes' sends
         for (l in liveDiag.lines(listOf(Target.MAIN.key, Target.GROUPS.key))) append(l).append('\n')
@@ -2834,6 +2913,7 @@ class Session(
         // out already: its event is in the log (the app was killed before the item left the outbox, or the relay echoed it): never again
         if (item.signed == null) outAlready(item)?.let { signedNow[item.localId] = it; return SendOutcome.Ok(it) }
         envelopesFirst(item)?.let { return it }
+        plainGate(item)?.let { return it }
         if (item.kind == DmFiles.KIND && item.dm != null && item.signed == null) return sendDmFile(item, step)
         if (item.signed == null && item.tags.any { it.size >= 2 && it[0] == "_conv" }) return sendConvTodoFiles(item, step)
         // format 3's device events (SPEC 19.82): signed here by the device key, dated now; never through the signer
@@ -3531,6 +3611,8 @@ class Session(
      * ("m:<address>"). Returns the conversation it is in now. Throws [ActionException].
      */
     /** Cancels a message held undecided (sealed.md §6): its text, for the composer. */
+    /** The line about messages that came back was read. */
+    fun backSaid() = dm.backSaid()
     suspend fun cancelHeldDm(rid: String): String? = dm.cancelHeld(rid)
 
     /** A conversation's sealed messages, for Share history (§8). */
@@ -3988,6 +4070,8 @@ class Session(
         override fun renamed(from: String, to: String) { trace.rename(from, to) }
         override val enc3: Enc3? get() = this@Session.enc3
         override suspend fun encWrite(conv: String): sh.belfry.core.enc.EncWrite = encWriteDm(conv)
+        // (asked while this session is being built too: then as it was kept)
+        override fun keysWhole(): Boolean = enc3 == null || peopleRead?.invoke() ?: store.get("$K_CATCH_UP:enc-people")?.let { "\"top\"" in it && "\"gaps\":[]" in it } == true
         override suspend fun enqueueEnc(event: Event, dm: String, key: String): String = this@Session.enqueueEnc(event, dm, key)
         override suspend fun dropOutbox(localId: String) { enqueueLock.withLock { store.dropOutbox(localId) }; countOutbox() } // never brought back by a pass in flight
         override fun format3Since(): Long? = if (localOnly) null else encFormat.state().format3Since

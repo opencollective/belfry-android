@@ -111,7 +111,8 @@ class Enc3PeopleTest {
         var calls = 0
         override suspend fun sign(template: EventTemplate): Event { calls++; return inner.sign(template) }
         override suspend fun nip44Encrypt(peer: String, plaintext: String): String { calls++; return inner.nip44Encrypt(peer, plaintext) }
-        override suspend fun nip44Decrypt(peer: String, payload: String): String { calls++; return inner.nip44Decrypt(peer, payload) }
+        var refuses = 0
+        override suspend fun nip44Decrypt(peer: String, payload: String): String { calls++; if (refuses > 0) { refuses--; throw sh.belfry.core.net.SignerRefused("signer: not now") }; return inner.nip44Decrypt(peer, payload) }
     }
 
     /** One device: its runtime, its direct messages, its outbox, the session's decision (as Session.encWriteDm). */
@@ -123,6 +124,8 @@ class Enc3PeopleTest {
         var format: Int? = 3
         var guests: Set<String> = emptySet()
         var since3: Long? = 0
+        var keysWhole = true
+        override fun keysWhole(): Boolean = keysWhole
         override val me: String get() = account.pubkey
         override val domain = "belfry.example"
         override val blossom = "https://files.belfry.example"
@@ -371,6 +374,26 @@ class Enc3PeopleTest {
         assertTrue(sent.enc)
         assertEquals(listOf(Enc.KEY, Enc.KEY, Enc.MSG, Enc.MSG), kinds(a.queued.map { it.signed!! }))
         assertEquals(0, a.signer.calls)
+    }
+
+    /** §25: one message that came both unencrypted and encrypted (its writer became a member in between): shown once, "Not encrypted" for good. */
+    @Test fun aPairOfOneMessageIsOneAndStaysMarked() = runBlocking<Unit> {
+        for (plainFirst in listOf(true, false)) {
+            relay.clear()
+            val (a, b) = devices(listOf(aliceList, bobList))
+            a.dm.send(conv(bob), "twice")
+            val d = a.snapshot().thread(conv(bob)).single()
+            val rumor = GiftWrap.rumor(14, alice.pubkey, listOf(listOf("p", bob.pubkey)), "twice", d.at)
+            assertEquals(d.rid, rumor.id)
+            val plain = listOf(GiftWrap.wrap(rumor, bob.pubkey, alice))
+            val enc = a.publish()
+            for (x in if (plainFirst) listOf(plain, enc) else listOf(enc, plain)) b.receive(x)
+            val got = b.snapshot().thread(conv(alice)).single()
+            assertTrue(got.enc && got.clear, "plain first: $plainFirst")
+            // the encrypted copy once more (another device's): the mark stays
+            b.receive(enc)
+            assertTrue(b.snapshot().thread(conv(alice)).single().clear)
+        }
     }
 
     /** §16.6: signed out here and in again, a new device key. Under a day: sealed anew and sent. Older: not sent, Try again. */
@@ -658,26 +681,91 @@ class Enc3PeopleTest {
         assertTrue(b.snapshot().thread(conv(alice)).isEmpty())
     }
 
-    @Test fun plainNip17FromAListedAccountIsDroppedOnFormat3() = runBlocking<Unit> {
-        val (a, b) = devices(listOf(aliceList, bobList))
-        val r = GiftWrap.rumor(14, alice.pubkey, listOf(listOf("p", bob.pubkey)), "old app", nowMs / 1000)
-        val w = GiftWrap.wrap(r, bob.pubkey, alice)
+    /** §25 "Reading": never dropped, whoever wrote it (a guest has a device list too). */
+    @Test fun aPlainMessageIsNeverDropped() = runBlocking<Unit> {
+        val (_, b) = devices(listOf(aliceList, bobList))
+        fun plain(text: String, at: Long = nowMs / 1000) = GiftWrap.rumor(14, alice.pubkey, listOf(listOf("p", bob.pubkey)), text, at)
+        b.receive(listOf(GiftWrap.wrap(plain("I'm a guest"), bob.pubkey, alice)))
+        val d = b.snapshot().thread(conv(alice)).single()
+        assertEquals("I'm a guest", d.text)
+        assertFalse(b.snapshot().notEncrypted(d), "known to have no key: no mark")
+        assertEquals(1, b.snapshot().threads.single { it.conv == conv(alice) }.unread)
+        // this phone hasn't read its keys whole: it can't tell, and says so
+        b.keysWhole = false; b.dm.drawAgain()
+        assertTrue(b.snapshot().notEncrypted(b.snapshot().thread(conv(alice)).single()))
+        b.keysWhole = true; b.dm.drawAgain()
+        assertFalse(b.snapshot().notEncrypted(b.snapshot().thread(conv(alice)).single()))
+    }
+
+    /** "Can't tell" by what can't be opened here: only what is older than this device's first list, and only from its date on. */
+    @Test fun whatCantBeOpenedMarksFromItsDateOnly() = runBlocking<Unit> {
+        val (a, _) = devices(listOf(aliceList, bobList))
+        a.dm.send(conv(bob), "before Bob's tablet")
+        val sent = a.publish()
+        val at = sent.filter { it.hasTag("p", bob.pubkey) }.minOf { it.createdAt }
+        val old = sent.filter { it.hasTag("p", bob.pubkey) }
+        for ((listedAt, marks) in listOf(at + 100 to true, at - 100 to false)) {
+            // Bob's tablet: no entry for it in that key's envelopes
+            val tablet = LocalSigner.random()
+            val b2 = list(bob.pubkey, 2, bobList, listOf(bobPhone.pubkey, tablet.pubkey), at = listedAt)
+            val t = Device(bob, tablet).also { it.e3.offer(listOf(aliceList, bobList, b2)) }
+            t.receive(old)
+            suspend fun plain(text: String, d: Long) = GiftWrap.wrap(GiftWrap.rumor(14, carol.pubkey, listOf(listOf("p", bob.pubkey)), text, d), bob.pubkey, carol)
+            t.receive(listOf(plain("older", at - 500), plain("newer", at + 5)))
+            val m = t.snapshot().thread(conv(carol)).associate { it.text to t.snapshot().notEncrypted(it) }
+            assertEquals(mapOf("older" to false, "newer" to marks), m, "listed at ${listedAt - at}")
+        }
+    }
+
+    /** What a build before 0.29.7 had dropped and marked seen: back once, unread as usual, said once. */
+    @Test fun whatWasHiddenComesBack() = runBlocking<Unit> {
+        val (_, b) = devices(listOf(aliceList, bobList))
+        val at = nowMs / 1000
+        fun rumor(who: LocalSigner, text: String, n: Long) = GiftWrap.rumor(14, who.pubkey, listOf(listOf("p", bob.pubkey)), text, at + n)
+        val mine = GiftWrap.rumor(14, bob.pubkey, listOf(listOf("p", alice.pubkey)), "my own, from the web", at + 2)
+        val wraps = listOf(rumor(alice, "one", 1), rumor(carol, "two", 3)).map { GiftWrap.wrap(it, bob.pubkey, if (it.pubkey == carol.pubkey) carol else alice) } + GiftWrap.wrap(mine, bob.pubkey, bob)
+        b.dm.markSeenForTest(wraps.map { it.id })
+        b.receive(wraps)
+        assertTrue(b.snapshot().items.isEmpty(), "as the older build left it")
+        b.dm.plainAgain(wraps); b.ports.runLater()
+        assertTrue(b.snapshot().back.isEmpty(), "said only once the whole period was read")
+        b.store.set(DirectMessages.K_PLAIN_AGAIN, "1"); b.dm.drawAgain()
+        val s = b.snapshot()
+        assertEquals(setOf("one", "my own, from the web"), s.thread(conv(alice)).map { it.text }.toSet())
+        assertEquals(listOf("two"), s.thread(conv(carol)).map { it.text })
+        assertEquals(setOf("one", "two"), s.back.map { it.text }.toSet(), "not my own")
+        assertEquals("2", b.store.get(DirectMessages.K_BACK_COUNT))
+        assertEquals(1, s.threads.single { it.conv == conv(carol) }.unread)
+        assertEquals("2 private messages that this app had hidden by mistake are back: Lina, Tom.", EncText.back(2, listOf("Lina", "Tom")))
+        assertEquals("1 private message that this app had hidden by mistake is back: Tom.", EncText.back(1, listOf("Tom")))
+        assertEquals("9 private messages that this app had hidden by mistake are back: A, B, C and 2 others.", EncText.back(9, listOf("A", "B", "C", "D", "E", "A")))
+        b.dm.backSaid()
+        assertTrue(b.snapshot().back.isEmpty())
+        b.dm.plainAgain(wraps); b.ports.runLater()
+        assertTrue(b.snapshot().back.isEmpty() && b.snapshot().items.size == s.items.size, "a second look changes nothing")
+    }
+
+    /** The signer refuses now and then: one refusal never loses a message; junk is let go in the end. */
+    @Test fun oneFailedOpeningNeverLosesAMessage() = runBlocking<Unit> {
+        val (_, b) = devices(listOf(aliceList, bobList))
+        b.dm.openAgainMs = longArrayOf(0, 0, 0, 0)
+        val w = GiftWrap.wrap(GiftWrap.rumor(14, alice.pubkey, listOf(listOf("p", bob.pubkey)), "still here", nowMs / 1000), bob.pubkey, alice)
+        b.signer.refuses = 2
         b.receive(listOf(w))
-        assertTrue(b.snapshot().thread(conv(alice)).isEmpty(), "Alice has a device list: her plain NIP-17 is dropped")
-        // from an account without a list it still shows (unencrypted, no lock)
-        val r2 = GiftWrap.rumor(14, carol.pubkey, listOf(listOf("p", bob.pubkey)), "no list", nowMs / 1000)
-        b.receive(listOf(GiftWrap.wrap(r2, bob.pubkey, carol)))
-        assertEquals("no list", b.snapshot().thread(conv(carol)).single().text)
-        // on format 1 nothing is dropped
-        val c = Device(bob, bobPhone).also { it.format = 1; it.e3.offer(listOf(aliceList, bobList)) }
-        c.receive(listOf(GiftWrap.wrap(GiftWrap.rumor(14, alice.pubkey, listOf(listOf("p", bob.pubkey)), "format 1", nowMs / 1000), bob.pubkey, alice)))
-        assertEquals("format 1", c.snapshot().thread(conv(alice)).single().text)
-        assertEquals(0, a.queued.size)
+        repeat(4) { kotlinx.coroutines.delay(5); b.ports.runLater(); b.dm.process() }
+        assertEquals("still here", b.snapshot().thread(conv(alice)).single().text)
+        val junk = w.copy(id = "e".repeat(64), content = "junk")
+        b.dm.openAgainMs = LongArray(40)
+        b.receive(listOf(junk))
+        repeat(20) { kotlinx.coroutines.delay(5); b.ports.runLater(); b.dm.process() }
+        val calls = b.signer.calls
+        b.dm.process(); b.dm.process()
+        assertEquals(calls, b.signer.calls, "let go")
+        assertTrue(junk.id in b.dm.seenForTest())
     }
 
     @Test fun clearAfterTheFirstKeyIsMarkedAndNeverActs() = runBlocking<Unit> {
         val (a, b) = devices(listOf(aliceList, bobList))
-        b.format = 1 // so that a plain wrap is not dropped (the rule above); the conversation's key is what counts
         val before = GiftWrap.rumor(14, alice.pubkey, listOf(listOf("p", bob.pubkey)), "before", nowMs / 1000 - 3600)
         b.receive(listOf(GiftWrap.wrap(before, bob.pubkey, alice)))
         // a plain one dated after the key, arriving before the key is known here: judged again once it is

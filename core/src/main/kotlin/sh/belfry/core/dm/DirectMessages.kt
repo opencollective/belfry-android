@@ -405,7 +405,14 @@ class DmSnapshot(
     val movedTodos: Map<String, List<sh.belfry.core.model.ConvTodo>> = emptyMap(),
     /** Messages written before this phone was signed out that are being sent now. */
     val resendingCount: Int = 0,
+    /** §25: from when on this phone can't tell yet whether a conversation has a key (its keys not read whole, or messages it can't open); null: it can. */
+    val doubtFrom: Long? = null,
+    /** Messages an older build had hidden by mistake that came back (§25 "Reading"), once all were looked at, until it was said ([DirectMessages.backSaid]). */
+    val back: List<Dm> = emptyList(),
 ) {
+    /** D says "Not encrypted": after its conversation's first key, or while this phone can't tell. No mark only ever means: known to have no key. */
+    fun notEncrypted(d: Dm): Boolean = d.clear || (d.plain && (d.kind == 14 || d.kind == 4 || d.isFile) && doubtFrom != null && d.at >= doubtFrom)
+
     /** Messages that waited when this phone was signed out and are older than a day: the line over the list (encrypted/signed-out-unsent). */
     val unsentCount: Int by lazy { items.count { it.failed == EncDeviceText.NOT_SENT } }
     /** To-do ID of CONV wherever it stands: living there, or moved away. */
@@ -648,6 +655,8 @@ interface DmHost {
     suspend fun dropOutbox(localId: String) {}
     /** Since when (seconds) this device knows the belfry as format 3; null: it doesn't. */
     fun format3Since(): Long? = null
+    /** Every key envelope and encrypted message for me was read whole once. */
+    fun keysWhole(): Boolean = true
     /** Outside messages apply to me here (belfry.json on, a member): a key from outside opens an outside conversation. */
     fun outsideHere(): Boolean = false
 }
@@ -884,6 +893,13 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     private val _snapshot = MutableStateFlow(DmSnapshot.empty(host.me))
     val snapshot: StateFlow<DmSnapshot> = _snapshot
 
+    /** Unencrypted wraps whose opening failed with something else than a lost connection: how often, and when to try again. */
+    private class Failed(val times: Int, val inRun: Int, val nextMs: Long)
+    private val failedOpen = LinkedHashMap<String, Failed>()
+    internal var openAgainMs = longArrayOf(10_000, 60_000, 300_000, 1_800_000)
+    /** Messages of others that an older build had hidden and that are here again (ids), until that was said. */
+    private val back = LinkedHashSet<String>()
+
     /** Messages from before a sign-out that are being sealed anew and sent now (this run). */
     private val resending = HashSet<String>()
 
@@ -933,6 +949,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         capLocked()
         parseJsonOrNull(store.get(K_KEPT3) ?: "").arr()?.forEach { el -> el.obj()?.let { Event.fromJson(it) }?.let { kept3[it.id] = it } }
         heldFrom(store.get(K_ENCOUT), encOut)
+        parseJsonOrNull(store.get(K_FAILED_OPEN) ?: "").obj()?.forEach { (id, v) -> v.long()?.let { failedOpen[id] = Failed(it.toInt(), 0, 0) } }
+        store.get(K_BACK)?.split(',')?.filterTo(back) { it.isNotEmpty() }
         parseJsonOrNull(store.get(K_MAILOUT) ?: "").arr()?.forEach { el -> el.obj()?.let(MailOut::fromJson)?.let { mailOut[it.emailId] = it } }
         parseJsonOrNull(store.get(K_OPENED) ?: "").obj()?.forEach { (id, v) ->
             v.obj()?.forEach { (a, t) -> t.long()?.let { opened.getOrPut(id) { HashMap() }[a] = it } }
@@ -1000,6 +1018,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 val kept3Ids = kept3.keys.toList()
                 if (kept3Ids != kept3Written) { putIfChanged(K_KEPT3, JsonArray(kept3.values.map { it.toJson() }).toString()); kept3Written = kept3Ids }
                 putIfChanged(K_ENCOUT, heldJson(encOut))
+                putIfChanged(K_FAILED_OPEN, buildJsonObject { for ((id, f) in failedOpen) put(id, JsonPrimitive(f.times)) }.toString())
+                putIfChanged(K_BACK, back.joinToString(","))
                 putIfChanged(K_MAILOUT, JsonArray(mailOut.values.map { it.toJson() }).toString())
                 putIfChanged(K_OPENED, buildJsonObject { for ((id, m) in opened) put(id, buildJsonObject { for ((a, t) in m) put(a, JsonPrimitive(t)) }) }.toString())
                 putIfChanged(K_REFUSED, buildJsonObject {
@@ -1024,6 +1044,9 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 personalTodos = sh.belfry.core.model.PersonalTodos.of(todoRumors.values, host.me),
                 convTodos = todosNow.mapValues { (_, l) -> l.filter { it.moved == null } }.filterValues { it.isNotEmpty() },
                 movedTodos = todosNow.mapValues { (_, l) -> l.filter { it.moved != null } }.filterValues { it.isNotEmpty() },
+                // said once it is through: nothing left to look at again
+                back = if (back.isEmpty() || store.get(K_PLAIN_AGAIN) == null || backlog.any { it.kind != Enc.MSG && it.id in again && failedOpen[it.id]?.nextMs != Long.MAX_VALUE }) emptyList() else back.mapNotNull { items[it] },
+                doubtFrom = if (host.enc3 == null || host.format3Since() == null) null else if (!host.keysWhole()) Long.MIN_VALUE else host.enc3?.cannotTellFrom(kept3.values.toList()),
                 resendingCount = resending.count { rid -> items[rid]?.let { it.failed == null && (it.pending || it.heldSince != null) } == true })
                 // set under the lock: a snapshot made earlier never lands after a newer one
                 .also { _snapshot.value = it }
@@ -1050,10 +1073,16 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     }
 
     /** Decrypts what is waiting. Stops when the signer does not answer (the rest waits for the next call). */
-    suspend fun process() = busy.withLock {
+    suspend fun process(): Unit = busy.withLock {
         // format 3: what waits for its key or the author's lists is judged again at each pass (cheap: a lookup)
         synchronized(lock) { for (w in kept3.values) if (backlog.none { it.id == w.id }) backlog.add(w) }
-        val todo = synchronized(lock) { backlog.sortedByDescending { it.createdAt } }
+        val nowMs = System.nanoTime() / 1_000_000
+        var more = false
+        val todo = synchronized(lock) {
+            val (old, new) = backlog.filter { w -> failedOpen[w.id]?.let { it.nextMs > nowMs } != true }.sortedByDescending { it.createdAt }.partition { it.kind != Enc.MSG && it.id in again }
+            more = old.size > AGAIN_AT_ONCE
+            new + old.take(AGAIN_AT_ONCE)
+        }
         // held messages and wraps the engine accepted later are looked at even when nothing new came
         if (todo.isEmpty() && synchronized(lock) { held.isEmpty() } && host.sealed?.later.isNullOrEmpty()) return@withLock
         var changed = false
@@ -1094,8 +1123,11 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                     if (d != null) {
                         val old = items[d.rid]
                         items[d.rid] = d.copy(mine = d.mine || old?.mine == true, pending = old?.pending ?: false, failed = old?.failed)
+                        // looked at again (an older build had dropped it): in its place, unread as usual, and said once ([DmSnapshot.back])
+                        if (old == null && e.id in again && !d.mine && !d.isMail && gone[d.rid]?.removePrefix("p:") != d.from && back.add(d.rid))
+                            store.set(K_BACK_COUNT, ((store.get(K_BACK_COUNT)?.toIntOrNull() ?: 0) + 1).toString())
                     }
-                    seen.add(e.id)
+                    seen.add(e.id); again.remove(e.id); failedOpen.remove(e.id)
                     backlog.removeAll { it.id == e.id }
                 }
                 changed = true
@@ -1103,10 +1135,19 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 break // the signer is away: next time
             } catch (x: Exception) {
                 if (isTransientSignerError(x)) break // transient disconnect/offline: retry next pass
-                synchronized(lock) { seen.add(e.id); backlog.removeAll { it.id == e.id } } // not for me, or broken
+                // broken, or the signer refused it this once: which can't be told. Tried again, a few times in a run with time
+                // between, and in all [OPEN_TRIES] times; then it is let go, so that junk can't keep the signer busy
+                val wait = synchronized(lock) {
+                    val f = failedOpen[e.id]
+                    val times = (f?.times ?: 0) + 1; val run = (f?.inRun ?: 0) + 1
+                    if (times >= OPEN_TRIES) { seen.add(e.id); again.remove(e.id); failedOpen.remove(e.id); backlog.removeAll { it.id == e.id }; null }
+                    else openAgainMs.getOrNull(run - 1).also { ms -> failedOpen[e.id] = Failed(times, run, if (ms != null) System.nanoTime() / 1_000_000 + ms else Long.MAX_VALUE) }
+                }
+                if (wait != null) host.later(wait + 50) { process() }
                 changed = true
             }
         }
+        if (more) host.later(300) { process() }
         // kept wraps the engine settled meanwhile: accepted / dropped are seen, the rest let go unseen
         if (eng != null) {
             val (seenNow, letGo) = eng.drainSettled()
@@ -1185,7 +1226,9 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             // the device it came from (MSG-106): one written here keeps this device; else the seal it opened under
             val from = old?.device ?: device
             items[d.rid] = d.copy(mine = d.mine || old?.mine == true, pending = old?.pending ?: false, failed = old?.failed, notTo = old?.notTo ?: emptyList(),
-                heldSince = old?.heldSince, heldWhy = old?.heldWhy, device = from)
+                heldSince = old?.heldSince, heldWhy = old?.heldWhy, device = from,
+                // §25: it also came, or went, unencrypted: one message, "Not encrypted" for good
+                clear = old != null && (old.clear || old.plain))
         }
     }
 
@@ -1360,10 +1403,11 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val opened = GiftWrap.unwrap(wrap, host.signer) ?: return null
         val rumor = opened.rumor
         val conv = DmReader.convOf(rumor, host.me, host.bridgeKey())
-        // format 3 (SPEC 19.83): on a belfry this device knows as format 3, an account with a device list writes format
-        // 3; its plain NIP-17 dated from then on is dropped (older history stays readable, §12)
-        val since3 = host.format3Since()
-        if (since3 != null && rumor.createdAt >= since3 && host.enc3?.devices(rumor.pubkey) is Devices.Listed) return null
+        // §25 "Reading": an unencrypted private message is never dropped, whoever wrote it (a guest has a device list too)
+        if (rumor.kind == 14 || rumor.kind == DmFiles.KIND) synchronized(lock) {
+            // it came encrypted too, before this copy: one message, "Not encrypted" for good
+            items[rumor.id]?.takeIf { it.enc && !it.clear }?.let { items[rumor.id] = it.copy(clear = true) }
+        }
         if (takeTodo(rumor)) return null
         // an old-style rumor in a conversation this device saw sealed (§6, 294c94f (8))
         val since = host.sealed?.sealedSince?.get(conv)
@@ -1480,6 +1524,24 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     }
 
     /**
+     * §25 "Reading", once after the update: of EVENTS (the unencrypted copies to me since this belfry has format 3), those marked
+     * seen here are opened once more, a few at a time: builds before this one dropped them when their writer had a device list,
+     * or gave up after one failed opening. One that is here changes nothing; a taken-back one stays away ([gone]).
+     */
+    fun plainAgain(events: Collection<Event>) {
+        synchronized(lock) {
+            for (e in events) {
+                if ((e.kind != 1059 && e.kind != 4) || sh.belfry.core.sealed.Sealing.isSealed(e) || (e.id !in seen && e.id !in again)) continue
+                if (e.kind == 4 && e.id in items) continue
+                again.add(e.id); seen.remove(e.id)
+                if (backlog.none { it.id == e.id }) backlog.add(e)
+            }
+        }
+        publish() // not seen, and why, written first: the app may be closed before all are looked at
+        host.later(0) { process() }
+    }
+
+    /**
      * Writes a personal to-do's rumor (KIND, TAGS, CONTENT from `PersonalTodos`) into Notes to myself: shown at once, then
      * sent as a note there is (sealed / format 3, the copy to my own account, silent), through the outbox.
      */
@@ -1558,8 +1620,6 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val me = host.me
         val peer = if (e.pubkey == me) e.tag("p") ?: me else e.pubkey
         if (!Hex.isKey(peer)) return null
-        val since3 = host.format3Since()
-        if (since3 != null && e.createdAt >= since3 && host.enc3?.devices(e.pubkey) is Devices.Listed) return null
         val text = host.signer.nip04Decrypt(peer, e.content)
         return Dm(e.id, "n:$peer", e.pubkey, e.pubkey == me, e.createdAt, 4, text, plain = true,
             clear = EncRules.clearAfterKey(host.enc3?.firstKeyAt("n:$peer"), e.createdAt))
@@ -1620,6 +1680,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                     oldWay(rumor, to, self); return true // no lock: never encrypted, a guest or over 100 devices
                 }
                 is EncWrite.Hold -> {
+                    if (rumor.kind == Enc.RECEIPT_KIND) return false // §25: no answer, not sent
                     // a reaction or a take-back has no bubble to wait in: not sent, said at once
                     if (rumor.kind == 7 || rumor.kind == 5) throw DmException(EncText.held(w, ::nameOf))
                     hold(rumor, to, self, conv, DmSnapshot.enc3Why(w)); return false
@@ -1925,6 +1986,55 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             host.addLocalEvents(own)
         }
         for (w in wraps) host.enqueueSigned(Target.MAIN, w, rumor.id)
+    }
+
+    /** An unencrypted message still (partly) in the outbox: its conversation, and whether any copy of it has left already. */
+    class PlainQueued(val conv: String, val left: Boolean)
+
+    private val plainRumors = java.util.concurrent.ConcurrentHashMap<String, Event>()
+    /** Its rumor, from my own copy while that one waits too; null: that copy has left. */
+    private suspend fun plainRumor(rid: String, box: List<OutboxItem>): Event? = plainRumors[rid]
+        ?: box.firstNotNullOfOrNull { it.signed?.takeIf { w -> w.tag("p") == host.me } }?.let { GiftWrap.unwrap(it, host.signer) }?.rumor?.takeIf { it.id == rid }?.also { plainRumors[rid] = it }
+
+    /** §25, for [sh.belfry.core.engine.Session]'s gate: message RID whose unencrypted copies in the outbox are BOX. Null: an e-mail, an outside message, or nothing the gate is about. */
+    suspend fun plainQueued(rid: String, box: List<OutboxItem>): PlainQueued? {
+        val d = synchronized(lock) { items[rid] }
+        val here = box.mapNotNull { it.signed?.tag("p") }.toSet()
+        if (d != null && (d.isMail || Outside.isOutside(d.conv) || !d.conv.startsWith("n:"))) return null
+        // no row (a reaction, a to-do's step): its people are in the rumor; without my own copy some copy has left
+        val conv = d?.conv ?: (plainRumor(rid, box) ?: return null).let { r ->
+            if (r.kind == 1301 || namesBelfry(r) || host.bridgeKey() in r.tagValues("p")) return null
+            MailThreads.nostrConv(r.pubkey, r.tagValues("p"), host.me)
+        }
+        return PlainQueued(conv, left = (MailThreads.peers(conv) + host.me).any { it !in here })
+    }
+
+    /** "… are back" was read. */
+    fun backSaid() {
+        synchronized(lock) { if (back.isEmpty()) return; back.clear() }
+        publish()
+    }
+
+    /** What this phone knows changed around it (its keys were read whole): drawn again. */
+    fun drawAgain() = publish(save = false)
+
+    /** Some copy of RID left unencrypted before: said for good. */
+    fun staysPlain(rid: String) {
+        if (synchronized(lock) { items[rid]?.clear != false }) return
+        update(rid) { it.copy(clear = true) }
+        publish()
+    }
+
+    /** Nothing of RID has left: its unencrypted copies go, and it is decided and encrypted with the held ones, under the same id. */
+    suspend fun encryptInstead(rid: String, box: List<OutboxItem>) {
+        val r = plainRumor(rid, box) ?: return // (my copy was there a moment ago: looked at again at the next try)
+        val conv = MailThreads.nostrConv(r.pubkey, r.tagValues("p"), host.me)
+        synchronized(lock) { held[rid] = Held(r, MailThreads.peers(conv), true, conv) }
+        update(rid) { it.copy(failed = null, pending = true, heldSince = host.now()) }
+        publish() // kept before its copies go
+        for (o in box) host.dropOutbox(o.localId)
+        plainRumors.remove(rid)
+        host.later(0) { retryHeldNow() }
     }
 
     private fun set(d: Dm) = synchronized(lock) { items[d.rid] = d }
@@ -2696,6 +2806,16 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         const val K_REFUSED = "dm-refused"
         const val K_KEPT3 = "dm-enc3-kept"
         const val K_ENCOUT = "dm-enc3-out"
+        /** §25 "Reading", once: what an older build dropped unencrypted, or gave up on after one failed opening, was looked at again. */
+        const val K_PLAIN_AGAIN = "dm-plain-again"
+        /** So many wraps looked at again per pass: what comes in meanwhile never waits long. */
+        private const val AGAIN_AT_ONCE = 20
+        /** So often a wrap is tried in all, over several starts, before it is let go. */
+        private const val OPEN_TRIES = 15
+        const val K_FAILED_OPEN = "dm-failed-open"
+        const val K_BACK = "dm-back"
+        /** How many came back, for Diagnostics. */
+        const val K_BACK_COUNT = "dm-back-count"
         /** Messages whose sealed copies waited when this account signed in here with a new device key (ids, by comma). */
         const val K_RESEAL = "dm-enc3-reseal"
         /** Before an id of [K_RESEAL]: only the copy for my own devices waited. */

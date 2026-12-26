@@ -3383,9 +3383,15 @@ the screens of parts 4–6 (Who can read this, Ask for earlier messages, the dev
   Messages); a complete `#d` read found envelopes and none has an entry for this device → "Can't be read on this
   device" (`unreadableCount`, a line in Messages; part 5 adds Ask). Without a format-3 runtime (a guest's session) an
   8572 is left alone, not seen.
-- **Version 1 and NIP-17 keep being read** (§12), with two rules: on a belfry this device knows as format 3
-  (`EncFormatState.since3`, the first read that said 3), a plain NIP-17 rumor dated from then on whose author has a
-  device list is dropped (that account writes format 3; older history stays). And §17.2: an unencrypted message (NIP-17
+- **Version 1 and NIP-17 keep being read** (§12). An unencrypted private message is NEVER dropped, whoever wrote it (§25
+  "Reading", 2026-12-26: guests have device lists too; builds up to 0.29.6 dropped those of an account with a list). Those come
+  back once (`Session.plainAgainOnce`, `DirectMessages.plainAgain`: the copies to me since this phone knows format 3, a few at a
+  time): unread as usual, no notification, taken-back ones stay away, said on top of Messages ("3 private messages that this app
+  had hidden by mistake are back: Lina Moreau, Tom.") and counted in Diagnostics. While this phone can't tell whether a
+  conversation has a key such a message says "Not encrypted" too (`DmSnapshot.notEncrypted`): its keys not read whole = all; an
+  envelope or 8572 for my account it can't open, from before it was first on my list = those from that date on
+  (`Enc3.cannotTellFrom`). A wrap whose opening fails with anything but a lost connection is tried 15 times in all before it
+  is let go. §17.2: an unencrypted message (NIP-17
   or NIP-04, not e-mail) dated after its conversation's first key known here shows "Not encrypted" (`Dm.clear`, the
   mark and a sheet) and an unencrypted reaction or take-back there never acts; both are judged again whenever keys
   arrive (`Dm.plain` / `DmReaction.plain`). "Ever encrypted" = a key of the conversation held, or a message opened under
@@ -3436,6 +3442,14 @@ the screens of parts 4–6 (Who can read this, Ask for earlier messages, the dev
   in, the version-1 ports silent on format 3. The sealed v1 tests are unchanged.
 
 **Never encrypted, from a complete read (§17.2 / §25; the lead, 2026-11-26).** Before a people conversation goes unencrypted (a guest in it, or over 100 devices), `Enc3.neverEncrypted` reads every envelope and message for me (paged, after AUTH): if the read doesn't complete, if any alias stays unresolved (it may be this conversation: a new device can't open envelopes made before it), or if a key of the conversation is found, the message is held (GUEST / TOO_MANY), never sent unencrypted. This device's memory alone never decides it.
+- **A guest's word must be fresh** (docs/encrypted.md §25, 2026-12-26): unencrypted because somebody (or my own session) is taken
+  for a guest only when the belfry's `/whois` said "guest" within the last minute (`Session.rolesNow`, both clocks); one it leaves
+  out is no guest; no answer = held (`HoldReason.FORMAT`), whatever the join events or an older answer say. Decided again where a
+  copy leaves the outbox (`Session.plainGate`, also what was queued before): nothing has left = made encrypted under the same id,
+  from my own waiting copy (`DirectMessages.encryptInstead`); some copy has left = it finishes the old way, "Not encrypted" for
+  good, never made again. E-mail and outside messages are not asked about. A message that comes both ways is one, marked for
+  good whichever copy came first. A receipt is never held: no answer, not sent. A belfry without `/whois` gives no answer either:
+  there a conversation with a guest waits, which is meant (every belfry with format 3 has it).
 
 ### 19.84 Encrypted conversations, format 3: the screens of people conversations (2026-11-24; Encrypted canvas encrypted/list, conversation, who-can-read, who-agent, laptop-who, state-fetching, state-held, not-before, email, email-who, not-large, edge-no-device, edge-no-device-group, edge-grew-100, edge-21st; collective-belfry docs/encrypted.md §1, §9, §11b, §17.5, §25; the web's `src/ui/WhoCanRead.tsx`, `Messages.tsx` on branch enc-v3)
 

@@ -146,6 +146,11 @@ object EncText {
     const val OPENING = "Opening this message…"
     /** §17.2: an unencrypted message after its conversation's first key (it never acts). */
     const val NOT_ENCRYPTED = "Not encrypted"
+    /** §25 "Reading": N private messages an older version had hidden are here again, written by NAMES. */
+    fun back(n: Int, names: List<String>): String {
+        val who = names.distinct().let { l -> if (l.size <= 3) l.joinToString(", ") else l.take(3).joinToString(", ") + " and " + (l.size - 3).let { if (it == 1) "1 other" else "$it others" } }
+        return (if (n == 1) "1 private message that this app had hidden by mistake is back: " else "$n private messages that this app had hidden by mistake are back: ") + who + "."
+    }
     const val NOT_ENCRYPTED_WHY = "This message came without encryption after this conversation was encrypted. It may come from an old app, or not from this person’s own app. Reactions and deletions sent this way don’t count."
 
     /** §9 in Messages: N messages whose key isn't here yet. */
