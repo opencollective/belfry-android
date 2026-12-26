@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -195,7 +196,7 @@ internal fun EventTabs(e: CalEvent, going: Int, asking: Int, on: EventPage.Tab, 
             val chosen = t == on
             val n = if (t == EventPage.Tab.PEOPLE) asking else 0
             Column(
-                (if (wide) Modifier else Modifier.weight(1f)).fillMaxHeight().heightIn(min = 48.dp).clickable(role = Role.Tab) { onPick(t) }
+                (if (wide) Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max) else Modifier.weight(1f)).fillMaxHeight().heightIn(min = 48.dp).clickable(role = Role.Tab) { onPick(t) }
                     .semantics { selected = chosen; if (n > 0) stateDescription = "$n asking to come" }.testTag("event-tab-" + t.name.lowercase()),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
