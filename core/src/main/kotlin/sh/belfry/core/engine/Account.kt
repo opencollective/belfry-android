@@ -1009,6 +1009,7 @@ class Onboarding(
     }
 
     private suspend fun reopen(rec: AccountRecord): Session? {
+        if (rec.isClosed) return null // no way around it: a closed account has no session (§16.6)
         val s = saved(rec.slot) ?: return null
         if (AccountList.id(s.community.domain, s.pubkey) != rec.id) return null
         if (s.demo) {
