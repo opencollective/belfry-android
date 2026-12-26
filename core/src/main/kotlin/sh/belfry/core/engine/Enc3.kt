@@ -158,6 +158,13 @@ class Enc3(
         }
     }
 
+    /** §16.6: my lists held here and E, the one the belfry's answer carried, judged as one chain. Nothing is kept of E. */
+    fun chainWith(e: Event?): Chain? {
+        val b = ports.belfryKey() ?: return null
+        val held = lists.values.filter { l -> l.tags.any { it.size >= 2 && it[0] == "p" && it[1] == me } }
+        return EncLists.chainOf(if (e == null) held else held + e, b, me)
+    }
+
     /**
      * §17.1 + §20, three answers never two: SERVICE only for exactly the belfry key or the groups key of
      * belfry.json; LISTED with the chain; UNKNOWN otherwise (wait, read once more: never the account key).

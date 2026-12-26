@@ -3540,9 +3540,13 @@ cards) keep showing, and on format 3 they never do.
 - **The removed device** (§16.6, §26): `GET <api>/sessions/removed` signed by the device key (`BelfryApi.sessionsRemoved`;
   `{removed, at, by_name}` read strictly) when the session starts, back in the foreground (`Session.wake`), every 5 minutes,
   and when a relay refuses my session (AUTH refused, or a CLOSED `auth-required:` / `restricted:`); at most every 30 s.
-  Wiped ONLY when the answer is `removed: true` AND this device is absent from my current list read whole on the
-  connection there is now (`EncDevice.shouldWipe`); never on one condition, never without an answer (offline), never
-  without a list. Then `Session.enc3Removed` → `AppState.watchRemoved`: this account is signed out without revoking
+  The answer's `list` (2026-12-26) is the account's newest 8570 as the belfry signed it, when it doesn't name the device: a
+  device that was closed when it was removed can read nothing on the relay any more. Wiped ONLY when the answer is
+  `removed: true` AND the lists held here and that one, judged as ONE chain (`EncDevice.dropped`), show the device was dropped:
+  one names it, the newest doesn't; a fork or a newer list that isn't valid proves nothing, nor does a device no held list
+  ever named (never cleared). No `list` in the answer (an older belfry): my lists are read on the relay, when it answers.
+  `removed: true` without a proof is asked again every 30 s (20 times); a list that drops this device, coming in live, is
+  asked about at once. Never without an answer (offline). Then `Session.enc3Removed` → `AppState.watchRemoved`: this account is signed out without revoking
   (`Onboarding.signOut(revoke = false)`: its session, store with drafts and outbox, version-1 and format-3 keys deleted)
   and one screen shows (`RemovedDeviceScreen`): "This device was removed · ‹by_name, or Another of your devices› removed it
   today at 9:52. Your messages were deleted from this device. They’re still on your other devices. · Sign in again".

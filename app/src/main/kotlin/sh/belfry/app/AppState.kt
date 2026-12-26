@@ -389,7 +389,7 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
     fun removedSeen() { _removedDevice.value = null }
 
     /**
-     * The session said removed (the belfry's word AND this device absent from my current list, read whole: [Session.enc3Removed]):
+     * The session said removed (the belfry's word AND its signed lists that show this device was dropped: [Session.enc3Removed]):
      * this account is signed out here without revoking (the belfry ended it), its store, keys and drafts deleted
      * ([Onboarding.signOut]); then the screen says so.
      */

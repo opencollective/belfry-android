@@ -41,8 +41,11 @@ data class DeviceCard(
 /** A row of the first screen after sign-in (§18.3): a device (or my agent, a reader) already on my list, since ADDED_AT. */
 data class FirstRow(val device: String, val addedAt: Long, val reader: Boolean = false, val name: String? = null, /** When /me/sessions says it was last active (seconds), so rows with one name can be told apart. */ val lastActive: Long? = null)
 
-/** §16.6: what `GET /api/v1/sessions/removed` said. */
-data class RemovedAnswer(val removed: Boolean, val at: Long = 0, val byName: String? = null) {
+/**
+ * §16.6: what `GET /api/v1/sessions/removed` said. LIST: my account's newest 8570 as the belfry signed it, when it doesn't
+ * name this device (an ended session can't read it on the relay). Only carried here: [EncLists.chainOf] judges it.
+ */
+data class RemovedAnswer(val removed: Boolean, val at: Long = 0, val byName: String? = null, val list: Event? = null) {
     companion object {
         /** The belfry's JSON, strictly: `removed` must be a boolean true to count; a date as seconds or ISO text. */
         fun parse(o: JsonObject?): RemovedAnswer? {
@@ -56,7 +59,7 @@ data class RemovedAnswer(val removed: Boolean, val at: Long = 0, val byName: Str
                 else -> try { Instant.parse(atEl.content).epochSecond } catch (e: Exception) { 0L }
             }
             val by = (o["by_name"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.take(80)?.ifEmpty { null }
-            return RemovedAnswer(true, at, by)
+            return RemovedAnswer(true, at, by, (o["list"] as? JsonObject)?.let { Event.fromJson(it) })
         }
     }
 }
@@ -193,12 +196,20 @@ object EncDevice {
     }
 
     /**
-     * §16.6 + §26 (the ruling): wipe ONLY when the belfry says removed AND this DEVICE is absent from my account's
-     * current list, that list read whole on the connection there is now (LIST_READ_HERE). Never on one alone, never
-     * without a list, never offline (no answer = no wipe).
+     * §16.6 (2026-12-26): the belfry's signed lists, as ONE chain, show that DEVICE was dropped: one of them names it and
+     * the newest doesn't. A fork at any n, or a newer list that isn't valid: no proof. A device no list here ever named
+     * was not dropped (never cleared). The lists are signed: where they were read makes no difference.
      */
-    fun shouldWipe(answer: RemovedAnswer?, listReadHere: Boolean, c: Chain?, device: String): Boolean =
-        answer?.removed == true && listReadHere && c != null && device !in c.current.devices && device !in c.current.readers
+    fun dropped(c: Chain?, device: String): Boolean {
+        fun names(l: DeviceList) = device in l.devices || device in l.readers
+        return c != null && !c.fork && !c.invalidAbove && !names(c.current) && c.lists.any(::names)
+    }
+
+    /**
+     * §16.6 + §26: wipe ONLY when the belfry says removed AND the lists prove it ([dropped]; C = the lists held here and
+     * the one in the answer, together). Never on one alone, never without a list, never offline (no answer = no wipe).
+     */
+    fun shouldWipe(answer: RemovedAnswer?, c: Chain?, device: String): Boolean = answer?.removed == true && dropped(c, device)
 
     /** encrypted/signout-only: this DEVICE alone on my current list, holding keys (its earlier messages go with it). SITES: my website sign-ins there, which hold none. */
     fun onlyDevice(c: Chain?, device: String, keys: Int, sites: Set<String> = emptySet()): Boolean =
