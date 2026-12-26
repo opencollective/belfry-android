@@ -120,7 +120,7 @@ private fun Closed(state: AppState, a: sh.belfry.core.engine.AccountRecord, onBa
     key(a.id) {
         sh.belfry.app.ui.people.ClosedAccountScreen(
             a, others = if (onBack != null) emptyList() else view.list.accounts.filter { it.id != a.id },
-            othersHold = { state.othersHold(a) }, onLogIn = { state.logInClosed(a) },
+            waiting = { state.waiting(a) }, othersHold = { state.othersHold(a) }, onLogIn = { state.logInClosed(a) },
             onClear = { state.clearClosed(a) }, onOpen = { state.switchTo(it) }, onBack = onBack,
         )
     }

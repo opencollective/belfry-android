@@ -5,7 +5,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,6 +40,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -291,12 +295,12 @@ fun RemovedDeviceScreen(r: RemovedHere, now: Long, zone: ZoneId, onSignIn: () ->
 
 /**
  * encrypted/signed-out (§16.6): the belfry ended this account's session on this phone and it wasn't proven to be my own
- * doing. Nothing of it shows but its community; Log in opens it again, "Clear everything here" asks once. [others]: the
+ * doing. Nothing of it shows but its community, no person's name (whoever finds the phone reads this); Log in opens it again, "Clear everything here" asks once. [others]: the
  * phone's other accounts, which go on.
  */
 @Composable
 fun ClosedAccountScreen(
-    account: AccountRecord, others: List<AccountRecord>, othersHold: suspend () -> Boolean,
+    account: AccountRecord, others: List<AccountRecord>, waiting: suspend () -> Int, othersHold: suspend () -> Boolean,
     onLogIn: () -> Unit, onClear: suspend () -> Unit, onOpen: suspend (String) -> Unit, onBack: (() -> Unit)? = null,
 ) {
     val c = Belfry.colors
@@ -318,13 +322,22 @@ fun ClosedAccountScreen(
             Spacer(Modifier.height(6.dp))
         }
         Text(EncDeviceText.CLOSED_TEXT, fontSize = 16.sp, lineHeight = 23.sp, color = c.text)
+        var unsent by remember { mutableStateOf(0) }
+        LaunchedEffect(account.id) { unsent = waiting() }
+        if (unsent > 0) {
+            Spacer(Modifier.height(6.dp))
+            Text(EncDeviceText.waiting(unsent), fontSize = 16.sp, lineHeight = 23.sp, color = c.text, modifier = Modifier.testTag("account-closed-waiting"))
+        }
         Spacer(Modifier.height(24.dp))
         BusyButton(EncDeviceText.CLOSED_LOG_IN, { onLogIn() }, modifier = Modifier.fillMaxWidth().testTag("account-closed-login"), enabled = !busy.busy)
-        Spacer(Modifier.height(8.dp))
-        BusyButton(EncDeviceText.CLOSED_CLEAR, { asking = othersHold() }, modifier = Modifier.fillMaxWidth().testTag("account-closed-clear"), kind = ButtonKind.Ghost, enabled = !busy.busy)
-        if (others.isNotEmpty()) {
-            Spacer(Modifier.height(32.dp))
-            for (a in others) BusyButton("Open ${a.community.ifEmpty { a.domain }}", { onOpen(a.id) }, modifier = Modifier.fillMaxWidth().testTag("account-closed-other"), kind = ButtonKind.Ghost, enabled = !busy.busy)
+        for (a in others) {
+            Spacer(Modifier.height(8.dp))
+            BusyButton("Open ${a.community.ifEmpty { a.domain }}", { onOpen(a.id) }, modifier = Modifier.fillMaxWidth().testTag("account-closed-other"), kind = ButtonKind.Ghost, enabled = !busy.busy)
+        }
+        // last and quiet
+        Spacer(Modifier.height(24.dp))
+        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = !busy.busy, role = Role.Button) { busy.run { asking = othersHold() } }.testTag("account-closed-clear"), contentAlignment = Alignment.Center) {
+            Text(EncDeviceText.CLOSED_CLEAR, fontSize = 15.sp, color = c.muted)
         }
     }
     asking?.let { elsewhere ->

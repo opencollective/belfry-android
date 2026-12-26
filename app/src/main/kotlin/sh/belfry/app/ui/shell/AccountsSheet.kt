@@ -115,7 +115,7 @@ fun AccountsList(accounts: AccountsUi, onDismiss: () -> Unit, go: (String) -> Un
             )
             for (a in accounts.others) {
                 AccountRow(
-                    pubkey = a.pubkey, name = a.name.ifEmpty { a.community.ifEmpty { a.domain } }, line = a.line, picture = a.picture,
+                    pubkey = a.pubkey, name = a.shownName, line = a.line, picture = if (a.isClosed) null else a.picture,
                     current = false, unread = a.id in accounts.unread, busy = busy,
                     onClick = { accounts.switchTo(a.id) },
                     modifier = Modifier.testTag("account-other"),

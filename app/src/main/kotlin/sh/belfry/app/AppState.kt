@@ -501,6 +501,9 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
     /** Whether another of my devices still has a closed account's messages (what "Clear everything here?" says). */
     suspend fun othersHold(a: sh.belfry.core.engine.AccountRecord): Boolean = try { onboarding.othersHold(a.id) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { false }
 
+    /** How many of a closed account's messages haven't been sent. */
+    suspend fun waiting(a: sh.belfry.core.engine.AccountRecord): Int = try { onboarding.waiting(a.id) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { 0 }
+
     /** "Log in" on a closed account: the sign-in with its address. Another account signs in beside it; it stays closed. */
     fun logInClosed(a: sh.belfry.core.engine.AccountRecord) {
         _message.value = null

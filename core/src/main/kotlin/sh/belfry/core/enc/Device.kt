@@ -302,6 +302,8 @@ object EncDeviceText {
     const val CLOSED_TITLE = "You were signed out on this phone."
     const val CLOSED_TEXT = "Your messages are kept here. They open again when you sign in with the same account."
     fun closedAppOff(community: String): String = "$community no longer accepts this app."
+    /** Never whose or to whom: anybody who finds the phone reads this screen. */
+    fun waiting(n: Int): String = if (n == 1) "1 message hasn't been sent yet." else "$n messages haven't been sent yet."
     const val CLOSED_LOG_IN = "Log in"
     const val CLOSED_CLEAR = "Clear everything here"
     const val CLEAR_TITLE = "Clear everything here?"
