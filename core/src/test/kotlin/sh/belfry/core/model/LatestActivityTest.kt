@@ -12,6 +12,7 @@ class LatestActivityTest {
     private var n = 0
     private fun ev(who: String, kind: Int, at: Long, text: String, vararg tags: List<String>) = Event((++n).toString(16).padStart(64, '0'), who, at, kind, tags.toList(), text)
     private fun h(g: String) = listOf("h", g)
+    private fun list(g: String) = listOf("t", World.listIdFor(g))
     private fun channel(id: String, vararg more: List<String>) = ev(belfry, 39000, 1, "", listOf("d", id), listOf("name", id), *more)
     private fun world(vararg e: Event) = World(
         listOf(channel("garden"), channel("tests"), channel("secret", listOf("private"), listOf("closed"))) + e, emptyList(),
@@ -24,8 +25,8 @@ class LatestActivityTest {
     fun whatCounts() {
         val said = ev(maya, 9, 100, "Beds need water", h("garden"))
         val reply = ev(ben, 1111, 110, "On it", h("garden"), listOf("E", said.id), listOf("K", "9"), listOf("e", said.id), listOf("k", "9"))
-        val todo = ev(maya, 2100, 120, "Bring the hose", h("garden"))
-        val done = ev(ben, 2101, 130, "", h("garden"), listOf("e", todo.id), listOf("action", "done"))
+        val todo = ev(maya, 2100, 120, "Bring the hose", h("garden"), list("garden"))
+        val done = ev(ben, 2101, 130, "", h("garden"), list("garden"), listOf("e", todo.id), listOf("action", "done"))
         val w = world(
             said, reply, todo, done,
             ev(maya, 9, 140, "a test", h("tests")), ev(belfry, 9, 150, "Welcome", h("garden")), ev(maya, 9, 160, "not for me", h("secret")), ev(maya, 9, 170, "  ", h("garden")),
