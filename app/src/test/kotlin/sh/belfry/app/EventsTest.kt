@@ -399,7 +399,7 @@ class EventsTest : DemoShots() {
         val e = aFestival()
         val who = sh.belfry.core.model.EventInvites.candidates(world, e).first()
         demoScreenShot("event-invite", act = {
-            compose.onNodeWithTag("quick-invite").performClick()
+            compose.onNodeWithTag("event-empty-invite").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("invite-" + who.take(8)).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("invite-" + who.take(8)).performClick()
         }) { EventScreen(e.coord) }
