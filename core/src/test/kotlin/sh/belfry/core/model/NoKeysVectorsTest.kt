@@ -60,9 +60,17 @@ class NoKeysVectorsTest {
             val taps = ArrayList<String>()
             assertEquals(c.s("out"), shown(Markdown.inline(c.s("in")!!, Markdown.rich), taps), name)
             assertEquals(c["taps"].arr()!!.map { it.str() }, taps, "$name: what opens a profile")
-            val line = Markdown.plain(w.namedRefs(c.s("in")!!)) { "@" + w.displayName(Bech32.npubToHex(it)!!) }
+            val line = w.plainLine(c.s("in")!!) { "@" + w.displayName(Bech32.npubToHex(it)!!) }
             assertEquals(c.s("line"), line, "$name: on one line")
         }
+    }
+
+    /** The marks go before the names come (found on the iPhone): a name's own underscore is not a mark. */
+    @Test
+    fun aNameKeepsItsUnderscore() {
+        val ben = "b".repeat(64); val ana = "c".repeat(64)
+        val x = World(listOf(ben to "ben_o", ana to "ana_k").mapIndexed { i, (pk, n) -> Event("$i".repeat(64), pk, 5, 0, emptyList(), """{"name":"$n"}""") }, emptyList(), w.ctx)
+        assertEquals("Ask @ben_o and @ana_k", x.plainLine("Ask ${Bech32.npub(ben)} and **${Bech32.npub(ana)}**"))
     }
 
     @Test

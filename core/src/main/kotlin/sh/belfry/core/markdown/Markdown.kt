@@ -260,7 +260,7 @@ object Markdown {
      * Channel references (`nostr:naddr1…`) are named by [channel] (given the bare naddr; the
      * app passes `World.refLabel`). [mention] stays last, so a trailing lambda still names mentions.
      */
-    fun plain(text: String, channel: (String) -> String = { "#…" }, mention: (String) -> String = { "@…" }): String {
+    fun plain(text: String, channel: (String) -> String = { "#…" }, person: (String) -> String? = { null }, mention: (String) -> String = { "@…" }): String {
         val noMarks = lines(text).joinToString("\n") { l ->
             val h = HEADING.matcher(l)
             val bare = if (h.find()) h.group(2) else BULLET.matcher(QUOTE.matcher(l).replaceFirst("")).replaceFirst("")
@@ -268,8 +268,8 @@ object Markdown {
         }
         val refs = Js.replace(NADDR_IN_TEXT, noMarks) { m -> channel(m.group(1)) }
         val named = Js.replace(NPUB_IN_TEXT, refs) { m -> mention(m.group().removePrefix("nostr:")) }
-        // UI-120: what is left of keys goes (this text is only ever shown: nothing saved or sent comes from here)
-        return sh.belfry.core.model.NoKeys.line(Js.trim(BREAKS.matcher(named).replaceAll(" "))) { null }
+        // UI-120: bare keys last, once the marks are off (a name's own "_" stays): PERSON's name, else "…" (this text is only ever shown: nothing saved or sent comes from here)
+        return sh.belfry.core.model.NoKeys.line(Js.trim(BREAKS.matcher(named).replaceAll(" ")), person)
     }
 
     // ---- e-mail HTML (markdownHtml in mime.ts): escaped first, links only http(s) and mailto ----

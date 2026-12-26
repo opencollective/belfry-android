@@ -58,6 +58,7 @@ import sh.belfry.app.ui.nav.LocalNav
 import sh.belfry.app.ui.nav.LocalSession
 import sh.belfry.app.ui.nav.LocalWorld
 import sh.belfry.app.ui.theme.Belfry
+import sh.belfry.core.model.knownName
 import sh.belfry.core.dm.Dm
 import sh.belfry.core.dm.DmNewFile
 import sh.belfry.core.dm.DmSnapshot
@@ -70,8 +71,8 @@ internal object DmThreadRules {
         !d.isMail && d.root == null && d.heldSince == null && d.failed == null && !lockedHere
 
     /** The thread's title: the beginning of the message that started it (thread names come later). */
-    fun title(root: Dm, dms: DmSnapshot, named: (String) -> String = { it }): String {
-        val text = root.text.lineSequence().map { Markdown.plain(named(it)) }.firstOrNull { it.isNotEmpty() }
+    fun title(root: Dm, dms: DmSnapshot, person: (String) -> String? = { null }): String {
+        val text = root.text.lineSequence().map { Markdown.plain(it, person = person) }.firstOrNull { it.isNotEmpty() }
         return text ?: dms.fileLine(root) ?: "Thread"
     }
 
@@ -137,7 +138,7 @@ fun DmThreadScreen(conv: String, root: String) {
                 BackButton { nav.back() }
                 Column(Modifier.weight(1f).padding(horizontal = 4.dp, vertical = 4.dp)) {
                     Text(
-                        if (first != null) DmThreadRules.title(first, dms) else "Thread",
+                        if (first != null) DmThreadRules.title(first, dms) { pk -> world.knownName(pk) } else "Thread",
                         fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.semantics { heading() }.testTag("dm-thread-title"),
                     )

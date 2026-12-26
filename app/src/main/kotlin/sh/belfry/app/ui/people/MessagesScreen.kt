@@ -62,12 +62,12 @@ import sh.belfry.app.ui.nav.LocalSession
 import sh.belfry.app.ui.nav.LocalWorld
 import sh.belfry.app.ui.nav.Routes
 import sh.belfry.app.ui.theme.Belfry
+import sh.belfry.core.model.plainLine
 import sh.belfry.core.dm.DmSnapshot
 import sh.belfry.core.dm.DmThread
 import sh.belfry.core.markdown.Markdown
 import sh.belfry.core.model.World
 import sh.belfry.core.model.isAgent
-import sh.belfry.core.model.namedRefs
 
 /**
  * The face of a conversation (canvas home/messages, SPEC 19.59): the other person; for an e-mail
@@ -292,7 +292,7 @@ private fun NotesRow(row: sh.belfry.core.dm.MessagesRow, dms: DmSnapshot, world:
     val c = Belfry.colors
     val last = row.thread?.last
     val preview = if (last == null) sh.belfry.core.model.Notes.EMPTY_PREVIEW
-    else dms.fileLine(last) ?: Markdown.plain(world.namedRefs(last.text)).lineSequence().firstOrNull { it.isNotBlank() } ?: ""
+    else dms.fileLine(last) ?: world.plainLine(last.text).lineSequence().firstOrNull { it.isNotBlank() } ?: ""
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp).testTag("notes-row"),
         verticalAlignment = Alignment.CenterVertically,
@@ -329,7 +329,7 @@ private fun ThreadRow(t: DmThread, dms: DmSnapshot, world: World, now: Long, typ
     }
     val preview = remember(t.conv, t.last.rid, t.last.text, mail, dms, world) {
         if (mail) dms.threadName(t.conv) else {
-            val first = dms.fileLine(t.last) ?: Markdown.plain(world.namedRefs(t.last.text)).lineSequence().firstOrNull { it.isNotBlank() } ?: if (t.last.attachments.isNotEmpty()) "Attachment" else ""
+            val first = dms.fileLine(t.last) ?: world.plainLine(t.last.text).lineSequence().firstOrNull { it.isNotBlank() } ?: if (t.last.attachments.isNotEmpty()) "Attachment" else ""
             (if (t.last.mine) "You: " else "") + first
         }
     }

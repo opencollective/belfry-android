@@ -330,4 +330,4 @@ fun World.plainName(t: RefTarget): String? = when (val s = refSeen(t)) {
 
 /** TEXT with every reference as its name (or generic word), mentions left as written: for callers
  *  that strip Markdown and name mentions themselves (`Markdown.plain`). */
-fun World.namedRefs(text: String): String = peopleNamed(References.plain(text, ctx.domain, npub = null) { plainName(it) })
+fun World.namedRefs(text: String): String = References.plain(text, ctx.domain, npub = null) { plainName(it) }

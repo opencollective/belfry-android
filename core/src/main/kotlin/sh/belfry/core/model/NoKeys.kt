@@ -66,16 +66,6 @@ object NoKeys {
     fun line(text: String, nameOf: (String) -> String?): String =
         pieces(text, nameOf).joinToString("") { if (it is Piece.Person) "@" + it.name else (it as Piece.Text).text }
 
-    /** Only the people known, by name; other keys and every address stay for [line] to cut. */
-    internal fun named(text: String, nameOf: (String) -> String?): String {
-        if (!BECH.containsMatchIn(text)) return text
-        val links = Links.find(text)
-        return WORD.replace(text) { m ->
-            if (links.any { m.range.first >= it.start && m.range.first < it.end }) return@replace m.value
-            person(m.groupValues[1])?.let(nameOf)?.takeIf { it.isNotEmpty() }?.let { "@$it" } ?: m.value
-        }
-    }
-
     /** The person an npub or an nprofile is of. */
     private fun person(word: String): String? {
         val (hrp, bytes) = Bech32.decode(word.lowercase()) ?: return null
@@ -96,8 +86,9 @@ object NoKeys {
 /** The name of somebody this belfry knows, else null (then a key reads "…"). */
 fun World.knownName(pubkey: String): String? = realName(pubkey).ifEmpty { null }
 
-/** TEXT with the bare keys of people this belfry knows as "@Name", everything else as written: before Markdown is stripped. */
-fun World.peopleNamed(text: String): String = NoKeys.named(text, ::knownName)
+/** A message as one plain line: references by name, marks gone, then people by name and no key. */
+fun World.plainLine(text: String, mention: (String) -> String = { "@…" }): String =
+    sh.belfry.core.markdown.Markdown.plain(namedRefs(text), person = ::knownName, mention = mention)
 
 /** TEXT as a title or a line in a list shows it ([NoKeys.line]). Never for what is saved, sent or put in a field. */
 fun World.shownLine(text: String): String = NoKeys.line(text, ::knownName)

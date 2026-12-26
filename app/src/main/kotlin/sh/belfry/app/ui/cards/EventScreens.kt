@@ -2,7 +2,7 @@ package sh.belfry.app.ui.cards
 
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.Icons
-import sh.belfry.core.model.namedRefs
+import sh.belfry.core.model.plainLine
 import sh.belfry.core.model.hostsApplications
 import sh.belfry.core.model.Prices
 import sh.belfry.core.model.waitingForPayment
@@ -431,7 +431,7 @@ private fun EventView(e: CalEvent, api: ApiEvent?, ticket: String? = null) {
                         // More only when the two lines really cut it (web 8ec4d8d, Xavier, Cards v73)
                         var cut by remember(e.description) { mutableStateOf(false) }
                         Text(
-                            sh.belfry.core.markdown.Markdown.plain(world.namedRefs(e.description)), fontSize = 15.sp, lineHeight = 21.sp, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            world.plainLine(e.description), fontSize = 15.sp, lineHeight = 21.sp, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             onTextLayout = { cut = it.hasVisualOverflow },
                             modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Show everything") { level = EventLevel.FULL },
                         )
