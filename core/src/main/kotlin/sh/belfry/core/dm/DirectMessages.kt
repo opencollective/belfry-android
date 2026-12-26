@@ -890,10 +890,11 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     /** Steps that waited over a day while this phone was signed out and were dropped: for the log. */
     val droppedAtSignIn = ArrayList<Event>()
 
+    private val resealed: Boolean
+
     init {
-        val resealed = load()
-        publish(save = resealed)
-        if (resealed) store.remove(K_RESEAL) // taken over: only once that is saved
+        resealed = load()
+        publish(save = false)
     }
 
     /** True: what waited under an old device key was taken over ([K_RESEAL]). */
@@ -2646,6 +2647,11 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val d = DmReader.fromRumor(rumor, me, host.bridgeKey(), host.blossom, emptyList(), belfry = DEMO_BELFRY)?.copy(enc = true) ?: return
         set(d)
         publish()
+    }
+
+    init {
+        // last: saving needs every field above. The note goes only once what it named is saved
+        if (resealed) { publish(); store.remove(K_RESEAL) }
     }
 
     companion object {
