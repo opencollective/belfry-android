@@ -38,6 +38,8 @@ sealed interface Phase {
     /** Signed out and opened from a guest link: the join screen. */
     data class Joining(val link: InviteLink) : Phase
     data class SignedIn(val session: Session) : Phase
+    /** The belfry ended this account's session on this phone: it is closed until the same account signs in again (SPEC 19.85). */
+    data class Closed(val account: sh.belfry.core.engine.AccountRecord) : Phase
 }
 
 /** Signed in and adding another account: the sign-in screens over the app (a back arrow returns). */
@@ -389,18 +391,88 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
     fun removedSeen() { _removedDevice.value = null }
 
     /**
-     * The session said removed (the belfry's word AND its signed lists that show this device was dropped: [Session.enc3Removed]):
-     * this account is signed out here without revoking (the belfry ended it), its store, keys and drafts deleted
-     * ([Onboarding.signOut]); then the screen says so.
+     * The belfry ended this account's session here ([Session.enc3Removed]). I removed this phone myself and it is proven:
+     * the account is signed out without revoking, its store, keys and drafts deleted ([Onboarding.signOut]), and a screen
+     * says so. Else it closes: everything stays, hidden, until the same account signs in again ([Phase.Closed]).
      */
     private fun watchRemoved(s: Session) {
         removedWatch?.cancel()
         removedWatch = scope.launch {
             val r = s.enc3Removed.first { it != null } ?: return@launch
             if (_session.value !== s) return@launch
-            _removedDevice.value = r
-            signOut(revoke = false)
+            if (r.clear) { _removedDevice.value = r; signOut(revoke = false); return@launch }
+            watcher?.cancel()
+            val rec = withContext(Dispatchers.Default) { onboarding.close(s, r)?.also { onEnded?.invoke(it, false) } }
+            if (_session.value === s) { _session.value = null; if (rec != null) showClosed(rec) else nothingOpen() }
+            refreshAccounts()
+            if (r.why == sh.belfry.core.enc.RemovedAnswer.YOU) lookForProof()
         }
+    }
+
+    /** Told when the belfry ended an account on this phone: GONE, or closed (it keeps its things). */
+    @Volatile var onEnded: ((sh.belfry.core.engine.AccountRecord, Boolean) -> Unit)? = null
+
+    private fun showClosed(a: sh.belfry.core.engine.AccountRecord) {
+        _joinOffer.value = null
+        _adding.value = null
+        _phase.value = Phase.Closed(a)
+    }
+
+    /** No session is open: the account that is current was closed, or nobody is signed in. */
+    private suspend fun nothingOpen() {
+        val a = withContext(Dispatchers.Default) { accountsNow() }.currentAccount
+        if (a?.isClosed == true) showClosed(a) else _phase.value = Phase.SignedOut
+    }
+
+    private val looking = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * The accounts of this phone that aren't open are asked about too, at each start and each return to the front, so that a
+     * lost phone loses them all and not only the open one ([Onboarding.checkEnded]).
+     */
+    internal suspend fun lookAtOthers() {
+        if (!online || !looking.compareAndSet(false, true)) return
+        try {
+            val ended = try { onboarding.checkEnded { _session.value?.accountId == it } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { emptyList() }
+            for (e in ended) {
+                withContext(Dispatchers.Default) { try { onEnded?.invoke(e.account, e.removed.clear) } catch (x: Exception) { } }
+                if (e.removed.clear) _removedDevice.value = e.removed
+                if ((_phase.value as? Phase.Closed)?.account?.id == e.account.id && e.removed.clear) openNext()
+            }
+            if (ended.isNotEmpty()) refreshAccounts()
+        } finally { looking.set(false) }
+    }
+
+    private var proof: Job? = null
+    /** I removed this phone, and the belfry's next list was still on its way: asked again every 30 s for 5 minutes, then at each start. */
+    private fun lookForProof() {
+        proof?.cancel()
+        proof = scope.launch { repeat(10) { kotlinx.coroutines.delay(30_000); lookAtOthers() } }
+    }
+
+    private suspend fun openNext() {
+        val next = try { onboarding.resume() } catch (e: Exception) { null }
+        if (next != null) enter(next) else nothingOpen()
+    }
+
+    /** Whether another of my devices still has a closed account's messages (what "Clear everything here?" says). */
+    suspend fun othersHold(a: sh.belfry.core.engine.AccountRecord): Boolean = try { onboarding.othersHold(a.id) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { false }
+
+    /** "Log in" on a closed account: the sign-in with its address. Another account signs in beside it; it stays closed. */
+    fun logInClosed(a: sh.belfry.core.engine.AccountRecord) {
+        _message.value = null
+        prefill = a.address.takeIf { it.isNotEmpty() }?.let { SignInPrefill(it, null) }
+        _adding.value = Adding.SignIn
+    }
+
+    /** "Clear everything here", said yes to. */
+    suspend fun clearClosed(a: sh.belfry.core.engine.AccountRecord) {
+        scope.async {
+            withContext(Dispatchers.Default) { try { onEnded?.invoke(a, true) } catch (e: Exception) { } }
+            onboarding.forget(a.id)
+            refreshAccounts()
+            openNext()
+        }.await()
     }
 
     /** Which accounts have something new (a notification came while another was open); the app's push code tells. */
@@ -445,7 +517,14 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
         return scope.async {
             if (_session.value?.accountId == id) return@async true
             val s = try { onboarding.resume(id) } catch (e: Exception) { null }
-            if (s == null) { refreshAccounts(); false } else { enter(s); true }
+            if (s != null) { enter(s); return@async true }
+            refreshAccounts()
+            // a closed one: its screen, and the one that was open stops as at any switch
+            val a = withContext(Dispatchers.Default) { accountsNow()[id] }?.takeIf { it.isClosed } ?: return@async false
+            _session.value?.let { old -> watcher?.cancel(); try { old.stop() } catch (e: Exception) { } }
+            _session.value = null
+            showClosed(a)
+            true
         }.await()
     }
 
@@ -565,9 +644,10 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
                     (try { onboarding.pendingInvite } catch (e: Exception) { null }) to (try { onboarding.pendingCode } catch (e: Exception) { null })
                 }
                 _pendingCode.value = code
-                _phase.value = if (invite != null) Phase.Joining(invite) else Phase.SignedOut
-                watchVault()
+                if (invite != null) _phase.value = Phase.Joining(invite) else nothingOpen()
+                if (_phase.value is Phase.Closed) { refreshAccounts(); if (code != null) _adding.value = Adding.SignIn } else watchVault()
             }
+            scope.launch { lookAtOthers() }
             // a card that was being dealt with when the app stopped: its screen again
             if (_card.value == null) _card.value = withContext(Dispatchers.Default) { try { onboarding.pendingCard } catch (e: Exception) { null } }
             // a card's claim whose code was right when the app stopped (kept an hour): its session opens now
@@ -766,7 +846,7 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
             }
             _message.value = null
             _loginCommunity.value = try { withContext(Dispatchers.Default) { onboarding.discover(link.domain) } } catch (e: Exception) { null }
-            if (_phase.value is Phase.SignedIn) _adding.value = Adding.SignIn else if (_phase.value !is Phase.Loading) _phase.value = Phase.SignedOut
+            if (_phase.value is Phase.SignedIn || _phase.value is Phase.Closed) _adding.value = Adding.SignIn else if (_phase.value !is Phase.Loading) _phase.value = Phase.SignedOut
             try {
                 requestCode(link.address)
             } catch (e: OnboardingException) {
@@ -863,7 +943,7 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
 
     /** "Already have an account? Sign in": the link stays pending and is offered again after sign-in. */
     fun signInInstead() {
-        if (_phase.value is Phase.SignedIn) _adding.value = Adding.SignIn else _phase.value = Phase.SignedOut
+        if (_phase.value is Phase.SignedIn || _phase.value is Phase.Closed) _adding.value = Adding.SignIn else _phase.value = Phase.SignedOut
     }
 
     /** Drops the guest link (closed, or the person said no, or it was used). */
@@ -872,7 +952,7 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
         _joinOffer.value = null
         _chooseFor.value = null
         if (_adding.value is Adding.Join) _adding.value = null
-        if (_phase.value is Phase.Joining) _phase.value = Phase.SignedOut
+        if (_phase.value is Phase.Joining) scope.launch { nothingOpen() }
     }
 
     suspend fun demo() {
@@ -901,14 +981,14 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
             val next = try { onboarding.resume() } catch (e: Exception) { null }
             if (next != null) enter(next) else {
                 refreshAccounts()
-                _phase.value = Phase.SignedOut
+                nothingOpen()
             }
             url
         }.await()
     }
 
     /** The app came to the foreground. */
-    fun wake() { _session.value?.wake() }
+    fun wake() { _session.value?.wake(); if (booted) scope.launch { lookAtOthers() } }
 
     /** The app went to the background: quiet sockets are no longer asked (SPEC 19.50). */
     fun background() { _session.value?.background() }

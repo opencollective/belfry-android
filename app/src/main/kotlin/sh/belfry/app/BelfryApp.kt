@@ -93,6 +93,13 @@ class BelfryApp : Application() {
             sh.belfry.app.data.PrivateFiles.forget(this@BelfryApp, s.accountId)
             sh.belfry.app.ui.kit.ImageBitmapCache.clear()
         }
+        // the belfry ended an account here (SPEC 19.85): no push, no opened file, no picture of it; a closed one keeps the rest
+        state.onEnded = { a, gone ->
+            AndroidPush.forget(this@BelfryApp, a.id, a.slot, closed = !gone)
+            if (gone) try { sh.belfry.app.rec.Recorder.forget(this@BelfryApp, a.id) } catch (e: Exception) { }
+            sh.belfry.app.data.PrivateFiles.forget(this@BelfryApp, a.id)
+            sh.belfry.app.ui.kit.ImageBitmapCache.clear()
+        }
         // "Show others when I'm typing" belongs to the device (docs/typing.md §4): every session hears it
         scope.launch { state.session.collect { s -> s?.sendTyping = sh.belfry.app.ui.people.TypingSetting.on(this@BelfryApp); AndroidPush.openSession = s } }
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {

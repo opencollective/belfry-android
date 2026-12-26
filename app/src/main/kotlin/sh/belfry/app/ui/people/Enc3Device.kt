@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import sh.belfry.app.ui.chat.face
@@ -55,7 +56,9 @@ import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.enc.DeviceCard
 import sh.belfry.core.enc.Enc3DeviceState
 import sh.belfry.core.enc.EncDeviceText
+import sh.belfry.core.enc.RemovedAnswer
 import sh.belfry.core.enc.RemovedHere
+import sh.belfry.core.engine.AccountRecord
 import java.time.ZoneId
 
 /*
@@ -283,6 +286,55 @@ fun RemovedDeviceScreen(r: RemovedHere, now: Long, zone: ZoneId, onSignIn: () ->
         Text(EncDeviceText.removedText(r, now, zone, rememberH24()), fontSize = 16.sp, lineHeight = 23.sp, color = c.text)
         Spacer(Modifier.height(24.dp))
         BusyButton(EncDeviceText.SIGN_IN_AGAIN, { onSignIn() }, modifier = Modifier.fillMaxWidth().testTag("enc3-sign-in-again"))
+    }
+}
+
+/**
+ * encrypted/signed-out (§16.6): the belfry ended this account's session on this phone and it wasn't proven to be my own
+ * doing. Nothing of it shows but its community; Log in opens it again, "Clear everything here" asks once. [others]: the
+ * phone's other accounts, which go on.
+ */
+@Composable
+fun ClosedAccountScreen(
+    account: AccountRecord, others: List<AccountRecord>, othersHold: suspend () -> Boolean,
+    onLogIn: () -> Unit, onClear: suspend () -> Unit, onOpen: suspend (String) -> Unit,
+) {
+    val c = Belfry.colors
+    val busy = rememberBusy()
+    var asking by remember { mutableStateOf<Boolean?>(null) }
+    val community = account.community.ifEmpty { account.domain }
+    Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 20.dp).testTag("account-closed")) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            sh.belfry.app.ui.places.BelfryMarkView(account.logo, 30.dp)
+            Spacer(Modifier.width(10.dp))
+            Text(community, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.height(120.dp))
+        Text(EncDeviceText.CLOSED_TITLE, fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold, color = c.text)
+        Spacer(Modifier.height(10.dp))
+        if (account.closed == RemovedAnswer.APP_OFF) {
+            Text(EncDeviceText.closedAppOff(community), fontSize = 16.sp, lineHeight = 23.sp, color = c.text, modifier = Modifier.testTag("account-closed-app-off"))
+            Spacer(Modifier.height(6.dp))
+        }
+        Text(EncDeviceText.CLOSED_TEXT, fontSize = 16.sp, lineHeight = 23.sp, color = c.text)
+        Spacer(Modifier.height(24.dp))
+        BusyButton(EncDeviceText.CLOSED_LOG_IN, { onLogIn() }, modifier = Modifier.fillMaxWidth().testTag("account-closed-login"), enabled = !busy.busy)
+        Spacer(Modifier.height(8.dp))
+        BusyButton(EncDeviceText.CLOSED_CLEAR, { asking = othersHold() }, modifier = Modifier.fillMaxWidth().testTag("account-closed-clear"), kind = ButtonKind.Ghost, enabled = !busy.busy)
+        if (others.isNotEmpty()) {
+            Spacer(Modifier.height(32.dp))
+            for (a in others) BusyButton("Open ${a.community.ifEmpty { a.domain }}", { onOpen(a.id) }, modifier = Modifier.fillMaxWidth().testTag("account-closed-other"), kind = ButtonKind.Ghost, enabled = !busy.busy)
+        }
+    }
+    asking?.let { elsewhere ->
+        AlertDialog(
+            onDismissRequest = { if (!busy.busy) asking = null },
+            title = { Text(EncDeviceText.CLEAR_TITLE) },
+            text = { Text(if (elsewhere) EncDeviceText.CLEAR_OTHERS else EncDeviceText.CLEAR_ONLY, fontSize = 15.sp, lineHeight = 21.sp, color = c.text, modifier = Modifier.testTag("account-clear-text")) },
+            confirmButton = { BusyButton(EncDeviceText.CLEAR, onClick = onClear, modifier = Modifier.testTag("account-clear-yes"), kind = ButtonKind.Danger, busy = busy) },
+            dismissButton = { BusyButton(EncDeviceText.CANCEL, onClick = { asking = null }, modifier = Modifier.testTag("account-clear-no"), kind = ButtonKind.Ghost, enabled = !busy.busy) },
+            containerColor = c.bg,
+        )
     }
 }
 

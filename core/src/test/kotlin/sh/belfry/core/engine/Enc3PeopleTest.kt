@@ -115,7 +115,7 @@ class Enc3PeopleTest {
     }
 
     /** One device: its runtime, its direct messages, its outbox, the session's decision (as Session.encWriteDm). */
-    private inner class Device(val account: LocalSigner, val device: LocalSigner) : DmHost {
+    private inner class Device(val account: LocalSigner, val device: LocalSigner, val store: sh.belfry.core.store.Store = MemoryStore()) : DmHost {
         val ports = Ports()
         val e3 = Enc3(device, account.pubkey, ports, null)
         override val signer = CountingSigner(account)
@@ -160,7 +160,7 @@ class Enc3PeopleTest {
             if (w is EncWrite.Clear && !e3.neverEncrypted(conv)) w = EncWrite.Hold(if (peers.any { it in guests }) HoldReason.GUEST else HoldReason.TOO_MANY)
             return w
         }
-        val dm = DirectMessages(MemoryStore(), this)
+        val dm = DirectMessages(store, this)
 
         /** What the outbox would publish: every queued event onto the relay (the queue emptied). */
         fun publish(): List<Event> {
@@ -371,6 +371,38 @@ class Enc3PeopleTest {
         assertTrue(sent.enc)
         assertEquals(listOf(Enc.KEY, Enc.KEY, Enc.MSG, Enc.MSG), kinds(a.queued.map { it.signed!! }))
         assertEquals(0, a.signer.calls)
+    }
+
+    /** §16.6: signed out here and in again, a new device key. Under a day: sealed anew and sent. Older: not sent, Try again. */
+    @Test fun whatWaitedWhenSignedOutIsSealedAnewOrSaysItWasntSent() = runBlocking<Unit> {
+        val (a, b) = devices(listOf(aliceList, bobList))
+        a.dm.send(conv(bob), "the day before yesterday")
+        nowMs += 40L * 3_600_000
+        a.dm.send(conv(bob), "this morning")
+        nowMs += 2L * 3_600_000
+        val rids = a.queued.mapNotNull { it.dm }.distinct()
+        assertEquals(2, rids.size)
+        a.store.set(DirectMessages.K_RESEAL, rids.joinToString(","))
+        // the same account signs in again: the phone's new key is on its list, the old one isn't
+        val newPhone = LocalSigner.random()
+        val l2 = list(alice.pubkey, 2, aliceList, listOf(newPhone.pubkey), at = nowMs / 1000 - 60)
+        relay += l2
+        val again = Device(alice, newPhone, a.store)
+        assertEquals(1, again.snapshot().unsentCount)
+        assertEquals(1, again.snapshot().resendingCount)
+        assertNull(again.store.get(DirectMessages.K_RESEAL))
+        assertEquals(2, again.snapshot().thread(conv(bob)).size, "both still in their conversation")
+        again.e3.offer(listOf(aliceList, bobList, l2)); b.e3.offer(listOf(l2))
+        again.dm.retryHeldNow()
+        assertTrue(again.queued.filter { it.kind == Enc.MSG }.all { it.dm == rids[1] })
+        b.receive(again.publish())
+        assertEquals(listOf("this morning"), b.snapshot().thread(conv(alice)).map { it.text })
+        assertEquals(newPhone.pubkey, b.snapshot().thread(conv(alice)).single().device, "sealed by the new key")
+        // Try again on the older one: sealed anew too
+        again.dm.retry(rids[0])
+        b.receive(again.publish())
+        assertEquals(setOf("this morning", "the day before yesterday"), b.snapshot().thread(conv(alice)).map { it.text }.toSet())
+        assertEquals(0, again.snapshot().unsentCount)
     }
 
     @Test fun aPersonWithNoDeviceWontGetIt() = runBlocking<Unit> {

@@ -3540,16 +3540,31 @@ cards) keep showing, and on format 3 they never do.
 - **The removed device** (§16.6, §26): `GET <api>/sessions/removed` signed by the device key (`BelfryApi.sessionsRemoved`;
   `{removed, at, by_name}` read strictly) when the session starts, back in the foreground (`Session.wake`), every 5 minutes,
   and when a relay refuses my session (AUTH refused, or a CLOSED `auth-required:` / `restricted:`); at most every 30 s.
-  The answer's `list` (2026-12-26) is the account's newest 8570 as the belfry signed it, when it doesn't name the device: a
-  device that was closed when it was removed can read nothing on the relay any more. Wiped ONLY when the answer is
-  `removed: true` AND the lists held here and that one, judged as ONE chain (`EncDevice.dropped`), show the device was dropped:
-  one names it, the newest doesn't; a fork or a newer list that isn't valid proves nothing, nor does a device no held list
-  ever named (never cleared). No `list` in the answer (an older belfry): my lists are read on the relay, when it answers.
-  `removed: true` without a proof is asked again every 30 s (20 times); a list that drops this device, coming in live, is
-  asked about at once. Never without an answer (offline). Then `Session.enc3Removed` → `AppState.watchRemoved`: this account is signed out without revoking
-  (`Onboarding.signOut(revoke = false)`: its session, store with drafts and outbox, version-1 and format-3 keys deleted)
-  and one screen shows (`RemovedDeviceScreen`): "This device was removed · ‹by_name, or Another of your devices› removed it
-  today at 9:52. Your messages were deleted from this device. They’re still on your other devices. · Sign in again".
+  The answer also has `why` (`you` = my own signed request, `app_off`, `belfry` = anything else, also when it isn't said) and
+  `list`, the account's newest 8570 as the belfry signed it, when it doesn't name the device: a device that was closed when
+  it was removed can read nothing on the relay any more. No answer (offline, 503): nothing changes. `removed: true`
+  (`RemovedHere`):
+  - **Clears** ONLY when `why` is `you` AND the lists held here and the answer's, judged as ONE chain (`EncDevice.dropped`),
+    show the device was dropped: one names it, the newest doesn't; a fork or a newer list that isn't valid proves nothing.
+    (No `list`: mine are read on the relay, if it answers.) Then `Session.enc3Removed` → `AppState.watchRemoved`: the account
+    is signed out without revoking (`Onboarding.signOut(revoke = false)`: its session, store with drafts and outbox,
+    version-1 and format-3 keys deleted) and one screen shows (`RemovedDeviceScreen`): "This device was removed · ‹by_name, or
+    Another of your devices› removed it today at 9:52. Your messages were deleted from this device. They’re still on your
+    other devices. · Sign in again".
+  - **Closes** in every other case (`Onboarding.close`; `AccountRecord.closed` = the why): the session stops, everything it
+    keeps stays, its push key, opened files and notifications go. It opens nothing and connects nowhere; a link to that
+    belfry adds an account. `Phase.Closed` → `ClosedAccountScreen` (encrypted/signed-out): "You were signed out on this phone.
+    Your messages are kept here. They open again when you sign in with the same account. · Log in · Clear everything here"
+    (asks once: the only device, or "stay on your other devices" when the newest list names another device that isn't a
+    website; `Onboarding.othersHold`), with "‹Community› no longer accepts this app." for `app_off`, and the phone's other
+    accounts. Closed by `you` without a proof: asked again every 30 s for 5 minutes, then at each start.
+  - **Signing in again** with the same account opens it with a new session and a NEW device key (`Onboarding.newDevice`): the
+    old key's waiting copies and notes go. A direct message written less than a day before is sealed anew and goes ("1 message
+    you wrote before is being sent now."); an older one stays as not sent, with Try again ("1 message wasn't sent. Send it
+    again if you still want to."). A group's messages are sealed when they go. Cut short anywhere, nothing is lost.
+  - **Every account of the phone** is asked about at each start and each return to the front, with its own device key
+    (`Onboarding.checkEnded`), also those that aren't open; not guests.
+  A list that drops this device, coming in live, is asked about at once.
 - **Signing out of the only device** (encrypted/signout-only): on format 3, this device alone on my list and holding keys
   (`EncDevice.onlyDevice`): "This is your only device · If you sign out, your earlier encrypted messages can’t be read
   anywhere, ever. New messages still reach you when you sign in again." Add another device first (Link a phone or

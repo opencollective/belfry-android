@@ -40,9 +40,17 @@ data class AccountRecord(
     val role: String = "",
     /** The belfry's logo as last seen (https only; "" = the default crest). */
     val logo: String = "",
+    /**
+     * Not "": the belfry ended this phone's session and why ([sh.belfry.core.enc.RemovedAnswer.why]). The account is closed:
+     * it keeps everything here, opens nothing, connects nowhere, until the same account signs in again (SPEC 19.85).
+     */
+    val closed: String = "",
 ) {
+    val isClosed: Boolean get() = closed.isNotEmpty()
+
     /** The second line of the switcher's row. */
     val line: String get() = when {
+        isClosed -> sh.belfry.core.enc.EncDeviceText.CLOSED_LINE
         demo -> "Demo: nothing leaves this device"
         address.isNotEmpty() -> address
         guest && community.isNotEmpty() -> "Guest · $community"
@@ -59,10 +67,11 @@ data class AccountRecord(
         if (guest) put("guest", JsonPrimitive(true))
         if (role.isNotEmpty()) put("role", JsonPrimitive(role))
         if (logo.isNotEmpty()) put("logo", JsonPrimitive(logo))
+        if (isClosed) put("closed", JsonPrimitive(closed))
     }
 
     /** The Today menu's second line (SPEC 19.90): "address · role"; a guest with no role known yet is a Guest. */
-    val menuLine: String get() = sh.belfry.core.model.TodayHeader.line(
+    val menuLine: String get() = if (isClosed) line else sh.belfry.core.model.TodayHeader.line(
         if (demo && address.isEmpty()) "Demo" else address.ifEmpty { domain },
         role.ifEmpty { if (guest) sh.belfry.core.model.PlaceNames.GUEST else "" },
     )
@@ -79,6 +88,7 @@ data class AccountRecord(
                 demo = o["demo"].bool() ?: false, guest = o["guest"].bool() ?: false,
                 role = (o.s("role") ?: "").take(40),
                 logo = (o.s("logo") ?: "").takeIf { it.startsWith("https://") }?.take(2000) ?: "",
+                closed = o.s("closed")?.takeIf { it.isNotEmpty() }?.let(sh.belfry.core.enc.RemovedAnswer::why) ?: "",
             )
         }
     }
@@ -130,7 +140,7 @@ data class AccountList(
         val id = id(domain, pubkey)
         val had = this[id]
         if (had != null) {
-            val rec = had.copy(guest = guest)
+            val rec = had.copy(guest = guest, closed = "")
             return Triple(copy(current = id, accounts = accounts.map { if (it.id == id) rec else it }), rec, false)
         }
         val used = accounts.map { it.slot }.toSet()
@@ -144,6 +154,9 @@ data class AccountList(
         val rec = AccountRecord(id, "a$n", domain.lowercase(), pubkey, demo = demo, guest = guest)
         return Triple(copy(current = id, accounts = accounts + rec, nextSlot = n + 1), rec, true)
     }
+
+    /** The belfry ended this account's session here. */
+    fun closed(id: String, why: String): AccountList = copy(accounts = accounts.map { if (it.id == id) it.copy(closed = sh.belfry.core.enc.RemovedAnswer.why(why)) else it })
 
     /** Opens another account. Unknown id: unchanged. */
     fun select(id: String): AccountList = if (this[id] != null) copy(current = id) else this
@@ -171,10 +184,10 @@ data class AccountList(
         ) else it
     })
 
-    /** The accounts in this belfry (never the demo), the current one first. */
+    /** The open accounts in this belfry (never the demo, never a closed one), the current one first. */
     fun onDomain(domain: String): List<AccountRecord> {
         val d = domain.lowercase()
-        return accounts.filter { !it.demo && it.domain == d }.sortedBy { if (it.id == current) 0 else 1 }
+        return accounts.filter { !it.demo && !it.isClosed && it.domain == d }.sortedBy { if (it.id == current) 0 else 1 }
     }
 
     /** Which account a link to this belfry uses. */
@@ -194,8 +207,8 @@ data class AccountList(
      */
     fun pushOwners(): List<AccountRecord> {
         val out = LinkedHashMap<String, AccountRecord>()
-        for (a in accounts) if (!a.demo && a.domain !in out) out[a.domain] = a
-        currentAccount?.let { if (!it.demo) out[it.domain] = it }
+        for (a in accounts) if (!a.demo && !a.isClosed && a.domain !in out) out[a.domain] = a
+        currentAccount?.let { if (!it.demo && !it.isClosed) out[it.domain] = it }
         return out.values.sortedBy { if (it.id == current) 1 else 0 }
     }
 

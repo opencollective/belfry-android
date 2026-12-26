@@ -182,14 +182,23 @@ object AndroidPush {
         val slot = session.slot
         val token = try { secrets.get(Slots.key(S_TOKEN, slot)) } catch (e: Exception) { null }
         if (token != null && !session.localOnly) try { withTimeoutOrNull(5_000) { session.unregisterPush(token) } } catch (e: Exception) { } // whatever it said: the key and what is shown go
+        forget(context, session.accountId, slot)
+        _state.value = PushState.NEEDS_PERMISSION
+    }
+
+    /**
+     * This phone's side only: the account's push key goes (a push for it opens no more) and its notifications. Also for an
+     * account the belfry ended here (SPEC 19.85): CLOSED, it stays an account, and signing in again makes a new key.
+     */
+    fun forget(context: Context, accountId: String, slot: String, closed: Boolean = false) {
+        val secrets = Secrets(context)
         try { for (n in listOf(S_TOKEN, S_KEY, S_UNREAD)) secrets.remove(Slots.key(n, slot)) } catch (e: Exception) { }
-        val last = try { accounts(secrets).accounts.none { it.id != session.accountId } } catch (e: Exception) { true }
+        val last = !closed && try { accounts(secrets).accounts.none { it.id != accountId } } catch (e: Exception) { true }
         if (last && available(context)) try { FirebaseMessaging.getInstance().deleteToken() } catch (e: Throwable) { }
         try {
             val nm = context.getSystemService(NotificationManager::class.java)
             if (last) nm?.cancelAll() else nm?.activeNotifications?.forEach { if (it.tag?.startsWith("$slot|") == true) nm.cancel(it.tag, it.id) }
         } catch (e: Exception) { }
-        _state.value = PushState.NEEDS_PERMISSION
     }
 
     /**

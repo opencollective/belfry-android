@@ -14,6 +14,7 @@ import sh.belfry.core.crypto.B64
 import sh.belfry.core.crypto.Hex
 import sh.belfry.core.enc.Devices
 import sh.belfry.core.enc.Enc
+import sh.belfry.core.enc.EncDeviceText
 import sh.belfry.core.enc.EncPlan
 import sh.belfry.core.enc.EncRules
 import sh.belfry.core.enc.EncText
@@ -402,7 +403,11 @@ class DmSnapshot(
     val convTodos: Map<String, List<sh.belfry.core.model.ConvTodo>> = emptyMap(),
     /** Those moved away from their conversation (CH-109): read-only, in no list or count. */
     val movedTodos: Map<String, List<sh.belfry.core.model.ConvTodo>> = emptyMap(),
+    /** Messages written before this phone was signed out that are being sent now. */
+    val resendingCount: Int = 0,
 ) {
+    /** Messages that waited when this phone was signed out and are older than a day: the line over the list (encrypted/signed-out-unsent). */
+    val unsentCount: Int by lazy { items.count { it.failed == EncDeviceText.NOT_SENT } }
     /** To-do ID of CONV wherever it stands: living there, or moved away. */
     fun convTodo(conv: String, id: String): sh.belfry.core.model.ConvTodo? =
         convTodos[conv].orEmpty().firstOrNull { it.id == id } ?: movedTodos[conv].orEmpty().firstOrNull { it.id == id }
@@ -879,12 +884,17 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     private val _snapshot = MutableStateFlow(DmSnapshot.empty(host.me))
     val snapshot: StateFlow<DmSnapshot> = _snapshot
 
+    /** Messages from before a sign-out that are being sealed anew and sent now (this run). */
+    private val resending = HashSet<String>()
+
     init {
-        load()
-        publish(save = false)
+        val resealed = load()
+        publish(save = resealed)
+        if (resealed) store.remove(K_RESEAL) // taken over: only once that is saved
     }
 
-    private fun load() {
+    /** True: what waited under an old device key was taken over ([K_RESEAL]). */
+    private fun load(): Boolean {
         parseJsonOrNull(store.get(K_ITEMS) ?: "").arr()?.forEach { el -> el.obj()?.let(Dm::fromJson)?.let { items[it.rid] = it } }
         parseJsonOrNull(store.get(K_SEEN) ?: "").arr()?.forEach { el -> el.str()?.let(seen::add) }
         parseJsonOrNull(store.get(K_AGAIN) ?: "").arr()?.forEach { el -> el.str()?.let(again::add) }
@@ -925,9 +935,22 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         }
         backlog.addAll(kept.values) // tried again at each start
         backlog.addAll(kept3.values)
+        // signed in again with a new device key (§16.6): what waited sealed under the old one. A message written less than a
+        // day before is sealed anew and goes, with the held ones; an older one stays as not sent, with Try again. What has no
+        // row to say so (a to-do's step, a reaction) is sealed anew at any age
+        val reseal = store.get(K_RESEAL)?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
+        for (rid in reseal) {
+            val h = encOut[rid]
+            val d = items[rid]
+            if (h != null && (d == null || d.at > host.now() - RESEAL_WITHIN)) {
+                encOut.remove(rid); held[rid] = h
+                if (d != null) { items[rid] = d.copy(failed = null, pending = true, heldSince = host.now()); resending.add(rid) }
+            } else if (d != null) items[rid] = d.copy(pending = false, failed = EncDeviceText.NOT_SENT)
+        }
         // a message marked pending whose wraps are gone from the outbox is out
         val waiting = host.outbox().mapNotNull { it.dm }.toSet()
-        for ((rid, d) in items.toList()) if (d.pending && rid !in waiting) items[rid] = d.copy(pending = false)
+        for ((rid, d) in items.toList()) if (d.pending && rid !in waiting && rid !in held) items[rid] = d.copy(pending = false)
+        return reseal.isNotEmpty()
     }
 
     private val lastSavedKv = HashMap<String, String>(16)
@@ -984,7 +1007,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 mailOut = HashMap(mailOut), opened = opened.mapValues { HashMap(it.value) }, outside = outsideView,
                 personalTodos = sh.belfry.core.model.PersonalTodos.of(todoRumors.values, host.me),
                 convTodos = todosNow.mapValues { (_, l) -> l.filter { it.moved == null } }.filterValues { it.isNotEmpty() },
-                movedTodos = todosNow.mapValues { (_, l) -> l.filter { it.moved != null } }.filterValues { it.isNotEmpty() })
+                movedTodos = todosNow.mapValues { (_, l) -> l.filter { it.moved != null } }.filterValues { it.isNotEmpty() },
+                resendingCount = resending.count { rid -> items[rid]?.let { it.failed == null && (it.pending || it.heldSince != null) } == true })
                 // set under the lock: a snapshot made earlier never lands after a newer one
                 .also { _snapshot.value = it }
         }
@@ -2651,6 +2675,9 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         const val K_REFUSED = "dm-refused"
         const val K_KEPT3 = "dm-enc3-kept"
         const val K_ENCOUT = "dm-enc3-out"
+        /** Messages whose sealed copies waited when this account signed in here with a new device key (ids, by comma). */
+        const val K_RESEAL = "dm-enc3-reseal"
+        private const val RESEAL_WITHIN = 86_400L
         const val K_MAILOUT = "dm-mail-out"
         const val MAX_MAILOUT = 30
         const val MAX_KEPT3 = 500

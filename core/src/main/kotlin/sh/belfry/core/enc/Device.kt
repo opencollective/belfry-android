@@ -44,9 +44,17 @@ data class FirstRow(val device: String, val addedAt: Long, val reader: Boolean =
 /**
  * §16.6: what `GET /api/v1/sessions/removed` said. LIST: my account's newest 8570 as the belfry signed it, when it doesn't
  * name this device (an ended session can't read it on the relay). Only carried here: [EncLists.chainOf] judges it.
+ * WHY: who ended the session: [YOU], [APP_OFF], or [BELFRY] (anything else, and an answer that doesn't say).
  */
-data class RemovedAnswer(val removed: Boolean, val at: Long = 0, val byName: String? = null, val list: Event? = null) {
+data class RemovedAnswer(val removed: Boolean, val at: Long = 0, val byName: String? = null, val list: Event? = null, val why: String = BELFRY) {
     companion object {
+        /** My own signed request: the only one that may make a device clear itself. */
+        const val YOU = "you"
+        /** A steward turned the app off for the community. */
+        const val APP_OFF = "app_off"
+        const val BELFRY = "belfry"
+        fun why(s: String?): String = s?.takeIf { it == YOU || it == APP_OFF } ?: BELFRY
+
         /** The belfry's JSON, strictly: `removed` must be a boolean true to count; a date as seconds or ISO text. */
         fun parse(o: JsonObject?): RemovedAnswer? {
             if (o == null) return null
@@ -59,13 +67,17 @@ data class RemovedAnswer(val removed: Boolean, val at: Long = 0, val byName: Str
                 else -> try { Instant.parse(atEl.content).epochSecond } catch (e: Exception) { 0L }
             }
             val by = (o["by_name"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.take(80)?.ifEmpty { null }
-            return RemovedAnswer(true, at, by, (o["list"] as? JsonObject)?.let { Event.fromJson(it) })
+            return RemovedAnswer(true, at, by, (o["list"] as? JsonObject)?.let { Event.fromJson(it) }, why((o["why"] as? JsonPrimitive)?.takeIf { it.isString }?.content))
         }
     }
 }
 
-/** This device was removed by another of mine (§16.6, §26): when, and by which device's name when the belfry knows it. */
-data class RemovedHere(val at: Long, val by: String?)
+/**
+ * The belfry ended this device's session (§16.6): when, by which device's name when the belfry knows it, and [why].
+ * [clear]: I removed it and the lists prove it, so what is kept here goes. Otherwise the account closes: all of it stays,
+ * hidden, until the same account signs in here again. [list]: the answer's list, kept with the others.
+ */
+data class RemovedHere(val at: Long, val by: String?, val why: String = RemovedAnswer.YOU, val clear: Boolean = true, val list: Event? = null)
 
 /** What the screens show of part 5 (filled by `Enc3Devices`; the demo sets one by hand). */
 data class Enc3DeviceState(
@@ -206,10 +218,10 @@ object EncDevice {
     }
 
     /**
-     * §16.6 + §26: wipe ONLY when the belfry says removed AND the lists prove it ([dropped]; C = the lists held here and
+     * §16.6 + §26: wipe ONLY when the belfry says removed, that I asked for it ([RemovedAnswer.YOU]) AND the lists prove it ([dropped]; C = the lists held here and
      * the one in the answer, together). Never on one alone, never without a list, never offline (no answer = no wipe).
      */
-    fun shouldWipe(answer: RemovedAnswer?, c: Chain?, device: String): Boolean = answer?.removed == true && dropped(c, device)
+    fun shouldWipe(answer: RemovedAnswer?, c: Chain?, device: String): Boolean = answer?.removed == true && answer.why == RemovedAnswer.YOU && dropped(c, device)
 
     /** encrypted/signout-only: this DEVICE alone on my current list, holding keys (its earlier messages go with it). SITES: my website sign-ins there, which hold none. */
     fun onlyDevice(c: Chain?, device: String, keys: Int, sites: Set<String> = emptySet()): Boolean =
@@ -285,6 +297,23 @@ object EncDeviceText {
     // ---- the removed device (encrypted/removed-device) ----
     const val REMOVED_TITLE = "This device was removed"
     const val SIGN_IN_AGAIN = "Sign in again"
+
+    // encrypted/signed-out, signed-out-clear, signed-out-clear-other, signed-out-unsent
+    const val CLOSED_TITLE = "You were signed out on this phone."
+    const val CLOSED_TEXT = "Your messages are kept here. They open again when you sign in with the same account."
+    fun closedAppOff(community: String): String = "$community no longer accepts this app."
+    const val CLOSED_LOG_IN = "Log in"
+    const val CLOSED_CLEAR = "Clear everything here"
+    const val CLEAR_TITLE = "Clear everything here?"
+    const val CLEAR_ONLY = "This is the only device with your messages. Clearing them can't be undone."
+    const val CLEAR_OTHERS = "Your messages stay on your other devices."
+    const val CLEAR = "Clear"
+    /** Why a message that waited under the old device key didn't go. */
+    const val NOT_SENT = "It wasn't sent before you were signed out."
+    /** The accounts list's line of a closed one. */
+    const val CLOSED_LINE = "Signed out on this phone"
+    fun resending(n: Int): String = if (n == 1) "1 message you wrote before is being sent now." else "$n messages you wrote before are being sent now."
+    fun unsent(n: Int): String = if (n == 1) "1 message wasn't sent. Send it again if you still want to." else "$n messages weren't sent. Send them again if you still want to."
     fun removedText(r: RemovedHere, now: Long, zone: ZoneId, h24: Boolean = true): String {
         val whenText = if (r.at > 0) " " + (if (sameDay(r.at, now, zone)) "today" else "on ${day(r.at, zone)}") + " at ${clock(r.at, zone, h24)}" else ""
         return "${r.by ?: "Another of your devices"} removed it$whenText. Your messages were deleted from this device. They’re still on your other devices."
