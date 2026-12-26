@@ -518,8 +518,8 @@ fun World.myState(e: CalEvent, p: EventPeople = eventPeople(e), api: ApiEvent? =
 /** "Going" / "Hosting" / "Applied"… for rows and cards; null when I said nothing. */
 fun World.stateLabel(e: CalEvent): String? = if (e.isNew) myState(e).label else e.rsvps[me]?.label
 
-/** May I host it: its hosts, and the community's admins for events read from the relay. */
-fun World.isHost(e: CalEvent): Boolean = me in e.hosts || (isCommunityAdmin && !e.remote)
+/** I host it (EV-14): I made it or I am one of its co-hosts. Only they edit it, run it and check people in; a belfry admin as such never. */
+fun World.isHost(e: CalEvent): Boolean = me in e.hosts
 
 /** "Still going?": my RSVP predates a change of the date or the place. */
 fun World.stillGoing(e: CalEvent): Boolean {

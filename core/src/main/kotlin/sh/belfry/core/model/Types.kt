@@ -356,7 +356,7 @@ data class CalEvent(
     /** A Belfry event (`d` = <year>-<6>, group `ev-<d>`, its own URL), not an older session. */
     val isNew: Boolean = false,
     val creator: String = ev.pubkey,
-    /** The creator and the admins of its group. */
+    /** Who made it and its co-hosts by role (EV-14): never a belfry admin as such. */
     val hosts: Set<String> = setOf(creator),
     val cover: String? = null,
     val visibility: Visibility = Visibility.MEMBERS,

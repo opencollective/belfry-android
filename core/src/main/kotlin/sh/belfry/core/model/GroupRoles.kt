@@ -94,10 +94,10 @@ fun World.checkIns(groupId: String): Map<String, Long> =
 fun World.ticketLabels(groupId: String): Map<String, Pair<Boolean, Long>> =
     latestGroupsKeyLabels(groupId, GroupRoles.TICKET_NS).mapValues { (it.value.first == "checked-in") to it.value.second }
 
-/** PUBKEY's role in event E: its creator hosts, other admins co-host, then stewards. */
+/** PUBKEY's role in event E: its creator hosts, admins by role co-host (never the relay's 39001, EV-14), then stewards. */
 fun World.eventRole(e: CalEvent, pubkey: String): EventRole = when {
     pubkey == e.creator -> EventRole.HOST
-    group(e.groupId)?.admins?.contains(pubkey) == true && pubkey !in everywhere(e.groupId) -> EventRole.COHOST
+    group(e.groupId)?.ownStewards?.contains(pubkey) == true -> EventRole.COHOST
     pubkey in stewards(e.groupId) -> EventRole.STEWARD
     else -> EventRole.ATTENDEE
 }
@@ -108,7 +108,7 @@ fun World.showsMyTicket(e: CalEvent): Boolean = eventRole(e, me).let { it != Eve
 /** May I check people in at E, as the relay tells it (the API's `may_check_in` wins when known). */
 fun World.mayCheckIn(e: CalEvent): Boolean {
     if (e.remote) return false
-    return eventRole(e, me).maysCheckIn || group(e.groupId)?.admins?.contains(me) == true || isCommunityAdmin
+    return eventRole(e, me).maysCheckIn
 }
 
 /** From 00:00 of the event's first day to the end of its last day, in the context's zone. */
@@ -123,7 +123,7 @@ fun World.onEventDays(e: CalEvent, now: Long): Boolean {
 fun World.eventPeopleList(e: CalEvent): Triple<List<String>, List<String>, List<String>> {
     val st = stewards(e.groupId)
     val byName = compareBy<String> { displayName(it).lowercase() }
-    val co = (group(e.groupId)?.admins ?: emptySet()).filter { it != e.creator && eventRole(e, it) == EventRole.COHOST }
+    val co = (group(e.groupId)?.ownStewards ?: emptySet()).filter { it != e.creator }
     val hosts = listOf(e.creator) + co.sortedWith(byName) + st.filter { it != e.creator && it !in co }.sortedWith(byName)
     val taken = hosts.toSet()
     val going = e.goingKeys.filter { it !in taken }.sortedWith(byName)

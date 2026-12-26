@@ -56,6 +56,8 @@ public class Check extends Instrumentation {
                 case "live": live(c); break;
                 case "second": second(c); break;
                 case "first": first(c); break;
+                case "ended": ended(c); break;
+                case "closed": closed(c); break;
                 case "forget": forget(); break;
                 case "replaced": replaced(c); break;
                 default: throw new IllegalArgumentException("step " + step);
@@ -216,6 +218,110 @@ public class Check extends Instrumentation {
         must(new java.io.File(dir, REC2 + ".aac").exists() && new java.io.File(dir, REC2 + ".json").exists(), "the second account's recording");
         must(!new java.io.File(dir, RECGONE + ".aac").exists(), "the recording of an account that left is gone");
         for (String d : new String[]{"open", "play"}) must(!new java.io.File(new java.io.File(c.getCacheDir(), d), "left.bin").exists(), "what the released version left in " + d + " is gone");
+    }
+
+    // ---- the belfry ends the sessions (docs/encrypted.md 16.6), said by this check in the app's own process ----
+
+    /** Domain -> what its /sessions/removed says; every other call goes nowhere, as before. */
+    private static final java.util.Map<String, String> SAYS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Set<String> ASKED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    private static Object answering(ClassLoader l, Object client) throws Exception {
+        Class<?> ic = l.loadClass("okhttp3.Interceptor");
+        Object i = java.lang.reflect.Proxy.newProxyInstance(l, new Class<?>[]{ic}, (on, m, a) -> {
+            if (!m.getName().equals("intercept")) return m.getName().equals("hashCode") ? (Object) 7 : m.getName().equals("equals") ? (Object) (on == a[0]) : "the belfry";
+            Object request = call(a[0], "request");
+            String url = call(request, "url").toString();
+            for (java.util.Map.Entry<String, String> e : SAYS.entrySet()) if (url.equals("https://api." + e.getKey() + "/sessions/removed")) {
+                ASKED.add(e.getKey());
+                Object b = l.loadClass("okhttp3.Response$Builder").getConstructor().newInstance();
+                Object type = l.loadClass("okhttp3.MediaType").getMethod("parse", String.class).invoke(null, "application/json");
+                Object body = l.loadClass("okhttp3.ResponseBody").getMethod("create", l.loadClass("okhttp3.MediaType"), String.class).invoke(null, type, e.getValue());
+                b = b.getClass().getMethod("request", l.loadClass("okhttp3.Request")).invoke(b, request);
+                b = b.getClass().getMethod("protocol", l.loadClass("okhttp3.Protocol")).invoke(b, l.loadClass("okhttp3.Protocol").getField("HTTP_1_1").get(null));
+                b = b.getClass().getMethod("code", int.class).invoke(b, 200);
+                b = b.getClass().getMethod("message", String.class).invoke(b, "OK");
+                b = b.getClass().getMethod("body", l.loadClass("okhttp3.ResponseBody")).invoke(b, body);
+                return b.getClass().getMethod("build").invoke(b);
+            }
+            throw new java.io.IOException("no belfry in this check");
+        });
+        Object b = client.getClass().getMethod("newBuilder").invoke(client);
+        b = b.getClass().getMethod("addInterceptor", ic).invoke(b, i);
+        return b.getClass().getMethod("build").invoke(b);
+    }
+
+    private static java.lang.reflect.Field field(Object on, String name) throws Exception { java.lang.reflect.Field f = on.getClass().getDeclaredField(name); f.setAccessible(true); return f; }
+
+    /** A list of the second account's devices as its belfry (secret 7) signs it, by the app's own code. */
+    private static Object list(ClassLoader l, int n, Object prev, String... devices) throws Exception {
+        java.util.List<java.util.List<String>> tags = new java.util.ArrayList<>();
+        tags.add(java.util.Arrays.asList("p", ME2)); tags.add(java.util.Arrays.asList("n", "" + n));
+        if (prev != null) tags.add(java.util.Arrays.asList("prev", (String) call(prev, "getId")));
+        for (String d : devices) tags.add(java.util.Arrays.asList("device", d));
+        byte[] secret = new byte[32]; secret[31] = 7;
+        Class<?> enc = l.loadClass("sh.belfry.core.enc.Enc");
+        return enc.getMethod("signWith", byte[].class, int.class, long.class, java.util.List.class, String.class, byte[].class)
+            .invoke(enc.getField("INSTANCE").get(null), secret, 8570, 1766000000L + n, tags, "", new byte[32]);
+    }
+
+    private interface Test { boolean ok() throws Exception; }
+    /** The app comes to the front again and again until it is so. */
+    private void until(Object state, int seconds, String what, Test t) throws Exception {
+        for (int i = 0; i < seconds; i++) { if (t.ok()) { say("ok: " + what); return; } if (i % 3 == 0) runOnMainSync(() -> { try { call(state, "wake"); } catch (Exception e) { say("wake: " + e); } }); Thread.sleep(1000); }
+        throw new AssertionError(what);
+    }
+    private static boolean phase(Object state, String name) throws Exception { return call(call(state, "getPhase"), "getValue").getClass().getSimpleName().equals(name); }
+
+    /** One account is closed by the belfry, then removed by its owner; the other, the open one, is closed. Nobody opened the first. */
+    private void ended(Context c) throws Exception {
+        ClassLoader l = c.getClassLoader();
+        String id = ME + "@" + DOMAIN;
+        // before the app reads it: the second account knows its belfry's key and a list that names this phone (its device key is secret 4)
+        Object l1 = list(l, 1, null, K, ME2), l2 = list(l, 2, l1, K);
+        write(c, "session@a2", read(c, "session@a2").replace("\"admins\":[]", "\"admins\":[],\"belfryPubkey\":\"" + call(l1, "getPubkey") + "\""));
+        final Object[] made = new Object[2];
+        runOnMainSync(() -> { try {
+            Object s = call(c.getApplicationContext(), "getState");
+            Object on = field(s, "onboarding").get(s);
+            java.lang.reflect.Field http = field(on, "http"); http.set(on, answering(l, http.get(on)));
+            Object store = call(field(on, "stores").get(on), "open", "a2");
+            call(store, "addEvents", java.util.Collections.singletonList(l1));
+            made[0] = s; call(s, "boot");
+        } catch (Exception e) { made[1] = e; } });
+        if (made[1] != null) throw (Exception) made[1];
+        Object state = made[0];
+        until(state, 30, "the first account is open", () -> { Object s = call(call(state, "getSession"), "getValue"); return s != null && id.equals(call(s, "getAccountId")); });
+        must(!read(c, "accounts").contains("\"closed\""), "no answer: nothing is closed");
+
+        SAYS.put(DOMAIN2, "{\"removed\":true,\"at\":1766000100,\"why\":\"belfry\",\"list\":" + call(l2, "toJsonString") + "}");
+        until(state, 30, "the second account is closed, and nobody opened it", () -> read(c, "accounts").contains("\"closed\":\"belfry\""));
+        must(read(c, "session@a2").contains(SECRET2) && read(c, "enc-keys@a2").contains(KSECRET2) && read(c, "enc-keys@a2").contains(KSECRETPACK), "its session and its keys are kept");
+        waits(c, "belfry-a2.db", UNSENT2, UNSENT);
+        must(new java.io.File(new java.io.File(c.getFilesDir(), "recordings"), REC2 + ".aac").exists(), "and its recording");
+        must(id.equals(call(call(call(state, "getSession"), "getValue"), "getAccountId")), "the first one goes on");
+
+        SAYS.put(DOMAIN2, "{\"removed\":true,\"at\":1766000100,\"why\":\"you\",\"list\":" + call(l2, "toJsonString") + "}");
+        until(state, 30, "removed by its owner, and proven: the second account is gone", () -> !read(c, "accounts").contains(ID2) && read(c, "session@a2") == null && read(c, "enc-keys@a2") == null);
+        until(state, 10, "nothing of it is in its database", () -> { java.io.File f = c.getDatabasePath("belfry-a2.db"); if (!f.exists()) return true;
+            try (SQLiteDatabase db = SQLiteDatabase.openDatabase(f.getPath(), null, SQLiteDatabase.OPEN_READONLY); Cursor q = db.rawQuery("SELECT json FROM outbox", null)) { return q.getCount() == 0; } });
+        until(state, 10, "nor its recording", () -> !new java.io.File(new java.io.File(c.getFilesDir(), "recordings"), REC2 + ".aac").exists());
+        firstKept(c);
+
+        SAYS.put(DOMAIN, "{\"removed\":true,\"at\":1766000200,\"why\":\"belfry\"}");
+        until(state, 90, "the open account is closed", () -> phase(state, "Closed") && read(c, "accounts").contains("\"closed\":\"belfry\""));
+        firstKept(c);
+    }
+
+    private void firstKept(Context c) throws Exception {
+        must(read(c, "session").contains(SECRET) && read(c, "enc-keys").contains(SECRET), "the first account's session and key are here");
+        waits(c, "belfry.db", UNSENT, UNSENT2);
+    }
+
+    /** After a start by hand with everything closed: nothing changed. */
+    private void closed(Context c) throws Exception {
+        firstKept(c);
+        must(read(c, "accounts").contains("\"closed\":\"belfry\"") && !read(c, "accounts").contains(ID2), "one closed account, the removed one is gone");
     }
 
     private Object running(Context c) throws Exception {

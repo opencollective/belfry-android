@@ -1689,7 +1689,9 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
             var hostVersions = sorted
             if (isNew) {
                 creator = creators[groupId] ?: sorted.first().pubkey
-                hosts = setOf(creator) + (gs[groupId]?.admins ?: emptySet())
+                // EV-14: exactly who made it and its co-hosts by role; the relay's 39001 (every belfry admin) counts for nothing in
+                // an event, so a version signed by one of those is nobody's: every other app ignores it too
+                hosts = setOf(creator) + (gs[groupId]?.ownStewards ?: emptySet())
                 hostVersions = sorted.filter { it.pubkey in hosts }
                 if (hostVersions.isEmpty()) continue
                 e = hostVersions.last()
