@@ -26,6 +26,9 @@ import sh.belfry.app.ui.nav.LocalNav
 import sh.belfry.app.ui.nav.LocalWorldOrNull
 import sh.belfry.app.ui.nav.Nav
 import sh.belfry.app.ui.theme.Belfry
+import sh.belfry.core.model.NoKeys
+import sh.belfry.core.model.knownName
+import sh.belfry.core.model.shownLine
 import sh.belfry.core.model.Links
 import sh.belfry.core.model.eventByLink
 
@@ -67,17 +70,18 @@ fun openLink(href: String, domain: String, nav: Nav, uri: UriHandler, context: C
 }
 
 /** TEXT with its http(s) addresses as links (underlined, tappable), nothing else marked up. */
-fun linkedText(text: String, onLink: (String) -> Unit): AnnotatedString {
+fun linkedText(text: String, nameOf: (String) -> String? = { null }, onLink: (String) -> Unit): AnnotatedString {
     val found = Links.find(text)
-    if (found.isEmpty()) return AnnotatedString(text)
+    fun words(s: String) = NoKeys.line(s, nameOf) // UI-120
+    if (found.isEmpty()) return AnnotatedString(words(text))
     return buildAnnotatedString {
         var last = 0
         for (f in found) {
-            if (f.start > last) append(text.substring(last, f.start))
+            if (f.start > last) append(words(text.substring(last, f.start)))
             withLink(LinkAnnotation.Clickable("link", TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline))) { onLink(f.url) }) { append(Links.short(f.url)) }
             last = f.end
         }
-        if (last < text.length) append(text.substring(last))
+        if (last < text.length) append(words(text.substring(last)))
     }
 }
 
@@ -96,6 +100,11 @@ fun LinkText(
     textDecoration: TextDecoration? = null,
 ) {
     val open = rememberOpenLink()
-    val shown = remember(text, open) { linkedText(text, open) }
+    val world = LocalWorldOrNull.current
+    val shown = remember(text, open, world) { linkedText(text, { world?.knownName(it) }, open) }
     Text(shown, modifier, color = color, fontSize = fontSize, lineHeight = lineHeight, maxLines = maxLines, overflow = TextOverflow.Ellipsis, textDecoration = textDecoration)
 }
+
+/** A title or a line of a list as it is shown: no key in it (UI-120). Never for what is saved, sent, copied or put in a field. */
+@Composable
+fun shownLine(text: String): String = LocalWorldOrNull.current.let { w -> remember(text, w) { if (w != null) with(w) { shownLine(text) } else NoKeys.line(text) { null } } }

@@ -70,8 +70,8 @@ internal object DmThreadRules {
         !d.isMail && d.root == null && d.heldSince == null && d.failed == null && !lockedHere
 
     /** The thread's title: the beginning of the message that started it (thread names come later). */
-    fun title(root: Dm, dms: DmSnapshot): String {
-        val text = root.text.lineSequence().map { Markdown.plain(it) }.firstOrNull { it.isNotEmpty() }
+    fun title(root: Dm, dms: DmSnapshot, named: (String) -> String = { it }): String {
+        val text = root.text.lineSequence().map { Markdown.plain(named(it)) }.firstOrNull { it.isNotEmpty() }
         return text ?: dms.fileLine(root) ?: "Thread"
     }
 

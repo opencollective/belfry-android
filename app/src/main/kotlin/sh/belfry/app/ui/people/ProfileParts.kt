@@ -133,7 +133,7 @@ internal fun ProfileTodos(todos: PersonTodos) {
             ActionGroup {
                 for (r in rows) {
                     ActionRow(
-                        r.task.title, onClick = { nav.go(Routes.todo(r.group, r.task.id)) },
+                        sh.belfry.app.ui.kit.shownLine(r.task.title), onClick = { nav.go(Routes.todo(r.group, r.task.id)) },
                         leading = { TodoMark(r, now) }, sub = Profiles.todoSub(world, r, now), chevron = true,
                         modifier = Modifier.testTag("profile-todo-" + r.task.id),
                     )

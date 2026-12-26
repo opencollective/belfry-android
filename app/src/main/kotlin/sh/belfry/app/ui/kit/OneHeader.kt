@@ -99,7 +99,7 @@ fun OneHeader(
                     NameSkeleton(Modifier.padding(vertical = 4.dp), fraction = 0.45f, height = 16.dp)
                 } else Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        shownLine(title), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false).semantics { heading() },
                     )
                     // MSG-107: the mark (a 40 dp lock) never makes the title's line taller: it counts as one line of text

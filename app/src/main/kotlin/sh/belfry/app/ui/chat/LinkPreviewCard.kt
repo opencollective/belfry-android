@@ -113,9 +113,9 @@ fun LinkPreviewBox(p: LinkPreview, modifier: Modifier = Modifier) {
             Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = if (showPicture) 12.dp else 10.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Text(p.siteLine, fontSize = 12.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (p.title.isNotEmpty()) Text(p.title, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            if (p.description.isNotEmpty()) Text(p.description, fontSize = 14.sp, lineHeight = 19.sp, color = c.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(sh.belfry.app.ui.kit.shownLine(p.siteLine), fontSize = 12.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (p.title.isNotEmpty()) Text(sh.belfry.app.ui.kit.shownLine(p.title), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (p.description.isNotEmpty()) Text(sh.belfry.app.ui.kit.shownLine(p.description), fontSize = 14.sp, lineHeight = 19.sp, color = c.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -215,8 +215,8 @@ fun ComposerLinkPreview(state: ComposerState, mode: PreviewMode, compact: Boolea
                     Spacer(Modifier.width(10.dp))
                 } else Spacer(Modifier.width(4.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(p.title.ifEmpty { p.host }, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(p.site.ifEmpty { p.host }, fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(sh.belfry.app.ui.kit.shownLine(p.title.ifEmpty { p.host }), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(sh.belfry.app.ui.kit.shownLine(p.site.ifEmpty { p.host }), fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 IconAction(BelfryIcons.Close, "Don't add a preview", drop, modifier = Modifier.testTag("og-composer-drop"))
             }

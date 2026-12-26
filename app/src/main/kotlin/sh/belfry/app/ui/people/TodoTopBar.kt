@@ -85,7 +85,7 @@ fun TodoTopBar(
         BackButton(onBack)
         Column(Modifier.weight(1f).padding(start = 4.dp, top = 6.dp, bottom = 6.dp).testTag(tag)) {
             Text(
-                TodoWho.topTitle(title), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                TodoWho.topTitle(sh.belfry.app.ui.kit.shownLine(title)), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() }.testTag("$tag-title"),
             )
             val measurer = androidx.compose.ui.text.rememberTextMeasurer()

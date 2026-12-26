@@ -98,7 +98,7 @@ internal fun EventRow(world: World, e: CalEvent, now: Long, onClick: () -> Unit)
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(e.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(sh.belfry.app.ui.kit.shownLine(e.title), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val time = if (e.allDay) "All day" else ChatFormat.time(world, e.start)
             Text(listOfNotNull(time, world.eventStatus(e, now)).joinToString(" · "), fontSize = 14.sp, color = c.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }

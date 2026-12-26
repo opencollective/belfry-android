@@ -240,7 +240,7 @@ private fun TodoPreviewCard(groupId: String, taskId: String, fallback: String) {
             }
             Column(Modifier.weight(1f).padding(end = 6.dp)) {
                 Text(
-                    t.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    sh.belfry.app.ui.kit.shownLine(t.title), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     textDecoration = if (t.done) TextDecoration.LineThrough else null,
                 )
                 val who = if (t.everybody) sh.belfry.core.model.TodoEverybody.line(t.doneBy.keys, sh.belfry.core.model.TodoEverybody.total(world.group(groupId)))
@@ -264,7 +264,7 @@ private fun ProposalPreviewCard(proposalGroup: String) {
     val mine = world.myVote(p)
     PreviewFrame({ nav.go(Routes.proposal(proposalGroup)) }, "preview-proposal") {
         Column(Modifier.padding(6.dp)) {
-            Text(p.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(sh.belfry.app.ui.kit.shownLine(p.title), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (yes + no > 0) {
                 Spacer(Modifier.height(6.dp))
                 // the bar: yes filled, no left as an outline (e-ink: the words below carry the counts)

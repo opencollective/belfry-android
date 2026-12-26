@@ -53,7 +53,7 @@ object Links {
      * opens, and copying copies, the full address; a link with its own words keeps them (not this).
      */
     fun short(url: String, max: Int = SHORT_MAX): String {
-        var s = url
+        var s = NoKeys.address(url) // UI-120: first the keys go, then it is cut
         for (p in listOf("https://", "http://")) if (s.startsWith(p, ignoreCase = true)) { s = s.substring(p.length); break }
         if (s.startsWith("www.", ignoreCase = true)) s = s.substring(4)
         if (s.endsWith("/") && s.indexOf('/') == s.length - 1) s = s.dropLast(1)

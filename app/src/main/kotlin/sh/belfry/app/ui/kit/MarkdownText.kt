@@ -5,6 +5,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import sh.belfry.app.ui.nav.Nav
+import sh.belfry.core.model.NoKeys
+import sh.belfry.core.model.knownName
+import sh.belfry.core.model.shownLine
 import sh.belfry.core.model.RefKind
 import sh.belfry.core.model.RefSeen
 import sh.belfry.core.model.RefTarget
@@ -162,7 +165,7 @@ fun MarkdownText(
                     Text(lines(b.lines, ctx), color = c.muted, fontSize = fontSize, lineHeight = line, modifier = Modifier.padding(start = 10.dp).weight(1f))
                 }
                 is Block.CodeBlock -> Text(
-                    b.text, color = c.text, fontFamily = FontFamily.Monospace, fontSize = (fontSize.value * 0.9f).sp, lineHeight = line,
+                    NoKeys.code(b.text), color = c.text, fontFamily = FontFamily.Monospace, fontSize = (fontSize.value * 0.9f).sp, lineHeight = line,
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(c.surface2).padding(10.dp),
                 )
             }
@@ -183,9 +186,9 @@ private fun AnnotatedString.Builder.appendRef(seen: RefSeen, ctx: MdContext) {
     fun link(label: String) = withLink(LinkAnnotation.Clickable("ref", TextLinkStyles(style)) { ctx.onRef(seen) }) { append(label) }
     when (seen) {
         is RefSeen.GroupSeen -> link(seen.group.icon + seen.group.name)
-        is RefSeen.EventSeen -> link("📅 " + seen.event.title)
-        is RefSeen.ProposalSeen -> link("📝 " + seen.proposal.title)
-        is RefSeen.TodoSeen -> link((if (seen.task.done) "☑ " else "☐ ") + seen.task.title)
+        is RefSeen.EventSeen -> link("📅 " + ctx.shown(seen.event.title))
+        is RefSeen.ProposalSeen -> link("📝 " + ctx.shown(seen.proposal.title))
+        is RefSeen.TodoSeen -> link((if (seen.task.done) "☑ " else "☐ ") + ctx.shown(seen.task.title))
         is RefSeen.MessageSeen -> link("a message from " + (ctx.world?.displayName(seen.message.ev.pubkey) ?: "someone"))
         is RefSeen.PersonSeen -> link("@" + (ctx.world?.displayName(seen.pubkey) ?: "someone"))
         is RefSeen.DropSeen -> link("📥 drop box" + (seen.group?.takeIf { it.named }?.let { " of #${it.name}" } ?: ""))
@@ -198,6 +201,8 @@ private fun AnnotatedString.Builder.appendRef(seen: RefSeen, ctx: MdContext) {
         }
     }
 }
+
+private fun MdContext.shown(title: String): String = world?.shownLine(title) ?: NoKeys.line(title) { null }
 
 /** Only these open; anything else stays text (SPEC 15). */
 fun isSafeLink(href: String): Boolean {
@@ -212,15 +217,22 @@ private fun lines(lines: List<List<Inline>>, ctx: MdContext): AnnotatedString = 
     }
 }
 
-private fun AnnotatedString.Builder.add(nodes: List<Inline>, ctx: MdContext) {
+private fun AnnotatedString.Builder.add(nodes: List<Inline>, ctx: MdContext, inLink: Boolean = false) {
     val c = ctx.c
     for (n in nodes) {
         when (n) {
-            is Inline.Text -> append(n.text)
-            is Inline.Bold -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { add(n.children, ctx) }
-            is Inline.Italic -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { add(n.children, ctx) }
-            is Inline.Strike -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { add(n.children, ctx) }
-            is Inline.Code -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = c.surface2)) { append(n.text) }
+            // UI-120: a key in the words is somebody's name (which opens their profile) or "…"; in a link's words the link is what one taps
+            is Inline.Text -> for (p in NoKeys.pieces(n.text) { ctx.world?.knownName(it) }) when (p) {
+                is NoKeys.Piece.Text -> append(p.text)
+                is NoKeys.Piece.Person -> if (inLink) append("@" + p.name) else {
+                    val style = SpanStyle(fontWeight = FontWeight.Medium, background = if (p.pubkey == ctx.world?.me) c.orange.copy(alpha = 0.22f) else c.surface2)
+                    withLink(LinkAnnotation.Clickable("mention", TextLinkStyles(style)) { ctx.onMention(p.pubkey) }) { append("@" + p.name) }
+                }
+            }
+            is Inline.Bold -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { add(n.children, ctx, inLink) }
+            is Inline.Italic -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { add(n.children, ctx, inLink) }
+            is Inline.Strike -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { add(n.children, ctx, inLink) }
+            is Inline.Code -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = c.surface2)) { append(NoKeys.code(n.text)) }
             is Inline.Link -> {
                 val bare = (n.children.singleOrNull() as? Inline.Text)?.text == n.href
                 val ref = if (bare) References.target(n.href, ctx.world?.ctx?.domain.orEmpty()) else null
@@ -230,7 +242,7 @@ private fun AnnotatedString.Builder.add(nodes: List<Inline>, ctx: MdContext) {
                 } else if (isSafeLink(n.href)) {
                     // UI-98: a bare address shows short (no scheme, no www., cut at the end); its own words stay as written
                     withLink(LinkAnnotation.Clickable("link", TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline))) { ctx.onLink(n.href) }) {
-                        if (bare) append(sh.belfry.core.model.Links.short(n.href)) else add(n.children, ctx)
+                        if (bare) append(sh.belfry.core.model.Links.short(n.href)) else add(n.children, ctx, inLink = true)
                     }
                 } else {
                     add(n.children, ctx)
@@ -238,7 +250,7 @@ private fun AnnotatedString.Builder.add(nodes: List<Inline>, ctx: MdContext) {
             }
             is Inline.Mention -> {
                 val hex = Bech32.npubToHex(n.npub)
-                val name = hex?.let { ctx.world?.realName(it) }.orEmpty().ifEmpty { n.npub.take(12) + "…" }
+                val name = hex?.let { ctx.world?.realName(it) }.orEmpty().ifEmpty { if (hex != null) World.SOMEBODY else "…" }
                 val mine = hex != null && hex == ctx.world?.me
                 val style = SpanStyle(fontWeight = FontWeight.Medium, background = if (mine) c.orange.copy(alpha = 0.22f) else c.surface2)
                 if (hex != null) {
@@ -271,9 +283,9 @@ private fun AnnotatedString.Builder.add(nodes: List<Inline>, ctx: MdContext) {
             }
             is Inline.Nsite -> {
                 val domain = ctx.world?.ctx?.domain.orEmpty()
-                if (domain.isEmpty()) append(n.source) else {
+                if (domain.isEmpty()) append(NoKeys.address(n.source)) else {
                     val href = "https://preview.$domain/p/${n.npub}" + (n.name?.let { "@$it" } ?: "")
-                    withLink(LinkAnnotation.Clickable("nsite", TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline))) { ctx.onLink(href) }) { append(n.source) }
+                    withLink(LinkAnnotation.Clickable("nsite", TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline))) { ctx.onLink(href) }) { append(NoKeys.address(n.source)) }
                 }
             }
         }

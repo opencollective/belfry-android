@@ -268,7 +268,8 @@ object Markdown {
         }
         val refs = Js.replace(NADDR_IN_TEXT, noMarks) { m -> channel(m.group(1)) }
         val named = Js.replace(NPUB_IN_TEXT, refs) { m -> mention(m.group().removePrefix("nostr:")) }
-        return Js.trim(BREAKS.matcher(named).replaceAll(" "))
+        // UI-120: what is left of keys goes (this text is only ever shown: nothing saved or sent comes from here)
+        return sh.belfry.core.model.NoKeys.line(Js.trim(BREAKS.matcher(named).replaceAll(" "))) { null }
     }
 
     // ---- e-mail HTML (markdownHtml in mime.ts): escaped first, links only http(s) and mailto ----

@@ -132,5 +132,5 @@ object ActivityText {
 /** A title as an activity line shows it: mentions by name, references named, links as their site ([ActivityText]). */
 fun World.activityTitle(raw: String): String {
     val named = References.plain(raw, ctx.domain, { m -> Bech32.npubToHex(m.removePrefix("nostr:"))?.let { "@" + displayName(it) } ?: "" }) { plainName(it) }
-    return ActivityText.clean(named)
+    return shownLine(ActivityText.clean(named))
 }

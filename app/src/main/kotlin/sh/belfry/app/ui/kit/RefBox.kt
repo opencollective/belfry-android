@@ -41,6 +41,7 @@ import sh.belfry.app.ui.nav.LocalNav
 import sh.belfry.app.ui.nav.LocalSession
 import sh.belfry.app.ui.nav.LocalWorld
 import sh.belfry.app.ui.theme.Belfry
+import sh.belfry.core.model.namedRefs
 import sh.belfry.core.model.RefKind
 import sh.belfry.core.model.RefSeen
 import sh.belfry.core.model.RefTarget
@@ -136,7 +137,7 @@ fun RefBox(target: RefTarget, modifier: Modifier = Modifier) {
                         val m = seen.message
                         Title(world.displayName(m.ev.pubkey))
                         Line("Message in " + (seen.event?.title ?: seen.group.takeIf { it.named }?.let { "#${it.name}" } ?: "a channel"))
-                        val excerpt = sh.belfry.core.markdown.Markdown.plain(sh.belfry.core.model.AuthorFold.shown(m.text)).replace(REF_WS, " ").trim()
+                        val excerpt = sh.belfry.core.markdown.Markdown.plain(world.namedRefs(sh.belfry.core.model.AuthorFold.shown(m.text))).replace(REF_WS, " ").trim()
                         if (excerpt.isNotEmpty()) About(excerpt)
                     }
                     is RefSeen.PersonSeen -> {
@@ -181,9 +182,9 @@ private fun iconOf(seen: RefSeen, guest: Boolean): ImageVector = when {
     }
 }
 
-@Composable private fun Title(t: String) = Text(t, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Belfry.colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-@Composable private fun Line(t: String) = Text(t, fontSize = 13.sp, lineHeight = 17.sp, color = Belfry.colors.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-@Composable private fun About(t: String) = Text(t, fontSize = 13.sp, lineHeight = 17.sp, color = Belfry.colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+@Composable private fun Title(t: String) = Text(shownLine(t), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Belfry.colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+@Composable private fun Line(t: String) = Text(shownLine(t), fontSize = 13.sp, lineHeight = 17.sp, color = Belfry.colors.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+@Composable private fun About(t: String) = Text(shownLine(t), fontSize = 13.sp, lineHeight = 17.sp, color = Belfry.colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
 
 /** TEXT shown with its end reference as a box: the Markdown before it (none when it was only the reference), then the box. */
 @Composable
