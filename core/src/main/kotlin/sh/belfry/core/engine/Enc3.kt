@@ -519,9 +519,9 @@ class Enc3(
     internal fun asideKeys(): List<AsideKey> = synchronized(keys) { aside.values.toList() }
 
     /** H's member list was read whole: IN = its keys are held from now on; else they go, for good (a new pack is judged anew). */
-    fun judgeAside(h: String, isIn: Boolean): Boolean {
+    fun judgeAside(h: String, isIn: Boolean, waiting: Set<String> = emptySet()): Boolean {
         val these = synchronized(keys) {
-            val l = aside.values.filter { it.key.conv == groupConv(h) }
+            val l = aside.values.filter { it.key.conv == groupConv(h) && (isIn || it.key.pub !in waiting) }
             for (a in l) {
                 aside.remove(a.key.pub)
                 if (isIn) hold(a.key)

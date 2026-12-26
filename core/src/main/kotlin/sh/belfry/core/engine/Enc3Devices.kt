@@ -59,8 +59,8 @@ interface Enc3DevicePorts {
     fun since3(): Long
     /** Am I in these groups NOW: their member lists read whole on the signed-in connection ([Enc3Groups.inGroups]). */
     suspend fun inGroups(groups: Set<String>): Map<String, InGroup> = groups.associateWith { InGroup.UNKNOWN }
-    /** Keys set aside whose own envelopes are here are held by those ([Enc3Groups.takeAside]). */
-    fun takeAside() {}
+    /** Keys set aside whose own envelopes are here are held by those; the keys whose envelope can't be judged yet ([Enc3Groups.takeAside]). */
+    fun takeAside(): Set<String> = emptySet()
     fun later(block: suspend () -> Unit)
 }
 
@@ -169,11 +169,11 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
     /** Group keys set aside: held once their group's list, read whole, has me; dropped when it is there without me. Else they stay, and nothing is said. */
     suspend fun judgeAside() {
         if (enc3.asideGroups().isEmpty()) return
-        ports.takeAside()
+        val waiting = ports.takeAside()
         val groups = enc3.asideGroups()
         if (groups.isEmpty()) return
         var held = false
-        for ((h, said) in ports.inGroups(groups)) if (h in groups && (said == InGroup.IN || said == InGroup.OUT) && enc3.judgeAside(h, said == InGroup.IN)) held = true
+        for ((h, said) in ports.inGroups(groups)) if (h in groups && (said == InGroup.IN || said == InGroup.OUT) && enc3.judgeAside(h, said == InGroup.IN, waiting)) held = true
         if (held) enc3.onKeys?.invoke()
     }
 

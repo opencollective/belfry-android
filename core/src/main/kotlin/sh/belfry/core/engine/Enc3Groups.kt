@@ -402,12 +402,17 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
         if (!unsure) e3.neverSeenEncrypted(conv)
     }
 
-    /** A key set aside (it came in a pack) whose own envelope for this device is here too: held by that, whatever a member list says. */
-    fun takeAside() = synchronized(lock) {
+    /**
+     * A key set aside (it came in a pack) whose own envelope for this device is here too: held by that, whatever a member list says.
+     * Returns those whose envelope still waits for its maker's lists: they stay aside until it is judged.
+     */
+    fun takeAside(): Set<String> = synchronized(lock) {
+        val waiting = HashSet<String>()
         for (a in e3.asideKeys()) {
             val h = a.key.conv.removePrefix("g:")
-            if (envList(h, a.key.pub).isNotEmpty() && !(ports.readsApplications() && sh.belfry.core.model.AppGroups.isAppGroup(h))) keyFor(h, a.key.pub)
+            if (envList(h, a.key.pub).isNotEmpty() && !(ports.readsApplications() && sh.belfry.core.model.AppGroups.isAppGroup(h)) && keyFor(h, a.key.pub) == Look.Wait) waiting.add(a.key.pub)
         }
+        waiting
     }
 
     /** Am I in GROUPS now? Their member lists asked anew on the signed-in connection; one by the relay that came live since counts when it is newer. */

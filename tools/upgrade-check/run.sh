@@ -21,6 +21,10 @@ adb install "$old"; adb install "$check"; version
 step seed old
 start 1-released
 adb shell am force-stop sh.belfry.app
+step second old
+adb shell am force-stop sh.belfry.app
+step first old
+adb shell am force-stop sh.belfry.app
 step unsent old
 start 2-released-unsent
 adb shell am force-stop sh.belfry.app
@@ -31,6 +35,9 @@ start 4-updated-second-start
 step kept second
 step live third
 step kept fourth
+adb shell am force-stop sh.belfry.app
+step second updated
+step kept fifth
 adb shell am force-stop sh.belfry.app
 step forget lost
 start 5-key-gone 30
