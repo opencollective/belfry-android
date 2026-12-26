@@ -1,8 +1,13 @@
 package sh.belfry.app
 
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import org.junit.Test
 import sh.belfry.app.ui.panes.PanesScreen
 import sh.belfry.app.ui.panes.PanesText
@@ -19,6 +24,20 @@ class PanesShotsTest : TwoCommunities() {
     }
 
     @Test fun today() = place("panes-today", Place.HOME)
+    @Test fun todayTyping() = place("panes-today-typing", Place.HOME) {
+        compose.onNodeWithTag("today-list").performScrollToNode(hasTestTag("today-new-todo"))
+        compose.onNodeWithTag("today-new-todo").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("today-todo-field").performTextInput("Bring the long hose back from the hall")
+    }
+    @Test fun todayLatest() = place("panes-today-latest", Place.HOME) {
+        compose.waitUntil(20_000) {
+            compose.waitForIdle()
+            try { compose.onNodeWithTag("today-list").performScrollToNode(hasTestTag("today-latest")); true } catch (e: AssertionError) { false }
+        }
+        compose.onNodeWithTag("today-list").performTouchInput { swipeUp() }
+    }
+    @Test fun privacy() = shot("panes-privacy") { InDemo { sh.belfry.app.ui.people.PrivacyScreen(testApp = true) } }
     @Test fun calendar() = place("panes-calendar", Place.CALENDAR)
     @Test fun contacts() = place("panes-contacts", Place.CONTACTS)
     @Test fun messages() = place("panes-messages", Place.MESSAGES)

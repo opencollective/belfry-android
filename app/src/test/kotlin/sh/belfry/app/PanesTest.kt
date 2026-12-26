@@ -175,28 +175,28 @@ class PanesTest : TwoCommunities() {
     @Test
     fun aToDoIsTypedInItsRow() {
         show(Place.HOME)
-        val before = session.dms.value.personalTodos.size
+        val before = other.dms.value.personalTodos.size
         compose.onNodeWithTag("today-list").performScrollToNode(hasTestTag("today-new-todo"))
         compose.onNodeWithTag("today-new-todo").performClick()
         compose.waitForIdle()
-        compose.onNodeWithTag("today-todo-where").assert(hasText("Just me", substring = true) and hasText(RIVERSIDE, substring = true))
+        compose.onNodeWithTag("today-todo-where").assert(hasText("Just me", substring = true) and hasText(HILLTOP, substring = true))
         compose.onNodeWithTag("today-todo-field").performTextInput("Water the beds")
         compose.onNodeWithTag("today-todo-field").performImeAction()
-        compose.waitUntil(10_000) { session.dms.value.personalTodos.size == before + 1 }
+        compose.waitUntil(10_000) { other.dms.value.personalTodos.size == before + 1 }
         compose.waitForIdle()
         compose.onNodeWithTag("today-todo-field").assertExists() // the next one can follow
-        assertEquals("only there", 0, other.dms.value.personalTodos.count { it.title == "Water the beds" })
+        assertEquals("only there", 0, session.dms.value.personalTodos.count { it.title == "Water the beds" })
         // somewhere else: the other community
         compose.onNodeWithTag("today-todo-where").performClick()
-        compose.onNodeWithTag("todo-in-" + other.accountId).performClick()
+        compose.onNodeWithTag("todo-in-" + session.accountId).performClick()
         compose.onNodeWithTag("todo-place-pick").performClick()
         compose.onNodeWithTag("todo-place-justme").performClick()
         compose.waitForIdle()
-        compose.onNodeWithTag("today-todo-where").assert(hasText(HILLTOP, substring = true))
+        compose.onNodeWithTag("today-todo-where").assert(hasText(RIVERSIDE, substring = true))
         compose.onNodeWithTag("today-todo-field").performTextInput("Oil the gate")
         compose.onNodeWithTag("today-todo-add").performClick()
-        compose.waitUntil(10_000) { other.dms.value.personalTodos.any { it.title == "Oil the gate" } }
-        assertTrue(session.dms.value.personalTodos.none { it.title == "Oil the gate" })
+        compose.waitUntil(10_000) { session.dms.value.personalTodos.any { it.title == "Oil the gate" } }
+        assertTrue(other.dms.value.personalTodos.none { it.title == "Oil the gate" })
     }
 
     /** UI-94: at most five rows from both, each saying its community, each opening as its own account. */
