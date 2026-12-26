@@ -127,7 +127,7 @@ private fun Diagnostics() {
     var copied by remember { mutableStateOf(false) }
     ActionGroup {
         ActionRow(
-            "Diagnostics", onClick = { text = session.diagnostics(); copied = false; open = !open }, icon = BelfryIcons.Clock,
+            "Diagnostics", onClick = { text = listOfNotNull(sh.belfry.app.ui.panes.ScrollFrames.report(sh.belfry.app.ui.panes.screenHz(context)), session.diagnostics()).joinToString("\n\n"); copied = false; open = !open }, icon = BelfryIcons.Clock,
             sub = "Connections and how long the last sends took", chevron = true, modifier = Modifier.testTag("about-diagnostics"),
         )
         if (open) {

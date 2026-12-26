@@ -11,7 +11,9 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -167,5 +169,49 @@ class PanesTest : TwoCommunities() {
         val line = compose.onAllNodesWithTag("requests-pending").onFirst().fetchSemanticsNode().boundsInRoot
         val count = compose.onAllNodesWithTag("requests-count", useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
         assertTrue("nothing after the count", (line.right - count.right) / px <= 17)
+    }
+
+    /** UI-111: the next to-do is typed in its row; under it stands where it goes, before anything is sent. */
+    @Test
+    fun aToDoIsTypedInItsRow() {
+        show(Place.HOME)
+        val before = session.dms.value.personalTodos.size
+        compose.onNodeWithTag("today-list").performScrollToNode(hasTestTag("today-new-todo"))
+        compose.onNodeWithTag("today-new-todo").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("today-todo-where").assert(hasText("Just me", substring = true) and hasText(RIVERSIDE, substring = true))
+        compose.onNodeWithTag("today-todo-field").performTextInput("Water the beds")
+        compose.onNodeWithTag("today-todo-field").performImeAction()
+        compose.waitUntil(10_000) { session.dms.value.personalTodos.size == before + 1 }
+        compose.waitForIdle()
+        compose.onNodeWithTag("today-todo-field").assertExists() // the next one can follow
+        assertEquals("only there", 0, other.dms.value.personalTodos.count { it.title == "Water the beds" })
+        // somewhere else: the other community
+        compose.onNodeWithTag("today-todo-where").performClick()
+        compose.onNodeWithTag("todo-in-" + other.accountId).performClick()
+        compose.onNodeWithTag("todo-place-pick").performClick()
+        compose.onNodeWithTag("todo-place-justme").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("today-todo-where").assert(hasText(HILLTOP, substring = true))
+        compose.onNodeWithTag("today-todo-field").performTextInput("Oil the gate")
+        compose.onNodeWithTag("today-todo-add").performClick()
+        compose.waitUntil(10_000) { other.dms.value.personalTodos.any { it.title == "Oil the gate" } }
+        assertTrue(session.dms.value.personalTodos.none { it.title == "Oil the gate" })
+    }
+
+    /** UI-94: at most five rows from both, each saying its community, each opening as its own account. */
+    @Test
+    fun latestActivityOfBoth() {
+        show(Place.HOME)
+        val want = listOf(session, other).flatMap { s -> sh.belfry.core.model.Latest.rows(sh.belfry.core.model.Latest.of(s.world.value)) }
+        assertTrue(want.isNotEmpty())
+        compose.waitUntil(20_000) {
+            compose.waitForIdle()
+            try { compose.onNodeWithTag("today-list").performScrollToNode(hasTestTag("today-latest")); true } catch (e: AssertionError) { false }
+        }
+        compose.onAllNodesWithTag("latest-row").assertCountEquals(minOf(5, want.size))
+        compose.onNodeWithTag("today-list").performScrollToNode(hasTestTag("latest-row"))
+        compose.onAllNodesWithTag("latest-row").onFirst().performClick()
+        assertTrue(went.last().first in listOf(session.accountId, other.accountId))
     }
 }

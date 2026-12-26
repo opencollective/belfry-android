@@ -10,15 +10,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AlternateEmail
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.PersonOutline
-import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.TaskAlt
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -28,7 +25,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -38,7 +34,6 @@ import androidx.compose.ui.unit.sp
 import sh.belfry.app.ui.info.TodoListRow
 import sh.belfry.app.ui.kit.BelfryIcons
 import sh.belfry.app.ui.kit.BelfrySheet
-import sh.belfry.app.ui.nav.LocalWorld
 import sh.belfry.app.ui.nav.Routes
 import sh.belfry.app.ui.places.EventRow
 import sh.belfry.app.ui.places.GroupRow
@@ -47,17 +42,15 @@ import sh.belfry.app.ui.places.PersonalTodoRow
 import sh.belfry.app.ui.places.PlaceCard
 import sh.belfry.app.ui.places.PlaceSection
 import sh.belfry.app.ui.places.RowDivider
-import sh.belfry.app.ui.places.TodoPlacePicker
 import sh.belfry.app.ui.shell.MentionRow
 import sh.belfry.app.ui.shell.PlaceCounts
 import sh.belfry.app.ui.shell.mentionsOfMe
 import sh.belfry.app.ui.theme.Belfry
+import sh.belfry.core.model.Latest
 import sh.belfry.core.model.charterToAgree
 import sh.belfry.core.model.comingUp
-import sh.belfry.core.model.isLocked
 import sh.belfry.core.model.myPods
 import sh.belfry.core.model.myTodos
-import sh.belfry.core.model.townChannels
 import sh.belfry.core.read.Unread
 
 private const val FEW = 5
@@ -73,14 +66,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.part(id: String, titl
 
 /**
  * Today (docs/panes.md): what waits for me, my to-dos, what is on, what is new for me; of every community at once, or of the one
- * chosen. A part with nothing in it isn't there. Not here yet: Latest activity, and typing the new to-do in its row.
+ * chosen. A part with nothing in it isn't there.
  */
 @Composable
-fun TodayPlace(chosen: Chosen, counts: Map<String, PlaceCounts>, header: @Composable () -> Unit, doing: (Doing) -> Unit) {
+fun TodayPlace(chosen: Chosen, counts: Map<String, PlaceCounts>, header: @Composable () -> Unit, last: String? = null, onUsed: (String) -> Unit = {}, doing: (Doing) -> Unit) {
     val c = Belfry.colors
     val mixed = chosen.mixed
     var all by rememberSaveable { mutableStateOf(false) }
-    var adding by remember { mutableStateOf<OpenAccount?>(null) }
     val waiting = ArrayList<@Composable () -> Unit>()
     val todos = ArrayList<Pair<Long, @Composable () -> Unit>>()
     val today = ArrayList<Pair<Long, @Composable () -> Unit>>()
@@ -116,6 +108,7 @@ fun TodayPlace(chosen: Chosen, counts: Map<String, PlaceCounts>, header: @Compos
             if (n > 0) new.add(g.lastActivity to row { GroupRow(w, g, n, now) { a.nav.openChannel(g.id) } })
         }
     }
+    val latest = rememberLatest(chosen.shown)
     Column(Modifier.fillMaxSize().background(c.bg).testTag("today")) {
         header()
         LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("today-list")) {
@@ -130,7 +123,7 @@ fun TodayPlace(chosen: Chosen, counts: Map<String, PlaceCounts>, header: @Compos
             val mine = todos.sortedBy { it.first }.map { it.second }
             val members = chosen.shown.filter { !it.guest }
             if (members.isNotEmpty()) part("todos", "Your to-dos", buildList<@Composable () -> Unit> {
-                add { NewTodoRow { doing(Doing("New to-do") { adding = it }) } }
+                add { NewTodoRow(members, last, onUsed) }
                 addAll(if (all) mine else mine.take(FEW))
                 if (mine.size > FEW) add { MoreHere(if (all) "Show fewer" else "${mine.size - FEW} more", "today-more") { all = !all } }
                 add { NavRow(Icons.Outlined.TaskAlt, "All open to-dos", null, { doing(Doing("To-dos") { it.nav.go(Routes.MY_TODOS) }) }, modifier = Modifier.testTag("today-all-todos")) }
@@ -139,21 +132,9 @@ fun TodayPlace(chosen: Chosen, counts: Map<String, PlaceCounts>, header: @Compos
             else part("next", "Next", next.sortedBy { it.first }.take(1).map { it.second })
             part("new", "New for you", new.sortedByDescending { it.first }.map { it.second })
             if (mentions) part("mentions", null, listOf<@Composable () -> Unit>({ NavRow(Icons.Outlined.AlternateEmail, "All mentions", null, { doing(Doing("Mentions") { it.nav.go(Routes.MENTIONS) }) }, modifier = Modifier.testTag("today-all-mentions")) }))
+            part("latest", Latest.TITLE, latest.map { (a, x) -> { InAccount(a, mixed) { LatestActRow(x) } } })
             item(key = "<end>") { Spacer(Modifier.height(24.dp)) }
         }
-    }
-    adding?.let { a -> InAccount(a) { NewTodoSheet(a) { adding = null } } }
-}
-
-/** The first of the to-dos is always the next one to write (UI-111). It opens the sheet for now. */
-@Composable
-private fun NewTodoRow(onClick: () -> Unit) {
-    val c = Belfry.colors
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(start = 4.dp, end = 10.dp, top = 2.dp, bottom = 2.dp).testTag("today-new-todo"), verticalAlignment = Alignment.CenterVertically) {
-        // in one column with the circles under it
-        androidx.compose.foundation.layout.Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.RadioButtonUnchecked, contentDescription = null, tint = c.muted, modifier = Modifier.size(24.dp)) }
-        Spacer(Modifier.width(6.dp))
-        Text("A new to-do", fontSize = 16.sp, color = c.muted)
     }
 }
 
@@ -161,18 +142,6 @@ private fun NewTodoRow(onClick: () -> Unit) {
 private fun MoreHere(words: String, tag: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp).testTag(tag)) {
         Text(words, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Belfry.colors.text)
-    }
-}
-
-/** A to-do for account A: Just me first, then its community's places. The title says the community. */
-@Composable
-private fun NewTodoSheet(a: OpenAccount, onDone: () -> Unit) {
-    val world = LocalWorld.current
-    var place by remember { mutableStateOf<String?>(null) }
-    BelfrySheet(onDismiss = onDone, title = "New to-do · ${a.community}", modifier = Modifier.testTag("today-todo-sheet")) {
-        TodoPlacePicker(place, world.townChannels().filter { !world.isLocked(it.id) }) { place = it }
-        Spacer(Modifier.height(12.dp))
-        sh.belfry.app.ui.chat.NewTodoContent(place, onDone = onDone)
     }
 }
 

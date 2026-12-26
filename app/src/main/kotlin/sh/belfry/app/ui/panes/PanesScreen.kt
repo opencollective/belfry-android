@@ -166,7 +166,7 @@ fun PanesScreen(shell: ShellState, choices: PlaceChoices = LocalContext.current.
     }
     sh.belfry.app.update.UnderUpdateBar {
         androidx.compose.runtime.CompositionLocalProvider(LocalShell provides shell) {
-            val body: @Composable (Modifier) -> Unit = { m -> Box(m) { kept.SaveableStateProvider(place.name) { Body(place, chosen(place), choices, news(place), counts, wide) } } }
+            val body: @Composable (Modifier) -> Unit = { m -> Box(m.watchingScroll(title(place), sh.belfry.app.BuildConfig.TEST_APP)) { kept.SaveableStateProvider(place.name) { Body(place, chosen(place), choices, news(place), counts, wide) } } }
             if (wide) Row(Modifier.fillMaxSize().background(c.bg)) {
                 PlacesRail(places, place, badges, holds, tab) { sh.belfry.app.Measure.tapped(it); shell.place = it }
                 Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
@@ -203,7 +203,7 @@ private fun Body(place: ShellState.Place, chosen: Chosen, choices: PlaceChoices,
                     Avatar(mine.world.face(mine.world.me), size = 34.dp)
                 }
             }
-        }, doing = doing)
+        }, last = choices.last, onUsed = { choices.last = it }, doing = doing)
         ShellState.Place.CALENDAR -> CalendarAllPlace(chosen, news) {
             header(chosen.one?.community) { if (anyMember) IconAction(BelfryIcons.Plus, "New event", { doing(Doing("New event") { new = it }) }, Modifier.testTag("calendar-add")) }
         }
