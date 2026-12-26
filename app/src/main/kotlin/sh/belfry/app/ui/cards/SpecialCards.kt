@@ -1,5 +1,6 @@
 package sh.belfry.app.ui.cards
 
+import sh.belfry.core.model.peopleIn
 import sh.belfry.core.model.runs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -106,13 +107,13 @@ internal fun PodCard(podId: String, fallback: String, modifier: Modifier = Modif
     val g = world.group(podId) ?: return Fallback(fallback, modifier)
     val inIt = world.me in g.members
     val applied = g.applications.any { it.pubkey == world.me }
-    CardFrame(modifier.testTag("pod-card"), onClick = { nav.go(Routes.pod(podId)) }) {
+    CardFrame(modifier.testTag("pod-card"), onClick = { nav.openChannel(podId) }) {
         IconChip(BelfryIcons.Pod)
         GapW(12)
         Column(Modifier.weight(1f)) {
             CardTitle(g.name)
             if (g.about.isNotEmpty()) Muted(g.about, maxLines = 2)
-            Muted((if (g.isPrivate) "Private group" else if (g.closed) "Closed group" else "Group") + " · " + CardFormat.members(g.members.size) + (if (inIt) " · you’re in" else ""), maxLines = 1)
+            Muted((if (g.isPrivate) "Private group" else if (g.closed) "Closed group" else "Group") + " · " + sh.belfry.core.model.People.words(world.peopleIn(g)) + (if (inIt) " · you’re in" else ""), maxLines = 1)
         }
         // a Private group has no Join / Apply (SPEC 19.59)
         if (!inIt && !g.isPrivate) {

@@ -181,7 +181,7 @@ private fun GroupsList(id: String) {
         return
     }
     for (p in list) {
-        Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { nav.go(Routes.pod(p.id)) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { nav.openChannel(p.id) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             PodIcon(p.members.size, size = 36.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {

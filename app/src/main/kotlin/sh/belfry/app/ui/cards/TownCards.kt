@@ -136,7 +136,7 @@ internal fun CardGroupCard(podId: String, message: Message, modifier: Modifier =
     val by = message.author
     val who = if (by == world.me) "you" else world.realName(by).ifEmpty { world.displayName(by) }
     val inIt = world.me in g.members
-    val open = { nav.go(Routes.pod(podId)) }
+    val open = { nav.openChannel(podId) }
     val shape = RoundedCornerShape(16.dp)
     Column(
         modifier

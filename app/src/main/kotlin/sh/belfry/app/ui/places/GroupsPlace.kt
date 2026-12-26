@@ -47,6 +47,7 @@ import sh.belfry.app.ui.nav.LocalWorld
 import sh.belfry.app.ui.nav.Routes
 import sh.belfry.app.ui.shell.AccountsSheet
 import sh.belfry.app.ui.theme.Belfry
+import sh.belfry.core.model.peopleIn
 import sh.belfry.core.model.Group
 import sh.belfry.core.model.World
 import sh.belfry.core.model.allPods
@@ -105,7 +106,7 @@ fun GroupsPlace(onMenu: (() -> Unit)? = null, menuBadge: Int = 0) {
                     PlaceCard {
                         list.forEachIndexed { i, g ->
                             if (i > 0) RowDivider()
-                            GroupRow(world, g, Unread.channel(world, read, g.id, now), now) { if (sh.belfry.core.model.AppGroups.isAppGroup(g.id)) nav.openChannel(g.id) else nav.go(Routes.pod(g.id)) }
+                            GroupRow(world, g, Unread.channel(world, read, g.id, now), now) { nav.openChannel(g.id) }
                         }
                     }
                     Spacer(Modifier.height(24.dp))
@@ -143,7 +144,7 @@ internal fun GroupRow(world: World, g: Group, unread: Int, now: Long, onClick: (
             if (sh.belfry.app.ui.kit.rememberNameLoading(g.named)) sh.belfry.app.ui.kit.NameSkeleton(Modifier.padding(vertical = 3.dp))
             else Text(sh.belfry.app.ui.kit.shownLine(g.name), fontSize = 16.sp, fontWeight = if (unread > 0) FontWeight.Bold else FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (said != null) Text(said, fontSize = 14.sp, color = if (unread > 0) c.text else c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull("$n ${if (n == 1) "member" else "members"}", state).joinToString(" · "), fontSize = 14.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(sh.belfry.core.model.People.words(world.peopleIn(g)), state).joinToString(" · "), fontSize = 14.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             sh.belfry.app.ui.panes.RowCommunity()
         }
         TimeAndCount(last?.let { sh.belfry.app.ui.chat.ChatFormat.short(world, it.at, now) }, unread, Modifier.align(Alignment.Top), color = c.surface2, onColor = c.text)

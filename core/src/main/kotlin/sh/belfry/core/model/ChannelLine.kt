@@ -432,7 +432,7 @@ fun World.channelCounts(groupId: String, now: Long): ChannelCounts {
         todosDone = t.count { it.done },
         files = all.count { !it.isImage } + dropLinks(groupId, now).size,
         topics = (pinnedT + used).toSet().size + (if (hasAnnouncements(groupId)) 1 else 0),
-        members = group(groupId)?.members?.size ?: 0,
+        members = group(groupId)?.let { peopleIn(it) } ?: 0,
         isPublic = isPublicChannel(group(groupId)),
     )
 }

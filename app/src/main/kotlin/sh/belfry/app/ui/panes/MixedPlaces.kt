@@ -207,7 +207,7 @@ private fun groupEntries(a: OpenAccount, mixed: Boolean, mineOnly: Boolean, tag:
         Entry("g:${a.id}:${g.id}", at) {
             InAccount(a, mixed) {
                 val now = a.session.now()
-                GroupRow(a.world, g, Unread.channel(a.world, read, g.id, now), now) { if (AppGroups.isAppGroup(g.id)) a.nav.openChannel(g.id) else a.nav.go(Routes.pod(g.id)) }
+                GroupRow(a.world, g, Unread.channel(a.world, read, g.id, now), now) { a.nav.openChannel(g.id) }
             }
         }
     }

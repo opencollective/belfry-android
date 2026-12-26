@@ -74,8 +74,9 @@ class Enc3GroupsTest : DemoShots() {
     @Test fun eventsMeetingsAndProposalsAreNotOfferedInAPrivateGroup() {
         Enc3GroupsFixture.install(session)
         show { Column { PlusSheetContent(g, admin = true, composer = rememberComposerState(g), onClose = {}, go = { fail("nothing opens: $it") }, onTodo = {}, onRecord = {}) } }
-        for (tag in listOf("plus-event", "plus-meeting", "plus-proposal")) compose.onNodeWithTag(tag).assertIsNotEnabled()
-        assertTrue(compose.onAllNodesWithText(GroupEncText.NO_EXTRAS).fetchSemanticsNodes().size >= 3)
+        for (tag in listOf("plus-event", "plus-meeting")) compose.onNodeWithTag(tag).assertIsNotEnabled()
+        assertEquals(2, compose.onAllNodesWithText(GroupEncText.NO_EXTRAS).fetchSemanticsNodes().size)
+        assertEquals("no proposal in a group", 0, count("plus-proposal"))
         // the session refuses them too, whatever a screen forgot
         for (call in listOf<suspend () -> Unit>(
             { session.createEvent(sh.belfry.core.model.NewEvent("x", start = DemoShots.NOW + 86400, end = DemoShots.NOW + 90000), g) },

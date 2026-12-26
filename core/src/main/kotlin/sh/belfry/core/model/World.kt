@@ -534,7 +534,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         for ((key, ev) in maxKind9) {
             val g = map[key.first] ?: continue
             val r39002 = last39002[key.first]
-            if (r39002 != null && BY_TIME.compare(ev, r39002) <= 0) continue
+            if (r39002 != null) continue // the relay says who is in; posting is no proof (the belfry posts, and people who left did)
             val rem = lastRemoved[key]
             if (rem != null && BY_TIME.compare(ev, rem) <= 0) continue
             g.members.add(key.second)

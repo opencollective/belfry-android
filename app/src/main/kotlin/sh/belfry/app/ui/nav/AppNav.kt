@@ -39,6 +39,8 @@ class AppNavigator(
     }
 }
 
+private const val SLIDE_MS = 250
+
 /** The navigation graph: one registration function per owner (see Routes.kt). */
 @Composable
 fun AppNav(controller: NavHostController, shell: ShellState) {
@@ -48,7 +50,15 @@ fun AppNav(controller: NavHostController, shell: ShellState) {
 @Composable
 private fun AppNavBody(controller: NavHostController, shell: ShellState) {
     // the places' menu is the home's own (a bar, or a rail beside a wide window)
-    NavHost(controller, startDestination = Routes.HOME, modifier = Modifier.fillMaxSize().background(Belfry.colors.bg)) {
+    // Xavier, 2026-12-26: a screen comes in from the right and goes back there (the library's own default is a fade)
+    val move = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(SLIDE_MS)
+    NavHost(
+        controller, startDestination = Routes.HOME, modifier = Modifier.fillMaxSize().background(Belfry.colors.bg),
+        enterTransition = { androidx.compose.animation.slideInHorizontally(move) { it } },
+        exitTransition = { androidx.compose.animation.slideOutHorizontally(move) { -it / 4 } },
+        popEnterTransition = { androidx.compose.animation.slideInHorizontally(move) { -it / 4 } },
+        popExitTransition = { androidx.compose.animation.slideOutHorizontally(move) { it } },
+    ) {
         shellRoutes(shell)
         infoRoutes()
         peopleRoutes()

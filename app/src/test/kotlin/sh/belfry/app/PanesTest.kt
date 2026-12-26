@@ -236,4 +236,13 @@ class PanesTest : TwoCommunities() {
         compose.waitForIdle()
         assertEquals(0, fields("zzz"))
     }
+
+    /** Xavier, 2026-12-26: a group opens its chat at once. */
+    @Test
+    fun aGroupOpensItsChat() {
+        show()
+        compose.onNodeWithTag("messages-list").performScrollToNode(hasTestTag("group-row-" + sh.belfry.core.engine.Demo.POD))
+        compose.onAllNodesWithTag("group-row-" + sh.belfry.core.engine.Demo.POD).onFirst().performClick()
+        assertEquals("<channel:${sh.belfry.core.engine.Demo.POD}>", went.last().second)
+    }
 }

@@ -643,6 +643,8 @@ fun PlusSheetContent(groupId: String, admin: Boolean, composer: ComposerState, o
             }
         }
     }
+    // Xavier, 2026-12-26: in a group a meeting, an event, a to-do; no announcement, no proposal
+    val group = world.group(groupId)?.isPod == true
     ActionGroup {
         ActionRow("Photos", onClick = { onClose(); composer.pickPhotos?.invoke() }, icon = BelfryIcons.Image, sub = "Pictures from this device", modifier = Modifier.testTag("plus-photos"))
         ActionRow(
@@ -652,13 +654,13 @@ fun PlusSheetContent(groupId: String, admin: Boolean, composer: ComposerState, o
         if (onRecord != null) {
             ActionRow("Audio recording", onClick = { onClose(); onRecord() }, icon = MoreIcons.Mic, sub = "Record here; kept on this device until it is posted", modifier = Modifier.testTag("plus-record"))
         }
-        if (admin) {
+        if (admin && !group) {
             ActionRow("Announcement", onClick = { onClose(); composer.announce = true; composer.focus?.invoke() }, icon = BelfryIcons.Megaphone, sub = "Stands out; followers get it by e-mail")
         }
     }
     val name = world.group(groupId)?.name ?: "this channel"
     Text(
-        "Create in " + (if (name.startsWith("#")) name else "#$name"),
+        "Create in " + sh.belfry.app.ui.kit.shownLine(if (group || name.startsWith("#")) name else "#$name"),
         fontSize = 13.sp, fontWeight = FontWeight.Medium, color = c.muted,
         modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 6.dp).testTag("plus-create-in"),
     )
@@ -672,9 +674,9 @@ fun PlusSheetContent(groupId: String, admin: Boolean, composer: ComposerState, o
             ActionRow("Meeting", onClick = { onClose(); go(Routes.createMeeting(groupId)) }, icon = BelfryIcons.Users, sub = if (noExtras) no else "Members only: a topic, people, a time", enabled = !noExtras, modifier = Modifier.testTag("plus-meeting"))
         }
         if (onTodo != null) {
-            ActionRow("To-do", onClick = { onClose(); onTodo() }, icon = MoreIcons.Todo, sub = "Something to get done, on the channel's list", modifier = Modifier.testTag("plus-todo"))
+            ActionRow("To-do", onClick = { onClose(); onTodo() }, icon = MoreIcons.Todo, sub = "Something to get done, on the ${if (group) "group" else "channel"}'s list", modifier = Modifier.testTag("plus-todo"))
         }
-        ActionRow("Proposal", onClick = { onClose(); go(Routes.createProposal(groupId)) }, icon = BelfryIcons.Proposal, sub = if (noExtras) no else "A text to discuss and vote on", enabled = !noExtras, modifier = Modifier.testTag("plus-proposal"))
+        if (!group) ActionRow("Proposal", onClick = { onClose(); go(Routes.createProposal(groupId)) }, icon = BelfryIcons.Proposal, sub = if (noExtras) no else "A text to discuss and vote on", enabled = !noExtras, modifier = Modifier.testTag("plus-proposal"))
     }
 }
 
