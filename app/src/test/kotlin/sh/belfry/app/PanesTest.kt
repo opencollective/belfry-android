@@ -241,8 +241,8 @@ class PanesTest : TwoCommunities() {
     @Test
     fun aGroupOpensItsChat() {
         show()
-        compose.onNodeWithTag("messages-list").performScrollToNode(hasTestTag("group-row-" + sh.belfry.core.engine.Demo.POD))
-        compose.onAllNodesWithTag("group-row-" + sh.belfry.core.engine.Demo.POD).onFirst().performClick()
-        assertEquals("<channel:${sh.belfry.core.engine.Demo.POD}>", went.last().second)
+        compose.onNodeWithTag("messages-list").performScrollToNode(hasTestTag("group-row-" + sh.belfry.core.engine.Demo.POD_CLOSED))
+        compose.onAllNodesWithTag("group-row-" + sh.belfry.core.engine.Demo.POD_CLOSED).onFirst().performClick()
+        assertEquals("<channel:${sh.belfry.core.engine.Demo.POD_CLOSED}>", went.last().second)
     }
 }

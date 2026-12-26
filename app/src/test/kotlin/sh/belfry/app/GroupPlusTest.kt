@@ -18,7 +18,7 @@ class GroupPlusTest : DemoShots() {
 
     @Test
     fun inAGroup() {
-        plus(Demo.POD)
+        plus(Demo.POD_CLOSED)
         for (t in listOf("plus-event", "plus-meeting", "plus-todo")) compose.onNodeWithTag(t).assertIsEnabled()
         assertEquals(0, compose.onAllNodesWithTag("plus-proposal").fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodesWithText("Announcement").fetchSemanticsNodes().size)

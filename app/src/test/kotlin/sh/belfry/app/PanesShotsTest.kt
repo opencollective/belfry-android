@@ -44,9 +44,9 @@ class PanesShotsTest : TwoCommunities() {
     @Test fun messagesOne() = place("panes-messages-one", Place.MESSAGES, one = true)
     @Test fun messagesChoose() = place("panes-messages-choose", Place.MESSAGES) { compose.onNodeWithText(PanesText.ALL).performClick() }
     @Test fun messagesNew() = place("panes-messages-new", Place.MESSAGES) { compose.onNodeWithTag("messages-new").performClick() }
-    @Test fun group() = shot("panes-group") { InDemo { sh.belfry.app.ui.chat.ChannelScreen(sh.belfry.core.engine.Demo.POD, onMenu = {}) } }
-    @Test fun groupPlus() = shot("panes-group-plus") { InDemo { SheetContent { sh.belfry.app.ui.chat.PlusSheetContent(sh.belfry.core.engine.Demo.POD, admin = true, composer = sh.belfry.app.ui.chat.rememberComposerState(sh.belfry.core.engine.Demo.POD), onClose = {}, go = {}, onTodo = {}, onRecord = {}) } } }
-    @Test fun groupMembers() = shot("panes-group-members") { InDemo { sh.belfry.app.ui.info.ChannelPlaceScreen(sh.belfry.core.engine.Demo.GENERAL, sh.belfry.app.ui.info.ChannelPlaceKey.MEMBERS) } }
+    @Test fun group() = shot("panes-group") { InDemo { sh.belfry.app.ui.chat.ChannelScreen(sh.belfry.core.engine.Demo.POD_CLOSED, onMenu = {}) } }
+    @Test fun groupPlus() = shot("panes-group-plus") { InDemo { sh.belfry.app.ui.kit.SheetContent { sh.belfry.app.ui.chat.PlusSheetContent(sh.belfry.core.engine.Demo.POD_CLOSED, admin = true, composer = sh.belfry.app.ui.chat.rememberComposerState(sh.belfry.core.engine.Demo.POD_CLOSED), onClose = {}, go = {}, onTodo = {}, onRecord = {}) } } }
+    @Test fun groupMembers() = shot("panes-group-members") { InDemo { sh.belfry.app.ui.info.ChannelPlaceScreen(sh.belfry.core.engine.Demo.GENERAL, sh.belfry.app.ui.nav.ChannelPlaceKey.MEMBERS) } }
     @Test fun town() = place("panes-town", Place.TOWN)
     @Test fun townOne() = place("panes-town-one", Place.TOWN, one = true)
 }
