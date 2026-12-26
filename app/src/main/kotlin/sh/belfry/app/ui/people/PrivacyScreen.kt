@@ -30,9 +30,23 @@ object TypingSetting {
     fun set(c: Context, on: Boolean) { c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(K_SEND, on).apply() }
 }
 
+/** The test app only (the lead, 2026-12-26): may what I read here count as read on my other devices? This phone's, for all accounts. */
+object ShareReads {
+    private const val PREFS = "share-reads"
+    private const val K_ON = "on"
+    const val LABEL = "Share what I've read with my other devices"
+    const val FOOT = "When this is off, what you read in this test app stays unread on your other devices. What you read meanwhile isn't sent later."
+
+    fun on(c: Context): Boolean = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(K_ON, true)
+    fun set(c: Context, on: Boolean) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(K_ON, on).apply()
+        sh.belfry.core.receipts.ReceiptGates.readMarks = on
+    }
+}
+
 /** canvas v110 messages/typing-setting: Me → Privacy. */
 @Composable
-fun PrivacyScreen() {
+fun PrivacyScreen(testApp: Boolean = sh.belfry.app.BuildConfig.TEST_APP) {
     val context = LocalContext.current
     val session = LocalSession.current
     var on by remember { mutableStateOf(TypingSetting.on(context)) }
@@ -56,6 +70,11 @@ fun PrivacyScreen() {
                 { v -> on = v; TypingSetting.set(context, v); session.sendTyping = v },
                 modifier = Modifier.testTag("privacy-typing"),
             )
+        }
+        if (testApp) {
+            var share by remember { mutableStateOf(ShareReads.on(context)) }
+            ActionGroup { SwitchRow(ShareReads.LABEL, share, { v -> share = v; ShareReads.set(context, v) }, modifier = Modifier.testTag("privacy-share-reads")) }
+            Hint(ShareReads.FOOT, Modifier.padding(top = 8.dp, bottom = 12.dp, start = 4.dp, end = 4.dp))
         }
         Hint(TypingSetting.FOOT, Modifier.padding(top = 8.dp, start = 4.dp, end = 4.dp))
         // messages/outside-privacy: only where the belfry has outside messages on

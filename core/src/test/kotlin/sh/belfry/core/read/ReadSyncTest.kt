@@ -22,8 +22,7 @@ class ReadSyncTest {
     private val relay = ArrayList<Event>() // what the community relay holds (all versions, for the test)
     private var now = 1_763_200_000L
 
-    private inner class Device(seed: Map<String, Long> = emptyMap(), var shared: Boolean = true) {
-        val store = MemoryStore()
+    private inner class Device(seed: Map<String, Long> = emptyMap(), var shared: Boolean = true, val store: MemoryStore = MemoryStore()) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val published = ArrayList<Event>()
         val sync = ReadSync(store, signer.pubkey, { now }, scope, object : ReadSync.Host {
@@ -42,28 +41,67 @@ class ReadSyncTest {
         try { withTimeout(20_000) { while (!ok()) delay(50) } } catch (e: Exception) { throw AssertionError("timed out: $what") }
     }
 
-    /** The test app: what is read there stays there, what my other devices read still arrives. */
+    private fun <T> asTestApp(share: Boolean, f: () -> T): T {
+        val g = sh.belfry.core.receipts.ReceiptGates
+        g.testApp(share)
+        try { return f() } finally { g.groupWriter = true; g.privateWriter = true; g.readMarks = true; g.onlyWhatIsReadNow = false }
+    }
+    private fun said(e: Event) = runBlocking { ReadState.parse(signer.nip44Decrypt(signer.pubkey, e.content)) }
+
+    /**
+     * The test app's first start after sharing came (the lead, 2026-12-26): the marks it collected before, and its own start, never
+     * leave; the account's marks are read first; only what is read from then on goes out, on top of what the account said.
+     */
     @Test
-    fun aTestAppTellsNobodyWhatWasRead() = runBlocking {
-        val gates = sh.belfry.core.receipts.ReceiptGates
-        val real = Device(); val test = Device()
-        try {
-            real.sync.relayAnswered()
-            real.sync.mark('c', "general", now + 5)
-            until("the real app publishes") { real.published.isNotEmpty() }
-            // as the app does: before any of its sessions starts
-            gates.nothingRead()
-            test.sync.relayAnswered()
-            test.sync.offer(synchronized(relay) { relay.toList() })
-            until("its mark arrives") { test.sync.state.value.c["general"] == now + 5 }
-            test.sync.mark('c', "garden", now + 6)
-            test.sync.flush()
-            delay(4_000)
-            assertEquals(now + 6, test.sync.state.value.c["garden"])
-            assertTrue(test.published.isEmpty())
-        } finally {
-            gates.groupWriter = true; gates.privateWriter = true; gates.readMarks = true
-            real.scope.cancel(); test.scope.cancel()
+    fun theTestAppSharesOnlyWhatIsReadFromNowOn() = asTestApp(share = true) {
+        runBlocking {
+            // the account, as another device left it
+            synchronized(relay) { relay.add(signer.sign(EventTemplate(ReadState.KIND, signer.nip44Encrypt(signer.pubkey, ReadState(s = 100, c = mapOf("general" to now - 900, "kitchen" to now - 50)).serialize()), listOf(listOf("d", ReadState.READ_D)), now - 10))) }
+            val old = MemoryStore().apply { set(ReadSync.K_STATE, ReadState(s = now - 40, c = mapOf("garden" to now - 5, "general" to now - 3)).serialize()) }
+            val app = Device(store = old)
+            try {
+                app.sync.relayAnswered()
+                app.sync.offer(synchronized(relay) { relay.toList() })
+                until("the account's marks are here") { app.sync.state.value.c["kitchen"] == now - 50 }
+                app.sync.flush()
+                delay(4_000)
+                assertTrue(app.published.isEmpty(), "nothing read since: nothing said")
+                assertEquals(now - 5, app.sync.state.value.c["garden"], "here it stays read")
+                app.sync.mark('c', "hall", now)
+                until("the new mark goes out") { app.published.isNotEmpty() }
+                val out = said(app.published.single())
+                assertEquals(mapOf("general" to now - 900, "kitchen" to now - 50, "hall" to now), out.c, "the account's own and the new one, not garden, not the newer general")
+                assertEquals(100, out.s, "never its own start: that would read everything before it on every device")
+                // started again it still knows which was which
+                val again = Device(store = old)
+                again.sync.relayAnswered()
+                delay(3_500)
+                assertTrue(again.published.isEmpty())
+                again.scope.cancel()
+            } finally { app.scope.cancel() }
+        }
+    }
+
+    /** Switched off: marks stay on the device, those of the others still arrive, and switching on again sends nothing read meanwhile. */
+    @Test
+    fun switchedOffTheMarksStayHere() = asTestApp(share = false) {
+        runBlocking {
+            val app = Device()
+            try {
+                app.sync.relayAnswered()
+                app.sync.mark('c', "garden", now + 6)
+                app.sync.flush()
+                delay(4_000)
+                assertEquals(now + 6, app.sync.state.value.c["garden"])
+                assertTrue(app.published.isEmpty())
+                sh.belfry.core.receipts.ReceiptGates.readMarks = true
+                app.sync.wake()
+                delay(3_500)
+                assertTrue(app.published.isEmpty(), "what was read while it was off isn't sent later")
+                app.sync.mark('c', "hall", now + 7)
+                until("a new one goes") { app.published.isNotEmpty() }
+                assertEquals(mapOf("hall" to now + 7), said(app.published.last()).c)
+            } finally { app.scope.cancel() }
         }
     }
 

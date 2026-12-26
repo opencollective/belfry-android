@@ -101,4 +101,25 @@ class AccountsTogetherTest {
         b.session.postMessage("general", "still here")
         until("the other still sends") { b.groups.published.any { it.content == "still here" } }
     }
+
+    /** Three communities in one feed: what is read in one is told to that one's belfry alone, up to what was on show there. */
+    @Test
+    fun aReadMarkGoesOnlyToTheBelfryOfItsMessage() = runBlocking<Unit> {
+        val three = listOf(Place("one.example"), Place("two.example"), Place("three.example"))
+        three.forEach { it.session.start() }
+        until("all signed in") { three.all { p -> p.relays.all { it.authedAs != null } } }
+        fun marks(p: Place) = p.main.published.filter { it.kind == 30078 && it.tag("d") == sh.belfry.core.read.ReadState.READ_D }
+        fun state(p: Place) = marks(p).lastOrNull()?.let { runBlocking { sh.belfry.core.read.ReadState.parse(p.me.nip44Decrypt(p.me.pubkey, it.content)) } }
+        // a first state of each settles (a new sign-in says its start)
+        delay(5_000)
+        val before = three.map { marks(it).size }
+        val at = System.currentTimeMillis() / 1000 + 5
+        three[1].session.markChannelReadUpTo("general", at)
+        until("its belfry hears it") { state(three[1])?.c?.get("general") == at }
+        delay(4_000)
+        for (i in listOf(0, 2)) {
+            assertEquals(before[i], marks(three[i]).size, "nobody else hears anything")
+            assertEquals(null, state(three[i])?.c?.get("general")?.takeIf { it == at }, "`general` is another channel there")
+        }
+    }
 }

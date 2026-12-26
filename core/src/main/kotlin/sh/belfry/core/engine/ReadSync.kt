@@ -85,8 +85,17 @@ class ReadSync(
         _state = MutableStateFlow(local.copy(local = localFloor))
     }
 
+    /** Test app: what was read here while sharing was on, and nothing else ([ReceiptGates.onlyWhatIsReadNow]). */
+    private var mine: ReadState = if (gates.onlyWhatIsReadNow) ReadState.parse(store.get(K_MINE) ?: "") else ReadState.EMPTY
+    /** What may be told to my other devices. */
+    private fun shareable(): ReadState = if (gates.onlyWhatIsReadNow) mine else _state.value
+
     /** Read SEC/KEY up to AT (never backwards). */
     fun mark(sec: Char, key: String, at: Long) {
+        if (gates.onlyWhatIsReadNow && gates.readMarks) synchronized(lock) {
+            val n = mine.mark(sec, key, at)
+            if (n !== mine) { mine = n; try { store.set(K_MINE, n.serialize()) } catch (e: Exception) { /* a full disk: kept in memory */ } }
+        }
         val next = synchronized(lock) {
             val cur = _state.value
             val n = cur.mark(sec, key, at)
@@ -153,7 +162,7 @@ class ReadSync(
         }
     }
 
-    private fun needed(): Boolean = synchronized(lock) { !ReadState.covers(remote, _state.value, clock()) }
+    private fun needed(): Boolean = synchronized(lock) { !ReadState.covers(remote, shareable(), clock()) }
 
     /** Back online / foreground: reset backoff and schedule publish if ahead of remote. */
     fun wake() {
@@ -184,7 +193,7 @@ class ReadSync(
 
     private suspend fun publishNow() {
         if (!sh.belfry.core.receipts.ReceiptGates.readMarks || !checked || !host.shared() || !needed()) return
-        val (out, minAt) = synchronized(lock) { ReadState.merge(_state.value, remote).prune(clock()) to maxOf(remoteAt + 1, clock()) }
+        val (out, minAt) = synchronized(lock) { ReadState.merge(shareable(), remote).prune(clock()) to maxOf(remoteAt + 1, clock()) }
         val content = try { host.encryptToSelf(out.serialize()) } catch (e: Exception) {
             val wait = minOf(60_000L, DEBOUNCE_MS * (1L shl minOf(retryStep++, 4)))
             schedule(wait)
@@ -209,6 +218,9 @@ class ReadSync(
     companion object {
         const val K_STATE = "read-state"
         const val K_REMOTE = "read-state-remote"
+        private val gates get() = sh.belfry.core.receipts.ReceiptGates
+        /** The test app's own marks made while it shares them. */
+        const val K_MINE = "read-state-shared-here"
         /** This device's floor ([localFloor]): its own, never published. */
         const val K_LOCAL_FLOOR = "read-local-floor"
         const val DEBOUNCE_MS = 3_000L
