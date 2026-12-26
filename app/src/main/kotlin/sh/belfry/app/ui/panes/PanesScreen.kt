@@ -218,7 +218,14 @@ private fun Body(place: ShellState.Place, chosen: Chosen, choices: PlaceChoices,
         ShellState.Place.GROUPS -> GroupsAllPlace(chosen) {
             header(chosen.one?.community) { IconAction(BelfryIcons.Plus, "New group", { doing(Doing("New group") { it.nav.go(Routes.createPod("general")) }) }, Modifier.testTag("groups-new")) }
         }
-        ShellState.Place.TOWN -> TownPlace(chosen, counts) { header(chosen.one?.community) { } }
+        ShellState.Place.TOWN -> TownPlace(chosen, { d -> doing(d) }) { channel ->
+            header(chosen.one?.community) {
+                // a channel chosen: its own screen has its menu, its people, its bell
+                val a = chosen.one
+                if (a != null && channel != null) IconAction(BelfryIcons.More, "Open the channel", { a.nav.openChannel(channel) }, Modifier.testTag("town-open-channel"))
+                else if (anyMember) IconAction(BelfryIcons.Search, "Search", { doing(Doing("Search") { it.nav.go(Routes.search()) }) }, Modifier.testTag("town-search"))
+            }
+        }
     }
     new?.let { NewInCalendar(it) { new = null } }
     if (me) MeSheet(chosen, onDismiss = { me = false }, onAccounts = { accounts = true })

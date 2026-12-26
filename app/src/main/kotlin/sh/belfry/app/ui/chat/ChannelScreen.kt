@@ -146,6 +146,15 @@ fun ChannelScreen(
     onOpenThread: ((rootId: String) -> Unit)? = null,
     /** A proposal's chat: the level its header opens at (round 6: half; from a proposal's card: full). */
     proposalStart: sh.belfry.app.ui.cards.EventLevel = sh.belfry.app.ui.cards.EventLevel.HALF,
+    /**
+     * Town (docs/panes.md): this feed stands in place of the channel's own; the field under it is still this channel's, with
+     * everything it can. The channel is then not read by being "open": the feed says what stood on show.
+     */
+    feed: (@Composable () -> Unit)? = null,
+    /** What the field is called then ("Town square"); null = the channel's name. */
+    fieldName: String? = null,
+    /** Something of mine just went out from the field. */
+    onSent: () -> Unit = {},
 ) {
     val c = Belfry.colors
     val world = LocalWorld.current
@@ -171,7 +180,7 @@ fun ChannelScreen(
         sh.belfry.app.push.AndroidPush.channelShown(session.accountId, groupId)
         onDispose { sh.belfry.app.push.AndroidPush.channelGone(session.accountId, groupId) }
     }
-    LaunchedEffect(groupId, g != null) { if (g != null) session.markSeen(groupId) }
+    LaunchedEffect(groupId, g != null) { if (g != null && feed == null) session.markSeen(groupId) }
     // a new event made from this channel's ＋: its URL waits in the composer, ready to send
     val handed = EventHandoff.pending
     LaunchedEffect(handed, groupId) {
@@ -257,7 +266,7 @@ fun ChannelScreen(
     val started = sh.belfry.app.ui.kit.rememberStarted()
     val atNewest by remember(list) { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex == 0 } }
     val newest = sh.belfry.core.read.Unread.channelMark(world, groupId)
-    LaunchedEffect(groupId, started, atNewest, newest) { if (started && atNewest && newest != null) session.markChannelRead(groupId) }
+    LaunchedEffect(groupId, started, atNewest, newest) { if (feed == null && started && atNewest && newest != null) session.markChannelRead(groupId) }
 
     // the channel's address as the belfry says (SPEC 19.60): once a session, kept; shown and answered from
     LaunchedEffect(groupId) { if (!groupId.startsWith("ev-") && !groupId.startsWith("prop-")) try { session.mailAlias.info(groupId) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { } }
@@ -341,6 +350,8 @@ fun ChannelScreen(
                 sh.belfry.app.ui.cards.ProposalVersionsPane(proposal) { pLevel = sh.belfry.app.ui.cards.EventLevel.FULL }
             } else if (proposal != null && pTab == sh.belfry.app.ui.cards.ProposalTab.VOTES) {
                 sh.belfry.app.ui.cards.ProposalVotesPane(proposal)
+            } else if (feed != null) {
+                feed()
             } else if (rows.isEmpty()) {
                 // sealed messages wait here (GroupWaitingLine says so, under this): never "No messages yet"
                 val sealedHere = (session.hostApplications || !sh.belfry.core.model.AppGroups.isAppGroup(groupId)) && session.enc3View?.groupWaiting(groupId)?.let { (a, b) -> a + b > 0 } == true
@@ -450,6 +461,7 @@ fun ChannelScreen(
                     composer.announce || chat.topic == Topics.ANNOUNCE -> "Announcement"
                     chat.topic != null -> "Message #${chat.topic}"
                     sh.belfry.core.model.PostKind.MESSAGE !in accepts -> "Start a thread"
+                    fieldName != null -> "Message $fieldName"
                     else -> "Message " + (g?.let { if (it.type == sh.belfry.core.model.ChannelType.CHANNEL) "#" + it.name else it.name } ?: "this channel")
                 },
                 onSend = { text, files, picked, announce ->
@@ -463,6 +475,7 @@ fun ChannelScreen(
                     } else {
                         val topic = chat.topic?.takeIf { it != Topics.ANNOUNCE }
                         session.postMessage(groupId, text, files, topic, admin && (announce || chat.topic == Topics.ANNOUNCE), picked, preview = composer.previewTags(world.ctx.domain, session.community.blossom))
+                        onSent()
                     }
                 },
                 modifier = Modifier.navigationBarsPadding(),
@@ -488,6 +501,8 @@ fun ChannelScreen(
         composer.set(text, picks, chans)
         composer.focus?.invoke()
     }
+    // "Edit" chosen on a message of Town's feed: its channel opens on it, in the field
+    LaunchedEffect(groupId) { EditRequest.pending?.takeIf { it.first == groupId && feed == null }?.let { EditRequest.pending = null; startEdit(it.second) } }
     MessageSheets(
         groupId, chat,
         onReply = { m -> openThread(m.id) },

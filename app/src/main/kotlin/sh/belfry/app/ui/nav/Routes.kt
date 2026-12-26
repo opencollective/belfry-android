@@ -38,6 +38,8 @@ object Routes {
     fun charterWho(id: String) = "charter-who/${enc(id)}"
     /** The archived channels and groups I can open (SPEC 19.30). */
     const val ARCHIVED = "archived"
+    /** Every channel, by community (Town › "All channels ›"). */
+    const val ALL_CHANNELS = "all-channels"
     /** Belfry settings (stewards): branding, roles, membership, channels. */
     const val BELFRY_SETTINGS = "belfry-settings"
     const val SETTINGS_CHANNELS = "settings/channels"

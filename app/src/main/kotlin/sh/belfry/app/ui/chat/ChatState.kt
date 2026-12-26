@@ -93,3 +93,8 @@ fun rememberChatState(groupId: String): ChatState = remember(groupId) { ChatStat
         }
     }
 }
+
+/** A message to edit in its own channel, asked for from Town's feed; taken once by the channel that opens. */
+object EditRequest {
+    @Volatile var pending: Pair<String, Message>? = null
+}

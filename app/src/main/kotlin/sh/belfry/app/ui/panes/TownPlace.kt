@@ -33,23 +33,31 @@ import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.model.MenuFold
 import sh.belfry.core.model.PlaceNames
 import sh.belfry.core.model.charterGroup
+import sh.belfry.core.model.charterToAgree
 import sh.belfry.core.model.guestChannels
 import sh.belfry.core.model.myArchived
 import sh.belfry.core.model.showsCharter
 import sh.belfry.core.model.townList
 import sh.belfry.core.read.Unread
 
-/**
- * Town, for now: each community's Town square and channels, the Charter, Archived and (stewards) its settings, so nothing of the
- * old menu is out of reach. The mixed feed of docs/panes.md takes its place next; this list then is "All channels".
- */
+/** What each place's rows ask of the rest of the app, for "All channels": the chosen community of Town is kept by the home. */
 @Composable
-fun TownPlace(chosen: Chosen, counts: Map<String, PlaceCounts>, header: @Composable () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Belfry.colors.bg).testTag("town")) {
-        header()
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("town-list")) {
-            items(chosen.shown, key = { it.id }) { a -> InAccount(a) { Community(a, chosen.mixed, counts[a.id]) } }
-        }
+fun AllChannelsScreen() {
+    val nav = sh.belfry.app.ui.nav.LocalNav.current
+    val all = rememberOpenAccounts()
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val chosen = Chosen(all, androidx.compose.runtime.remember { PlaceChoices(context)[sh.belfry.app.ui.shell.ShellState.Place.TOWN] })
+    Column(Modifier.fillMaxSize().background(Belfry.colors.bg).testTag("all-channels")) {
+        sh.belfry.app.ui.kit.TopBar("All channels", subtitle = chosen.one?.community ?: PanesText.ALL, navigation = { sh.belfry.app.ui.kit.BackButton { nav.back() } })
+        ChannelsList(chosen)
+    }
+}
+
+/** Each community's channels, its Charter, Archived and (stewards) its settings: nothing of the old menu is out of reach. */
+@Composable
+fun ChannelsList(chosen: Chosen) {
+    LazyColumn(Modifier.fillMaxWidth().testTag("town-list")) {
+        items(chosen.shown, key = { it.id }) { a -> InAccount(a) { Community(a, chosen.mixed, null) } }
     }
 }
 
@@ -71,7 +79,7 @@ private fun Community(a: OpenAccount, named: Boolean, counts: PlaceCounts?) {
         }
         MenuFold.more(list.size, all)?.let { MoreRow(it, "town-more-" + a.id) { all = !all } }
         if (w.showsCharter() && (w.charterGroup != null || w.isCommunityAdmin) || a.guest)
-            PlaceRow(Icons.Outlined.Description, PlaceNames.CHARTER, onClick = { a.nav.go(Routes.CHARTER) }, badge = counts?.toAgree ?: 0, tag = "town-charter")
+            PlaceRow(Icons.Outlined.Description, PlaceNames.CHARTER, onClick = { a.nav.go(Routes.CHARTER) }, badge = counts?.toAgree ?: if (a.guest) 0 else w.charterToAgree().size, tag = "town-charter")
         if (w.myArchived().isNotEmpty()) PlaceRow(Icons.Outlined.Archive, PlaceNames.ARCHIVED, onClick = { a.nav.go(Routes.ARCHIVED) }, muted = true, tag = "town-archived")
         if (!a.guest && w.isCommunityAdmin) PlaceRow(Icons.Outlined.Settings, "Settings of the belfry", onClick = { a.nav.go(Routes.BELFRY_SETTINGS) }, muted = true, tag = "town-settings")
         if (a.guest) PlaceRow(BelfryIcons.Users, "Apply to become a member", onClick = { a.nav.go(Routes.APPLY) }, tag = "town-apply")

@@ -17,6 +17,8 @@ import sh.belfry.app.ui.theme.Belfry
 /** The shell's own routes: home (drawer + channel), a thread, the debug kit gallery. */
 fun NavGraphBuilder.shellRoutes(shell: ShellState) {
     composable(Routes.HOME) { sh.belfry.app.ui.panes.PanesScreen(shell) }
+    // of all my communities, so not one account's screen
+    composable(sh.belfry.app.ui.nav.AccountRoutes.pattern(Routes.ALL_CHANNELS), listOf(Routes.optional(sh.belfry.app.ui.nav.AccountRoutes.ACCOUNT))) { sh.belfry.app.ui.panes.AllChannelsScreen() }
     screen(Routes.MENTIONS) { MentionsScreen() }
     screen(Routes.ADD_CHANNEL) { AddChannelScreen() }
     screen(Routes.ABOUT) { AboutScreen() }

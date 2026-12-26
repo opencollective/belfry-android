@@ -122,9 +122,10 @@ class PanesTest : TwoCommunities() {
             compose.waitForIdle()
             compose.onNodeWithText(PanesText.ALL).assertExists()
         }
-        // Town: a part per community; a channel opens in its own
-        compose.onNodeWithTag("town-list").performScrollToNode(hasTestTag("town-of-" + session.accountId))
-        compose.onNodeWithTag("town-of-" + session.accountId).assertExists()
+        // Town mixes both towns; every channel of both is one tap away
+        compose.onNodeWithTag("town-feed").assertExists()
+        compose.onNodeWithTag("town-all-channels").performClick()
+        assertEquals(Routes.ALL_CHANNELS, went.last().second)
     }
 
     private fun tabNumber(place: String): Int = compose.onNodeWithTag("place-$place").fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)?.substringBefore(" new")?.toIntOrNull() ?: 0
