@@ -887,6 +887,9 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     /** Messages from before a sign-out that are being sealed anew and sent now (this run). */
     private val resending = HashSet<String>()
 
+    /** Steps that waited over a day while this phone was signed out and were dropped: for the log. */
+    val droppedAtSignIn = ArrayList<Event>()
+
     init {
         val resealed = load()
         publish(save = resealed)
@@ -935,17 +938,29 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         }
         backlog.addAll(kept.values) // tried again at each start
         backlog.addAll(kept3.values)
-        // signed in again with a new device key (§16.6): what waited sealed under the old one. A message written less than a
-        // day before is sealed anew and goes, with the held ones; an older one stays as not sent, with Try again. What has no
-        // row to say so (a to-do's step, a reaction) is sealed anew at any age
+        // signed in again with a new device key (§16.6): what waited sealed under the old one, by [Outbox.afterSignIn]: it is
+        // sealed anew and goes with the held ones, it stays as not sent with Try again, or it is dropped
         val reseal = store.get(K_RESEAL)?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
-        for (rid in reseal) {
+        val waitingFiles = if (reseal.isEmpty()) emptySet() else host.outbox().mapNotNull { it.dm }.toSet()
+        for (entry in reseal) {
+            val rid = entry.removePrefix(OWN_COPY)
             val h = encOut[rid]
+            // the others have it: only the copy for my own devices waited, which is no unsent message
+            if (rid != entry && (h == null || !sh.belfry.core.model.Notes.isNotes(h.conv, host.me))) { encOut.remove(rid); continue }
             val d = items[rid]
-            if (h != null && (d == null || d.at > host.now() - RESEAL_WITHIN)) {
-                encOut.remove(rid); held[rid] = h
-                if (d != null) { items[rid] = d.copy(failed = null, pending = true, heldSince = host.now()); resending.add(rid) }
-            } else if (d != null) items[rid] = d.copy(pending = false, failed = EncDeviceText.NOT_SENT)
+            val what = when {
+                h != null -> sh.belfry.core.outbox.Outbox.afterSignIn(h.rumor.kind, h.rumor.createdAt, host.now())
+                d != null -> sh.belfry.core.outbox.Outbox.Waited.ASKS // nothing kept to seal
+                else -> continue
+            }
+            when (what) {
+                sh.belfry.core.outbox.Outbox.Waited.GOES -> {
+                    encOut.remove(rid); held[rid] = h!!
+                    if (d != null) { items[rid] = d.copy(failed = null, pending = true, heldSince = host.now()); resending.add(rid) }
+                }
+                sh.belfry.core.outbox.Outbox.Waited.ASKS -> if (d != null) items[rid] = d.copy(pending = rid in waitingFiles, failed = EncDeviceText.NOT_SENT)
+                sh.belfry.core.outbox.Outbox.Waited.DROPPED -> { encOut.remove(rid); todoRumors.remove(rid); droppedAtSignIn.add(h!!.rumor) }
+            }
         }
         // a message marked pending whose wraps are gone from the outbox is out
         val waiting = host.outbox().mapNotNull { it.dm }.toSet()
@@ -2677,7 +2692,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         const val K_ENCOUT = "dm-enc3-out"
         /** Messages whose sealed copies waited when this account signed in here with a new device key (ids, by comma). */
         const val K_RESEAL = "dm-enc3-reseal"
-        private const val RESEAL_WITHIN = 86_400L
+        /** Before an id of [K_RESEAL]: only the copy for my own devices waited. */
+        const val OWN_COPY = "own|"
         const val K_MAILOUT = "dm-mail-out"
         const val MAX_MAILOUT = 30
         const val MAX_KEPT3 = 500

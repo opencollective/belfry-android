@@ -3558,12 +3558,17 @@ cards) keep showing, and on format 3 they never do.
     (asks once: the only device, or "stay on your other devices" when the newest list names another device that isn't a
     website; `Onboarding.othersHold`), with "‹Community› no longer accepts this app." for `app_off`, and the phone's other
     accounts. Closed by `you` without a proof: asked again every 30 s for 5 minutes, then at each start.
-  - **Signing in again** with the same account opens it with a new session and a NEW device key (`Onboarding.newDevice`): the
-    old key's waiting copies and notes go. A direct message written less than a day before is sealed anew and goes ("1 message
-    you wrote before is being sent now."); an older one stays as not sent, with Try again ("1 message wasn't sent. Send it
-    again if you still want to."). A group's messages are sealed when they go. Cut short anywhere, nothing is lost.
+  - **Signing in again** with the same account opens it with a new session and a NEW device key (`Onboarding.newDevice`, before
+    the account counts as open): nothing the old key sealed or signed goes. What waited (`Outbox.afterSignIn`; the same on the
+    three apps): written under a day before, it goes. Older: messages (private, e-mails, files, in groups, thread replies)
+    stay as "Not sent: it was written more than a day before you signed in again. Try again sends it."; reactions (7),
+    deletions (5), edits (1010) and what is made (2100, 2103, 1068, 9007 with that group's own settings and people) go;
+    everything else (2101, 31925, votes, settings, membership) is dropped with a record in the log. Private messages are
+    sealed anew from their kept text (`DirectMessages.K_RESEAL`); one the others have, whose copy for my own devices waited,
+    is not unsent. On top of Messages: "1 message you wrote before is being sent now." and "1 message wasn't sent. Send it
+    again if you still want to." Cut short anywhere, nothing is lost.
   - **Every account of the phone** is asked about at each start and each return to the front, with its own device key
-    (`Onboarding.checkEnded`), also those that aren't open; not guests.
+    (`Onboarding.checkEnded`): those that aren't open, closed ones, and an open guest's (`endedWithoutLists`).
   A list that drops this device, coming in live, is asked about at once.
 - **Signing out of the only device** (encrypted/signout-only): on format 3, this device alone on my list and holding keys
   (`EncDevice.onlyDevice`): "This is your only device · If you sign out, your earlier encrypted messages can’t be read

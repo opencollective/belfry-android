@@ -308,8 +308,8 @@ object EncDeviceText {
     const val CLEAR_ONLY = "This is the only device with your messages. Clearing them can't be undone."
     const val CLEAR_OTHERS = "Your messages stay on your other devices."
     const val CLEAR = "Clear"
-    /** Why a message that waited under the old device key didn't go. */
-    const val NOT_SENT = "It wasn't sent before you were signed out."
+    /** After "Not sent: ": a message that waited while this phone was signed out ([sh.belfry.core.outbox.Outbox.afterSignIn]). */
+    const val NOT_SENT = "it was written more than a day before you signed in again. Try again sends it."
     /** The accounts list's line of a closed one. */
     const val CLOSED_LINE = "Signed out on this phone"
     fun resending(n: Int): String = if (n == 1) "1 message you wrote before is being sent now." else "$n messages you wrote before are being sent now."

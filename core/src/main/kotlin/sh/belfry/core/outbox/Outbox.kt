@@ -126,6 +126,26 @@ object Outbox {
         return key == "username" || key.startsWith("mail-alias:") || key.startsWith("mail-on:") || key.startsWith("group-role:")
     }
 
+    /** What happens to a write that waited while this phone was signed out ([afterSignIn]). */
+    enum class Waited { GOES, ASKS, DROPPED }
+
+    /** Said by a person: older than a day they never go by themselves. (14, 15, 1301: inside a private message.) */
+    val SAID = setOf(1, 9, 11, 12, 14, 15, 1111, 1301)
+    /** Made rather than set, or about my own message: they go whatever their age. */
+    private val MADE = setOf(5, 7, 1010, 1068, 2100, 2103, 9007)
+
+    /**
+     * The same account signs in again after the belfry had signed this phone out (docs/encrypted.md §16.6; the lead,
+     * 2026-12-26, the same on the three apps): a write of KIND made at AT. Under a day it goes. Older: a message ([SAID])
+     * asks, "Not sent" with Try again; what is made or takes back goes; everything else sets something to a state and is
+     * dropped, for sent now it would beat what others did meanwhile.
+     */
+    fun afterSignIn(kind: Int, at: Long, now: Long): Waited = when {
+        now - at <= SET_MAX_AGE_S || kind in MADE -> Waited.GOES
+        kind in SAID -> Waited.ASKS
+        else -> Waited.DROPPED
+    }
+
     /** The code of a final refusal (`invalid: http 409 taken` → `taken`), else null. */
     fun refusalCode(error: String?): String? {
         val m = Regex("^invalid: http \\d{3} ([a-z_]+)").find(error ?: "") ?: return null

@@ -46,6 +46,7 @@ import sh.belfry.core.nostr.obj
 import sh.belfry.core.nostr.parseJsonOrNull
 import sh.belfry.core.nostr.s
 import sh.belfry.core.nostr.unixNow
+import sh.belfry.core.outbox.OutboxItem
 import sh.belfry.core.store.Store
 import java.io.IOException
 import java.time.ZoneId
@@ -427,9 +428,10 @@ class Onboarding(
         // kept (it works now) under the account's own domain; the one it replaces is ended with the belfry.
         val had = alreadyHere(community, me)
         val old = had?.let { saved(it.slot) }?.takeIf { !it.demo }
+        // before the account opens again: cut short here, it is still closed, with everything
+        if (had != null && old != null && old.clientSecret != clientSecret) newDevice(had.slot, me)
         val rec = account(had?.domain ?: community.domain, me, demo = false, guest = guest != null)
         val kept = if (rec.domain == community.domain.lowercase()) community else community.copy(domain = rec.domain)
-        if (old != null && old.clientSecret != clientSecret) newDevice(rec.slot, me)
         save(rec.slot, SavedSession(kept, bunkerUrl, clientSecret, me, guest))
         alreadySignedIn = had?.takeIf { !it.isClosed }?.let { h -> community.shownAddress(h.address) ?: h.name.ifEmpty { null } ?: (h.pubkey.take(8) + "…") }
         val s = session(rec, kept, signer, guest, localOnly = false)
@@ -439,21 +441,51 @@ class Onboarding(
     }
 
     /**
-     * The account in SLOT signs in here with a new device key (§16.6): the old key is never used again. What waited under it
-     * goes: the direct messages take it over from there ([sh.belfry.core.dm.DirectMessages.K_RESEAL]), a group's is sealed when it
-     * goes. The notes about the old key go too. Messages, keys and drafts stay. Cut short anywhere, nothing is lost: what
-     * waited is noted before its sealed copies go, and the next sign-in adds to that note.
+     * The account in SLOT signs in here with a new device key (§16.6): the old key is never used again. Everything that waited
+     * goes, asks or is dropped by [sh.belfry.core.outbox.Outbox.afterSignIn] (a group made in the same outbox takes its settings
+     * and people with it). What the old key sealed or signed goes in any case: the private messages take that over from their
+     * kept text ([sh.belfry.core.dm.DirectMessages.K_RESEAL]), a group's are sealed when they leave. The notes about the old key
+     * go too. Messages, keys and drafts stay. Cut short anywhere nothing is lost: what waited is noted before its sealed copies
+     * go, every step can be done again, and the account stays closed until this is through.
      */
     internal fun newDevice(slot: String, me: String) {
         val store = stores.open(slot)
+        val now = clock()
+        val log = sh.belfry.core.outbox.SyncLog(store.get(Session.K_SYNC_LOG), { store.set(Session.K_SYNC_LOG, it) })
+        val dms = sh.belfry.core.dm.DirectMessages
         val ofDevice = sh.belfry.core.enc.Enc.KEY..sh.belfry.core.enc.Enc.ANSWER
-        val K = sh.belfry.core.dm.DirectMessages.K_RESEAL
         val box = store.outbox()
-        val old = box.filter { it.byDevice || it.signed?.kind in ofDevice }
-        val waited = store.get(K)?.split(',').orEmpty().filter { it.isNotEmpty() } + old.filter { it.signed?.kind == sh.belfry.core.enc.Enc.MSG }.mapNotNull { it.dm }
-        if (waited.isNotEmpty()) store.set(K, waited.distinct().joinToString(","))
-        for (o in old) store.dropOutbox(o.localId)
-        for (o in box) if (o !in old && o.signedOnce?.kind in ofDevice) store.putOutbox(o.copy(signedOnce = null))
+        fun h(o: OutboxItem) = o.tags.firstOrNull { it.size >= 2 && it[0] == "h" }?.get(1)
+        val made = box.filter { it.kind == 9007 }.mapNotNull(::h).toSet()
+        val oldKeys = box.filter { it.byDevice || it.signed?.kind in ofDevice }
+        val waited = store.get(dms.K_RESEAL)?.split(',').orEmpty().filter { it.isNotEmpty() }.toMutableList()
+        for ((rid, copies) in oldKeys.filter { it.signed?.kind == sh.belfry.core.enc.Enc.MSG && !it.isReceipt && it.dm != null }.groupBy { it.dm!! })
+            waited += (if (copies.all { it.signed!!.tag("p") == me }) dms.OWN_COPY else "") + rid
+        val going = store.get(Session.K_GOING)?.split(',').orEmpty().filter { it.isNotEmpty() }.toMutableList()
+        val rest = box - oldKeys.toSet()
+        // a private message's copies in an older format, or its file still to go: by the message
+        for (o in rest.filter { it.dm != null && !it.isReceipt }) {
+            if (sh.belfry.core.outbox.Outbox.afterSignIn(14, o.createdAt, now) == sh.belfry.core.outbox.Outbox.Waited.GOES) going += o.localId
+            else waited += o.dm!!
+        }
+        for (o in rest) if (o.dm == null && o.kind in sh.belfry.core.outbox.Outbox.SAID && now - o.createdAt <= sh.belfry.core.outbox.Outbox.SET_MAX_AGE_S) going += o.localId
+        if (waited.isNotEmpty()) store.set(dms.K_RESEAL, waited.distinct().joinToString(","))
+        if (going.isNotEmpty()) store.set(Session.K_GOING, going.distinct().joinToString(","))
+        for (o in oldKeys) store.dropOutbox(o.localId)
+        for (o in rest) {
+            val again = if (o.signedOnce?.kind in ofDevice) o.copy(signedOnce = null) else o
+            val what = when {
+                o.isReceipt -> sh.belfry.core.outbox.Outbox.Waited.DROPPED
+                h(o) in made || o.path == "/message-delete" -> sh.belfry.core.outbox.Outbox.Waited.GOES
+                else -> sh.belfry.core.outbox.Outbox.afterSignIn(if (o.dm != null) 14 else o.kind, o.createdAt, now)
+            }
+            when (what) {
+                sh.belfry.core.outbox.Outbox.Waited.GOES -> if (again !== o) store.putOutbox(again)
+                sh.belfry.core.outbox.Outbox.Waited.ASKS -> store.putOutbox(again.copy(status = sh.belfry.core.outbox.OutboxStatus.FAILED, error = sh.belfry.core.enc.EncDeviceText.NOT_SENT))
+                sh.belfry.core.outbox.Outbox.Waited.DROPPED -> { log.dropped(o, sh.belfry.core.outbox.SyncWords.TOO_OLD, now); store.dropOutbox(o.localId) }
+            }
+        }
+        log.saveIfDue(now, force = true)
         store.remove(Session.K_DEVICE_NAMED)
         val kept = EncKeyStore(vault, Slots.key(EncKeyStore.V_KEYS, slot), me)
         val l = kept.load()
@@ -482,14 +514,14 @@ class Onboarding(
 
     /**
      * Every account of this phone that isn't open ([isOpen]) is asked about with its own device key, no session needed: one
-     * that ended is cleared or closed here and now, not when somebody opens it. A closed one I removed myself is asked
-     * about again: its proof may have come. Guests are left alone. Offline: nothing changes.
+     * that ended is cleared or closed here and now, not when somebody opens it. A closed one is asked about again: the proof
+     * that I removed it may have come. Offline: nothing changes.
      */
     suspend fun checkEnded(isOpen: (String) -> Boolean): List<Ended> = withContext(Dispatchers.Default) {
         val out = ArrayList<Ended>()
         for (rec in accounts.accounts) {
-            if (rec.demo || rec.guest || isOpen(rec.id) || (rec.isClosed && rec.closed != sh.belfry.core.enc.RemovedAnswer.YOU)) continue
-            val s = saved(rec.slot)?.takeIf { !it.demo && it.guest == null } ?: continue
+            if (rec.demo || isOpen(rec.id)) continue
+            val s = saved(rec.slot)?.takeIf { !it.demo } ?: continue
             val device = LocalSigner(s.clientSecret)
             val a = BelfryApi(s.community, http).sessionsRemoved(device)?.takeIf { it.removed } ?: continue
             // opened or signed in again while it was asked: that session looks for itself
@@ -499,6 +531,15 @@ class Onboarding(
             out += Ended(accounts[rec.id] ?: rec, r)
         }
         out
+    }
+
+    /** An open session that runs no encryption (a guest's) doesn't look for itself ([Enc3Devices.checkRemoved]): asked for it. */
+    suspend fun endedWithoutLists(s: Session): sh.belfry.core.enc.RemovedHere? = withContext(Dispatchers.Default) {
+        if (s.localOnly || s.enc3 != null) return@withContext null
+        val rec = accounts[s.accountId] ?: return@withContext null
+        val kept = saved(rec.slot) ?: return@withContext null
+        val a = BelfryApi(kept.community, http).sessionsRemoved(LocalSigner(kept.clientSecret))?.takeIf { it.removed } ?: return@withContext null
+        sh.belfry.core.enc.RemovedHere(a.at, a.byName, a.why, clear = false, list = a.list)
     }
 
     private fun chainOf(rec: AccountRecord, s: SavedSession, extra: sh.belfry.core.nostr.Event? = null): sh.belfry.core.enc.Chain? {

@@ -116,6 +116,9 @@ fun MessagesScreen(
     val enc3 by session.enc3State.collectAsState()
     // format 3, part 5 (SPEC 19.85): on a format-3 belfry the version-1 Allow / waiting / Start fresh screens never show
     val dev by rememberEnc3Device()
+    val status = sh.belfry.app.ui.nav.LocalStatus.current
+    val going = dms.resendingCount + status.going
+    val unsent = dms.unsentCount + status.unsent
     // the one switch for version-1 lock screens (Session.format3Here): never on a format-3 belfry, runtime up or not
     val f3here by session.format3Here.collectAsState()
     val v1Off = dev.on || f3here
@@ -160,8 +163,8 @@ fun MessagesScreen(
             // format 3 (SPEC 19.82): this device not on its list after 60 s, or the twenty-first (part 4 draws the final screens)
             if (enc3.line != null) item(key = "enc3-setup") { Enc3SetupLine(enc3) }
             // signed in here again (§16.6): what was written before and goes now; what is older waits for Try again or Discard
-            if (dms.resendingCount > 0) item(key = "enc3-resending") { Enc3CountLine(sh.belfry.core.enc.EncDeviceText.resending(dms.resendingCount), "enc3-resending", BelfryIcons.Info) }
-            if (dms.unsentCount > 0) item(key = "enc3-unsent") { Enc3CountLine(sh.belfry.core.enc.EncDeviceText.unsent(dms.unsentCount), "enc3-unsent", BelfryIcons.Info) }
+            if (going > 0) item(key = "enc3-resending") { Enc3CountLine(sh.belfry.core.enc.EncDeviceText.resending(going), "enc3-resending", BelfryIcons.Info) }
+            if (unsent > 0) item(key = "enc3-unsent") { Enc3CountLine(sh.belfry.core.enc.EncDeviceText.unsent(unsent), "enc3-unsent", BelfryIcons.Info) }
             // part 5: the warnings, the card of each device added to my list, the lines said once (on top, until answered)
             if (dev.on) item(key = "enc3-cards") { Enc3DeviceCards() }
             // format 3 (SPEC 19.83, §9): messages whose key isn't here yet, or that have no copy for this device (part 5 adds Ask)

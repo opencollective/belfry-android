@@ -401,12 +401,16 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
             val r = s.enc3Removed.first { it != null } ?: return@launch
             if (_session.value !== s) return@launch
             if (r.clear) { _removedDevice.value = r; signOut(revoke = false); return@launch }
-            watcher?.cancel()
-            val rec = withContext(Dispatchers.Default) { onboarding.close(s, r)?.also { onEnded?.invoke(it, false) } }
-            if (_session.value === s) { _session.value = null; if (rec != null) showClosed(rec) else nothingOpen() }
-            refreshAccounts()
-            if (r.why == sh.belfry.core.enc.RemovedAnswer.YOU) lookForProof()
+            closeHere(s, r)
         }
+    }
+
+    private suspend fun closeHere(s: Session, r: sh.belfry.core.enc.RemovedHere) {
+        watcher?.cancel()
+        val rec = withContext(Dispatchers.Default) { onboarding.close(s, r)?.also { onEnded?.invoke(it, false) } }
+        if (_session.value === s) { _session.value = null; if (rec != null) showClosed(rec) else nothingOpen() }
+        refreshAccounts()
+        if (r.why == sh.belfry.core.enc.RemovedAnswer.YOU) lookForProof()
     }
 
     /** Told when the belfry ended an account on this phone: GONE, or closed (it keeps its things). */
@@ -434,6 +438,8 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
         if (!online || !looking.compareAndSet(false, true)) return
         try {
             val ended = try { onboarding.checkEnded { _session.value?.accountId == it } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { emptyList() }
+            // a guest's session runs no encryption and doesn't look for itself
+            _session.value?.let { s -> try { onboarding.endedWithoutLists(s) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }?.let { r -> if (_session.value === s) closeHere(s, r) } }
             for (e in ended) {
                 withContext(Dispatchers.Default) { try { onEnded?.invoke(e.account, e.removed.clear) } catch (x: Exception) { } }
                 if (e.removed.clear) _removedDevice.value = e.removed

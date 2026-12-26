@@ -97,7 +97,7 @@ class BelfryApp : Application() {
         state.onEnded = { a, gone ->
             AndroidPush.forget(this@BelfryApp, a.id, a.slot, closed = !gone)
             if (gone) try { sh.belfry.app.rec.Recorder.forget(this@BelfryApp, a.id) } catch (e: Exception) { }
-            sh.belfry.app.data.PrivateFiles.forget(this@BelfryApp, a.id)
+            scope.launch(Dispatchers.IO) { try { sh.belfry.app.data.PrivateFiles.forget(this@BelfryApp, a.id) } catch (e: Exception) { } }
             sh.belfry.app.ui.kit.ImageBitmapCache.clear()
         }
         // "Show others when I'm typing" belongs to the device (docs/typing.md §4): every session hears it

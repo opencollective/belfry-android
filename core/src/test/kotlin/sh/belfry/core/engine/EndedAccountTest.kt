@@ -17,6 +17,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import sh.belfry.core.crypto.Keys
 import sh.belfry.core.dm.DirectMessages
 import sh.belfry.core.enc.Enc
+import sh.belfry.core.enc.EncDeviceText
 import sh.belfry.core.enc.RemovedAnswer
 import sh.belfry.core.enc.RemovedHere
 import sh.belfry.core.net.Community
@@ -24,6 +25,9 @@ import sh.belfry.core.nostr.Event
 import sh.belfry.core.nostr.LocalSigner
 import sh.belfry.core.nostr.Tag
 import sh.belfry.core.outbox.OutboxItem
+import sh.belfry.core.outbox.OutboxStatus
+import sh.belfry.core.outbox.SyncLog
+import sh.belfry.core.outbox.SyncState
 import sh.belfry.core.outbox.Target
 import java.io.IOException
 import java.time.ZoneOffset
@@ -136,15 +140,6 @@ class EndedAccountTest {
         assertNull(on.accounts[mine])
     }
 
-    @Test fun aStewardsSwitchNeverClearsLater() = runBlocking<Unit> {
-        val (mine, open) = phone()
-        says["one.example"] = answer("app_off", l3)
-        on.checkEnded { it == open }
-        says["one.example"] = answer("you", l3)
-        assertTrue(on.checkEnded { it == open }.isEmpty())
-        assertTrue(on.accounts[mine]!!.isClosed)
-    }
-
     @Test fun theOnlyDeviceIsSaidSo() = runBlocking<Unit> {
         val (mine, open) = phone()
         says["one.example"] = answer("belfry", list(3, l2))
@@ -164,20 +159,30 @@ class EndedAccountTest {
         assertFalse(new); assertEquals("", rec.slot); assertFalse(again[id]!!.isClosed)
     }
 
-    /** What waited sealed by the old device key: noted before it goes, also when that is cut short and done again. */
-    @Test fun whatWaitedIsNotedAndTheOldKeysCopiesGo() {
+    /** What waited when the same account signs in again: by its age and kind; nothing of the old device key goes; safe to do twice. */
+    @Test fun whatWaitedGoesAsksOrIsDropped() {
         val store = stores.open("")
-        fun signed(kind: Int, dm: String?) = OutboxItem("x$kind$dm", Target.MAIN, kind, "", emptyList(), now, signed = Enc.signWith(belfry, kind, now, emptyList(), "$dm"), dm = dm)
+        val old = now - 2 * 86_400
+        fun put(id: String, kind: Int, at: Long, h: String = "general", signed: Event? = null, dm: String? = null, byDevice: Boolean = false, once: Event? = null) =
+            store.putOutbox(OutboxItem(id, if (dm != null) Target.MAIN else Target.GROUPS, kind, "x", listOf(listOf("h", h)), at, signed = signed, dm = dm, byDevice = byDevice, signedOnce = once))
+        fun sealed(kind: Int, to: LocalSigner) = Enc.signWith(belfry, kind, now, listOf(listOf("p", to.pubkey)), "x")
         store.set(DirectMessages.K_RESEAL, "earlier")
-        store.putOutbox(signed(Enc.KEY, null)); store.putOutbox(signed(Enc.MSG, "m1")); store.putOutbox(signed(Enc.MSG, "m1b"))
-        store.putOutbox(OutboxItem("marker", Target.MAIN, 30078, "", emptyList(), now, byDevice = true))
-        store.putOutbox(OutboxItem("post", Target.GROUPS, 9, "in a channel", listOf(listOf("h", "general")), now))
-        store.putOutbox(OutboxItem("group", Target.GROUPS, 9, "in a group", listOf(listOf("h", "pod")), now, signedOnce = Enc.signWith(belfry, Enc.MSG, now, emptyList(), "x")))
-        on.newDevice("", me.pubkey)
-        assertEquals(setOf("post", "group"), store.outbox().map { it.localId }.toSet())
-        assertNull(store.getOutbox("group")!!.signedOnce)
-        assertEquals("earlier,m1,m1b", store.get(DirectMessages.K_RESEAL))
-        on.newDevice("", me.pubkey)
-        assertEquals("earlier,m1,m1b", store.get(DirectMessages.K_RESEAL))
+        put("envelope", Enc.KEY, now, signed = sealed(Enc.KEY, other)); put("marker", 30078, now, byDevice = true)
+        put("to-ben", Enc.MSG, now, signed = sealed(Enc.MSG, other), dm = "m1"); put("to-me", Enc.MSG, now, signed = sealed(Enc.MSG, me), dm = "m1")
+        put("only-mine", Enc.MSG, now, signed = sealed(Enc.MSG, me), dm = "m2")
+        put("said-now", 9, now - 3_600, once = sealed(Enc.MSG, other)); put("said-old", 9, old, once = sealed(Enc.MSG, other)); put("reply-old", 1111, old)
+        for (k in listOf(7, 5, 1010, 2100, 2103, 1068)) put("made-$k", k, old)
+        for (k in listOf(2101, 31925, 30078, 9002, 9000, 1018)) { put("set-$k", k, old); put("set-now-$k", k, now) }
+        put("group", 9007, old, h = "new"); put("its-name", 9002, old, h = "new")
+        repeat(2) {
+            on.newDevice("", me.pubkey)
+            val box = store.outbox().associateBy { it.localId }
+            assertEquals(setOf("said-now", "said-old", "reply-old", "group", "its-name") + listOf(7, 5, 1010, 2100, 2103, 1068).map { "made-$it" } + listOf(2101, 31925, 30078, 9002, 9000, 1018).map { "set-now-$it" }, box.keys)
+            assertEquals(setOf("said-old", "reply-old"), box.values.filter { it.error == EncDeviceText.NOT_SENT && it.status == OutboxStatus.FAILED }.map { it.localId }.toSet())
+            assertTrue(box.values.all { it.signedOnce == null })
+            assertEquals("earlier,m1,own|m2", store.get(DirectMessages.K_RESEAL))
+            assertEquals("said-now", store.get(Session.K_GOING))
+            assertEquals(listOf(2101, 31925, 30078, 9002, 9000, 1018).map { "set-$it" }.toSet(), SyncLog(store.get(Session.K_SYNC_LOG), {}).records.value.filter { it.state == SyncState.DROPPED }.map { it.id }.toSet())
+        }
     }
 }

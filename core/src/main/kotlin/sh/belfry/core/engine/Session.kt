@@ -158,6 +158,9 @@ data class Status(
     val queued: Int = 0,
     /** Outbox items refused for good (they wait for Retry or Discard). */
     val failed: Int = 0,
+    /** Messages written before this phone was signed out (§16.6): waiting for Try again, and going out now. Private ones that are sealed anew: [DmSnapshot]. */
+    val unsent: Int = 0,
+    val going: Int = 0,
     /** The remote signer did not answer the last time it was asked. */
     val signerTrouble: Boolean = false,
     /** The demo: everything stays on this device. */
@@ -1129,6 +1132,9 @@ class Session(
     internal val liveDiag = LiveDiagnostics(zone = zone)
 
     /** UI-75: what this app sent and received and how each one went (newest first), for the log screen. */
+    /** Messages that waited when this account signed in here again and go by themselves ([Onboarding.newDevice]). */
+    private val goingIds: Set<String> = store.get(K_GOING)?.split(',')?.filter { it.isNotEmpty() }?.toSet().orEmpty()
+
     internal val syncLog = sh.belfry.core.outbox.SyncLog(store.get(K_SYNC_LOG), { store.set(K_SYNC_LOG, it) })
     val sync: StateFlow<List<sh.belfry.core.outbox.SyncRecord>> get() = syncLog.records
     /** Sends not out yet: since when and what they are doing (by direct message id, else outbox local id). */
@@ -1250,6 +1256,7 @@ class Session(
         _world = MutableStateFlow(buildWorld())
         if (enc3?.encGroups().orEmpty().isNotEmpty()) _world.value = buildWorld(_world.value) // the groups encrypted before, from the keys kept
         dm = DirectMessages(store, Host())
+        for (r in dm.droppedAtSignIn) syncLog.dropped(OutboxItem(r.id, Target.MAIN, r.kind, "", emptyList(), r.createdAt, dm = null), sh.belfry.core.outbox.SyncWords.TOO_OLD, clock())
         dm.myAddressProvider = { _world.value.myAddress }
         dm.offer(all)
         readSync = ReadSync(store, me, clock, scope, ReadHost(), seedD = { dm.legacyMarks() }, floorOnFirstRun = !localOnly)
@@ -1523,7 +1530,9 @@ class Session(
         // a receipt is in no unsent count (receipts.md §3: a failure is silent)
         val queued = box.count { it.status == OutboxStatus.QUEUED && !it.isReceipt }
         val failed = box.count { it.status == OutboxStatus.FAILED && !it.isReceipt }
-        setStatus { it.copy(queued = queued, failed = failed) }
+        val unsent = box.count { it.dm == null && it.status == OutboxStatus.FAILED && it.error == sh.belfry.core.enc.EncDeviceText.NOT_SENT }
+        val going = if (goingIds.isEmpty()) 0 else box.count { it.localId in goingIds && it.status == OutboxStatus.QUEUED }
+        setStatus { it.copy(queued = queued, failed = failed, unsent = unsent, going = going) }
     }
 
     private fun setStatus(f: (Status) -> Status) {
@@ -4600,6 +4609,7 @@ class Session(
         const val K_BRIDGE = "bridge-key"
         /** UI-75: the sync log ([sh.belfry.core.outbox.SyncLog]). */
         const val K_SYNC_LOG = "sync-log"
+        const val K_GOING = "outbox-going"
         const val K_GROUPS_KEY = "groups-key"
         /** Set once the groups relay sent everything it shows a member (see [GroupFilters]). */
         const val K_GROUPS_FULL = "groups-full-1"
