@@ -141,7 +141,7 @@ private fun GroupRow(world: World, g: Group, unread: Int, now: Long, onClick: ()
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             if (sh.belfry.app.ui.kit.rememberNameLoading(g.named)) sh.belfry.app.ui.kit.NameSkeleton(Modifier.padding(vertical = 3.dp))
-            else Text(g.name, fontSize = 16.sp, fontWeight = if (unread > 0) FontWeight.Bold else FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            else Text(sh.belfry.app.ui.kit.shownLine(g.name), fontSize = 16.sp, fontWeight = if (unread > 0) FontWeight.Bold else FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (said != null) Text(said, fontSize = 14.sp, color = if (unread > 0) c.text else c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(listOfNotNull("$n ${if (n == 1) "member" else "members"}", state).joinToString(" · "), fontSize = 14.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

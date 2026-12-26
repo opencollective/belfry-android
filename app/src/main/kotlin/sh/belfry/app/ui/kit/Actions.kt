@@ -77,9 +77,9 @@ private fun RowFrame(
             Spacer(Modifier.width(14.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(label, fontSize = 16.sp, color = textColor.copy(alpha = alpha), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(shownLine(label), fontSize = 16.sp, color = textColor.copy(alpha = alpha), maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (!sub.isNullOrEmpty()) {
-                Text(sub, fontSize = 13.sp, lineHeight = 17.sp, color = c.muted.copy(alpha = alpha), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(shownLine(sub), fontSize = 13.sp, lineHeight = 17.sp, color = c.muted.copy(alpha = alpha), maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
         if (trailing != null) {

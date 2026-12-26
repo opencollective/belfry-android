@@ -63,8 +63,8 @@ internal fun NavRow(icon: ImageVector, title: String, sub: String?, onClick: () 
         Column(Modifier.weight(1f)) {
             // a name not arrived: a grey bar for a few seconds (SPEC 19.43)
             if (titleLoading) sh.belfry.app.ui.kit.NameSkeleton(Modifier.padding(vertical = 3.dp))
-            else Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!sub.isNullOrEmpty()) Text(sub, fontSize = 14.sp, color = c.muted, maxLines = subLines, overflow = TextOverflow.Ellipsis)
+            else Text(sh.belfry.app.ui.kit.shownLine(title), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!sub.isNullOrEmpty()) Text(sh.belfry.app.ui.kit.shownLine(sub), fontSize = 14.sp, color = c.muted, maxLines = subLines, overflow = TextOverflow.Ellipsis)
         }
         if (badge > 0) { Spacer(Modifier.width(8.dp)); CountBadge(badge) }
         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = c.faint)

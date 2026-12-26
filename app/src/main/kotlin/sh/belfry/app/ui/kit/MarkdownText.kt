@@ -185,7 +185,7 @@ private fun AnnotatedString.Builder.appendRef(seen: RefSeen, ctx: MdContext) {
     val style = SpanStyle(fontWeight = FontWeight.Medium, background = c.surface2)
     fun link(label: String) = withLink(LinkAnnotation.Clickable("ref", TextLinkStyles(style)) { ctx.onRef(seen) }) { append(label) }
     when (seen) {
-        is RefSeen.GroupSeen -> link(seen.group.icon + seen.group.name)
+        is RefSeen.GroupSeen -> link(seen.group.icon + ctx.shown(seen.group.name))
         is RefSeen.EventSeen -> link("📅 " + ctx.shown(seen.event.title))
         is RefSeen.ProposalSeen -> link("📝 " + ctx.shown(seen.proposal.title))
         is RefSeen.TodoSeen -> link((if (seen.task.done) "☑ " else "☐ ") + ctx.shown(seen.task.title))
@@ -276,7 +276,7 @@ private fun AnnotatedString.Builder.add(nodes: List<Inline>, ctx: MdContext, inL
                     appendRef(w.refSeen(ref), ctx)
                 } else if (g != null) {
                     val style = SpanStyle(fontWeight = FontWeight.Medium, background = c.surface2)
-                    withLink(LinkAnnotation.Clickable("channel", TextLinkStyles(style)) { ctx.onChannel(g.id) }) { append(g.icon + g.name) }
+                    withLink(LinkAnnotation.Clickable("channel", TextLinkStyles(style)) { ctx.onChannel(g.id) }) { append(g.icon + ctx.shown(g.name)) }
                 } else {
                     withStyle(SpanStyle(color = c.muted)) { append(if (ChannelRefs.groupOf(n.naddr) != null) "#channel" else "Nostr address") }
                 }
