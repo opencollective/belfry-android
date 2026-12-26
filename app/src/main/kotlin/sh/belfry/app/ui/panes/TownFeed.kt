@@ -25,6 +25,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -126,7 +127,7 @@ private fun WriteWhere(onClick: () -> Unit) {
 private fun ChannelChips(a: OpenAccount?, channels: List<Group>, on: String?, onPick: (String?) -> Unit, onAll: () -> Unit) {
     val c = Belfry.colors
     val now = a?.session?.now() ?: 0L
-    val read = a?.session?.readState?.let { s -> val r by androidx.compose.runtime.produceState(s.value, s) { s.collect { value = it } }; r }
+    val read = a?.session?.readState?.collectAsState()?.value
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp).testTag("town-chips"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         @Composable
         fun chip(id: String?, label: String, news: Boolean) = FilterChip(
