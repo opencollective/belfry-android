@@ -1073,7 +1073,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     }
 
     /** Decrypts what is waiting. Stops when the signer does not answer (the rest waits for the next call). */
-    suspend fun process() = busy.withLock {
+    suspend fun process(): Unit = busy.withLock {
         // format 3: what waits for its key or the author's lists is judged again at each pass (cheap: a lookup)
         synchronized(lock) { for (w in kept3.values) if (backlog.none { it.id == w.id }) backlog.add(w) }
         val nowMs = System.nanoTime() / 1_000_000
