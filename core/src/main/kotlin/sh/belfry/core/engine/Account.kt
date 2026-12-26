@@ -542,14 +542,12 @@ class Onboarding(
         sh.belfry.core.enc.RemovedHere(a.at, a.byName, a.why, clear = false, list = a.list)
     }
 
-    /** [Enc3.removalChain] for an account without a session. A note from before there was one: the kept key, when the lists kept under it name DEVICE. */
+    /** [Enc3.removalChain] for an account without a session; without a note (an earlier version's), from all lists held here. */
     private fun removalChain(rec: AccountRecord, s: SavedSession, extra: sh.belfry.core.nostr.Event?, device: String): sh.belfry.core.enc.Chain? {
         val kept = EncKeyStore(vault, Slots.key(EncKeyStore.V_KEYS, rec.slot), rec.pubkey).load()
         if (!kept.read) return null
-        val noted = Enc3.listedKey(kept.notes[Enc3.N_LISTED_KEY], device)
-        if (noted != null) { if (noted != s.community.belfryPubkey) return null }
-        else if (chainOf(rec, s)?.lists?.any { device in it.devices || device in it.readers } != true) return null
-        return chainOf(rec, s, extra)
+        val key = Enc3.listedKey(kept.notes[Enc3.N_LISTED_KEY], device) ?: Enc3.firstListedKey(stores.open(rec.slot).allEvents(), rec.pubkey, device)
+        return if (key == null || key != s.community.belfryPubkey) null else chainOf(rec, s, extra)
     }
 
     private fun chainOf(rec: AccountRecord, s: SavedSession, extra: sh.belfry.core.nostr.Event? = null): sh.belfry.core.enc.Chain? {

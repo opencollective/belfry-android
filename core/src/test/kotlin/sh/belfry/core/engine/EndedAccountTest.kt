@@ -131,20 +131,33 @@ class EndedAccountTest {
 
     /** Whoever swaps belfry.json signs both lists with a key of their own, one naming this phone and one not: closed, nothing cleared. */
     @Test fun aSwappedBelfryKeyClearsNothing() = runBlocking<Unit> {
-        val (mine, open) = phone()
         val thief = Keys.generateSecret()
-        fun theirs(l: Event) = Enc.signWith(thief, Enc.LIST, l.createdAt, l.tags, "")
-        // this phone noted the true key when it saw itself listed; belfry.json names the thief's now, whose lists came in too
-        assertTrue(EncKeyStore(vault, EncKeyStore.V_KEYS, me.pubkey).save(emptyList(), emptyMap(), mapOf(Enc3.N_LISTED_KEY to here.pubkey + "|" + Enc.pub(belfry))))
-        val s = SavedSession.fromJsonString(vault.get(Onboarding.V_SESSION)!!)!!
-        vault.set(Onboarding.V_SESSION, s.copy(community = s.community.copy(belfryPubkey = Enc.pub(thief))).toJsonString())
-        val t2 = theirs(l2); val t3 = Enc.signWith(thief, Enc.LIST, l3.createdAt, l3.tags.map { if (it[0] == "prev") listOf("prev", t2.id) else it }, "")
-        stores.open("").addEvents(listOf(theirs(l1), t2))
-        says["one.example"] = answer("you", t3)
-        assertFalse(on.checkEnded { it == open }.single().removed.clear)
-        assertTrue(on.accounts[mine]!!.isClosed)
-        assertEquals("kept", stores.open("").get("drafts"))
-        assertTrue(on.checkEnded { it == open }.isEmpty(), "nor when it is asked again")
+        fun theirs(l: Event, prev: Event? = null) = Enc.signWith(thief, Enc.LIST, l.createdAt, l.tags.map { if (it[0] == "prev") listOf("prev", prev!!.id) else it }, "")
+        val t1 = theirs(l1); val t2 = theirs(l2, t1); val t3 = theirs(l3, t2)
+        // the key was noted before the swap; or it never was (an earlier version) and lists by two keys, or by the old one only, name this phone
+        for ((noted, came) in listOf(true to listOf(t1, t2), false to listOf(t1, t2), false to emptyList())) {
+            val (mine, open) = phone()
+            val keys = EncKeyStore(vault, EncKeyStore.V_KEYS, me.pubkey)
+            assertTrue(keys.save(emptyList(), emptyMap(), if (noted) mapOf(Enc3.N_LISTED_KEY to here.pubkey + "|" + Enc.pub(belfry)) else emptyMap()))
+            val s = SavedSession.fromJsonString(vault.get(Onboarding.V_SESSION)!!)!!
+            vault.set(Onboarding.V_SESSION, s.copy(community = s.community.copy(belfryPubkey = Enc.pub(thief))).toJsonString())
+            stores.open("").addEvents(came)
+            says["one.example"] = answer("you", t3)
+            assertFalse(on.checkEnded { it == open }.single().removed.clear, "$noted ${came.size}")
+            assertTrue(on.accounts[mine]!!.isClosed)
+            assertEquals("kept", stores.open("").get("drafts"))
+            assertTrue(on.checkEnded { it == open }.isEmpty(), "nor when it is asked again")
+        }
+    }
+
+    @Test fun listsByTwoKeysNoteNone() {
+        val t = Enc.signWith(Keys.generateSecret(), Enc.LIST, l2.createdAt, l2.tags, "")
+        fun key(vararg l: Event) = Enc3.firstListedKey(l.toList(), me.pubkey, here.pubkey)
+        assertEquals(Enc.pub(belfry), key(l1, l2, l3))
+        assertNull(key(l1, l3), "none names it")
+        assertEquals(Enc3.TWO_KEYS, key(l1, l2, t))
+        assertEquals(Enc3.TWO_KEYS, Enc3.listedKey(here.pubkey + "|" + Enc3.TWO_KEYS, here.pubkey), "for good")
+        assertNull(Enc3.listedKey(here.pubkey + "|" + Enc.pub(belfry), other.pubkey), "a new device key starts anew")
     }
 
     @Test fun theProofMayComeLater() = runBlocking<Unit> {
