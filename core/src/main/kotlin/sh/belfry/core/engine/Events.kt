@@ -9,6 +9,7 @@ import sh.belfry.core.model.CalEvent
 import sh.belfry.core.model.EventActions
 import sh.belfry.core.model.EventForm
 import sh.belfry.core.model.EventLinks
+import sh.belfry.core.model.eventByKey
 import sh.belfry.core.model.EventStatus
 import sh.belfry.core.model.MeetingForm
 import sh.belfry.core.model.Meetings
@@ -406,7 +407,9 @@ class EventsService internal constructor(private val s: Session) {
     /** A host's new version; a new custom URL is claimed first (it may be taken). Returns the link. */
     suspend fun edit(e: CalEvent, n: EventForm): String {
         if (n.slug.isNotEmpty() && n.slug != e.slug) claimSlug(e.d, n.slug)
-        s.send(EventActions.edit(e, n, world.group(e.groupId), s.community.groupsRelay))
+        // on the newest version this device has (it may have come while the form was open), with what changed in the form as it opened
+        val cur = world.eventByKey(e.coord) ?: e
+        s.send(EventActions.edit(cur, n, world.group(e.groupId), s.community.groupsRelay, was = sh.belfry.core.model.Meetings.formOf(e, n.tz)))
         forget(e)
         return n.slug.ifEmpty { e.d }
     }

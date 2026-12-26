@@ -711,15 +711,19 @@ object EventActions {
     }
 
     /**
-     * A host's new version (rule B), and the group's name / picture when they changed. A meeting's
-     * own tags stay (what it is, where it was made, who is invited); EXTRA adds to them.
+     * A host's new version (rule B), and the group's name / picture when they changed: the newest version's tags (E) with only
+     * what the host changed in the form ([was]: the form as it opened), so what this app doesn't know stays ([KeepTags]): the
+     * event it is part of, a second link or place, its time zone or its having none, what a later app wrote. EXTRA adds tags.
      */
-    fun edit(e: CalEvent, n: EventForm, g: Group?, groupsRelay: String, extra: List<Tag> = emptyList(), drop: Set<String> = emptySet()): List<Draft> {
+    fun edit(e: CalEvent, n: EventForm, g: Group?, groupsRelay: String, extra: List<Tag> = emptyList(), drop: Set<String> = emptySet(), was: EventForm = Meetings.formOf(e, n.tz)): List<Draft> {
+        val (kind, after) = versionTags(e.d, n, groupsRelay)
         // DROP: people no longer invited (a host removed them from the meeting)
-        val keep = e.ev.tags.filter { t -> (t.size >= 2 && t[0] == "t" && t[1] == "meeting") || t.firstOrNull() == "channel" || (t.size >= 4 && t[0] == "p" && t[3] == "invited" && t[1] !in drop) }
-        val more = keep.filter { it !in extra } + extra + if (e.status == EventStatus.CANCELLED) listOf(listOf("status", "cancelled")) else emptyList()
-        val (kind, tags) = versionTags(e.d, n, groupsRelay, more)
-        val out = arrayListOf(Draft(Target.MAIN, kind, n.description, tags))
+        val kept = KeepTags.of(e.ev.tags, versionTags(e.d, was, groupsRelay).second, after, many = setOf("a", "r", "location"))
+            .filter { t -> !(t.size >= 4 && t[0] == "p" && t[3] == "invited" && t[1] in drop) && t.firstOrNull() != "status" }
+        val tags = kept + extra.filter { it !in kept } + if (e.status == EventStatus.CANCELLED) listOf(listOf("status", "cancelled")) else emptyList()
+        // the words as they were when the host left them alone (the form trims)
+        val words = if (n.description.jsTrim() == was.description.jsTrim()) e.ev.content else n.description
+        val out = arrayListOf(Draft(Target.MAIN, kind, words, tags))
         if (g != null && (g.name != n.title.jsTrim() || (!n.cover.isNullOrEmpty() && g.picture != n.cover)))
             out.add(Draft(Target.GROUPS, 9002, tags = listOf(listOf("h", e.groupId), listOf("name", n.title.jsTrim()), listOf("about", g.about)) +
                 (if (!n.cover.isNullOrEmpty()) listOf(listOf("picture", n.cover)) else emptyList()) + g.tags.map { listOf("t", it) })) // CH-123: every 9002 keeps the t tags
@@ -728,7 +732,7 @@ object EventActions {
 
     /** Cancel (with a line to the guests) or reopen: a label in the group and a new version. */
     fun setStatus(e: CalEvent, status: EventStatus, reason: String = ""): List<Draft> {
-        val tags = e.ev.tags.filter { it.firstOrNull() != "status" && it.firstOrNull() != "client" }
+        val tags = e.ev.tags.filter { it.firstOrNull() != "status" && it.firstOrNull() !in KeepTags.ONCE }
         return listOf(
             Draft(Target.GROUPS, 1985, reason.sliceUnits(500), listOf(listOf("h", e.groupId), listOf("L", EventLinks.STATUS_NS), listOf("l", status.key, EventLinks.STATUS_NS), listOf("a", e.coord))),
             Draft(Target.MAIN, e.ev.kind, e.ev.content, if (status == EventStatus.CANCELLED) tags + listOf(listOf("status", "cancelled")) else tags),
@@ -747,10 +751,20 @@ object EventActions {
         return Draft(Target.MAIN, 30402, summary, tags)
     }
 
+    /** The form as a ticket opens in it. */
+    fun formOf(t: Ticket): TicketForm = TicketForm(t.id, t.title, t.summary, t.quantity?.toString() ?: "", t.closed, t.prompt, t.members, t.position)
+
     /** Save a ticket type (no price in v1); a ticket that takes applications closes the event's group. */
     fun saveTicket(e: CalEvent, t: TicketForm, existing: List<Ticket>, g: Group?, mainRelay: String, newId: String = Random.hex(3)): List<Draft> {
         val form = if (t.id == null) t.copy(id = newId) else t
-        val out = arrayListOf(ticketDraft(e.d, e.coord, e.groupId, form, mainRelay))
+        val now = ticketDraft(e.d, e.coord, e.groupId, form, mainRelay)
+        // a ticket that is there keeps what this form doesn't show (its prices, what it needs, tags of a later app)
+        val had = existing.firstOrNull { it.id == form.id && !it.implicit }
+        val cur = had?.ev
+        val out = arrayListOf(if (had == null || cur == null) now else {
+            val before = ticketDraft(e.d, e.coord, e.groupId, formOf(had), mainRelay)
+            now.copy(content = if (now.content == before.content) cur.content else now.content, tags = KeepTags.of(cur.tags, before.tags, now.tags, many = setOf("a", "t"), together = listOf(listOf("price", "price_at", "vat"))))
+        })
         val closing = form.closed || existing.any { it.closed && !it.implicit && it.id != form.id }
         if (g != null && g.closed != closing)
             out.add(Draft(Target.GROUPS, 9002, tags = listOf(listOf("h", e.groupId), listOf("name", g.name), listOf("about", g.about), listOf(if (closing) "closed" else "open")) + g.tags.map { listOf("t", it) })) // CH-123

@@ -4122,3 +4122,19 @@ Until 0.29.4 the catch-up of some streams started at the newest event the phone 
 - The groups relay cuts every answer at 1000 events and still says it is the end. "Is this group gone?" and an event's versions are asked page by page too: a quiet group left out of a cut answer isn't gone.
 
 Tests `CatchUpTest`, `CatchUpSessionTest` (a relay that answers after 7 s, one that cuts, one that breaks off, something live first).
+
+### 19.104 An edit keeps what the form doesn't know (belfry and osv, 24 Dec 2026; the web's core/keeptags.ts at 0bf72cd)
+
+- A host's new version of an event (31922 / 31923) and of a ticket (30402) is the newest version's tags with only what the host
+  changed: the tags the form writes for what it showed are compared with those it writes for what it says now. A field that reads
+  the same keeps its tags as they are, order and extra elements included; a changed one is replaced where it stood. `a`, `r` and
+  `location` (a ticket: `a`, `t`) can stand several times: only the one the form shows is touched. `price`, `price_at`, `vat`
+  count as one. Code: `KeepTags`.
+- Never carried into the next version, by an edit, a cancel, a reopen or an invitation: `client`, `notify`, `changed` (else every
+  later save mails the people going again). This app doesn't offer "Tell the people going".
+- The words stay byte for byte when the host left them alone.
+- An event's time zone stays: the form shows and changes its times in the event's own zone. One without a zone gets none; one
+  without an end gets one only when the host picks it.
+- A discount code's end is shown and set in the event's time zone (EV-110), the phone's only when the event has none; the form says
+  "Date and time, the event’s time zone" when the two clocks differ. Ticket prices with an end (`price_at`) are not shown or
+  edited here, only kept.

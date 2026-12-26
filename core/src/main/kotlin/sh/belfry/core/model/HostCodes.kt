@@ -164,6 +164,16 @@ object HostCodes {
     const val L_VALUE_SUB = "The most it gives away, all orders together"
     const val L_ENDS = "Ends"
     const val L_ENDS_SUB = "Date and time, your time zone"
+    const val L_ENDS_SUB_THERE = "Date and time, the event’s time zone"
+
+    /** A code ends by the event's clock, wherever its host is (EV-110): the event's zone, the phone's only when it has none. */
+    fun endZone(e: CalEvent, phone: ZoneId): ZoneId = e.tz?.let { z -> try { ZoneId.of(z) } catch (x: Exception) { null } } ?: phone
+
+    /** Whose clock the end is on, said when it isn't this phone's. */
+    fun endsSub(there: ZoneId, phone: ZoneId, at: Long): String {
+        val t = java.time.Instant.ofEpochSecond(at)
+        return if (there.rules.getOffset(t) == phone.rules.getOffset(t)) L_ENDS_SUB else L_ENDS_SUB_THERE
+    }
     const val NO_LIMIT = "No limit"
     const val LIMITS_FOOT = "The first limit reached ends the code. One person may use it as often as they like within them."
     const val PAUSE = "Pause"

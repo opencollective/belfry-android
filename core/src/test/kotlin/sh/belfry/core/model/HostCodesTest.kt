@@ -20,6 +20,22 @@ class HostCodesTest {
     private fun json(s: String): JsonObject = parseJsonOrNull(s).obj()!!
     private val utc = ZoneOffset.UTC
 
+    /** A code ends by the event's clock: a host in Tokyo sees and sets the end of a Brussels event in Brussels time. */
+    @Test
+    fun anEndIsInTheEventsTimeZone() {
+        val tokyo = java.time.ZoneId.of("Asia/Tokyo"); val brussels = java.time.ZoneId.of("Europe/Brussels")
+        val x = sh.belfry.core.nostr.Event("1".repeat(64), "a".repeat(64), 1, 31923, listOf(listOf("d", "x")), "")
+        fun e(tz: String?) = CalEvent(coord = "31923:a:x", d = "x", ev = x, title = "T", description = "", location = null, allDay = false, start = 1, end = null, groupId = "ev-x",
+            links = emptyList(), channels = emptyList(), rsvps = emptyMap(), rsvpEvents = emptyMap(), tz = tz, isNew = true, creator = "a", hosts = emptySet())
+        assertEquals(brussels, HostCodes.endZone(e("Europe/Brussels"), tokyo))
+        assertEquals(tokyo, HostCodes.endZone(e(null), tokyo))
+        assertEquals(tokyo, HostCodes.endZone(e("Not/AZone"), tokyo))
+        val midnight = java.time.LocalDate.of(2026, 12, 31).atTime(23, 59).atZone(brussels).toEpochSecond()
+        assertTrue("31 Dec, 23:59" in HostCodes.limits(EventCode("NY", "percent", 10, expiresAt = midnight), HostCodes.endZone(e("Europe/Brussels"), tokyo)))
+        assertEquals(HostCodes.L_ENDS_SUB_THERE, HostCodes.endsSub(brussels, tokyo, midnight))
+        assertEquals(HostCodes.L_ENDS_SUB, HostCodes.endsSub(java.time.ZoneId.of("Europe/Paris"), brussels, midnight), "the same clock: nothing to say")
+    }
+
     @Test
     fun readsTheDocsExample() {
         val c = HostCodes.parse(json("""{"code": "K7QM-2HXP-9RTA", "kind": "amount", "value": 50.0, "currency": "EUR",

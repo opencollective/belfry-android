@@ -222,7 +222,7 @@ internal fun TicketsSheet(e: CalEvent, onDismiss: () -> Unit) {
             for (t in list) {
                 TicketRow(t, p, trailing = {
                     IconAction(BelfryIcons.Edit, "Edit ${t.title}", {
-                        editing = TicketForm(t.id, t.title, t.summary, t.quantity?.toString() ?: "", t.closed, t.prompt, t.members, t.position)
+                        editing = sh.belfry.core.model.EventActions.formOf(t)
                     })
                     BusyIconButton(BelfryIcons.Trash, "Delete ${t.title}", onClick = { session.events.deleteTicket(t) })
                 })
