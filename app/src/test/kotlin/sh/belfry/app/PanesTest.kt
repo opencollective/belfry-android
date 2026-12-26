@@ -214,4 +214,26 @@ class PanesTest : TwoCommunities() {
         compose.onAllNodesWithTag("latest-row").onFirst().performClick()
         assertTrue(went.last().first in listOf(session.accountId, other.accountId))
     }
+
+    /** From one community straight to another: what I typed for the first is never in the second's field, in Town (both have a Town square) and in Contacts. */
+    @Test
+    fun nothingTypedInOneIsInTheOther() {
+        choices[Place.TOWN] = session.accountId
+        choices[Place.CONTACTS] = session.accountId
+        show(Place.TOWN)
+        fun fields(text: String) = compose.onAllNodes(androidx.compose.ui.test.hasSetTextAction() and hasText(text)).fetchSemanticsNodes().size
+        compose.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).onFirst().performTextInput("only for Riverside")
+        compose.waitForIdle()
+        assertEquals(1, fields("only for Riverside"))
+        compose.runOnIdle { choices[Place.TOWN] = other.accountId }
+        compose.waitForIdle()
+        assertEquals(0, fields("only for Riverside"))
+        compose.onNodeWithTag("place-contacts").performClick()
+        compose.waitForIdle()
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasAnyAncestor(hasTestTag("members-search"))).performTextInput("zzz")
+        compose.waitForIdle()
+        compose.runOnIdle { choices[Place.CONTACTS] = other.accountId }
+        compose.waitForIdle()
+        assertEquals(0, fields("zzz"))
+    }
 }

@@ -61,7 +61,8 @@ fun rememberOpenAccounts(): List<OpenAccount> {
 
 /** CONTENT belongs to account A: what it reads, and where its taps go. [mixed]: its rows say the community. */
 @Composable
-fun InAccount(a: OpenAccount, mixed: Boolean = false, content: @Composable () -> Unit) {
+fun InAccount(a: OpenAccount, mixed: Boolean = false, content: @Composable () -> Unit) = key(a.id) {
+    // keyed: another account in the same spot starts afresh. Nothing one was asked, typed or shown is ever seen in the other
     CompositionLocalProvider(
         LocalSession provides a.session,
         LocalWorld provides a.world,
