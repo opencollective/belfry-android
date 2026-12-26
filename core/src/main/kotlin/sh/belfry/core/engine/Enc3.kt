@@ -158,11 +158,23 @@ class Enc3(
         }
     }
 
-    /** §16.6: my lists held here and E, the one the belfry's answer carried, judged as one chain. Nothing is kept of E. */
-    fun chainWith(e: Event?): Chain? {
-        val b = ports.belfryKey() ?: return null
+    /**
+     * §16.6: what may prove that this device was dropped: my lists held here and E, the one the belfry's answer carried,
+     * judged as one chain. They count only under the belfry key this device held when it saw itself listed ([N_LISTED_KEY]):
+     * whoever swaps belfry.json could sign both lists and wipe the phone. Another key there now, or none noted: null, no
+     * proof. Nothing is kept of E.
+     */
+    fun removalChain(e: Event?): Chain? {
+        val b = listedKey(note(N_LISTED_KEY), device.pubkey)?.takeIf { it == ports.belfryKey() } ?: return null
         val held = lists.values.filter { l -> l.tags.any { it.size >= 2 && it[0] == "p" && it[1] == me } }
         return EncLists.chainOf(if (e == null) held else held + e, b, me)
+    }
+
+    /** The key that signed the list this device first saw itself on, noted once per device key and never replaced. */
+    private fun noteListed() {
+        if (listedKey(note(N_LISTED_KEY), device.pubkey) != null) return
+        val l = chainOnly(me)?.lists?.lastOrNull { device.pubkey in it.devices || device.pubkey in it.readers } ?: return
+        lists[l.id]?.let { setNote(N_LISTED_KEY, device.pubkey + "|" + it.pubkey) }
     }
 
     /**
@@ -322,6 +334,7 @@ class Enc3(
         val h = here()
         val w = warnings(me)
         _state.value = Enc3State(h, format3, w?.holds == true, strange.size)
+        noteListed()
         if (h == Here.YES) sayReadsOnce()
         onCheck?.invoke()
     }
@@ -1038,6 +1051,9 @@ class Enc3(
         const val LISTED_WITHIN_MS = 60_000L
         const val READS_D = "belfry:device:reads"
         private const val N_READS = "said-reads"
+        /** "<device>|<belfry key>": under which belfry key this device saw itself listed ([removalChain]). */
+        internal const val N_LISTED_KEY = "listed-key"
+        internal fun listedKey(note: String?, device: String): String? = note?.split('|')?.takeIf { it.size == 2 && it[0] == device }?.get(1)?.takeIf(Enc::isKey)
         private const val N_STRANGE = "strange-entries"
         /** When the record was started over (ms). */
         private const val N_OVER = "started-over"

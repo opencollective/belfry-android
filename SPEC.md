@@ -3546,6 +3546,8 @@ cards) keep showing, and on format 3 they never do.
   (`RemovedHere`):
   - **Clears** ONLY when `why` is `you` AND the lists held here and the answer's, judged as ONE chain (`EncDevice.dropped`),
     show the device was dropped: one names it, the newest doesn't; a fork or a newer list that isn't valid proves nothing.
+    Lists count only under the belfry key this device held when it saw itself listed (note `listed-key`, once per device key;
+    `Enc3.removalChain`); another key in belfry.json since: closed, nothing cleared.
     (No `list`: mine are read on the relay, if it answers.) Then `Session.enc3Removed` → `AppState.watchRemoved`: the account
     is signed out without revoking (`Onboarding.signOut(revoke = false)`: its session, store with drafts and outbox,
     version-1 and format-3 keys deleted) and one screen shows (`RemovedDeviceScreen`): "This device was removed · ‹by_name, or

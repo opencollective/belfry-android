@@ -374,8 +374,8 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
         removedAskedMs = now
         val a = ports.removedAnswer() ?: return
         if (!a.removed) return
-        var clear = EncDevice.shouldWipe(a, enc3.chainWith(a.list), device.pubkey)
-        if (!clear && a.why == RemovedAnswer.YOU && a.list == null && enc3.readLists(listOf(me), 5_000)) clear = EncDevice.shouldWipe(a, enc3.chainWith(null), device.pubkey)
+        var clear = EncDevice.shouldWipe(a, enc3.removalChain(a.list), device.pubkey)
+        if (!clear && a.why == RemovedAnswer.YOU && a.list == null && enc3.readLists(listOf(me), 5_000)) clear = EncDevice.shouldWipe(a, enc3.removalChain(null), device.pubkey)
         _removed.value = RemovedHere(a.at, a.byName, a.why, clear, a.list)
     }
 
