@@ -22,8 +22,9 @@ class HeadCountTest {
             WorldContext(me = me, domain = "example.net", communityName = "Example", zone = ZoneOffset.UTC, agents = mapOf(bot to maya)),
         )
         val g = w.group("pod-garden")!!
-        assertEquals(setOf(me, maya, bot), g.members.toSet(), "who posted after the list came isn't a member by that")
         assertEquals(2, w.peopleIn(g))
+        val more = World(w.all + ev(relay, 9000, 30, listOf("h", "pod-garden"), listOf("p", "f".repeat(64))), emptyList(), w.ctx)
+        assertEquals(3, more.peopleIn(more.group("pod-garden")!!), "let in since the list came")
         assertEquals(2, w.channelCounts("pod-garden", 100).members)
         assertEquals("2 people · 1 agent", HeadCount.both(2, 1))
         assertEquals("1 person", HeadCount.words(1))
