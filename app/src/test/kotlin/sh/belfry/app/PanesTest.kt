@@ -127,7 +127,7 @@ class PanesTest : TwoCommunities() {
         compose.onNodeWithTag("town-of-" + session.accountId).assertExists()
     }
 
-    private fun tabNumber(place: String): Int = compose.onNodeWithTag("place-$place").fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text).orEmpty().firstNotNullOfOrNull { it.text.toIntOrNull() } ?: 0
+    private fun tabNumber(place: String): Int = compose.onNodeWithTag("place-$place").fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)?.substringBefore(" new")?.toIntOrNull() ?: 0
     private fun menuNumber(id: String): Int = compose.onNodeWithTag("community-$id").fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)?.substringBefore(" new")?.toIntOrNull() ?: 0
 
     /** One way of counting (the lead, 2026-12-26): a tab says the sum of its communities, whatever is chosen, and the list of communities the parts. */

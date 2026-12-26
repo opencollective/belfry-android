@@ -64,6 +64,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -261,6 +262,11 @@ private fun Modifier.held(onHold: (() -> Unit)?): Modifier = if (onHold == null)
         }
     }
 
+/** What is new, for a screen reader: Material leaves everything in a tab's icon out of what it says, the number with it. */
+private fun Modifier.said(p: ShellState.Place, badge: Int): Modifier = if (badge <= 0) this else this.semantics {
+    stateDescription = if (p == ShellState.Place.CALENDAR || p == ShellState.Place.TOWN) "Something new" else "$badge new"
+}
+
 /** A number, not a dot, wherever something can be counted; Calendar and Town only say that there is something (a filled shape: e-ink). */
 @Composable
 private fun PlaceIcon(p: ShellState.Place, on: Boolean, badge: Int) {
@@ -282,7 +288,7 @@ private fun PlacesBar(
         for (p in places) NavigationBarItem(
             selected = on == p, onClick = { go(p) }, colors = colors, label = { Text(title(p), maxLines = 1) },
             icon = { Box { PlaceIcon(p, on == p, badges[p] ?: 0); menu(p) } },
-            modifier = Modifier.testTag("place-" + p.name.lowercase()).held(holds(p)),
+            modifier = Modifier.testTag("place-" + p.name.lowercase()).said(p, badges[p] ?: 0).held(holds(p)),
         )
     }
 }
@@ -298,7 +304,7 @@ private fun PlacesRail(
         for (p in places) NavigationRailItem(
             selected = on == p, onClick = { go(p) }, colors = colors, label = { Text(title(p), maxLines = 1) },
             icon = { Box { PlaceIcon(p, on == p, badges[p] ?: 0); menu(p) } },
-            modifier = Modifier.testTag("place-" + p.name.lowercase()).held(holds(p)),
+            modifier = Modifier.testTag("place-" + p.name.lowercase()).said(p, badges[p] ?: 0).held(holds(p)),
         )
     }
 }
