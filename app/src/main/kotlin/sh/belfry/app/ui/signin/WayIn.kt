@@ -408,7 +408,7 @@ internal fun ApplyThreadView(thread: WayIn.ApplyThread, onReply: suspend (String
                     Text(if (m.mine) WayIn.YOU else m.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = col.text)
                     if (m.at > 0) { Spacer(Modifier.width(6.dp)); Text(APPLY_TIME.format(java.time.Instant.ofEpochSecond(m.at).atZone(java.time.ZoneId.systemDefault())), fontSize = 12.sp, color = col.muted) }
                 }
-                Text(m.text, fontSize = 15.sp, lineHeight = 21.sp, color = col.text)
+                Text(sh.belfry.app.ui.kit.shownLine(m.text), fontSize = 15.sp, lineHeight = 21.sp, color = col.text)
             }
         }
         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {

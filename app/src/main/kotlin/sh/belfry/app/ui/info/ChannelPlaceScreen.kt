@@ -164,7 +164,7 @@ private fun DecideList(id: String) {
         return
     }
     ActionGroup {
-        for (p in list) ActionRow(p.title, onClick = { nav.go(Routes.proposal(p.groupId)) }, icon = BelfryIcons.Proposal, sub = "${p.status.label} · version ${p.version}", chevron = true)
+        for (p in list) ActionRow(sh.belfry.app.ui.kit.shownLine(p.title), onClick = { nav.go(Routes.proposal(p.groupId)) }, icon = BelfryIcons.Proposal, sub = "${p.status.label} · version ${p.version}", chevron = true)
     }
     Spacer(Modifier.height(4.dp))
     Text("Open proposals first.", fontSize = 13.sp, color = c.muted)

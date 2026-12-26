@@ -4138,3 +4138,13 @@ Tests `CatchUpTest`, `CatchUpSessionTest` (a relay that answers after 7 s, one t
 - A discount code's end is shown and set in the event's time zone (EV-110), the phone's only when the event has none; the form says
   "Date and time, the event’s time zone" when the two clocks differ. Ticket prices with an end (`price_at`) are not shown or
   edited here, only kept.
+
+### 19.105 No key is ever shown as text (UI-120, UI-30; the lead, 26 Dec 2026)
+
+- `vectors/no-keys.json` (made here, `tools/no-keys-vectors.py`; web and iPhone run the same file): npub, nprofile, naddr, nevent,
+  note, nsec (`1` and 20 bech32 characters or more) and 64 hex characters.
+- In an address every one of them is "…", before the address is shortened (UI-98). A bare key in a message: somebody this belfry
+  knows = "@Name", which opens their profile (plain words inside a link), any other "…"; a bare 64-hex word stays (a checksum).
+  In code everything stays, except nsec. A one-line text (a list, a title, a quoted message, a preview card) reads the same, plain.
+- Only what is drawn. What is sent, saved, copied, put in a field or opened keeps the whole text. Code: `NoKeys`, `World.shownLine`,
+  app `shownLine`; `Markdown.plain` is for showing only. `World.todoTitle` and `withNames` (a to-do made from a message) never use it.

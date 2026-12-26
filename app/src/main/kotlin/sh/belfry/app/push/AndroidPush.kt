@@ -292,7 +292,7 @@ object AndroidPush {
         val requestCode = (account.id + note.collapse + (note.event ?: "")).hashCode()
         val pi = PendingIntent.getActivity(context, requestCode, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         // an address of this belfry in the text reads as its generic word, never the address (SPEC 19.44 plain)
-        val body = sh.belfry.core.model.References.plain(note.body, account.domain, npub = null) { null }
+        val body = sh.belfry.core.model.NoKeys.line(sh.belfry.core.model.References.plain(note.body, account.domain, npub = null) { null }) { null }
         // Stack unread lines per conversation tag so a new message doesn't erase earlier unread previews
         val priorLines = try {
             val nm = context.getSystemService(NotificationManager::class.java)

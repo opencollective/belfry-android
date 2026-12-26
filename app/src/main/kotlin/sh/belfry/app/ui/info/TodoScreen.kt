@@ -171,7 +171,7 @@ fun TodoListRow(groupId: String, t: Task, sub: String? = null) {
             Spacer(Modifier.width(6.dp))
             Column(Modifier.weight(1f).padding(top = 11.dp, bottom = 9.dp)) {
                 Text(
-                    t.title, fontSize = 16.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    sh.belfry.app.ui.kit.shownLine(t.title), fontSize = 16.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     color = if (t.done) c.muted else c.text, textDecoration = if (t.done) TextDecoration.LineThrough else null,
                 )
                 val who = if (t.done) "Done" else world.todoWho(t, now) + (t.due?.let { " · Due " + TodoShape.dueLabel(it, world.ctx.zone, now) } ?: "")
@@ -239,7 +239,7 @@ private fun TodoItself(groupId: String, t: Task, now: Long, open: Boolean, still
             TodoTick(groupId, t, enabled = still)
             Column(Modifier.weight(1f).padding(start = 4.dp, top = 11.dp, bottom = 6.dp)) {
                 Text(
-                    t.title, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold,
+                    sh.belfry.app.ui.kit.shownLine(t.title), fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold,
                     color = if (t.done) c.muted else c.text, textDecoration = if (t.done) TextDecoration.LineThrough else null,
                     modifier = Modifier.testTag("todo-title"),
                 )
@@ -360,7 +360,7 @@ private fun VersionSheet(v: sh.belfry.core.model.TodoVersion, first: Boolean, no
         val who = if (v.who == world.me) "You" else world.displayName(v.who)
         Text(who + " · " + TodoTimeline.dayAndTime(v.at, world.ctx.zone, now), fontSize = 14.sp, color = c.muted, modifier = Modifier.padding(bottom = 12.dp))
         Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-            Text(v.title, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, color = c.text, modifier = Modifier.testTag("todo-version-title"))
+            Text(sh.belfry.app.ui.kit.shownLine(v.title), fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, color = c.text, modifier = Modifier.testTag("todo-version-title"))
             Text(v.due?.let { "Due " + TodoShape.dueLabel(it, world.ctx.zone, now) } ?: "No due date", fontSize = 14.sp, color = c.muted, modifier = Modifier.padding(top = 4.dp))
             v.description?.let { MarkdownText(it, modifier = Modifier.padding(top = 8.dp), fontSize = 15.sp) }
             if (v.media.isNotEmpty()) {

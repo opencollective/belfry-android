@@ -935,7 +935,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         val text = AuthorFold.shown(root.text)
         val base = text.ifEmpty { if (root.media.isNotEmpty()) "a photo" else "" }
         // the marks go before the cut: a bold title longer than 80 would keep its "**" (Xavier's iPhone, 2026-12-22)
-        val plain = sh.belfry.core.markdown.Markdown.plain(plainRefs(base))
+        val plain = sh.belfry.core.markdown.Markdown.plain(References.plain(base, ctx.domain, { "@…" }) { plainName(it) }, person = ::knownName)
         return plain.sliceUnits(80) + if (plain.length > 80 || text != root.text) "…" else ""
     }
 

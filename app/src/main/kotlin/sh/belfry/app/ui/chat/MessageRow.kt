@@ -33,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import sh.belfry.core.model.knownName
 import sh.belfry.core.model.WhoReacted
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -278,7 +279,7 @@ private fun ThreadLine(groupId: String, rootId: String, thread: ThreadInfo, open
     val fresh = if (open) 0 else sh.belfry.core.read.Unread.thread(world, read, groupId, rootId, session.now())
     val started = sh.belfry.app.ui.kit.rememberStarted()
     androidx.compose.runtime.LaunchedEffect(open, thread.last, started) { if (open && started) session.markThreadRead(groupId, rootId) }
-    val said = last?.let { replyPreview(it.text).ifEmpty { if (it.media.isNotEmpty()) "a photo" else "" } }.orEmpty()
+    val said = last?.let { replyPreview(it.text) { pk -> world.knownName(pk) }.ifEmpty { if (it.media.isNotEmpty()) "a photo" else "" } }.orEmpty()
     Row(
         Modifier.padding(top = 4.dp, bottom = 2.dp).fillMaxWidth().clip(RoundedCornerShape(6.dp))
             .clickable(role = Role.Button, onClick = onToggle).padding(vertical = 3.dp),
@@ -315,9 +316,9 @@ private val REPLY_NOSTR = Regex("nostr:\\S+")
 private val REPLY_WS = Regex("\\s+")
 
 /** A reply's text for a one-line preview: without the "@someone" it starts with, on one line. */
-internal fun replyPreview(text: String): String =
+internal fun replyPreview(text: String, person: (String) -> String? = { null }): String =
     text.replace(REPLY_LEAD_MENTION, "")
-        .replace(REPLY_NOSTR, "@…").let { sh.belfry.core.markdown.Markdown.plain(it) }.replace(REPLY_WS, " ").trim().take(120)
+        .replace(REPLY_NOSTR, "@…").let { sh.belfry.core.markdown.Markdown.plain(it, person = person) }.replace(REPLY_WS, " ").trim().take(120)
 
 /** A file (tap: opens its address), a recording, or a picture that couldn't be loaded (its file row, canvas v179). */
 @Composable

@@ -184,7 +184,7 @@ private fun ConvTodoRow(t: ConvTodo, agent: Boolean, modifier: Modifier = Modifi
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                t.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                sh.belfry.app.ui.kit.shownLine(t.title), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 color = if (t.done) c.muted else c.text, textDecoration = if (t.done) TextDecoration.LineThrough else null,
             )
             Text(buildAnnotatedString {
@@ -519,7 +519,7 @@ private fun ConvTodoBody(conv: String, t: ConvTodo, agent: Boolean, onDeleted: (
     if (t.pending) {
         // UI-72: it is still in the outbox (its files uploading): shown from this device, nothing to do on it but Discard
         Column(Modifier.fillMaxWidth().testTag("conv-todo-screen")) {
-            Text(t.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.text, modifier = Modifier.padding(vertical = 8.dp))
+            Text(sh.belfry.app.ui.kit.shownLine(t.title), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.text, modifier = Modifier.padding(vertical = 8.dp))
             if (t.media.isNotEmpty()) Column(Modifier.fillMaxWidth().testTag("conv-todo-media")) { sh.belfry.app.ui.chat.MediaList(t.media, chat) }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
                 Icon(BelfryIcons.Clock, null, tint = c.muted, modifier = Modifier.size(15.dp))
@@ -553,7 +553,7 @@ private fun ConvTodoBody(conv: String, t: ConvTodo, agent: Boolean, onDeleted: (
             ) { if (doneBusy.busy) Spinner(size = 26.dp) else ConvTodoRingView(ConvTodoText.ring(t), 26.dp) }
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f).padding(top = 7.dp)) {
-                Text(t.title, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, color = c.text)
+                Text(sh.belfry.app.ui.kit.shownLine(t.title), fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, color = c.text)
             }
         }
         MovedBar(t.id, t.moved, rememberMoving(t.id))

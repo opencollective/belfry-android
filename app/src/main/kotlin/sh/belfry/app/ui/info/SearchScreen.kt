@@ -31,11 +31,11 @@ import sh.belfry.app.ui.nav.LocalNav
 import sh.belfry.app.ui.nav.LocalSession
 import sh.belfry.app.ui.nav.LocalWorld
 import sh.belfry.app.ui.theme.Belfry
+import sh.belfry.core.model.plainLine
 import sh.belfry.core.crypto.Bech32
 import sh.belfry.core.markdown.Markdown
 import sh.belfry.core.model.SearchHit
 import sh.belfry.core.model.fold
-import sh.belfry.core.model.namedRefs
 
 /**
  * Search messages: in one channel (from its header) or in all of them. Every word must appear
@@ -100,7 +100,7 @@ private fun HitRow(hit: SearchHit, words: List<String>, showChannel: Boolean, no
     val m = hit.m
     val mark = SpanStyle(background = c.orange.copy(alpha = 0.28f), fontWeight = FontWeight.SemiBold)
     val text = remember(m, words) {
-        val plain = Markdown.plain(world.namedRefs(m.text)) { npub -> "@" + (Bech32.npubToHex(npub)?.let { world.realName(it).ifEmpty { world.displayName(it) } } ?: "…") }
+        val plain = world.plainLine(m.text) { npub -> "@" + (Bech32.npubToHex(npub)?.let { world.realName(it).ifEmpty { world.displayName(it) } } ?: "…") }
         snippet(plain.ifEmpty { m.media.joinToString(", ") { it.name ?: "Photo" } }, words, mark)
     }
     Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 16.dp, vertical = 10.dp).testTag("search-hit"), verticalAlignment = Alignment.Top) {

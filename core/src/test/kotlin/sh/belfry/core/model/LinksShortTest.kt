@@ -22,7 +22,7 @@ class LinksShortTest {
         val npub = "npub16ldw" + "q".repeat(54); val hex = "ab".repeat(32)
         assertEquals("preview.belfry.example/p/…", Links.short("https://preview.belfry.example/p/$npub"))
         assertEquals("preview.belfry.example/p/…/about", Links.short("https://preview.belfry.example/p/$npub/about"))
-        assertEquals("sites.example/x", Links.short("https://$npub.sites.example/x"))
+        assertEquals("….sites.example/x", Links.short("https://$npub.sites.example/x"))
         assertEquals("example.org/m/…", Links.short("https://www.example.org/m/$hex"))
         assertEquals("example.org/npub-guide", Links.short("https://example.org/npub-guide"))
     }

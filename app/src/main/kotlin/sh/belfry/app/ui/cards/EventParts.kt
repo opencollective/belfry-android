@@ -177,7 +177,7 @@ fun TicketSheet(e: CalEvent, url: String, checkedIn: Long?, onDismiss: () -> Uni
     }
     BelfrySheet(onDismiss = onDismiss, title = "My ticket", modifier = Modifier.testTag("ticket-sheet")) {
         Column(Modifier.fillMaxWidth().padding(bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(e.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Belfry.colors.text)
+            Text(sh.belfry.app.ui.kit.shownLine(e.title), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Belfry.colors.text)
             Text(ChatFormat.day(world, e.start, world.dayOf(e.start).atStartOfDay(world.ctx.zone).toEpochSecond()), fontSize = 15.sp, color = Belfry.colors.muted)
             Spacer(Modifier.height(16.dp))
             Box(Modifier.clip(RoundedCornerShape(16.dp)).background(androidx.compose.ui.graphics.Color.White).padding(16.dp)) { QrCode(url, size = 240.dp) }
@@ -471,7 +471,7 @@ internal fun EventTinyHeader(e: CalEvent, items: List<sh.belfry.app.ui.kit.RowIt
         Column(
             Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClickLabel = "Show more about the event", onClick = onTap).padding(horizontal = 4.dp, vertical = 4.dp),
         ) {
-            Text(e.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(sh.belfry.app.ui.kit.shownLine(e.title), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             sh.belfry.app.ui.kit.IconRow(items)
         }
         IconAction(BelfryIcons.More, "More", onMore, Modifier.testTag("event-more"))

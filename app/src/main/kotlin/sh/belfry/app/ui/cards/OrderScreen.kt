@@ -130,11 +130,11 @@ internal fun OrderContent(e: CalEvent, t: Ticket, left: Int?, codes: Boolean) {
     }
 
     Column {
-        Text(e.title, fontSize = 15.sp, color = c.muted)
+        Text(sh.belfry.app.ui.kit.shownLine(e.title), fontSize = 15.sp, color = c.muted)
         // the ticket, with how many
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(t.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text)
+                Text(sh.belfry.app.ui.kit.shownLine(t.title), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text)
                 Muted(listOfNotNull(CardFormat.whenText(world, e).ifEmpty { null }, left?.let { "$it left" }).joinToString(" · "))
             }
             Stepper(count, max, enabled = !checking.busy, onChange = ::setCount)

@@ -82,7 +82,7 @@ fun ProposalTop(p: Proposal, level: EventLevel, onLevel: (EventLevel) -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(p.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(sh.belfry.app.ui.kit.shownLine(p.title), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Badge(p.status.label, p.status.tone())
                     if (p.poll != null) {
@@ -111,7 +111,7 @@ fun ProposalTop(p: Proposal, level: EventLevel, onLevel: (EventLevel) -> Unit) {
                 GapW(8)
                 Text("Proposal by ${world.displayName(p.author)} · version ${p.version}", fontSize = 14.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text(p.title, fontSize = 24.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold, color = c.text)
+            Text(sh.belfry.app.ui.kit.shownLine(p.title), fontSize = 24.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold, color = c.text)
             if (full) {
                 if (p.summary.isNotEmpty()) Text(p.summary, fontSize = 16.sp, lineHeight = 22.sp, color = c.muted)
                 if (p.text.isNotEmpty()) MarkdownText(p.text, rich = false) else Muted("No text yet.")

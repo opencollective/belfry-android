@@ -31,12 +31,12 @@ import sh.belfry.app.ui.nav.LocalSession
 import sh.belfry.app.ui.nav.LocalWorld
 import sh.belfry.app.ui.nav.Routes
 import sh.belfry.app.ui.theme.Belfry
+import sh.belfry.core.model.plainLine
 import sh.belfry.core.crypto.Bech32
 import sh.belfry.core.markdown.Markdown
 import sh.belfry.core.nostr.Event
 import sh.belfry.core.model.World
 import sh.belfry.core.model.isDeletedGroup
-import sh.belfry.core.model.namedRefs
 
 /** The messages and thread replies that name me (p tag or my npub), newest first (web Mentions.tsx). */
 fun World.mentionsOfMe(limit: Int = 100): List<Event> {
@@ -95,10 +95,10 @@ internal fun MentionRow(e: Event) {
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                "${world.displayName(e.pubkey)} in ${world.group(h)?.name ?: h}" + if (e.kind == 1111) " · thread" else "",
+                "${world.displayName(e.pubkey)} in ${world.group(h)?.name ?: "a channel"}" + if (e.kind == 1111) " · thread" else "",
                 fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            val text = Markdown.plain(world.namedRefs(e.content)) { npub ->
+            val text = world.plainLine(e.content) { npub ->
                 "@" + (Bech32.npubToHex(npub)?.let { world.displayName(it) } ?: "…")
             }
             Text(text.ifEmpty { "a photo" }, fontSize = 15.sp, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)

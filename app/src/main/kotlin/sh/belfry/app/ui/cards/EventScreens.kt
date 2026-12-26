@@ -2,6 +2,7 @@ package sh.belfry.app.ui.cards
 
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.Icons
+import sh.belfry.core.model.plainLine
 import sh.belfry.core.model.hostsApplications
 import sh.belfry.core.model.Prices
 import sh.belfry.core.model.waitingForPayment
@@ -205,7 +206,7 @@ private fun EventRow(e: CalEvent) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (e.status == EventStatus.CANCELLED) { Badge("Cancelled", Tone.Bad); GapW(6) }
                 if (e.meeting) { Badge("Meeting"); GapW(6) }
-                Text(e.title, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(sh.belfry.app.ui.kit.shownLine(e.title), fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Muted(CardFormat.dayAndWhen(world, e, LocalSession.current.now()) + (if (!e.location.isNullOrEmpty()) " · " + e.location else "") + (if (e.links.isNotEmpty()) " · online" else ""), maxLines = 1)
             Muted((if (s != null) "$s · " else "") + if (e.meeting) "${world.meetingPeople(e).size} people" else "${e.going} going", maxLines = 1)
@@ -414,7 +415,7 @@ private fun EventView(e: CalEvent, api: ApiEvent?, ticket: String? = null) {
                 else TopBar("", navigation = { BackButton(onBack) }, actions = { IconAction(BelfryIcons.More, "More", onMore, Modifier.testTag("event-more")) })
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).testTag("event-details"), verticalArrangement = Arrangement.spacedBy(if (full) 14.dp else 10.dp)) {
                     if (ticket != null && mayCheck && cardOpen) TicketLinkCard(e, ticket, onClose = { cardOpen = false })
-                    Text(e.title, fontSize = 26.sp, lineHeight = 31.sp, fontWeight = FontWeight.Bold, color = c.text, modifier = Modifier.testTag("event-title"))
+                    Text(sh.belfry.app.ui.kit.shownLine(e.title), fontSize = 26.sp, lineHeight = 31.sp, fontWeight = FontWeight.Bold, color = c.text, modifier = Modifier.testTag("event-title"))
                     if (!full) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         When()
@@ -430,7 +431,7 @@ private fun EventView(e: CalEvent, api: ApiEvent?, ticket: String? = null) {
                         // More only when the two lines really cut it (web 8ec4d8d, Xavier, Cards v73)
                         var cut by remember(e.description) { mutableStateOf(false) }
                         Text(
-                            sh.belfry.core.markdown.Markdown.plain(e.description), fontSize = 15.sp, lineHeight = 21.sp, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            world.plainLine(e.description), fontSize = 15.sp, lineHeight = 21.sp, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             onTextLayout = { cut = it.hasVisualOverflow },
                             modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Show everything") { level = EventLevel.FULL },
                         )
@@ -645,7 +646,7 @@ internal fun TicketRow(t: Ticket, p: EventPeople, onPick: (() -> Unit)? = null, 
     val left = p.placesLeft(t)
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("ticket-" + t.id), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(if (t.implicit) "RSVP" else t.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text)
+            Text(if (t.implicit) "RSVP" else sh.belfry.app.ui.kit.shownLine(t.title), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text)
             val price = Prices.line(t.cost, LocalWorld.current.ctx.zone)
             if (t.cost.priced) Text(price, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text, modifier = Modifier.testTag("ticket-price"))
             Muted((if (t.cost.priced) (if (t.closed) "By application" else null) else if (t.closed) "By application" else "Free")?.let { it + (if (t.members) " · Members only" else "") + (if (left != null) " · $left left" else "") }

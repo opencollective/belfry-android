@@ -346,8 +346,8 @@ fun ConversationScreen(conv: String) {
                             // someone else's new to-do is a card; the rest are one-line activity rows (boards)
                             if (l.kind == sh.belfry.core.model.ConvTodoText.FeedLine.Kind.MADE && l.who != world.me) ConvTodoCard(r.todo, agentConv) { nav.go(Routes.convTodo(conv, r.todo.id)) }
                             else ConvTodoLine(
-                                sh.belfry.core.model.ConvTodoText.words(l, r.todo.title, world.me) { sh.belfry.core.typing.Typing.firstName(world.displayName(it)) },
-                                r.todo.title, sh.belfry.core.model.ConvTodoText.ring(r.todo), l.at,
+                                sh.belfry.core.model.ConvTodoText.words(l, sh.belfry.app.ui.kit.shownLine(r.todo.title), world.me) { sh.belfry.core.typing.Typing.firstName(world.displayName(it)) },
+                                sh.belfry.app.ui.kit.shownLine(r.todo.title), sh.belfry.core.model.ConvTodoText.ring(r.todo), l.at,
                                 now = agentConv && l.kind == sh.belfry.core.model.ConvTodoText.FeedLine.Kind.ON && r.todo.onItSince != null && todoLines.lastOrNull { it.todo.id == r.todo.id } === r,
                                 onOpen = { nav.go(Routes.convTodo(conv, r.todo.id)) }, tag = "conv-todo-line-" + l.todo.take(8) + "-" + l.kind.name.lowercase(),
                             )

@@ -96,7 +96,7 @@ fun PersonalTodoRow(t: PersonalTodo) {
         Spacer(Modifier.width(6.dp))
         Column(Modifier.weight(1f).padding(top = 11.dp, bottom = 9.dp)) {
             Text(
-                t.title, fontSize = 16.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                sh.belfry.app.ui.kit.shownLine(t.title), fontSize = 16.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 color = if (t.done) c.muted else c.text, textDecoration = if (t.done) TextDecoration.LineThrough else null,
             )
             Text(PersonalTodos.JUST_ME, fontSize = 13.sp, color = c.muted, maxLines = 1)
@@ -122,13 +122,13 @@ fun PersonalTodoCard(t: PersonalTodo) {
                 PersonalTodoTick(t)
                 Column(Modifier.weight(1f, fill = false).padding(top = 11.dp, bottom = 6.dp)) {
                     Text(
-                        t.title, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium,
+                        sh.belfry.app.ui.kit.shownLine(t.title), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium,
                         color = if (t.done) c.muted else c.text, textDecoration = if (t.done) TextDecoration.LineThrough else null,
                     )
                     Text(PersonalTodos.CARD_LINE, fontSize = 13.sp, color = c.muted)
                 }
             }
-            for (m in t.comments) Text(m.text, fontSize = 14.sp, lineHeight = 19.sp, color = c.text, modifier = Modifier.padding(start = 44.dp, top = 2.dp))
+            for (m in t.comments) Text(sh.belfry.app.ui.kit.shownLine(m.text), fontSize = 14.sp, lineHeight = 19.sp, color = c.text, modifier = Modifier.padding(start = 44.dp, top = 2.dp))
         }
     }
 }

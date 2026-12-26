@@ -47,26 +47,15 @@ object Links {
     /** UI-98 (owner 2026-12-21): the most of an address that shows, so it stays on one line on a phone. */
     const val SHORT_MAX = 34 // as iPhone (the lead, 2026-12-22)
 
-    private val KEY = Regex("(npub|nprofile|note|nevent|naddr|nsec)1[02-9ac-hj-np-z]{20,}|[0-9a-fA-F]{64}")
-
-    /** Nobody is shown a key (a site's preview has one in its address): in a site's name its part goes, in the path it reads "…". */
-    private fun withoutKeys(s: String): String {
-        if (!KEY.containsMatchIn(s)) return s
-        val cut = s.indexOfFirst { it == '/' || it == '?' || it == '#' }.let { if (it < 0) s.length else it }
-        val host = s.substring(0, cut).split('.').filterNot { KEY.containsMatchIn(it) }.joinToString(".")
-        return host + KEY.replace(s.substring(cut), "…")
-    }
-
     /**
      * UI-98: what a bare address shows: without `https://`, `http://` and `www.`, the site's name first, cut at the end with
      * "…" after its first [SHORT_MAX] characters ("https://www.example.org/a/very/long/path/that/goes/on" → "example.org/a/very/long/path/that/…"). A tap
      * opens, and copying copies, the full address; a link with its own words keeps them (not this).
      */
     fun short(url: String, max: Int = SHORT_MAX): String {
-        var s = url
+        var s = NoKeys.address(url) // UI-120: first the keys go, then it is cut
         for (p in listOf("https://", "http://")) if (s.startsWith(p, ignoreCase = true)) { s = s.substring(p.length); break }
         if (s.startsWith("www.", ignoreCase = true)) s = s.substring(4)
-        s = withoutKeys(s)
         if (s.endsWith("/") && s.indexOf('/') == s.length - 1) s = s.dropLast(1)
         return if (s.length <= max) s else s.take(max) + "…"
     }

@@ -63,7 +63,7 @@ fun ProposalScreen(groupId: String) {
     CardScreen("Proposal", subtitle = "Version ${p.version} · by ${world.displayName(p.author)}") {
         PageColumn {
             Column {
-                Text(p.title, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, color = c.text)
+                Text(sh.belfry.app.ui.kit.shownLine(p.title), fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, color = c.text)
                 Gap(6)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Badge(p.status.label, p.status.tone())

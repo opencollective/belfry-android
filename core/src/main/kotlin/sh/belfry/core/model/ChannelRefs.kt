@@ -53,7 +53,7 @@ fun World.channelRef(id: String): String? {
 
 /** Text for one-line previews: mentions as "@…" (or [npub]), every reference of this belfry as its
  *  name when known here, else its generic word, never its address (SPEC 19.44 plain). */
-fun World.plainRefs(text: String, npub: String = "@…"): String = References.plain(text, ctx.domain, { npub }) { plainName(it) }
+fun World.plainRefs(text: String, npub: String = "@…"): String = shownLine(References.plain(text, ctx.domain, { npub }) { plainName(it) })
 
 /** What a channel reference shows: the channel when it is known here, else null (a neutral label). */
 fun World.channelOfRef(naddr: String): Group? = ChannelRefs.groupOf(naddr)?.let { group(it) }
