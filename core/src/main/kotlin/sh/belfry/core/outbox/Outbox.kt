@@ -126,6 +126,22 @@ object Outbox {
         return key == "username" || key.startsWith("mail-alias:") || key.startsWith("mail-on:") || key.startsWith("group-role:")
     }
 
+    /** The group ITEM is about (`h`), or null. */
+    fun groupOf(item: OutboxItem): String? = item.tags.firstOrNull { it.size >= 2 && it[0] == "h" }?.get(1)
+
+    /**
+     * ITEM sets up a group: its settings (closed, private), people and roles. With a group whose own making (9007) still
+     * waits, or waited with it, ALL of them go, in order, at any age: nobody else can have changed a group that isn't there
+     * yet, and one made private would else arrive open.
+     */
+    fun setsUpGroup(item: OutboxItem): Boolean = groupOf(item) != null && (item.kind in 9000..9002 || item.path == "/group-meta" || item.path == "/group-roles")
+
+    /** What of BOX is dropped now as [tooOld]; not what sets up a group in MADE (those made from this outbox) or made in BOX. */
+    fun tooOldIn(box: List<OutboxItem>, made: Set<String>, now: Long): List<OutboxItem> {
+        val here = made + box.filter { it.kind == 9007 }.mapNotNull(::groupOf)
+        return box.filter { tooOld(it, now) && !(setsUpGroup(it) && groupOf(it) in here) }
+    }
+
     /** What happens to a write that waited while this phone was signed out ([afterSignIn]). */
     enum class Waited { GOES, ASKS, DROPPED }
 

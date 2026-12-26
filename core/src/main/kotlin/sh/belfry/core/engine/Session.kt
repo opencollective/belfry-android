@@ -2661,6 +2661,14 @@ class Session(
         while (!stopped && again && flushLock.tryLock()) flushLocked()
     }
 
+    /** Groups made from this outbox whose settings still wait ([Outbox.tooOldIn]); kept, for the making may go before a restart and they after it. */
+    @Volatile private var madeHere: Set<String> = store.get(K_MADE)?.split(',')?.filter { it.isNotEmpty() }?.toSet().orEmpty()
+    private fun madeFrom(box: List<OutboxItem>) {
+        val waiting = box.mapNotNull { Outbox.groupOf(it) }.toSet()
+        val next = (madeHere + box.filter { it.kind == 9007 }.mapNotNull { Outbox.groupOf(it) }).filter { it in waiting }.toSet()
+        if (next != madeHere) { madeHere = next; store.set(K_MADE, next.joinToString(",")) }
+    }
+
     /** With [flushLock] held; lets go of it. */
     private suspend fun flushLocked() {
         try {
@@ -2668,7 +2676,9 @@ class Session(
             do {
                 again = false
                 // a change to a state queued over a day ago is not sent: it would undo newer ones (the lead, 2026-12-05)
-                for (o in store.outbox()) if (Outbox.tooOld(o, clock())) {
+                val waitingNow = store.outbox()
+                madeFrom(waitingNow)
+                for (o in Outbox.tooOldIn(waitingNow, madeHere, clock())) {
                     store.dropOutbox(o.localId)
                     syncLog.dropped(o, sh.belfry.core.outbox.SyncWords.TOO_OLD, clock())
                 }
@@ -4621,6 +4631,7 @@ class Session(
         /** UI-75: the sync log ([sh.belfry.core.outbox.SyncLog]). */
         const val K_SYNC_LOG = "sync-log"
         const val K_GOING = "outbox-going"
+        const val K_MADE = "outbox-made-groups"
         const val K_GROUPS_KEY = "groups-key"
         /** Set once the groups relay sent everything it shows a member (see [GroupFilters]). */
         const val K_GROUPS_FULL = "groups-full-1"

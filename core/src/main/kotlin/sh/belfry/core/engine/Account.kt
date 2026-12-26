@@ -442,8 +442,8 @@ class Onboarding(
 
     /**
      * The account in SLOT signs in here with a new device key (§16.6): the old key is never used again. Everything that waited
-     * goes, asks or is dropped by [sh.belfry.core.outbox.Outbox.afterSignIn] (a group made in the same outbox takes its settings
-     * and people with it). What the old key sealed or signed goes in any case: the private messages take that over from their
+     * goes, asks or is dropped by [sh.belfry.core.outbox.Outbox.afterSignIn] (a group made in the same outbox takes all
+     * its settings and people with it). What the old key sealed or signed goes in any case: the private messages take that over from their
      * kept text ([sh.belfry.core.dm.DirectMessages.K_RESEAL]), a group's are sealed when they leave. The notes about the old key
      * go too. Messages, keys and drafts stay. Cut short anywhere nothing is lost: what waited is noted before its sealed copies
      * go, every step can be done again, and the account stays closed until this is through.
@@ -455,8 +455,8 @@ class Onboarding(
         val dms = sh.belfry.core.dm.DirectMessages
         val ofDevice = sh.belfry.core.enc.Enc.KEY..sh.belfry.core.enc.Enc.ANSWER
         val box = store.outbox()
-        fun h(o: OutboxItem) = o.tags.firstOrNull { it.size >= 2 && it[0] == "h" }?.get(1)
-        val made = box.filter { it.kind == 9007 }.mapNotNull(::h).toSet()
+        val made = store.get(Session.K_MADE)?.split(',').orEmpty().filter { it.isNotEmpty() }.toSet() +
+            box.filter { it.kind == 9007 }.mapNotNull(sh.belfry.core.outbox.Outbox::groupOf)
         val oldKeys = box.filter { it.byDevice || it.signed?.kind in ofDevice }
         val waited = store.get(dms.K_RESEAL)?.split(',').orEmpty().filter { it.isNotEmpty() }.toMutableList()
         for ((rid, copies) in oldKeys.filter { it.signed?.kind == sh.belfry.core.enc.Enc.MSG && !it.isReceipt && it.dm != null }.groupBy { it.dm!! })
@@ -476,7 +476,7 @@ class Onboarding(
             val again = if (o.signedOnce?.kind in ofDevice) o.copy(signedOnce = null) else o
             val what = when {
                 o.isReceipt -> sh.belfry.core.outbox.Outbox.Waited.DROPPED
-                h(o) in made || o.path == "/message-delete" -> sh.belfry.core.outbox.Outbox.Waited.GOES
+                (sh.belfry.core.outbox.Outbox.setsUpGroup(o) && sh.belfry.core.outbox.Outbox.groupOf(o) in made) || o.path == "/message-delete" -> sh.belfry.core.outbox.Outbox.Waited.GOES
                 else -> sh.belfry.core.outbox.Outbox.afterSignIn(if (o.dm != null) 14 else o.kind, o.createdAt, now)
             }
             when (what) {
