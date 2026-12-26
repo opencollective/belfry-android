@@ -248,15 +248,14 @@ class EventsTest : DemoShots() {
         runBlocking { session.events.checkIn(e, e.invited.first(), true) }
         var tries = 0
         while (world.attendance(e).isEmpty() && tries++ < 200) { settle(); Thread.sleep(25) }
-        // it opens mid: who comes (invited, confirmed, checked in) over its chat
         demoShot("meeting-page") { EventScreen(e.coord) }
     }
 
-    /** Pulled down: the people with their status; before it starts a host can only take someone off. */
+    /** Its People tab: everyone with their status; before it starts a host can only take someone off. */
     @Test
     fun meetingFullBefore() {
         val e = aMeeting()
-        demoShot("meeting-full-before", act = { compose.onNodeWithTag("event-more-level").performClick() }) { EventScreen(e.coord) }
+        demoShot("meeting-full-before", act = { compose.onNodeWithTag("event-tab-people").performClick() }) { EventScreen(e.coord) }
     }
 
     /** Started: Check in per person, one checked in. */
@@ -266,24 +265,20 @@ class EventsTest : DemoShots() {
         runBlocking { session.events.checkIn(e, e.invited.first(), true) }
         var tries = 0
         while (world.attendance(e).isEmpty() && tries++ < 200) { settle(); Thread.sleep(25) }
-        demoShot("meeting-full-started", act = { compose.onNodeWithTag("event-more-level").performClick() }) { EventScreen(e.coord) }
+        demoShot("meeting-full-started", act = { compose.onNodeWithTag("event-tab-people").performClick() }) { EventScreen(e.coord) }
     }
 
     @Test
-    fun aMeetingOpensMidWithNoTicketAndGoesUpAndDown() {
+    fun aMeetingOpensOnItsChatWithNoTicket() {
         val e = aMeeting()
         compose.setContent { BelfryTheme { InDemo { EventScreen(e.coord) } } }
-        compose.onNodeWithTag("event-screen-half").assertExists()
-        compose.onNodeWithTag("meeting-faces").assertExists()
+        // I made it: what it is is in the menu, not over the chat
+        compose.onNodeWithTag("event-details").assertDoesNotExist()
         compose.onNodeWithTag("event-ticket").assertDoesNotExist()
-        tap("event-more-level")
-        compose.onNodeWithTag("event-screen-full").assertExists()
+        compose.onNodeWithTag("event-tab-chat").assert(androidx.compose.ui.test.isSelected())
+        tap("event-tab-people")
+        compose.onNodeWithTag("meet-remove-" + e.invited.first().take(8)).performScrollTo().assertExists()
         compose.onNodeWithTag("event-ticket").assertDoesNotExist()
-        // back up: mid, then all the way
-        tap("event-less")
-        compose.onNodeWithTag("event-screen-half").assertExists()
-        tap("event-less")
-        compose.onNodeWithTag("event-screen-up").assertExists()
     }
 
     @Test
@@ -291,7 +286,7 @@ class EventsTest : DemoShots() {
         val e = aMeeting()
         val who = e.invited.first()
         compose.setContent { BelfryTheme { InDemo { EventScreen(e.coord) } } }
-        tap("event-more-level")
+        tap("event-tab-people")
         // not started: no check-in, a remove icon (never for the person who made it)
         compose.onNodeWithTag("meet-check-" + who.take(8)).assertDoesNotExist()
         compose.onNodeWithTag("meet-remove-" + session.me.take(8)).assertDoesNotExist()
@@ -334,7 +329,7 @@ class EventsTest : DemoShots() {
         val e = aMeeting(NOW - 300)
         val who = e.invited.first()
         compose.setContent { BelfryTheme { InDemo { EventScreen(e.coord) } } }
-        tap("event-more-level")
+        tap("event-tab-people")
         val tag = "meet-check-" + who.take(8)
         // (a second tap once the first is sent is a new answer: it would mark them not there again)
         compose.onNodeWithTag(tag).performScrollTo().performClick()
@@ -365,14 +360,15 @@ class EventsTest : DemoShots() {
         error("the festival never showed")
     }
 
-    /** Fully pulled down, the event's top scrolls (the lead's check, 2026-11-25: the web's didn't). */
+    /** The panel ⌄ brings down scrolls: what the event is, then its rows. */
     @Test
-    fun theFullEventTopScrolls() {
+    fun theEventsMenuScrolls() {
         val e = aFestival()
         compose.setContent { BelfryTheme { InDemo { EventScreen(e.coord) } } }
-        tap("event-more-level")
-        compose.onNodeWithTag("event-screen-full").assertExists()
-        compose.onNodeWithTag("event-top-scroll").assert(androidx.compose.ui.test.hasScrollAction())
+        tap("event-more")
+        compose.onNodeWithTag("event-menu").assert(androidx.compose.ui.test.hasScrollAction())
+        compose.onNodeWithTag("event-details").assertExists()
+        for (t in listOf("event-menu-share", "event-menu-invite", "event-edit", "menu-cohost", "event-menu-cancel", "event-delete")) compose.onNodeWithTag(t).performScrollTo().assertExists()
     }
 
     /** "Hide 'Show my ticket' for hosts on their own event" (Xavier, 2026-11-24): its maker never gets it; someone else's event keeps it. */
@@ -385,15 +381,16 @@ class EventsTest : DemoShots() {
         assertTrue("a guest of someone else's event keeps it", world.showsMyTicket(theirs))
     }
 
-    /** Mid: whole days over several days say their days (no "All day"); the empty chat is a short menu. */
+    /** Whole days over several days say their days (no "All day"); nothing said yet: one line and Invite people. */
     @Test
-    fun festivalMidWithTheShortMenu() {
+    fun aFestivalWithNothingSaidYet() {
         val e = aFestival()
-        demoShot("event-quick-menu") { EventScreen(e.coord) }
-        compose.onNodeWithTag("event-screen-half").assertExists()
+        demoShot("event-empty-chat") { EventScreen(e.coord) }
+        compose.onNodeWithTag("event-empty-invite").assertExists()
+        compose.onNodeWithTag("event-more").performClick()
+        compose.waitForIdle()
         assertTrue(compose.onAllNodesWithText("All day", substring = true).fetchSemanticsNodes().isEmpty())
         assertTrue(compose.onAllNodesWithText("→", substring = true).fetchSemanticsNodes().isNotEmpty())
-        for (t in listOf("quick-copy", "quick-qr", "quick-page", "quick-cohost", "quick-invite")) compose.onNodeWithTag(t).assertExists()
     }
 
     /** Invite people: members only, searched and ticked, no roles. */

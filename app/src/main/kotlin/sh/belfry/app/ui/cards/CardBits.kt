@@ -57,6 +57,8 @@ internal object CardFormat {
 
     fun zoned(world: World, at: Long): ZonedDateTime = Instant.ofEpochSecond(at).atZone(world.ctx.zone)
 
+    fun time(world: World, at: Long): String = TIME.format(zoned(world, at))
+
     /** "All day", "18:00" or "18:00 – 21:00". */
     fun whenText(world: World, e: CalEvent): String {
         if (e.allDay) return "All day"

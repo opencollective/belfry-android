@@ -75,7 +75,7 @@ object CohostIgnored {
  * Accept: "You're a co-host".
  */
 @Composable
-fun CohostBanner(e: CalEvent) {
+fun CohostBanner(e: CalEvent, modifier: Modifier = Modifier) {
     val session = LocalSession.current
     val context = LocalContext.current
     val online = LocalStatus.current.online
@@ -86,7 +86,7 @@ fun CohostBanner(e: CalEvent) {
     // the invitation is in the belfry's `me`: asked once here (an event this device holds is not read from the belfry otherwise)
     LaunchedEffect(e.d, online) { if (!e.remote && !session.localOnly) try { session.events.fetch(e.link) } catch (x: Exception) { } }
     if (answered[e.d] == "accepted") {
-        Row(Modifier.fillMaxWidth().testTag("cohost-accepted"), verticalAlignment = Alignment.CenterVertically) {
+        Row(modifier.fillMaxWidth().testTag("cohost-accepted"), verticalAlignment = Alignment.CenterVertically) {
             Icon(BelfryIcons.Check, contentDescription = null, tint = c.text, modifier = Modifier.size(20.dp))
             Text(CohostText.ACCEPTED, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, modifier = Modifier.padding(start = 8.dp))
         }
@@ -99,7 +99,7 @@ fun CohostBanner(e: CalEvent) {
     val declining = rememberBusy()
     val working = accepting.busy || declining.busy
     Column(
-        Modifier.fillMaxWidth().border(1.dp, c.line, RoundedCornerShape(12.dp)).padding(14.dp).testTag("cohost-banner"),
+        modifier.fillMaxWidth().border(1.dp, c.line, RoundedCornerShape(12.dp)).padding(14.dp).testTag("cohost-banner"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(CohostText.banner(invite.byName), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text)

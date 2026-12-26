@@ -190,7 +190,9 @@ class ApplicationsOffTest : ApplicationsFixture() {
         applied()
         val old = world.eventPeople(e).applications.size
         compose.setContent { BelfryTheme { InDemo { sh.belfry.app.ui.cards.EventScreen(e.coord) } } }
-        compose.waitUntil(10_000) { shows("$old people ask") }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("event-tab-people").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("event-tab-people").performClick()
+        compose.waitUntil(10_000) { shows("Asking to come · $old") }
     }
 
     @Test fun theBelfryIsNotAskedForThem() = kotlinx.coroutines.runBlocking {
@@ -208,8 +210,8 @@ class ApplicationsShotsTest : ApplicationsFixture() {
     @Test fun guestList() {
         applied(); answers("name1" to "Seeds")
         demoScreenShot("applications-guest-list", {
-            compose.waitUntil(10_000) { shown("line-review") || shown("event-guests") }
-            if (shown("line-review")) compose.onNodeWithTag("line-review").performClick() else compose.onNodeWithTag("event-guests").performScrollTo().performClick()
+            compose.waitUntil(10_000) { shown("event-tab-people") }
+            compose.onNodeWithTag("event-tab-people").performClick()
             compose.waitUntil(10_000) { shown("application-$thread") }
         }) { sh.belfry.app.ui.cards.EventScreen(e.coord) }
     }

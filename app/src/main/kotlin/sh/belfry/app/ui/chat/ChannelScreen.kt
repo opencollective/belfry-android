@@ -155,6 +155,10 @@ fun ChannelScreen(
     fieldName: String? = null,
     /** Something of mine just went out from the field. */
     onSent: () -> Unit = {},
+    /** Read only for now (an event I haven't answered): no field, and nothing in its place. */
+    readOnlyHere: Boolean = false,
+    /** The field's own draft, when another field writes in this channel too (an event's Updates beside its Chat). */
+    draftOf: String = ComposerDraft.channel(groupId),
 ) {
     val c = Belfry.colors
     val world = LocalWorld.current
@@ -358,7 +362,7 @@ fun ChannelScreen(
                 if (sealedHere) {
                     androidx.compose.foundation.layout.Spacer(Modifier.fillMaxSize())
                 } else if (chat.topic != null) {
-                    EmptyState("Nothing here yet", text = if (chat.topic == Topics.ANNOUNCE) "No announcements in this channel." else "No messages in #${chat.topic}.")
+                    EmptyState("Nothing here yet", text = if (chat.topic == Topics.ANNOUNCE && g?.isEvent == true) sh.belfry.core.model.EventPage.NO_UPDATES else if (chat.topic == Topics.ANNOUNCE) "No announcements in this channel." else "No messages in #${chat.topic}.")
                 } else if (guestReading) {
                     EmptyState("No messages here yet.", icon = BelfryIcons.Hash)
                 } else if (emptyContent != null) {
@@ -417,7 +421,7 @@ fun ChannelScreen(
         // a group I'm not in; a closed channel I'm not in and don't run (round 6, SPEC 19.41): Join / Ask to join where the composer would be
         else if (!embedded && sh.belfry.app.ui.cards.answersOnWeb(groupId)) sh.belfry.app.ui.cards.AnswerOnWebBar(groupId)
         else if (g != null && !embedded && world.needsJoinBar(g)) sh.belfry.app.ui.cards.JoinBar(g)
-        val readOnly = guestReading || privateGuest || removedHere || (g != null && world.readOnlyClosed(g)) || world.isLocked(groupId)
+        val readOnly = readOnlyHere || guestReading || privateGuest || removedHere || (g != null && world.readOnlyClosed(g)) || world.isLocked(groupId)
         val editing = chat.editing
         // Posts (SPEC 19.60): with Messages and Threads off, the composer's plain send is replaced
         // by the kinds that are on (#proposals, #events, #bookings: web 2026-11-11)
@@ -479,7 +483,7 @@ fun ChannelScreen(
                     }
                 },
                 modifier = Modifier.navigationBarsPadding(),
-                draftKey = ComposerDraft.channel(groupId),
+                draftKey = draftOf,
                 draftPaused = { chat.editing != null },
                 linkPreview = if (editing == null) session.previewModeForGroup(groupId) else null,
                 photos = editing == null,

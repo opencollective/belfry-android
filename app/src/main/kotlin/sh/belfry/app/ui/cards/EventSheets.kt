@@ -83,49 +83,6 @@ import sh.belfry.core.model.eventUrl
 import sh.belfry.core.model.goingList
 import sh.belfry.core.model.tickets
 
-/** The event's menu: share it; for hosts edit, tickets, guests, co-hosts, cancel; the creator deletes. */
-@Composable
-internal fun EventMenuSheet(e: CalEvent, host: Boolean, onDismiss: () -> Unit, open: (EventSheet) -> Unit) {
-    val world = LocalWorld.current
-    val nav = LocalNav.current
-    val session = LocalSession.current
-    val context = LocalContext.current
-    val url = world.eventUrl(e)
-    BelfrySheet(onDismiss = onDismiss) {
-        Column(Modifier.padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (e.isNew) {
-                ActionGroup {
-                    ActionRow("Copy URL", onClick = { copyText(context, url, e.title); onDismiss() }, icon = BelfryIcons.Copy)
-                    ActionRow("QR code", onClick = { open(EventSheet.Qr) }, icon = BelfryIcons.Qr)
-                    if (e.visibility != Visibility.MEMBERS) ActionRow("Open the public page", onClick = { openInBrowser(context, url); onDismiss() }, icon = BelfryIcons.Globe)
-                }
-            }
-            if (host && e.isNew) {
-                ActionGroup {
-                    ActionRow("Edit the event", onClick = { onDismiss(); nav.go(Routes.editEvent(e.coord)) }, icon = BelfryIcons.Edit)
-                    ActionRow("Tickets", onClick = { open(EventSheet.Tickets) }, modifier = Modifier.testTag("menu-tickets"), icon = BelfryIcons.Proposal)
-                    ActionRow("Guest list", onClick = { open(EventSheet.Guests) }, icon = BelfryIcons.Users)
-                    ActionRow("Co-host invitation link", onClick = { open(EventSheet.CoHost) }, modifier = Modifier.testTag("menu-cohost"), icon = BelfryIcons.Link)
-                    // EV-73 (events/codes-menu): under the co-host row, the event's own hosts only
-                    if (world.makesCodes(e)) ActionRow(sh.belfry.core.model.HostCodes.TITLE, onClick = { onDismiss(); nav.go(Routes.codes(e.coord)) },
-                        modifier = Modifier.testTag("menu-codes"), icon = androidx.compose.material.icons.Icons.Outlined.LocalOffer)
-                }
-                ActionGroup {
-                    if (e.status == EventStatus.CANCELLED) {
-                        BusyRow("Reopen the event", onClick = { session.events.setStatus(e, EventStatus.SCHEDULED); onDismiss() }, icon = BelfryIcons.Calendar)
-                    } else {
-                        ActionRow("Cancel the event", onClick = { open(EventSheet.Cancel) }, icon = BelfryIcons.Close, danger = true)
-                    }
-                    if (e.creator == world.me) ActionRow("Delete the event", onClick = { open(EventSheet.Delete) }, icon = BelfryIcons.Trash, danger = true)
-                }
-            }
-            if (!e.isNew) {
-                ActionGroup { ActionRow("All events", onClick = { onDismiss(); nav.go(Routes.events(null)) }, icon = BelfryIcons.Calendar) }
-            }
-        }
-    }
-}
-
 /** Take a ticket in one tap, or answer its question, or join its waitlist. T null: pick one first. */
 @Composable
 internal fun TakeSheet(e: CalEvent, tks: List<Ticket>, p: EventPeople, t: Ticket?, onPick: (Ticket) -> Unit, onDismiss: () -> Unit, onBuy: ((Ticket) -> Unit)? = null) {
@@ -235,6 +192,19 @@ internal fun TicketsSheet(e: CalEvent, onDismiss: () -> Unit) {
     }
 }
 
+/** Who asks to come, as every request is (UI-78): a tap opens it, a swipe answers it, Undo for 8 s. No buttons in the list. */
+@Composable
+internal fun EventAsk(e: CalEvent, a: EventApplication, onOpen: () -> Unit) {
+    val world = LocalWorld.current
+    val session = LocalSession.current
+    val g = world.group(e.groupId) ?: return
+    val refused = remember(world) { session.members.refused() }
+    // only the event's hosts answer (EV-14): a belfry steward as such sees who asks, and decides nothing
+    val r = world.groupReq(g, sh.belfry.core.model.Application(a.pubkey, a.answer, a.at, a.ev)).copy(canDecide = world.decidesFor(e))
+    val title = world.tickets(e).firstOrNull { it.d == a.ticket && !it.implicit }?.title ?: ""
+    sh.belfry.app.ui.people.RequestRow(if (title.isEmpty()) r else r.copy(asks = "Asks for $title"), refused[r.key], inset = 0.dp, onOpen = onOpen)
+}
+
 /** Hosts: who is going, who asks, the waitlist, the rest. Approve, decline, make a co-host. */
 @Composable
 internal fun GuestListSheet(e: CalEvent, onDismiss: () -> Unit) {
@@ -256,18 +226,6 @@ internal fun GuestListSheet(e: CalEvent, onDismiss: () -> Unit) {
     val tks = world.tickets(e)
     fun titleOf(d: String?) = tks.firstOrNull { it.d == d && !it.implicit }?.title ?: ""
     val guests = world.groups.flatMap { world.guestJoins(it.id) }.filter { !it.member }.map { it.pubkey }.toSet()
-    // only the event's hosts answer (EV-14): a belfry steward as such sees who asks, and decides nothing
-    val decides = world.decidesFor(e)
-    val refused = remember(world) { session.members.refused() }
-    /** Who asks, as every request is (UI-78): a tap opens it, a swipe answers it, Undo for 8 s. No buttons in the list. */
-    @Composable
-    fun Ask(a: EventApplication) {
-        val g = world.group(e.groupId) ?: return
-        val r = world.groupReq(g, sh.belfry.core.model.Application(a.pubkey, a.answer, a.at, a.ev)).copy(canDecide = decides)
-        val title = titleOf(a.ticket)
-        sh.belfry.app.ui.people.RequestRow(if (title.isEmpty()) r else r.copy(asks = "Asks for $title"), refused[r.key], inset = 0.dp, onOpen = onDismiss)
-    }
-
     BelfrySheet(onDismiss = onDismiss, title = "Guest list") {
         Column(Modifier.padding(bottom = 16.dp)) {
             Tabs(listOf("Going ${going.size}", "Asking ${asking.size + threaded}", "Waitlist ${waiting.size}", "Others"), tab, { tab = it }, Modifier.testTag("guest-tabs"))
@@ -282,11 +240,11 @@ internal fun GuestListSheet(e: CalEvent, onDismiss: () -> Unit) {
                     1 -> {
                         val waitingHere = @Composable {
                             if (asking.isEmpty() && threaded == 0) Muted("No applications waiting.")
-                            for (a in asking) Ask(a)
+                            for (a in asking) EventAsk(e, a, onDismiss)
                         }
                         if (session.hostApplications && world.hostsApplications(e)) ApplicationRows(e, onOpen = onDismiss, also = waitingHere) else waitingHere()
                     }
-                    2 -> if (waiting.isEmpty()) Muted("Nobody on the waitlist.") else for (a in waiting) Ask(a)
+                    2 -> if (waiting.isEmpty()) Muted("Nobody on the waitlist.") else for (a in waiting) EventAsk(e, a, onDismiss)
                     else -> {
                         for (k in other) PersonRow(k, e.rsvps[k]?.label, k in e.hosts, k in guests)
                         for (k in p.declined) PersonRow(k, "Declined", false, k in guests)
@@ -366,33 +324,6 @@ internal fun PaymentNote(modifier: Modifier = Modifier) {
     )
 }
 
-
-/**
- * An event's chat with nothing said yet: the short menu (Xavier, 2026-11-22) instead of "Invite
- * people". Copy the URL, its QR code, the public page, and for hosts a co-host link and inviting
- * members.
- */
-@Composable
-internal fun EventQuickMenu(e: CalEvent, host: Boolean, open: (EventSheet) -> Unit) {
-    val world = LocalWorld.current
-    val nav = LocalNav.current
-    val context = LocalContext.current
-    val url = world.eventUrl(e)
-    var copied by remember(e.coord) { mutableStateOf(false) }
-    LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(2_000); copied = false } }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp).testTag("event-quick"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Muted("Nothing said here yet.")
-        ActionGroup {
-            ActionRow(if (copied) "Copied" else "Copy URL", onClick = { copyText(context, url, e.title); copied = true }, icon = if (copied) BelfryIcons.Check else BelfryIcons.Copy, modifier = Modifier.testTag("quick-copy"))
-            ActionRow("QR code", onClick = { open(EventSheet.Qr) }, icon = BelfryIcons.Qr, modifier = Modifier.testTag("quick-qr"))
-            if (e.visibility != Visibility.MEMBERS) ActionRow("Open the public page", onClick = { openInBrowser(context, url) }, icon = BelfryIcons.Globe, modifier = Modifier.testTag("quick-page"))
-            if (host) ActionRow("Invite a co-host", onClick = { open(EventSheet.CoHost) }, icon = BelfryIcons.Link, modifier = Modifier.testTag("quick-cohost"))
-            if (world.makesCodes(e)) ActionRow(sh.belfry.core.model.HostCodes.TITLE, onClick = { nav.go(Routes.codes(e.coord)) },
-                icon = androidx.compose.material.icons.Icons.Outlined.LocalOffer, modifier = Modifier.testTag("quick-codes"))
-            if (host && !e.meeting) ActionRow("Invite people", onClick = { open(EventSheet.Invite) }, icon = BelfryIcons.Users, modifier = Modifier.testTag("quick-invite"))
-        }
-    }
-}
 
 /**
  * Invite members to an event: search, tick, Invite. No roles here (nobody becomes a member or a

@@ -64,7 +64,7 @@ internal class HostApp(val e: CalEvent, val r: AppRecord, val name: String, val 
 }
 
 @Composable
-private fun hostApp(world: World, e: CalEvent, r: AppRecord): HostApp {
+internal fun hostApp(world: World, e: CalEvent, r: AppRecord): HostApp {
     val session = LocalSession.current
     val remote by session.events.remote.collectAsState()
     val form = remember(remote, world, e, r) { session.events.asked(e, r.ticket) }
@@ -104,7 +104,7 @@ private fun Rows(title: String, list: List<HostApp>, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun ApplicationRow(x: HostApp, onOpen: () -> Unit) {
+internal fun ApplicationRow(x: HostApp, onOpen: () -> Unit) {
     val r = x.r
     val c = Belfry.colors
     val world = LocalWorld.current

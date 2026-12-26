@@ -1,5 +1,10 @@
 package sh.belfry.app.ui.cards
 
+import sh.belfry.core.model.isHost
+import sh.belfry.core.model.eventPeople
+import sh.belfry.core.model.tickets
+import sh.belfry.core.model.hostsApplications
+import sh.belfry.app.ui.kit.ActionRow
 import android.app.Activity
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
@@ -187,46 +192,77 @@ fun TicketSheet(e: CalEvent, url: String, checkedIn: Long?, onDismiss: () -> Uni
     }
 }
 
-/** events/people: Hosts (Host, Co-host, Door), Going, Maybe; a tap opens the profile, where hosts set Co-host or Door. */
+/**
+ * Attendees (events/people, evp-attendees-host): for a host who asks to come first, then the hosts, Going and Maybe. A tap opens
+ * the profile, where hosts set Co-host or Door. At the end, for a host: the page icon shows what someone wrote when they applied,
+ * › their thread with the hosts; who applied for nothing has the message icon.
+ */
 @Composable
-private fun EventPeoplePane(e: CalEvent) {
+internal fun EventPeoplePane(e: CalEvent, onGuests: () -> Unit) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val nav = LocalNav.current
+    val session = LocalSession.current
+    val host = world.isHost(e)
     val (hosts, going, maybe) = world.eventPeopleList(e)
     val checked = world.ticketLabels(e.groupId)
-    val doors = world.eventPeopleList(e).let { (h, g, m) -> (g + m).filter { world.eventRole(e, it) == sh.belfry.core.model.EventRole.STEWARD } }
+    val doors = (going + maybe).filter { world.eventRole(e, it) == sh.belfry.core.model.EventRole.STEWARD }
+    val p = world.eventPeople(e)
+    val titles = world.tickets(e).filter { !it.implicit }.associate { it.d to it.title }
+    val lists by session.events.applications.collectAsState()
+    LaunchedEffect(e.d, host) { if (world.hostsApplications(e)) session.events.loadApplications(e) }
+    val threads = if (host && session.hostApplications) lists[e.d] else null
+    val records = threads?.all.orEmpty().filter { it.pubkey != null }.associateBy { it.pubkey!! }
+    // answered here and held for Undo, or on its way: no longer asking
+    val held by session.members.held.collectAsState()
+    val hidden = remember(held, world) { session.members.hiddenKeys() }
+    val asks = if (host) p.applications.filter { sh.belfry.core.model.Requests.groupKey(e.groupId, it.pubkey) !in hidden } else emptyList()
+    var reads by remember(e.d) { mutableStateOf<sh.belfry.core.model.AppRecord?>(null) }
+    reads?.let { ApplicationSheet(hostApp(world, e, it)) { reads = null } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().testTag("event-people")) {
+        sh.belfry.app.ui.people.UndoBar(Modifier.padding(top = 8.dp))
+        val asking = threads?.asking.orEmpty()
+        if (asking.isNotEmpty() || asks.isNotEmpty()) {
+            SectionTitle("Asking to come · ${asking.size + asks.size}", Modifier.testTag("event-asking"))
+            for (r in asking) ApplicationRow(hostApp(world, e, r)) {}
+            for (a in asks) EventAsk(e, a) {}
+        }
+        if (host && e.isNew) {
+            Spacer(Modifier.height(8.dp))
+            ActionGroup { ActionRow("Guest list", onClick = onGuests, icon = BelfryIcons.Users, sub = "The waitlist, co-hosts, who can't come", chevron = true, modifier = Modifier.testTag("event-guests")) }
+        }
         val staff = (hosts + doors).distinct()
-        for ((title, list) in listOf("Hosts" to staff, "Going · ${going.size - going.count { it in staff }}" to going.filter { it !in staff }, "Maybe · ${maybe.size}" to maybe.filter { it !in staff })) {
+        for ((title, list) in listOf("Hosts" to staff, "Going · ${going.count { it !in staff }}" to going.filter { it !in staff }, "Maybe · ${maybe.count { it !in staff }}" to maybe.filter { it !in staff })) {
             if (list.isEmpty()) continue
             SectionTitle(title)
-            ActionGroup {
-                list.forEachIndexed { i, pk ->
-                    if (i > 0) Hairline()
-                    val role = world.eventRole(e, pk)
-                    val sub = listOfNotNull(
-                        if (role != sh.belfry.core.model.EventRole.ATTENDEE) role.label else null,
-                        if (checked[pk]?.first == true) "checked in" else null,
-                    ).joinToString(" · ").ifEmpty { null }
-                    Row(
-                        Modifier.fillMaxWidth().background(c.surface).clickable(role = Role.Button) { nav.go(Routes.profile(pk, e.groupId)) }.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Avatar(world.face(pk), size = 36.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(if (pk == world.me) "You" else world.displayName(pk), fontSize = 16.sp, color = c.text, maxLines = 1)
-                            if (sub != null) Text(sub, fontSize = 13.sp, color = c.muted)
-                        }
-                        if (pk != world.me && role != sh.belfry.core.model.EventRole.ATTENDEE) {
-                            IconAction(BelfryIcons.Thread, "Message ${world.displayName(pk)}", { nav.go(Routes.conversation("n:$pk")) })
-                        } else Icon(BelfryIcons.Chevron, contentDescription = null, tint = c.faint, modifier = Modifier.size(18.dp))
+            list.forEachIndexed { i, pk ->
+                if (i > 0) Hairline()
+                val role = world.eventRole(e, pk)
+                val sub = listOfNotNull(
+                    if (role != sh.belfry.core.model.EventRole.ATTENDEE) role.label else null,
+                    titles[p.holders[pk]],
+                    if (checked[pk]?.first == true) "Checked in" else null,
+                ).joinToString(" · ").ifEmpty { null }
+                val rec = records[pk]
+                val name = if (pk == world.me) "You" else world.displayName(pk)
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(role = Role.Button, onClickLabel = "Profile") { nav.go(Routes.profile(pk, e.groupId)) }.padding(vertical = 8.dp).testTag("event-person"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Avatar(world.face(pk), size = 40.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(name, fontSize = 17.sp, color = c.text, maxLines = 1)
+                        if (sub != null) Text(sub, fontSize = 14.sp, color = c.muted)
                     }
+                    if (rec != null) {
+                        if (rec.answersSent) IconAction(BelfryIcons.Note, "Read $name’s application", { reads = rec }, Modifier.testTag("event-person-application"))
+                        IconAction(BelfryIcons.Chevron, "The conversation between $name and the hosts", { nav.go(Routes.chat(rec.thread)) }, Modifier.testTag("event-person-thread"))
+                    } else if (pk != world.me && !world.amGuest) IconAction(BelfryIcons.Thread, "Message $name", { nav.go(Routes.conversation("n:$pk")) })
                 }
             }
         }
-        Text("Tap someone to open their profile. Hosts set Co-host or Door there, under \u201cIn ${e.title}\u201d.", fontSize = 13.sp, color = c.muted, modifier = Modifier.padding(top = 12.dp))
+        if (host) Text("Tap someone to open their profile. Hosts set Co-host or Door there, under \u201cIn ${sh.belfry.app.ui.kit.shownLine(e.title)}\u201d.", fontSize = 14.sp, color = c.muted, modifier = Modifier.padding(top = 12.dp))
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -436,80 +472,6 @@ fun TicketLinkCard(e: CalEvent, code: String, onClose: () -> Unit = {}) {
 internal fun goingColor(): androidx.compose.ui.graphics.Color =
     if (Belfry.colors.isDark) androidx.compose.ui.graphics.Color(0xFF7FD69C) else androidx.compose.ui.graphics.Color(0xFF1E6B3A)
 
-/** The tiny header's icon row: my answer leads, then the date (blue), people, open to-dos, files, photos. */
-@Composable
-internal fun eventRowItems(e: CalEvent, st: MyState, going: Int): List<sh.belfry.app.ui.kit.RowItem> {
-    val world = LocalWorld.current
-    val now = LocalSession.current.now()
-    val counts = world.channelCounts(e.groupId, now)
-    val day = ChatFormat.day(world, e.start, now)
-    val time = if (e.allDay) "" else ChatFormat.time(world, e.start)
-    val out = ArrayList<sh.belfry.app.ui.kit.RowItem>()
-    if (st.label != null && st != MyState.NONE) {
-        val ok = st == MyState.TICKET || st == MyState.HOST
-        out.add(sh.belfry.app.ui.kit.RowItem("answer", if (ok) BelfryIcons.Check else null, st.label ?: "", st.line ?: st.label ?: "",
-            tint = if (ok) goingColor() else Belfry.colors.text))
-    }
-    out.add(sh.belfry.app.ui.kit.RowItem("lead", BelfryIcons.Calendar, if (time.isEmpty()) day else "$day · $time", if (time.isEmpty()) day else "$day at $time", lead = true))
-    out.add(sh.belfry.app.ui.kit.RowItem("people", BelfryIcons.Users, going.toString(), "$going going"))
-    val open = counts.todos - counts.todosDone
-    if (open > 0) out.add(sh.belfry.app.ui.kit.RowItem("todos", BelfryIcons.Check, open.toString(), "$open open to-do" + if (open == 1) "" else "s"))
-    if (counts.files > 0) out.add(sh.belfry.app.ui.kit.RowItem("files", androidx.compose.material.icons.Icons.Outlined.Folder, counts.files.toString(), "${counts.files} file" + if (counts.files == 1) "" else "s"))
-    if (counts.photos > 0) out.add(sh.belfry.app.ui.kit.RowItem("photos", BelfryIcons.Image, counts.photos.toString(), "${counts.photos} photo" + if (counts.photos == 1) "" else "s"))
-    return out
-}
-
-/** Tiny (and full): ‹, the title over the icon row (a tap opens mid), •••. Two lines at most. */
-@Composable
-internal fun EventTinyHeader(e: CalEvent, items: List<sh.belfry.app.ui.kit.RowItem>, onBack: () -> Unit, onMore: () -> Unit, onTap: () -> Unit) {
-    val c = Belfry.colors
-    Row(
-        Modifier.fillMaxWidth().background(c.bg).windowInsetsPadding(WindowInsets.statusBars).heightIn(min = 56.dp).padding(horizontal = 4.dp).testTag("event-tiny-header"),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BackButton(onBack)
-        Column(
-            Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClickLabel = "Show more about the event", onClick = onTap).padding(horizontal = 4.dp, vertical = 4.dp),
-        ) {
-            Text(sh.belfry.app.ui.kit.shownLine(e.title), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            sh.belfry.app.ui.kit.IconRow(items)
-        }
-        IconAction(BelfryIcons.More, "More", onMore, Modifier.testTag("event-more"))
-    }
-}
-
-/** Mid with a cover: the picture across the full width at 16:9 (never cropped sideways), ‹ and ••• floating on it. */
-@Composable
-internal fun EventCoverTop(e: CalEvent, cover: String, onBack: () -> Unit, onMore: () -> Unit) {
-    var open by remember(cover) { mutableStateOf(false) }
-    // UI-103: the whole picture, who set the event up and when
-    if (open) sh.belfry.app.ui.chat.ImageViewer(sh.belfry.app.ui.chat.ViewerImage(cover, null, e.title, posted = sh.belfry.app.ui.chat.Posted(e.ev.pubkey, e.ev.createdAt, what = sh.belfry.app.ui.chat.Posted.EVENT))) { open = false }
-    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clipToBounds().background(Belfry.colors.surface2).testTag("event-cover")) {
-        EventCover(cover, Modifier.fillMaxSize().clickable(role = Role.Button, onClickLabel = "Open the picture") { open = true }, contentScale = androidx.compose.ui.layout.ContentScale.FillWidth)
-        Row(
-            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            FloatingRound(BelfryIcons.Back, "Back", onBack, Modifier.testTag("event-back"))
-            Spacer(Modifier.weight(1f))
-            FloatingRound(BelfryIcons.More, "More", onMore, Modifier.testTag("event-more"))
-        }
-    }
-}
-
-/** A round translucent button over a picture (48 dp to touch, a 40 dp dark disc, a white line icon). */
-@Composable
-private fun FloatingRound(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Box(
-        modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = label, onClick = onClick).semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(22.dp))
-        }
-    }
-}
-
 /** Opens a place in the phone's maps app (geo:), else OpenStreetMap in the browser. */
 internal fun openInMaps(context: android.content.Context, place: String) {
     val geo = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("geo:0,0?q=" + android.net.Uri.encode(place)))
@@ -595,42 +557,6 @@ internal fun EventLinkRows(e: CalEvent, online: Boolean, holds: Boolean, url: St
     }
 }
 
-/** "Hosted by Lina Moreau and Ben Okafor". */
-@Composable
-internal fun EventHostedBy(e: CalEvent, hosts: List<String>, api: sh.belfry.core.model.ApiEvent?) {
-    val world = LocalWorld.current
-    val names = (api?.hostedBy?.map { it.second.ifEmpty { world.displayName(it.first) } }?.ifEmpty { null } ?: hosts.ifEmpty { e.hosts.toList() }.map { if (it == world.me) "you" else world.displayName(it) })
-    if (names.isEmpty()) return
-    Text("Hosted by " + sh.belfry.core.model.EventShape.names(names), fontSize = 15.sp, color = Belfry.colors.muted, modifier = Modifier.testTag("event-hosted-by"))
-}
-
-/** Full: "2 open to-dos · 1 file · 3 photos", each a link to its list in the event's chat. */
-@Composable
-internal fun EventContentsLine(e: CalEvent) {
-    val world = LocalWorld.current
-    val nav = LocalNav.current
-    val c = Belfry.colors
-    val counts = world.channelCounts(e.groupId, LocalSession.current.now())
-    val open = counts.todos - counts.todosDone
-    val parts = listOfNotNull(
-        if (open > 0) Triple(BelfryIcons.Check, "$open open to-do" + (if (open == 1) "" else "s"), Routes.channelPlace(e.groupId, sh.belfry.app.ui.nav.ChannelPlaceKey.TODOS)) else null,
-        if (counts.files > 0) Triple(androidx.compose.material.icons.Icons.Outlined.Folder, "${counts.files} file" + (if (counts.files == 1) "" else "s"), Routes.files(e.groupId)) else null,
-        if (counts.photos > 0) Triple(BelfryIcons.Image, "${counts.photos} photo" + (if (counts.photos == 1) "" else "s"), Routes.channelPlace(e.groupId, sh.belfry.app.ui.nav.ChannelPlaceKey.PHOTOS)) else null,
-    )
-    if (parts.isEmpty()) return
-    Column(Modifier.fillMaxWidth().testTag("event-contents")) {
-        for ((icon, label, route) in parts) Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { nav.go(route) }.padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(icon, contentDescription = null, tint = c.text, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(label, fontSize = 15.sp, color = c.text, modifier = Modifier.weight(1f))
-            Icon(BelfryIcons.Chevron, contentDescription = null, tint = c.faint, modifier = Modifier.size(18.dp))
-        }
-    }
-}
-
 /** An answer in the event's chat: "✓ You're going" (green, bold) or "Lina Moreau is going", and its time. */
 @Composable
 fun AnswerLine(item: sh.belfry.core.model.FeedItem.Answer) {
@@ -672,10 +598,10 @@ fun InvitedLine(by: String, who: List<String>, at: Long) {
 
 /** Who comes, pushed over the event (from "15 going · 3 maybe ›"): Hosts · Going · Maybe. Back returns. */
 @Composable
-internal fun EventPeopleScreen(e: CalEvent, onBack: () -> Unit) {
+internal fun EventPeopleScreen(e: CalEvent, onGuests: () -> Unit, onBack: () -> Unit) {
     androidx.activity.compose.BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().background(Belfry.colors.bg)) {
-        TopBar("People", subtitle = e.title, navigation = { BackButton(onBack) })
-        Box(Modifier.weight(1f).fillMaxWidth()) { EventPeoplePane(e) }
+        TopBar(if (e.meeting) "People" else "Attendees", subtitle = e.title, navigation = { BackButton(onBack) })
+        Box(Modifier.weight(1f).fillMaxWidth()) { EventPeoplePane(e, onGuests) }
     }
 }

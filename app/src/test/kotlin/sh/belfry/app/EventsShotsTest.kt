@@ -18,16 +18,9 @@ import sh.belfry.app.ui.cards.TakeSheet
 class EventsShotsTest : DemoShots() {
     private val repair get() = world.eventByLink(Demo.REPAIR_D)!!
 
-    /** events/event-bar: folded, the title in the bar. */
-    @Test fun eventBar() = demoShot("event-bar", act = {
-        compose.onNodeWithTag("event-handle").performClick() // half → full
-        compose.waitForIdle()
-        compose.onNodeWithTag("event-handle").performClick() // full → up
-    }) { EventScreen(repair.coord) }
-
-    /** events/people: Hosts (with their role) · Going · Maybe, from the faces row. */
+    /** events/people: hosts (with their role), Going, Maybe, in the tab. */
     @Test fun people() {
-        demoShot("event-people", act = { compose.onNodeWithTag("event-faces").performClick() }) { EventScreen(repair.coord) }
+        demoShot("event-people", act = { compose.onNodeWithTag("event-tab-people").performClick() }) { EventScreen(repair.coord) }
         compose.onNodeWithTag("event-people").assertExists()
     }
 
