@@ -327,6 +327,9 @@ class Session(
     /** This device's key: the NIP-46 client key (tests: [deviceKeyOverride]). Signs format 3's device events locally. */
     private fun deviceKey(): LocalSigner? = (signer as? BunkerSigner)?.device ?: deviceKeyOverride
 
+    /** Whether every key and encrypted message for me was read whole; set once its stream exists. */
+    @Volatile private var peopleRead: (() -> Boolean)? = null
+
     /** This belfry's `encrypted.format` as this device knows it: device-wide per belfry, outside every account slot. */
     private val encFormat: EncFormatCache by lazy { EncFormatCache(keyVault, community.domain) }
 
@@ -1694,6 +1697,7 @@ class Session(
 
     /** My encrypted messages with people, and their keys. */
     private val encPeople by lazy { Stream("enc-people", Target.MAIN, 3600, { if (enc3 == null) null else Filters.of(kinds = listOf(sh.belfry.core.enc.Enc.KEY, sh.belfry.core.enc.Enc.MSG), tags = mapOf("p" to listOf(me))) }) { isEnc(it) && it.tag("h") == null && it.hasTag("p", me) } }
+    init { peopleRead = { encPeople.at.whole } }
     /** The private groups read from their start already ([K_ENC_GROUPS_SEEN]). */
     private val encGroupsRead by lazy { Stream("enc-groups", Target.GROUPS, 3600, { encGroupsSeen().filter { it in privateSubscribed }.takeIf { it.isNotEmpty() && enc3Groups != null }?.let { encIn(it) } }) { isEnc(it) && it.sig.isNotEmpty() && it.tag("h") != null } }
     private val groupsRead by lazy { Stream("groups", Target.GROUPS, 3600, { Filters.of(kinds = KINDS_GROUPS) }) { it.kind in KINDS_GROUPS } }
@@ -4063,7 +4067,8 @@ class Session(
         override fun renamed(from: String, to: String) { trace.rename(from, to) }
         override val enc3: Enc3? get() = this@Session.enc3
         override suspend fun encWrite(conv: String): sh.belfry.core.enc.EncWrite = encWriteDm(conv)
-        override fun keysWhole(): Boolean = enc3 == null || encPeople.at.whole
+        // (asked while this session is being built too: then as it was kept)
+        override fun keysWhole(): Boolean = enc3 == null || peopleRead?.invoke() ?: store.get("$K_CATCH_UP:enc-people")?.let { "\"top\"" in it && "\"gaps\":[]" in it } == true
         override suspend fun enqueueEnc(event: Event, dm: String, key: String): String = this@Session.enqueueEnc(event, dm, key)
         override suspend fun dropOutbox(localId: String) { enqueueLock.withLock { store.dropOutbox(localId) }; countOutbox() } // never brought back by a pass in flight
         override fun format3Since(): Long? = if (localOnly) null else encFormat.state().format3Since
