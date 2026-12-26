@@ -67,6 +67,30 @@ class EventsTest {
         assertEquals("https://example.org/events/garden-day", w.eventUrl(e))
     }
 
+    /** EV-14: only who made it and its co-hosts host it. A belfry admin (the relay's 39001 lists them) edits nothing, and an edit they signed is nobody's. */
+    @Test
+    fun aBelfryAdminIsNoHost() {
+        val relay = "8".repeat(64)
+        val listed = ev(relay, t0 + 10, 39001, tags = listOf(listOf("d", g), listOf("p", eve, "admin"), listOf("p", alice, "admin")))
+        val byEve = base()[2].let { v -> ev(eve, t0 + 100, 31923, "Taken over", v.tags.map { if (it[0] == "title") listOf("title", "Eve's day") else it }) }
+        val events = base() + listed + byEve
+        val w = world(events, me = eve, admins = setOf(eve))
+        val e = w.calendar.single()
+        assertEquals(setOf(alice), e.hosts)
+        assertEquals("Garden day", e.title, "their version doesn't count, as in every other app")
+        assertFalse(w.isHost(e)); assertFalse(w.mayCheckIn(e)); assertFalse(w.runs(g))
+        assertEquals(EventRole.ATTENDEE, w.eventRole(e, eve)); assertEquals(MyState.NONE, w.myState(e))
+        assertTrue(w.keepsSafe(w.group(g)), "the safety actions stay")
+        // invited as a co-host, the same admin hosts it, and their version counts
+        val invited = ev(groupsKey, t0 + 50, 9000, tags = listOf(listOf("h", g), listOf("p", eve, "admin")))
+        val w2 = world(events + invited, me = eve, admins = setOf(eve))
+        val e2 = w2.calendar.single()
+        assertEquals(setOf(alice, eve), e2.hosts); assertEquals("Eve's day", e2.title)
+        assertTrue(w2.isHost(e2) && w2.mayCheckIn(e2) && w2.runs(g))
+        assertEquals(EventRole.COHOST, w2.eventRole(e2, eve))
+        assertTrue(world(events, me = alice).let { it.isHost(it.calendar.single()) })
+    }
+
     /** SPEC 19.93 (web 649c8cf): the event's own site is `["website", url]` after `r`, https only; read back; kept on an edit. */
     @Test
     fun theEventWebsiteTag() {
@@ -128,23 +152,6 @@ class EventsTest {
         assertEquals(bob, e.ev.pubkey)
         assertEquals("31923:$alice:$d", e.coord, "the coordinate stays the creator's")
         assertEquals(2, e.versions.size)
-    }
-
-    /**
-     * The lead's check (2026-11-25; opensourcevillage.org d=h9ptvr): an older version by the event's creator and a newer one
-     * by a co-host known only from the relay's 39001 list: the co-host's newer version is the event everywhere.
-     */
-    @Test
-    fun aCoHostFromTheRelaysListWinsWithTheNewerVersion() {
-        val evs = base().toMutableList()
-        evs.add(ev(groupsKey, t0 + 10, 39001, "", listOf(listOf("d", g), listOf("p", alice, "admin"), listOf("p", bob, "admin"))))
-        val w0 = world(evs)
-        val e0 = w0.calendar.single()
-        assertTrue(bob in e0.hosts, "a co-host by the relay's list")
-        evs.addAll(EventActions.edit(e0, form.copy(title = "Garden day, new date"), w0.group(g), "wss://g").map { draft(bob, t0 + 7 * 86_400, it) })
-        val e = world(evs).calendar.single()
-        assertEquals("Garden day, new date", e.title)
-        assertEquals(bob, e.ev.pubkey)
     }
 
     @Test

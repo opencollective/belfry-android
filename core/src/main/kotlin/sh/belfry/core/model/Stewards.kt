@@ -14,10 +14,11 @@ import sh.belfry.core.nostr.s
  *   stewards and the belfry's stewards.
  */
 
-/** I run G: its own stewards in a closed group (not an event's), whoever may admin it anywhere else (open groups, events). */
+/** I run G: its own stewards in a closed group, an event's hosts in its chat (EV-14), whoever may admin it anywhere else (open groups). */
 fun World.runs(g: Group?): Boolean {
     if (g == null) return false
-    if (g.closed && !g.isEvent) return me in g.ownStewards
+    if (g.isEvent) return runsClosed(g)
+    if (g.closed) return me in g.ownStewards
     return canAdmin(g)
 }
 

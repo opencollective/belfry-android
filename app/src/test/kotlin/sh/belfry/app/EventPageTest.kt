@@ -64,13 +64,13 @@ class EventPageTest : DemoShots() {
         assertFalse(has("event-menu"))
     }
 
-    /** An admin of the community may edit any event; they answer it like everybody (the demo's person is one). */
-    @Test fun anAdminAnswersToo() {
+    /** An admin of the community who doesn't host it answers like everybody, and doesn't run it (EV-14; the demo's person is one). */
+    @Test fun anAdminAnswersAndDoesntRunIt() {
         open(swap)
         assertTrue(world.isCommunityAdmin && swap.creator != session.me)
         assertTrue(has("rsvp-accepted") && has("event-details"))
         tap("event-more")
-        compose.onNodeWithTag("event-edit").performScrollTo().assertExists()
+        for (t in listOf("event-edit", "event-menu-cancel", "menu-cohost", "event-menu-checkin", "event-delete")) compose.onNodeWithTag(t).assertDoesNotExist()
     }
 
     @Test fun going() {
