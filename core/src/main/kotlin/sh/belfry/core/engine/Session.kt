@@ -1819,6 +1819,7 @@ class Session(
             val d = enc3Devices // SPEC 19.85: its hooks on Enc3 before the first offer
             e.offer(synchronized(logLock) { log.filter { it.kind == sh.belfry.core.enc.Enc.LIST || it.kind == sh.belfry.core.enc.Enc.KEY || it.kind in sh.belfry.core.enc.Enc.PACK..sh.belfry.core.enc.Enc.ANSWER } })
             e.setFormat3(encFormat.state().format == 3)
+            e.check() // before belfry.json is read again: under which key this device is listed (§16.6)
             // SPEC 19.88: the private groups' envelopes and messages kept in the store, judged again
             enc3Groups?.offer(synchronized(logLock) { log.filter { (it.kind == sh.belfry.core.enc.Enc.KEY || it.kind == sh.belfry.core.enc.Enc.MSG) && it.sig.isNotEmpty() && it.tags.any { t -> t.isNotEmpty() && t[0] == "h" } } })
             d?.refresh()

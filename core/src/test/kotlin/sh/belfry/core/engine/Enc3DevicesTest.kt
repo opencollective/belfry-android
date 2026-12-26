@@ -72,7 +72,8 @@ class Enc3DevicesTest {
 
     private inner class Ports : Enc3Ports {
         var up = true
-        override fun belfryKey(): String? = belfry
+        var key = belfry
+        override fun belfryKey(): String? = key
         override fun groupsKey(): String? = null
         override fun connection(): Int? = if (up) 1 else null
         override suspend fun query(filter: JsonObject, pageMs: Long): SealedEngine.Answer? = if (!up) null else SealedEngine.Answer(relay.filter { matches(it, filter) }, true)
@@ -396,6 +397,17 @@ class Enc3DevicesTest {
         assertEquals(false, ended(l4.copy(tags = l4.tags + listOf(listOf("device", stranger.pubkey)))), "changed after it was signed")
         val never = Dev(tablet).also { it.ports.up = false }
         assertEquals(false, never.ended(RemovedAnswer(true, list = l4, why = RemovedAnswer.YOU)), "no list held ever named it")
+    }
+
+    /** belfry.json names another key since this device saw itself listed: that key's lists never clear it. */
+    @Test fun aSwappedBelfryKeyClosesAndClearsNothing() {
+        val thief = Keys.generateSecret()
+        val tab = Dev(tablet).also { it.lists(l1, l2, l3) }
+        val t1 = Enc.signWith(thief, Enc.LIST, 1100, listOf(listOf("p", alice.pubkey), listOf("n", "1"), listOf("device", tablet.pubkey)), "")
+        val t2 = Enc.signWith(thief, Enc.LIST, 1200, listOf(listOf("p", alice.pubkey), listOf("n", "2"), listOf("prev", t1.id), listOf("device", phone.pubkey)), "")
+        tab.ports.key = Enc.pub(thief)
+        tab.lists(t1)
+        assertEquals(false, tab.ended(RemovedAnswer(true, list = t2, why = RemovedAnswer.YOU)))
     }
 
     @Test fun aListThatDropsThisDeviceIsAskedAboutAtOnce() {

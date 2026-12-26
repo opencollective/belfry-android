@@ -526,7 +526,7 @@ class Onboarding(
             val a = BelfryApi(s.community, http).sessionsRemoved(device)?.takeIf { it.removed } ?: continue
             // opened or signed in again while it was asked: that session looks for itself
             if (isOpen(rec.id) || saved(rec.slot)?.clientSecret != s.clientSecret) continue
-            val r = sh.belfry.core.enc.RemovedHere(a.at, a.byName, a.why, sh.belfry.core.enc.EncDevice.shouldWipe(a, chainOf(rec, s, a.list), device.pubkey), a.list)
+            val r = sh.belfry.core.enc.RemovedHere(a.at, a.byName, a.why, sh.belfry.core.enc.EncDevice.shouldWipe(a, removalChain(rec, s, a.list, device.pubkey), device.pubkey), a.list)
             if (r.clear) forget(rec.id) else { if (rec.isClosed) continue; close(rec.id, r) }
             out += Ended(accounts[rec.id] ?: rec, r)
         }
@@ -540,6 +540,16 @@ class Onboarding(
         val kept = saved(rec.slot) ?: return@withContext null
         val a = BelfryApi(kept.community, http).sessionsRemoved(LocalSigner(kept.clientSecret))?.takeIf { it.removed } ?: return@withContext null
         sh.belfry.core.enc.RemovedHere(a.at, a.byName, a.why, clear = false, list = a.list)
+    }
+
+    /** [Enc3.removalChain] for an account without a session. A note from before there was one: the kept key, when the lists kept under it name DEVICE. */
+    private fun removalChain(rec: AccountRecord, s: SavedSession, extra: sh.belfry.core.nostr.Event?, device: String): sh.belfry.core.enc.Chain? {
+        val kept = EncKeyStore(vault, Slots.key(EncKeyStore.V_KEYS, rec.slot), rec.pubkey).load()
+        if (!kept.read) return null
+        val noted = Enc3.listedKey(kept.notes[Enc3.N_LISTED_KEY], device)
+        if (noted != null) { if (noted != s.community.belfryPubkey) return null }
+        else if (chainOf(rec, s)?.lists?.any { device in it.devices || device in it.readers } != true) return null
+        return chainOf(rec, s, extra)
     }
 
     private fun chainOf(rec: AccountRecord, s: SavedSession, extra: sh.belfry.core.nostr.Event? = null): sh.belfry.core.enc.Chain? {
