@@ -59,7 +59,8 @@ import sh.belfry.core.model.ApiEvent
 import sh.belfry.core.model.CalEvent
 import sh.belfry.core.model.EventPage
 import sh.belfry.core.model.EventStatus
-import sh.belfry.core.model.eventPeopleList
+import sh.belfry.core.model.isLocked
+import sh.belfry.core.model.channelCounts
 
 /*
  * The event's page (boards events/evp-*, 2026-12-25; the web's EventTop.tsx / Events.tsx at 54c6245): the bar alone on top
