@@ -127,7 +127,7 @@ fun PersonalTodoCard(t: PersonalTodo) {
                     Text(PersonalTodos.CARD_LINE, fontSize = 13.sp, color = c.muted)
                 }
             }
-            for (m in t.comments) Text(m.text, fontSize = 14.sp, lineHeight = 19.sp, color = c.text, modifier = Modifier.padding(start = 44.dp, top = 2.dp))
+            for (m in t.comments) Text(sh.belfry.app.ui.kit.shownLine(m.text), fontSize = 14.sp, lineHeight = 19.sp, color = c.text, modifier = Modifier.padding(start = 44.dp, top = 2.dp))
         }
     }
 }

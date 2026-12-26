@@ -13,8 +13,8 @@ object NoKeys {
     private val BECH = Regex("(?:$WORDS)1$B32", RegexOption.IGNORE_CASE)
     private val HEX = Regex("(?<![0-9a-zA-Z])[0-9a-fA-F]{64}(?![0-9a-zA-Z])")
     private val SECRET = Regex("nsec1$B32", RegexOption.IGNORE_CASE)
-    /** A key as a word of its own (nostr: or @ before it is part of it). */
-    private val WORD = Regex("(?<![\\p{L}\\p{N}_/])(?:nostr:|@)?((?:$WORDS)1$B32)", RegexOption.IGNORE_CASE)
+    /** A key as a word of its own (nostr: or @ before it is part of it); "_" before it is a mark ("_npub1…_") unless a word stands before that ("my_note1…"). */
+    private val WORD = Regex("(?<![\\p{L}\\p{N}/])(?<![\\p{L}\\p{N}]_)(?:nostr:|@)?((?:$WORDS)1$B32)", RegexOption.IGNORE_CASE)
     private const val GONE = "…"
 
     /** An address as it is shown, whole: every key in it as "…". Shorten it afterwards, never before. */

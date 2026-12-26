@@ -121,7 +121,7 @@ fun PodScreen(id: String) {
                                 Muted(g.prompt ?: "")
                             }
                             Gap(4)
-                            Text(a.answer.ifEmpty { "(no answer)" }, fontSize = 15.sp, lineHeight = 21.sp, color = c.text)
+                            Text(sh.belfry.app.ui.kit.shownLine(a.answer.ifEmpty { "(no answer)" }), fontSize = 15.sp, lineHeight = 21.sp, color = c.text)
                             Gap(10)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 BusyButton("Admit", onClick = { session.send(Actions.admit(id, a.pubkey)) }, modifier = Modifier.testTag("pod-admit"), small = true)
@@ -177,7 +177,7 @@ fun PodScreen(id: String) {
                 declining = null
             },
             onDismiss = { declining = null },
-            preview = { Text(a.answer.ifEmpty { "(no answer)" }, fontSize = 15.sp, lineHeight = 21.sp, color = c.text) },
+            preview = { Text(sh.belfry.app.ui.kit.shownLine(a.answer.ifEmpty { "(no answer)" }), fontSize = 15.sp, lineHeight = 21.sp, color = c.text) },
         )
     }
 }

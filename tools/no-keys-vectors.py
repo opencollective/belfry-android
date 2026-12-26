@@ -59,6 +59,8 @@ messages = [
     msg("an address in a sentence", f"See https://preview.belfry.example/p/{npub}, it is new.", "See https://preview.belfry.example/p/…, it is new."),
     msg("a file's address", f"https://files.example.org/{hx}.jpg", "https://files.example.org/….jpg"),
     msg("in bold", f"**{npub}** and *{onpub}*", f"{L} and …", [L]),
+    msg("in italics with underscores", f"_{npub}_ and _{onpub}_", f"{L} and …", [L]),
+    msg("in bold with underscores", f"__{npub}__", L, [L]),
     msg("in a link's own words: a name is plain text there", f"[see {npub}](https://example.org/x) and [this {onpub}](https://example.org/y)", f"see {L} and this …"),
     msg("a link's own words that are an address", f"[https://example.org/{npub}](https://example.org/x)", "https://example.org/…"),
     msg("in code everything stays", f"Run `get {onpub} {hx}` now", f"Run get {onpub} {hx} now", line="Run get … " + hx + " now"),

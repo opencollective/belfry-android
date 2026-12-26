@@ -26,7 +26,7 @@ class NoKeysVectorsTest {
 
     @Test
     fun theFileIsTheSharedOne() {
-        assertEquals("b9e82cc21a31d87ce00573bf6b54b12cb2612a6180410af64dfbac4823d697d8", sha256Hex(Vectors.file("no-keys.json").readBytes()))
+        assertEquals("38299759b908432d2bf003006bf7f3793b83a76731621622b7e6df1414b61eb0", sha256Hex(Vectors.file("no-keys.json").readBytes()))
         for (p in doc["people"].arr()!!.map { it.obj()!! }) assertEquals(p.s("pubkey"), Bech32.npubToHex(p.s("npub")!!))
     }
 
