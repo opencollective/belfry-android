@@ -410,6 +410,16 @@ class Enc3DevicesTest {
         assertEquals(false, tab.ended(RemovedAnswer(true, list = t2, why = RemovedAnswer.YOU)))
     }
 
+    /** Never noted before, and lists by two keys name this device: it may only close. */
+    @Test fun listsByTwoKeysClearNothing() {
+        val thief = Keys.generateSecret()
+        val l4 = list(4, l3, listOf(phone.pubkey))
+        val tab = Dev(tablet)
+        tab.e3.offer(listOf(l1, l2, l3, Enc.signWith(thief, Enc.LIST, l3.createdAt, l3.tags, "")))
+        tab.e3.check()
+        assertEquals(false, tab.ended(RemovedAnswer(true, list = l4, why = RemovedAnswer.YOU)))
+    }
+
     @Test fun aListThatDropsThisDeviceIsAskedAboutAtOnce() {
         val tab = Dev(tablet).also { it.lists(l1, l2, l3) }
         tab.dp.removed = RemovedAnswer(true, 5000, "Pixel 8", why = RemovedAnswer.YOU)

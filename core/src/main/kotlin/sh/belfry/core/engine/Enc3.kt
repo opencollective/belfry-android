@@ -170,12 +170,14 @@ class Enc3(
         return EncLists.chainOf(if (e == null) held else held + e, b, me)
     }
 
-    /** The key that signed the list this device first saw itself on, noted once per device key and never replaced. */
+    /** Under which key this device saw itself listed: noted once per device key and never replaced ([firstListedKey]). */
     private fun noteListed() {
-        if (listedKey(note(N_LISTED_KEY), device.pubkey) != null) return
-        val l = chainOnly(me)?.lists?.lastOrNull { device.pubkey in it.devices || device.pubkey in it.readers } ?: return
-        lists[l.id]?.let { setNote(N_LISTED_KEY, device.pubkey + "|" + it.pubkey) }
+        val v = listsVersion
+        if (v == listedLooked || listedKey(note(N_LISTED_KEY), device.pubkey) != null) return
+        listedLooked = v
+        firstListedKey(lists.values, me, device.pubkey)?.let { setNote(N_LISTED_KEY, device.pubkey + "|" + it) }
     }
+    @Volatile private var listedLooked = -1
 
     /**
      * §17.1 + §20, three answers never two: SERVICE only for exactly the belfry key or the groups key of
@@ -1053,7 +1055,14 @@ class Enc3(
         private const val N_READS = "said-reads"
         /** "<device>|<belfry key>": under which belfry key this device saw itself listed ([removalChain]). */
         internal const val N_LISTED_KEY = "listed-key"
-        internal fun listedKey(note: String?, device: String): String? = note?.split('|')?.takeIf { it.size == 2 && it[0] == device }?.get(1)?.takeIf(Enc::isKey)
+        internal fun listedKey(note: String?, device: String): String? = note?.split('|')?.takeIf { it.size == 2 && it[0] == device }?.get(1)?.takeIf { Enc.isKey(it) || it == TWO_KEYS }
+        /** Lists by more than one key name this device: which was first can't be known, so no list ever clears it. */
+        internal const val TWO_KEYS = "none"
+        /** Among EVERY valid list held that names ACCOUNT and DEVICE, whoever signed it: its one key, [TWO_KEYS], or null (none names it). */
+        internal fun firstListedKey(held: Collection<Event>, account: String, device: String): String? {
+            val by = held.filter { e -> e.kind == Enc.LIST && EncLists.parseList(e, e.pubkey)?.let { it.account == account && (device in it.devices || device in it.readers) } == true }.map { it.pubkey }.toSet()
+            return if (by.size > 1) TWO_KEYS else by.firstOrNull()
+        }
         private const val N_STRANGE = "strange-entries"
         /** When the record was started over (ms). */
         private const val N_OVER = "started-over"
