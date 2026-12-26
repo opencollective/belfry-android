@@ -37,7 +37,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import sh.belfry.app.ui.kit.LocalNetworkImages
-import sh.belfry.app.ui.kit.avatarColor
+import sh.belfry.app.ui.kit.AVATAR_COLORS
 import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.app.ui.theme.branded
 import sh.belfry.core.crypto.sha256Hex
@@ -126,8 +126,45 @@ object CommunityMarks {
 /** The letter a community without a logo goes by, and its colour (the lead, 2026-12-26). */
 object CommunityLetter {
     fun of(name: String): String = name.trim().firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?"
-    /** One of the colours people without a picture have, by the domain: always the same one for a community. */
-    fun colour(domain: String): Color = avatarColor(sha256Hex(domain.trim().lowercase()))
+    /** One of the colours people without a picture have, by the domain: the one a community starts from. */
+    fun first(domain: String): Int = (sha256Hex(domain.trim().lowercase()).take(6).toIntOrNull(16) ?: 0) % AVATAR_COLORS.size
+    fun colour(domain: String): Color = AVATAR_COLORS[first(domain)]
+
+    /**
+     * The colour of [domain] on this phone (the lead, 2026-12-26): its own first one, or the next free one when another of my
+     * communities with the same letter ([kept]: domain → letter and colour, those here before) has it. All seven taken: its own.
+     */
+    fun pick(domain: String, letter: String, kept: Map<String, Pair<String, Int>>): Int {
+        val taken = kept.filter { it.key != domain && it.value.first == letter }.map { it.value.second }.toSet()
+        val from = first(domain)
+        return (0 until AVATAR_COLORS.size).map { (from + it) % AVATAR_COLORS.size }.firstOrNull { it !in taken } ?: from
+    }
+}
+
+/** The colour each of my communities got, kept on this device: once given it never changes by itself. */
+object CommunityColours {
+    private const val PREFS = "community-colours"
+    private var kept: MutableMap<String, Pair<String, Int>>? = null
+
+    /** [communities]: domain and name, in the order they were added here. */
+    @Synchronized
+    fun see(c: Context, communities: List<Pair<String, String>>) {
+        val p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val map = kept ?: p.all.entries.mapNotNull { (k, v) ->
+            val x = (v as? String)?.split(" ") ?: return@mapNotNull null
+            x.getOrNull(1)?.toIntOrNull()?.takeIf { it in AVATAR_COLORS.indices }?.let { k to (x[0] to it) }
+        }.toMap(HashMap()).also { kept = it }
+        for ((d, name) in communities) {
+            val domain = d.trim().lowercase()
+            if (domain in map || name.isBlank()) continue
+            val letter = CommunityLetter.of(name)
+            val colour = CommunityLetter.pick(domain, letter, map)
+            map[domain] = letter to colour
+            p.edit().putString(domain, "$letter $colour").apply()
+        }
+    }
+
+    @Synchronized fun of(domain: String): Color? = kept?.get(domain.trim().lowercase())?.let { AVATAR_COLORS[it.second] }
 }
 
 /** Account A's community: its logo, else its name's first letter on its accent (or on a colour of its domain). Never a shield. */
@@ -144,7 +181,9 @@ fun CommunityMark(a: OpenAccount, width: Dp, modifier: Modifier = Modifier) {
     if (m != null) { Image(m, contentDescription = null, contentScale = ContentScale.Fit, modifier = modifier.size(width).clip(shape).testTag("community-mark")); return }
     val own = if (community.brandColors != null || !community.brandPrimary.isNullOrEmpty()) Belfry.colors.branded(community.brandPrimary, community.brandSecondary, community.brandColors) else null
     // two demo accounts share one made-up domain: there the name tells them apart
-    val ground = own?.accent ?: CommunityLetter.colour(if (a.session.localOnly) a.community else community.domain)
+    val ground = own?.accent ?: if (a.session.localOnly) CommunityLetter.colour(a.community) else remember(community.domain, a.community) {
+        CommunityColours.see(context, listOf(community.domain to a.community)); CommunityColours.of(community.domain) ?: CommunityLetter.colour(community.domain)
+    }
     val size = with(LocalDensity.current) { (width * 0.62f).toSp() }
     Box(modifier.size(width).clip(shape).background(ground).clearAndSetSemantics { }.testTag("community-letter"), contentAlignment = Alignment.Center) {
         Text(CommunityLetter.of(a.community), fontSize = size, lineHeight = size, fontWeight = FontWeight.Bold, color = own?.onAccent ?: Color(0xFF1A231D), maxLines = 1)

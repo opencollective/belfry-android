@@ -27,6 +27,8 @@ android {
         buildConfigField("boolean", "HOST_APPLICATIONS", "false")
         // the test app beside the real one (build type `panes`): on there only
         buildConfigField("boolean", "TEST_APP", "false")
+        // tools/town-speed only: made-up messages by the thousand and times in the log. Never set for a build people get.
+        buildConfigField("boolean", "MEASURE", (System.getenv("BELFRY_MEASURE") == "1").toString())
     }
 
     // Release signing: only when the keystore is given (release.yml decodes the

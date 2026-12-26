@@ -168,14 +168,14 @@ fun PanesScreen(shell: ShellState, choices: PlaceChoices = LocalContext.current.
         androidx.compose.runtime.CompositionLocalProvider(LocalShell provides shell) {
             val body: @Composable (Modifier) -> Unit = { m -> Box(m) { kept.SaveableStateProvider(place.name) { Body(place, chosen(place), choices, news(place), counts, wide) } } }
             if (wide) Row(Modifier.fillMaxSize().background(c.bg)) {
-                PlacesRail(places, place, badges, holds, tab) { shell.place = it }
+                PlacesRail(places, place, badges, holds, tab) { sh.belfry.app.Measure.tapped(it); shell.place = it }
                 Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
                 body(Modifier.weight(1f).fillMaxHeight())
             } else {
                 val keyboard = WindowInsets.ime.getBottom(LocalDensity.current) > 0
                 Column(Modifier.fillMaxSize().background(c.bg)) {
                     body(Modifier.weight(1f).then(if (!keyboard) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier))
-                    if (!keyboard) PlacesBar(places, place, badges, holds, tab) { shell.place = it }
+                    if (!keyboard) PlacesBar(places, place, badges, holds, tab) { sh.belfry.app.Measure.tapped(it); shell.place = it }
                 }
             }
         }

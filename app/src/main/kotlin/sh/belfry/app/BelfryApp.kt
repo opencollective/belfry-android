@@ -80,6 +80,10 @@ class BelfryApp : Application() {
                 scope.launch(Dispatchers.Default) { try { registerOtherAccounts() } catch (e: Exception) { } }
             }
         }
+        // the colours of my communities' letters, in the order they were added: the later one gives way
+        scope.launch(Dispatchers.Default) {
+            state.accounts.collect { v -> sh.belfry.app.ui.panes.CommunityColours.see(this@BelfryApp, v.list.accounts.filter { !it.demo }.map { it.domain to it.community }) }
+        }
         state.unreadAccounts = { AndroidPush.unread(this) }
         state.clearUnread = { id -> AndroidPush.clearUnread(this, id) }
         state.beforeSignOut = { s -> AndroidPush.unregister(this@BelfryApp, s) }

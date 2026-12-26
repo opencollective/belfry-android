@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import kotlinx.coroutines.launch
 import sh.belfry.app.push.AndroidPush
 import sh.belfry.app.ui.AppRoot
 import sh.belfry.app.ui.theme.BelfryTheme
@@ -19,6 +20,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) handle(intent)
+        if (Measure.on) Measure.take(intent, state) { f -> kotlinx.coroutines.MainScope().launch { f() } }
         state.boot()
         setContent {
             BelfryTheme { AppRoot(state) }

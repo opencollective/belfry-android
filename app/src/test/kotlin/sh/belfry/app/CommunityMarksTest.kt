@@ -8,6 +8,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
+import sh.belfry.app.ui.panes.CommunityColours
 import sh.belfry.app.ui.panes.CommunityLetter
 import sh.belfry.app.ui.panes.CommunityMarks
 
@@ -20,8 +21,18 @@ class CommunityMarksTest {
     fun aCommunityWithoutALogoIsItsLetterOnItsOwnColour() {
         assertEquals("R", CommunityLetter.of("riverside Commons")); assertEquals("É", CommunityLetter.of(" «école»")); assertEquals("?", CommunityLetter.of("—"))
         assertEquals("the same community, the same colour", CommunityLetter.colour("belfry.sh"), CommunityLetter.colour(" Belfry.SH"))
-        val six = listOf("belfry.sh", "openbelfry.org", "opensourcevillage.org", "enspiral.eu", "belfry.brussels", "votc.commonshub.dev").map { CommunityLetter.colour(it) }
-        assertTrue("communities differ: $six", six.toSet().size >= 3)
+        // openbelfry.org and belfry.brussels start from the same colour and are both a B: the one added later gives way, for good
+        val kept = LinkedHashMap<String, Pair<String, Int>>()
+        for (d in listOf("openbelfry.org", "belfry.brussels", "belfry.sh")) kept[d] = "B" to CommunityLetter.pick(d, "B", kept)
+        assertEquals(CommunityLetter.first("openbelfry.org"), CommunityLetter.first("belfry.brussels"))
+        assertEquals(CommunityLetter.first("openbelfry.org"), kept["openbelfry.org"]!!.second)
+        assertEquals("three B, three colours: $kept", 3, kept.values.map { it.second }.toSet().size)
+        assertEquals("another letter may have the same colour", CommunityLetter.first("belfry.brussels"), CommunityLetter.pick("belfry.brussels", "X", kept))
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        CommunityColours.see(app, listOf("one.example" to "Oak"))
+        val was = CommunityColours.of("one.example")
+        CommunityColours.see(app, listOf("two.example" to "Oslo", "one.example" to "Renamed"))
+        assertEquals("never changes by itself", was, CommunityColours.of("one.example"))
     }
 
     @Test

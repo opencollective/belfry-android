@@ -930,6 +930,12 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
         if (_phase.value is Phase.Joining) _phase.value = Phase.SignedOut
     }
 
+    /** [Measure] only: demo accounts side by side, each filled by [fill]; they open at the next start. */
+    suspend fun demoAccounts(names: List<String>, fill: (Session, Int) -> Unit) {
+        if (!BuildConfig.MEASURE) return
+        withContext(Dispatchers.Default) { names.forEachIndexed { i, n -> val s = onboarding.demo(n); fill(s, i); s.stop() } }
+    }
+
     suspend fun demo() {
         _message.value = null
         cancelCode()

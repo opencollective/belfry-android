@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import sh.belfry.app.ui.theme.Belfry
 
-private val AVATAR_COLORS = listOf(
+internal val AVATAR_COLORS = listOf(
     Color(0xFFD6FF52), Color(0xFFF89B0E), Color(0xFF7EE0A1), Color(0xFF5EC8E5), Color(0xFFC792EA), Color(0xFFFF9A8A), Color(0xFFF2D06B),
 )
 

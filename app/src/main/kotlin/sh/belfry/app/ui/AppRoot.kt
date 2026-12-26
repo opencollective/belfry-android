@@ -123,7 +123,7 @@ private fun Over(content: @Composable () -> Unit) {
 @Composable
 private fun SignedIn(state: AppState, session: Session) {
     val controller = rememberNavController()
-    val shell = remember { ShellState(session.guest.value?.channel ?: "general") }
+    val shell = remember { ShellState(session.guest.value?.channel ?: "general").also { s -> sh.belfry.app.Measure.place?.let { s.place = it } } }
     val nav = remember(session.accountId) { AppNavigator(controller, shell, session.accountId) }
     val signOut = remember { suspend { state.signOut() } }
     val sessions by state.sessions.collectAsState()

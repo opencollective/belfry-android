@@ -159,6 +159,9 @@ private fun MixedFeed(accounts: List<OpenAccount>, list: LazyListState) {
     val nearOldest by remember(list) { derivedStateOf { (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= list.layoutInfo.totalItemsCount - 10 } }
     LaunchedEffect(nearOldest, rows.size) { if (nearOldest && rows.size >= many) many += PAGE }
     ReadWhatShows(accounts, rows, list, covered = { chats.values.any { it.acting != null || it.deleting != null || it.deletingOthers != null || it.newTodo || it.viewer != null } })
+    // the system is told when Town can be read ("Fully drawn"), as Android measures a start
+    androidx.activity.compose.ReportDrawnWhen { rows.isNotEmpty() }
+    if (sh.belfry.app.Measure.on) LaunchedEffect(accounts.size) { androidx.compose.runtime.withFrameNanos { }; sh.belfry.app.Measure.townShown(rows.size, accounts.size) }
     if (rows.isEmpty()) { EmptyState("Nothing said here yet."); return }
     LazyColumn(Modifier.fillMaxSize().testTag("town-feed"), state = list, reverseLayout = true, contentPadding = PaddingValues(vertical = 8.dp)) {
         items(rows.size, key = { rows[it].key }, contentType = { "said" }) { i ->

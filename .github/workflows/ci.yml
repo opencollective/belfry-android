@@ -123,6 +123,7 @@ jobs:
           a=$(find app/build/outputs/apk/panes -name '*.apk'); t=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)
           "$t" dump badging "$a" | grep -E "^package|application-label:"
           "$t" dump badging "$a" | grep -q "package: name='sh.belfry.app.panes'" || { echo "::error::the test app must have its own id"; exit 1; }
+          grep -q "MEASURE = false" $(find app/build/generated/source/buildConfig/panes -name BuildConfig.java) || { echo "::error::MEASURE must be off"; exit 1; }
           if "$t" dump xmltree --file AndroidManifest.xml "$a" | grep -E '"https"|"sh.belfry.app"$|android:host'; then echo "::error::the test app must take no links"; exit 1; fi
       - name: Upload the test app
         uses: actions/upload-artifact@v4
