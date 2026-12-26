@@ -376,6 +376,7 @@ class Enc3PeopleTest {
     /** §16.6: signed out here and in again, a new device key. Under a day: sealed anew and sent. Older: not sent, Try again. */
     @Test fun whatWaitedWhenSignedOutIsSealedAnewOrSaysItWasntSent() = runBlocking<Unit> {
         val (a, b) = devices(listOf(aliceList, bobList))
+        nowMs -= 42L * 3_600_000 // (it ends at the wall clock, which the seals carry)
         a.dm.send(conv(bob), "the day before yesterday")
         nowMs += 40L * 3_600_000
         a.dm.send(conv(bob), "this morning")
@@ -395,6 +396,7 @@ class Enc3PeopleTest {
         again.e3.offer(listOf(aliceList, bobList, l2)); b.e3.offer(listOf(l2))
         again.dm.retryHeldNow()
         assertTrue(again.queued.filter { it.kind == Enc.MSG }.all { it.dm == rids[1] })
+        assertTrue(again.queued.any { it.kind == Enc.MSG }, "why held: " + again.snapshot().thread(conv(bob)).map { it.heldWhy })
         b.receive(again.publish())
         assertEquals(listOf("this morning"), b.snapshot().thread(conv(alice)).map { it.text })
         assertEquals(newPhone.pubkey, b.snapshot().thread(conv(alice)).single().device, "sealed by the new key")
