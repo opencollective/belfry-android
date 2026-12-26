@@ -144,7 +144,7 @@ internal fun GroupRow(world: World, g: Group, unread: Int, now: Long, onClick: (
             if (sh.belfry.app.ui.kit.rememberNameLoading(g.named)) sh.belfry.app.ui.kit.NameSkeleton(Modifier.padding(vertical = 3.dp))
             else Text(sh.belfry.app.ui.kit.shownLine(g.name), fontSize = 16.sp, fontWeight = if (unread > 0) FontWeight.Bold else FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (said != null) Text(said, fontSize = 14.sp, color = if (unread > 0) c.text else c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(sh.belfry.core.model.People.words(world.peopleIn(g)), state).joinToString(" · "), fontSize = 14.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(sh.belfry.core.model.HeadCount.words(world.peopleIn(g)), state).joinToString(" · "), fontSize = 14.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             sh.belfry.app.ui.panes.RowCommunity()
         }
         TimeAndCount(last?.let { sh.belfry.app.ui.chat.ChatFormat.short(world, it.at, now) }, unread, Modifier.align(Alignment.Top), color = c.surface2, onColor = c.text)

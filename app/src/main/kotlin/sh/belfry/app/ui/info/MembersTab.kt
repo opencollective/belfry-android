@@ -67,7 +67,7 @@ fun MembersTab(g: Group) {
         Spacer(Modifier.height(10.dp))
     }
     if (reviewing.isNotEmpty() || accepted.isNotEmpty()) SectionTitle("${sh.belfry.core.model.Followers.title(g)} · ${g.members.size + accepted.count { it.pubkey !in g.members }}")
-    else if (g.members.any(world::isAgent)) SectionTitle(sh.belfry.core.model.People.both(world.peopleIn(g), g.members.count(world::isAgent)))
+    else if (g.members.any(world::isAgent)) SectionTitle(sh.belfry.core.model.HeadCount.both(world.peopleIn(g), g.members.count(world::isAgent)))
     accepted.forEach { sh.belfry.app.ui.people.AcceptedRow(it) }
 
     val rows = rows0.filter { r -> accepted.none { it.pubkey == r.pubkey } }

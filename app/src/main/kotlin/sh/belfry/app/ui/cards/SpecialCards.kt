@@ -113,7 +113,7 @@ internal fun PodCard(podId: String, fallback: String, modifier: Modifier = Modif
         Column(Modifier.weight(1f)) {
             CardTitle(g.name)
             if (g.about.isNotEmpty()) Muted(g.about, maxLines = 2)
-            Muted((if (g.isPrivate) "Private group" else if (g.closed) "Closed group" else "Group") + " · " + sh.belfry.core.model.People.words(world.peopleIn(g)) + (if (inIt) " · you’re in" else ""), maxLines = 1)
+            Muted((if (g.isPrivate) "Private group" else if (g.closed) "Closed group" else "Group") + " · " + sh.belfry.core.model.HeadCount.words(world.peopleIn(g)) + (if (inIt) " · you’re in" else ""), maxLines = 1)
         }
         // a Private group has no Join / Apply (SPEC 19.59)
         if (!inIt && !g.isPrivate) {

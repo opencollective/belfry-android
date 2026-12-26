@@ -69,7 +69,7 @@ fun PodScreen(id: String) {
     var declining by remember(id) { mutableStateOf<Application?>(null) }
     val parent = g.knownParent?.let { world.group(it) }
 
-    CardScreen(g.name, subtitle = (if (g.isPrivate) "Private group" else if (g.closed) "Closed group" else "Group") + " · " + sh.belfry.core.model.People.words(world.peopleIn(g))) {
+    CardScreen(g.name, subtitle = (if (g.isPrivate) "Private group" else if (g.closed) "Closed group" else "Group") + " · " + sh.belfry.core.model.HeadCount.words(world.peopleIn(g))) {
         PageColumn {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ChannelIcon(ChannelGlyph.Pod, size = 44.dp)
@@ -133,7 +133,7 @@ fun PodScreen(id: String) {
                 }
             }
 
-            SectionTitle(sh.belfry.core.model.People.words(world.peopleIn(g)).replaceFirstChar { it.uppercase() })
+            SectionTitle(sh.belfry.core.model.HeadCount.words(world.peopleIn(g)).replaceFirstChar { it.uppercase() })
             Column {
                 for (pubkey in g.members.sortedBy { world.displayName(it).lowercase() }) {
                     Row(

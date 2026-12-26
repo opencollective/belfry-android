@@ -6,7 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /** How many people a header says (Xavier, 2026-12-26): the relay's list without agents; who only posted isn't in. */
-class PeopleTest {
+class HeadCountTest {
     private val me = "a".repeat(64); private val maya = "b".repeat(64); private val bot = "c".repeat(64); private val left = "d".repeat(64); private val relay = "e".repeat(64)
     private var n = 0
     private fun ev(who: String, kind: Int, at: Long, vararg tags: List<String>) = Event((++n).toString(16).padStart(64, '0'), who, at, kind, tags.toList(), "x")
@@ -25,7 +25,7 @@ class PeopleTest {
         assertEquals(setOf(me, maya, bot), g.members.toSet(), "who posted after the list came isn't a member by that")
         assertEquals(2, w.peopleIn(g))
         assertEquals(2, w.channelCounts("pod-garden", 100).members)
-        assertEquals("2 people · 1 agent", People.both(2, 1))
-        assertEquals("1 person", People.words(1))
+        assertEquals("2 people · 1 agent", HeadCount.both(2, 1))
+        assertEquals("1 person", HeadCount.words(1))
     }
 }
