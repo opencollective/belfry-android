@@ -710,7 +710,7 @@ class Enc3PeopleTest {
             val b2 = list(bob.pubkey, 2, bobList, listOf(bobPhone.pubkey, tablet.pubkey), at = listedAt)
             val t = Device(bob, tablet).also { it.e3.offer(listOf(aliceList, bobList, b2)) }
             t.receive(old)
-            fun plain(text: String, d: Long) = GiftWrap.wrap(GiftWrap.rumor(14, carol.pubkey, listOf(listOf("p", bob.pubkey)), text, d), bob.pubkey, carol)
+            suspend fun plain(text: String, d: Long) = GiftWrap.wrap(GiftWrap.rumor(14, carol.pubkey, listOf(listOf("p", bob.pubkey)), text, d), bob.pubkey, carol)
             t.receive(listOf(plain("older", at - 500), plain("newer", at + 5)))
             val m = t.snapshot().thread(conv(carol)).associate { it.text to t.snapshot().notEncrypted(it) }
             assertEquals(mapOf("older" to false, "newer" to marks), m, "listed at ${listedAt - at}")
