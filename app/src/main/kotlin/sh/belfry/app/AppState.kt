@@ -443,10 +443,11 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
     val closedOver: StateFlow<sh.belfry.core.engine.AccountRecord?> = _closedOver
     fun leaveClosed() { _closedOver.value = null }
 
-    /** The account open last, or the first one that opens when that one is closed. */
+    /** The account open last, or the first one that opens when that one is closed. (One that can't be read just now is waited for.) */
     private suspend fun firstThatOpens(): Session? {
         try { onboarding.resume() } catch (e: Exception) { null }?.let { return it }
-        for (a in withContext(Dispatchers.Default) { accountsNow() }.accounts) if (!a.isClosed) try { onboarding.resume(a.id) } catch (e: Exception) { null }?.let { return it }
+        val list = withContext(Dispatchers.Default) { accountsNow() }
+        if (list.currentAccount?.isClosed == true) for (a in list.accounts) try { onboarding.openBeside(a.id) } catch (e: Exception) { null }?.let { return it }
         return null
     }
 
