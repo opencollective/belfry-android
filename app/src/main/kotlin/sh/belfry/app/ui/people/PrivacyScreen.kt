@@ -71,12 +71,13 @@ fun PrivacyScreen(testApp: Boolean = sh.belfry.app.BuildConfig.TEST_APP) {
                 modifier = Modifier.testTag("privacy-typing"),
             )
         }
+        Hint(TypingSetting.FOOT, Modifier.padding(top = 8.dp, start = 4.dp, end = 4.dp))
         if (testApp) {
+            androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 16.dp))
             var share by remember { mutableStateOf(ShareReads.on(context)) }
             ActionGroup { SwitchRow(ShareReads.LABEL, share, { v -> share = v; ShareReads.set(context, v) }, modifier = Modifier.testTag("privacy-share-reads")) }
             Hint(ShareReads.FOOT, Modifier.padding(top = 8.dp, bottom = 12.dp, start = 4.dp, end = 4.dp))
         }
-        Hint(TypingSetting.FOOT, Modifier.padding(top = 8.dp, start = 4.dp, end = 4.dp))
         // messages/outside-privacy: only where the belfry has outside messages on
         OutsidePrivacy()
     }
