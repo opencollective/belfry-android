@@ -5,23 +5,30 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color as Argb
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -30,7 +37,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import sh.belfry.app.ui.kit.LocalNetworkImages
-import sh.belfry.app.ui.places.Crest
+import sh.belfry.app.ui.kit.avatarColor
 import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.app.ui.theme.branded
 import sh.belfry.core.crypto.sha256Hex
@@ -39,9 +46,9 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
- * A community's own mark (the lead, 2026-12-26): the logo its stewards uploaded, else its theme's (its belfry draws one for
- * everybody: `<api>/wallet/logo.png`, the initial when there is no logo at all). Asked of that community's belfry only, once a
- * week, and kept on the device, so a list of several communities shows them offline and asks nobody anything while it scrolls.
+ * The logo a community's stewards uploaded (belfry.json `branding.logo`), kept on the device: asked once a week, so a list of
+ * several communities shows them offline and asks nobody anything while it scrolls. A community without one: [CommunityMark]
+ * draws its letter, nothing is loaded.
  */
 object CommunityMarks {
     private const val WEEK_MS = 7 * 86_400_000L
@@ -53,16 +60,13 @@ object CommunityMarks {
     private val triedAt = ConcurrentHashMap<String, Long>()
     private val locks = ConcurrentHashMap<String, Mutex>()
 
-    /** Where community mark is: its uploaded logo first, then what its belfry draws. */
-    fun sources(logo: String, apiBase: String): List<String> = listOf(logo, apiBase.trimEnd('/') + "/wallet/logo.png").filter { it.startsWith("https://") }
-
     private fun file(c: Context, key: String) = File(File(c.filesDir, "marks"), "$key.png")
-    fun key(sources: List<String>) = sha256Hex(sources.joinToString(" ")).take(32)
+    fun key(logo: String) = sha256Hex(logo).take(32)
     fun now(key: String): ImageBitmap? = held[key]
 
-    /** The mark kept here, asked again when it is a week old; null: none yet (the shield shows). */
-    suspend fun load(c: Context, sources: List<String>): ImageBitmap? = withContext(Dispatchers.IO) {
-        val key = key(sources)
+    /** The mark kept here, asked again when it is a week old; null: none yet (the letter shows). */
+    suspend fun load(c: Context, logo: String): ImageBitmap? = withContext(Dispatchers.IO) {
+        val key = key(logo)
         locks.getOrPut(key) { Mutex() }.withLock {
             val f = file(c, key)
             if (!held.containsKey(key) && f.exists()) BitmapFactory.decodeFile(f.path)?.let { held[key] = it.asImageBitmap() }
@@ -70,8 +74,8 @@ object CommunityMarks {
             val old = !f.exists() || t - f.lastModified() > WEEK_MS
             if (old && t - (triedAt[key] ?: 0L) > RETRY_MS) {
                 triedAt[key] = t
-                for (u in sources) {
-                    val b = try { fetch(u) } catch (e: Exception) { null } ?: continue
+                val b = try { fetch(logo) } catch (e: Exception) { null }
+                if (b != null) {
                     held[key] = b.asImageBitmap()
                     try {
                         f.parentFile?.mkdirs()
@@ -79,7 +83,6 @@ object CommunityMarks {
                         tmp.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
                         tmp.renameTo(f)
                     } catch (e: Exception) { /* no room: asked again next time */ }
-                    break
                 }
             }
             held[key]
@@ -120,20 +123,30 @@ object CommunityMarks {
     }
 }
 
-/** Account A's community, by its mark; until one is here, the shield in that community's own accent. */
+/** The letter a community without a logo goes by, and its colour (the lead, 2026-12-26). */
+object CommunityLetter {
+    fun of(name: String): String = name.trim().firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?"
+    /** One of the colours people without a picture have, by the domain: always the same one for a community. */
+    fun colour(domain: String): Color = avatarColor(sha256Hex(domain.trim().lowercase()))
+}
+
+/** Account A's community: its logo, else its name's first letter on its accent (or on a colour of its domain). Never a shield. */
 @Composable
 fun CommunityMark(a: OpenAccount, width: Dp, modifier: Modifier = Modifier) {
     val context = LocalContext.current.applicationContext
     val may = !LocalInspectionMode.current && LocalNetworkImages.current && !a.session.localOnly
     val community = a.session.community
-    val sources = remember(a.session.branding.logo, community.apiBase) { CommunityMarks.sources(a.session.branding.logo, community.apiBase) }
-    val key = remember(sources) { CommunityMarks.key(sources) }
-    var mark by remember(key) { mutableStateOf(CommunityMarks.now(key)) }
-    if (may) LaunchedEffect(key) { CommunityMarks.load(context, sources)?.let { mark = it } }
+    val logo = a.session.branding.logo
+    var mark by remember(logo) { mutableStateOf(if (logo.isEmpty()) null else CommunityMarks.now(CommunityMarks.key(logo))) }
+    if (may && logo.startsWith("https://")) LaunchedEffect(logo) { CommunityMarks.load(context, logo)?.let { mark = it } }
     val m = mark
-    if (m != null) Image(m, contentDescription = null, contentScale = ContentScale.Fit, modifier = modifier.size(width).clip(RoundedCornerShape(width / 5)).testTag("community-mark"))
-    else {
-        val own = Belfry.colors.branded(community.brandPrimary, community.brandSecondary, community.brandColors)
-        Icon(Crest, contentDescription = null, tint = own.accent, modifier = modifier.size(width).testTag("community-shield"))
+    val shape = RoundedCornerShape(width / 5)
+    if (m != null) { Image(m, contentDescription = null, contentScale = ContentScale.Fit, modifier = modifier.size(width).clip(shape).testTag("community-mark")); return }
+    val own = if (community.brandColors != null || !community.brandPrimary.isNullOrEmpty()) Belfry.colors.branded(community.brandPrimary, community.brandSecondary, community.brandColors) else null
+    // two demo accounts share one made-up domain: there the name tells them apart
+    val ground = own?.accent ?: CommunityLetter.colour(if (a.session.localOnly) a.community else community.domain)
+    val size = with(LocalDensity.current) { (width * 0.62f).toSp() }
+    Box(modifier.size(width).clip(shape).background(ground).clearAndSetSemantics { }.testTag("community-letter"), contentAlignment = Alignment.Center) {
+        Text(CommunityLetter.of(a.community), fontSize = size, lineHeight = size, fontWeight = FontWeight.Bold, color = own?.onAccent ?: Color(0xFF1A231D), maxLines = 1)
     }
 }

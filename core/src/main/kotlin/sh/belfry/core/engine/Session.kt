@@ -3752,6 +3752,9 @@ class Session(
         Unread.channelMark(_world.value, groupId)?.let { readSync.mark('c', groupId, it); receipts.readGroup(groupId) }
     }
 
+    /** Town's mixed feed: channel GROUP_ID is read up to AT, what stood on show there ([sh.belfry.core.read.OnShow]); never to its newest by itself. */
+    fun markChannelReadUpTo(groupId: String, at: Long) { readSync.mark('c', groupId, at); receipts.readGroup(groupId) }
+
     /** A thread is on screen: read up to its newest reply (the message itself when there is none). */
     fun markThreadRead(groupId: String, rootId: String) {
         Unread.threadMark(_world.value, groupId, rootId)?.let { readSync.mark('t', rootId, it); receipts.readGroup(groupId) }

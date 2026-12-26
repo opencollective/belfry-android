@@ -239,7 +239,7 @@ fun BelfryMarkView(logo: String?, width: Dp) {
 }
 
 /** The default crest of the boards (a shield with a door), 30 × 34. */
-internal val Crest: ImageVector by lazy {
+private val Crest: ImageVector by lazy {
     ImageVector.Builder(name = "crest", defaultWidth = 30.dp, defaultHeight = 34.dp, viewportWidth = 30f, viewportHeight = 34f)
         .addPath(addPathNodes("M2 2h26v16c0 8-7 13-13 15C9 31 2 26 2 18zM10 9v12h10V9z"), pathFillType = PathFillType.EvenOdd, fill = SolidColor(Color.Black))
         .addPath(addPathNodes("M13 21v-5h4v5z"), fill = SolidColor(Color.Black))

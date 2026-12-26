@@ -8,20 +8,20 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
+import sh.belfry.app.ui.panes.CommunityLetter
 import sh.belfry.app.ui.panes.CommunityMarks
 
-/** A community's mark: whose it is, where it is asked, and that a small logo on a big white square isn't a dot. */
+/** A community's mark: its letter and colour without a logo, and that a small logo on a big white square isn't a dot. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @org.robolectric.annotation.Config(sdk = [34])
 class CommunityMarksTest {
     @Test
-    fun theUploadedLogoFirstThenWhatItsOwnBelfryDraws() {
-        val api = "https://belfry.one.example/api/v1"
-        assertEquals(listOf("https://one.example/logo.png", "$api/wallet/logo.png"), CommunityMarks.sources("https://one.example/logo.png", api))
-        assertEquals(listOf("$api/wallet/logo.png"), CommunityMarks.sources("", api))
-        assertEquals("nothing but https", listOf("$api/wallet/logo.png"), CommunityMarks.sources("http://one.example/logo.png", "$api/"))
-        assertTrue("two communities never share a mark", CommunityMarks.key(CommunityMarks.sources("", api)) != CommunityMarks.key(CommunityMarks.sources("", "https://belfry.two.example/api/v1")))
+    fun aCommunityWithoutALogoIsItsLetterOnItsOwnColour() {
+        assertEquals("R", CommunityLetter.of("riverside Commons")); assertEquals("É", CommunityLetter.of(" «école»")); assertEquals("?", CommunityLetter.of("—"))
+        assertEquals("the same community, the same colour", CommunityLetter.colour("belfry.sh"), CommunityLetter.colour(" Belfry.SH"))
+        val six = listOf("belfry.sh", "openbelfry.org", "opensourcevillage.org", "enspiral.eu", "belfry.brussels", "votc.commonshub.dev").map { CommunityLetter.colour(it) }
+        assertTrue("communities differ: $six", six.toSet().size >= 3)
     }
 
     @Test
