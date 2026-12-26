@@ -31,13 +31,15 @@ object Measure {
         }
     }
 
-    @Volatile private var tappedAt = 0L
-    fun tapped(p: ShellState.Place) { if (on && p == ShellState.Place.TOWN) tappedAt = SystemClock.uptimeMillis() }
+    @Volatile private var tapped: Pair<ShellState.Place, Long>? = null
+    fun tapped(p: ShellState.Place) { if (on) tapped = p to SystemClock.uptimeMillis() }
+    /** The first frame of a place is on its way to the screen. */
+    fun shown(p: ShellState.Place) {
+        val (q, t) = tapped ?: return
+        if (on && p == q) { tapped = null; Log.i(TAG, "TAP ${p.name} ms=${SystemClock.uptimeMillis() - t}") }
+    }
     fun townShown(rows: Int, accounts: Int) {
-        if (!on) return
-        val t = tappedAt
-        tappedAt = 0
-        Log.i(TAG, "TOWN rows=$rows accounts=$accounts" + if (t > 0) " after_tap_ms=${SystemClock.uptimeMillis() - t}" else "")
+        if (on) Log.i(TAG, "TOWN rows=$rows accounts=$accounts since_start_ms=${SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis()}")
     }
 
     /** COUNT events over 90 days in the demo's own channels: six in ten messages, the rest replies and reactions, as a busy town. */

@@ -77,7 +77,7 @@ fun PlaceHeader(name: String, chosen: Chosen, onChoose: (String?) -> Unit, news:
     val c = Belfry.colors
     Box(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().background(c.bg).windowInsetsPadding(WindowInsets.statusBars)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 // the whole of the two lines takes the tap: the second line alone is too small for a finger
                 Column(
                     Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClickLabel = PanesText.CHOOSE) { open = true }

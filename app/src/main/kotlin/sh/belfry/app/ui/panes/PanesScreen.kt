@@ -193,6 +193,7 @@ private fun Body(place: ShellState.Place, chosen: Chosen, choices: PlaceChoices,
     val header: @Composable (String?, @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) -> Unit = { alone, actions ->
         PlaceHeader(title(place), chosen, { choices[place] = it }, news, alone = alone, actions = actions)
     }
+    if (sh.belfry.app.Measure.on) LaunchedEffect(place) { androidx.compose.runtime.withFrameNanos { }; sh.belfry.app.Measure.shown(place) }
     when (place) {
         ShellState.Place.HOME -> TodayPlace(chosen, counts, header = {
             header(chosen.one?.community) {

@@ -29,7 +29,7 @@ class ReadOnShowVectorsTest {
         val viewport = doc["viewport"].int()!!
         val now = doc["now"].long()!!
         val cases = doc["cases"].arr()!!.map { it.obj()!! }
-        assertTrue(cases.size >= 19)
+        assertTrue(cases.size >= 20)
         for (c in cases) {
             val name = c.s("name")!!
             val said = c["messages"].arr()!!.map { it.obj()!! }
