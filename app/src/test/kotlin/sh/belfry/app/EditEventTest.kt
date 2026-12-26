@@ -43,8 +43,8 @@ class EditEventTest : DemoShots() {
         val e = world.calendar.first { it.isNew && !it.allDay && session.me in it.hosts }
         val tags = listOf(
             listOf("d", "${e.d}:other1"), listOf("a", e.coord, "wss://main.example"), listOf("h", e.groupId), listOf("title", "Day pass"), listOf("t", "ticket"), listOf("position", "9"),
-            listOf("price", "20", "EUR"), listOf("price_at", "25", "EUR", "1799000000"), listOf("vat", "21", "included"),
-            listOf("requires", "31923:${e.creator}:parent", "", "ticket"), listOf("future", "x", "y"), listOf("notify", "1"),
+            listOf("price", "20", "EUR"), listOf("price_at", "15", "EUR", "", "1799000000"), listOf("price_at", "25", "EUR", "1799000000", ""), listOf("vat", "21", "included"),
+            listOf("requires", "31923:${e.creator}:village", "village:three", "3"), listOf("future", "x", "y"), listOf("notify", "1"),
         )
         session.demoAddEvents(listOf(sh.belfry.core.engine.Demo.me().signNow(EventTemplate(30402, "", tags, session.now()))))
         compose.setContent { BelfryTheme { InDemo { sh.belfry.app.ui.cards.TicketsSheet(world.eventByKey(e.coord)!!) {} } } }
