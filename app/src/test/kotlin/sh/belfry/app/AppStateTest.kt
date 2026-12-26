@@ -106,7 +106,8 @@ class AppStateTest {
         until("closed") { (state.phase.value as? Phase.Closed)?.account?.id == two }
         assertNull(state.session.value)
         val closed = (state.phase.value as Phase.Closed).account
-        state.logInClosed(closed)
+        state.logInClosed()
+        assertFalse("the address stays empty", state.hasPrefill())
         assertEquals(Adding.SignIn, state.adding.value)
         state.cancelAdd()
         assertTrue(state.switchTo(id(1, "one.example")))

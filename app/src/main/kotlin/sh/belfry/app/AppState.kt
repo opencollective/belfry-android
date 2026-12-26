@@ -467,10 +467,10 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
     /** How many of a closed account's messages haven't been sent. */
     suspend fun waiting(a: sh.belfry.core.engine.AccountRecord): Int = try { onboarding.waiting(a.id) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { 0 }
 
-    /** "Log in" on a closed account: the sign-in with its address. Another account signs in beside it; it stays closed. */
-    fun logInClosed(a: sh.belfry.core.engine.AccountRecord) {
+    /** "Log in" on a closed account: the sign-in, its address empty. Another account signs in beside it; it stays closed. */
+    fun logInClosed() {
         _message.value = null
-        prefill = a.address.takeIf { it.isNotEmpty() }?.let { SignInPrefill(it, null) }
+        prefill = null // whoever finds the phone doesn't read the owner's address either
         _adding.value = Adding.SignIn
     }
 
