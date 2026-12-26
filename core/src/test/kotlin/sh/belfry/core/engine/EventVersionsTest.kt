@@ -64,7 +64,7 @@ class EventVersionsTest {
         val t0 = 1_800_000_000L
         g.stored.add(alice.signNow(EventTemplate(9007, "", listOf(listOf("h", gid)), t0)))
         g.stored.add(relayKey.signNow(EventTemplate(39000, "", listOf(listOf("d", gid), listOf("name", "Garden day")), t0)))
-        g.stored.add(relayKey.signNow(EventTemplate(39001, "", listOf(listOf("d", gid), listOf("p", alice.pubkey, "admin"), listOf("p", bob.pubkey, "admin")), t0)))
+        g.stored.add(alice.signNow(EventTemplate(9000, "", listOf(listOf("h", gid), listOf("p", bob.pubkey, "admin")), t0 + 1))) // a co-host by role (EV-14)
         fun version(by: LocalSigner, title: String, at: Long) = by.signNow(EventTemplate(
             31923, "", listOf(listOf("d", d), listOf("title", title), listOf("start", (t0 + 86_400).toString()), listOf("h", gid), listOf("visibility", "members")), at,
         ))
