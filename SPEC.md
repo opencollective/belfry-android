@@ -3566,7 +3566,8 @@ cards) keep showing, and on format 3 they never do.
     the account counts as open): nothing the old key sealed or signed goes. What waited (`Outbox.afterSignIn`; the same on the
     three apps): written under a day before, it goes. Older: messages (private, e-mails, files, in groups, thread replies)
     stay as "Not sent: it was written more than a day before you signed in again. Try again sends it."; reactions (7),
-    deletions (5), edits (1010) and what is made (2100, 2103, 1068, 9007 with that group's own settings and people) go;
+    deletions (5), edits (1010) and what is made (2100, 2103, 1068, 9007 with ALL that group's own waiting settings, people and roles, in order: `Outbox.setsUpGroup`, also in the sending loop's
+    rule for old calls, `Outbox.tooOldIn`) go;
     everything else (2101, 31925, votes, settings, membership) is dropped with a record in the log. Private messages are
     sealed anew from their kept text (`DirectMessages.K_RESEAL`); one the others have, whose copy for my own devices waited,
     is not unsent. On top of Messages: "1 message you wrote before is being sent now." and "1 message wasn't sent. Send it

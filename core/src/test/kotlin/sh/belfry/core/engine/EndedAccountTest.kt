@@ -24,6 +24,7 @@ import sh.belfry.core.net.Community
 import sh.belfry.core.nostr.Event
 import sh.belfry.core.nostr.LocalSigner
 import sh.belfry.core.nostr.Tag
+import sh.belfry.core.outbox.Outbox
 import sh.belfry.core.outbox.OutboxItem
 import sh.belfry.core.outbox.OutboxStatus
 import sh.belfry.core.outbox.SyncLog
@@ -237,5 +238,24 @@ class EndedAccountTest {
             assertEquals("said-now", store.get(Session.K_GOING))
             assertEquals(listOf(2101, 31925, 30078, 9002, 9000, 1018).map { "set-$it" }.toSet(), SyncLog(store.get(Session.K_SYNC_LOG), {}).records.value.filter { it.state == SyncState.DROPPED }.map { it.id }.toSet())
         }
+    }
+
+    /** Made, then private, then closed, and people put in and out: two days, signed in again, all of it goes, in order; what was said in it asks. */
+    @Test fun aGroupMadeAndThenPrivateArrivesPrivate() {
+        val store = stores.open("")
+        val old = now - 2 * 86_400
+        fun put(id: String, kind: Int, n: Int, path: String? = null, h: String = "new") =
+            store.putOutbox(OutboxItem(id, if (path != null) Target.API else Target.GROUPS, kind, "", listOf(listOf("h", h)), old + n, path = path, body = path?.let { "{}" }))
+        put("made", 9007, 0); put("named", 9002, 1); put("ben-in", 9000, 2); put("private", 9002, 3, "/group-meta"); put("ben-out", 9001, 4); put("closed", 9002, 5, "/group-meta")
+        put("said", 9, 6); put("elsewhere", 9002, 7, "/group-meta", h = "general")
+        val goes = listOf("made", "named", "ben-in", "private", "ben-out", "closed")
+        on.newDevice("", me.pubkey)
+        val box = store.outbox()
+        assertEquals(goes, box.filter { it.status == OutboxStatus.QUEUED }.map { it.localId })
+        assertEquals(listOf("said"), box.filter { it.status == OutboxStatus.FAILED }.map { it.localId })
+        // the sending loop's own rule for old calls lets them go too, also once the making is out
+        assertTrue(Outbox.tooOldIn(box, emptySet(), now).isEmpty())
+        assertTrue(Outbox.tooOldIn(box.filter { it.kind != 9007 }, setOf("new"), now).isEmpty())
+        assertEquals(setOf("private", "closed"), Outbox.tooOldIn(box.filter { it.kind != 9007 }, emptySet(), now).map { it.localId }.toSet(), "a group others have: as before")
     }
 }
