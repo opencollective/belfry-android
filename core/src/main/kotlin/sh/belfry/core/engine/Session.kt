@@ -701,7 +701,8 @@ class Session(
         val p = dm.plainQueued(rid, box) ?: return null
         return when (val w = encWriteDm(p.conv)) {
             is sh.belfry.core.enc.EncWrite.Clear, is sh.belfry.core.enc.EncWrite.V1 -> null
-            is sh.belfry.core.enc.EncWrite.Hold -> if (p.left) null else SendOutcome.Error(heldError(w))
+            // with the held ones, which say why they wait and are decided again
+            is sh.belfry.core.enc.EncWrite.Hold -> if (p.left) null else { dm.encryptInstead(rid, box); countOutbox(); SendOutcome.Error(heldError(w)) }
             is sh.belfry.core.enc.EncWrite.V3 -> if (p.left) { dm.staysPlain(rid); null } else { dm.encryptInstead(rid, box); countOutbox(); SendOutcome.Error("waiting: made encrypted instead") }
         }
     }
