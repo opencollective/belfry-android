@@ -10,6 +10,7 @@ import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -177,7 +178,8 @@ class AppStateTest {
         assertTrue(state.switchTo(two))
         assertEquals(two, state.closedOver.value?.id)
         assertEquals(front, state.session.value)
-        state.logInClosed(state.closedOver.value!!)
+        state.logInClosed()
+        assertFalse("the address stays empty", state.hasPrefill())
         assertEquals(Adding.SignIn, state.adding.value)
         state.cancelAdd()
         state.clearClosed(state.closedOver.value!!)
