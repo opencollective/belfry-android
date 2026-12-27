@@ -114,10 +114,13 @@ abstract class PrivateGroupSessions {
 
     /** What happens while the signer is asked (null: nothing). */
     @Volatile protected var onSign: (suspend (EventTemplate) -> Unit)? = null
+    /** The signer doesn't answer when something is to be opened. */
+    @Volatile protected var signerSilent = false
     protected val asked = CopyOnWriteArrayList<Int>()
     /** The last answer to "how does a write go now" (for a failure's words). */
     @Volatile protected var decided: EncWrite? = null
     private val signer = object : Signer by account {
+        override suspend fun nip44Decrypt(peer: String, payload: String): String { if (signerSilent) throw sh.belfry.core.nostr.SignerTimeout(); return account.nip44Decrypt(peer, payload) }
         override suspend fun sign(template: EventTemplate): Event { asked.add(template.kind); onSign?.invoke(template); return account.sign(template) }
     }
 
@@ -153,10 +156,10 @@ abstract class PrivateGroupSessions {
     }
 
     /** The app on this phone, opened on what is kept there (not connected yet). DEAD: no relay can be reached. */
-    protected fun phoneStarts(dead: Boolean = false, guest: GuestInfo? = null): Session {
+    protected fun phoneStarts(dead: Boolean = false, guest: GuestInfo? = null, formatKnown: Boolean = true): Session {
         val c = Community.defaults("example.org").copy(groupsRelay = if (dead) "ws://localhost:9" else g.url, mainRelay = if (dead) "ws://localhost:9" else m.url, belfryPubkey = Enc.pub(belfrySecret),
             apiBase = api.url("/api").toString().trimEnd('/'), blossom = api.url("/").toString().trimEnd('/'))
-        val s = Session(c, store, signer, http, scope, false, { System.currentTimeMillis() / 1000 }, guest, ZoneOffset.UTC, testDevice = phone, vault = vault).formatKnownForTests(EncFormatState.DOC_3)
+        val s = Session(c, store, signer, http, scope, false, { System.currentTimeMillis() / 1000 }, guest, ZoneOffset.UTC, testDevice = phone, vault = vault).also { if (formatKnown) it.formatKnownForTests(EncFormatState.DOC_3) }
         s.relayInfoRead = { RelayInfo.Read.Key(relayKey.pubkey) }
         sessions.add(s)
         return s

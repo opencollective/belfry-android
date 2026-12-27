@@ -702,9 +702,13 @@ class Session(
     private suspend fun plainGate(item: OutboxItem): SendOutcome? {
         val rid = item.dm ?: return null
         val wrap = item.signed ?: return null
-        if (localOnly || wrap.kind != 1059 || encFormat.state().format != 3 || sh.belfry.core.sealed.Sealing.isSealed(wrap)) return null
+        if (localOnly || wrap.kind != 1059 || encWriteFormat() == 1 || sh.belfry.core.sealed.Sealing.isSealed(wrap)) return null
         val box = store.outbox().filter { it.dm == rid && it.signed?.kind == 1059 }
-        val p = dm.plainQueued(rid, box) ?: return null
+        // whom a reaction is for is in my own copy, which the signer opens; without it nothing is known, and it waits
+        val p = try { dm.plainQueued(rid, box) } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: SignerTimeout) { return SendOutcome.Error("timeout: the signer did not answer") } catch (e: Exception) { return SendOutcome.Error("waiting: the signer could not open it") } ?: return null
+        // which format the belfry has isn't known (nothing kept that can be read, or a 1 kept from another day): asked, and it waits
+        if (encWriteFormat() == null && encFacts(true).format.let { f -> if (f == 1) return null; f == null }) return SendOutcome.Error("waiting: the belfry's settings weren't read yet")
         if (item.isReceipt) return if (encWriteDm(p.conv).let { it is sh.belfry.core.enc.EncWrite.Clear || it is sh.belfry.core.enc.EncWrite.V1 }) null else SendOutcome.Error("invalid: not sent unencrypted") // gone, in silence
         return when (val w = encWriteDm(p.conv)) {
             is sh.belfry.core.enc.EncWrite.Clear, is sh.belfry.core.enc.EncWrite.V1 -> null

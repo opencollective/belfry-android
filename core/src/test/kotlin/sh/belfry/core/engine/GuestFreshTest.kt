@@ -166,4 +166,84 @@ class GuestFreshTest : PrivateGroupSessions() {
     @Test fun aMessageSentAgainAfterASignInIsJudgedAgain() = sentAgainAfterASignIn(14, 2)
     @Test fun aReactionSentAgainAfterASignInIsJudgedAgain() = sentAgainAfterASignIn(7, 2)
     @Test fun aReceiptIsNotSentAgainAfterASignIn() = sentAgainAfterASignIn(Enc.RECEIPT_KIND, 0)
+
+    // ---- the app starts again with unencrypted copies still waiting (the lead, 2026-12-27) ----
+
+    /** Written and judged for a guest, not taken by the relay; then the app is closed. */
+    private suspend fun waitingWhenClosed() {
+        val s = open(mapOf(bob.pubkey to "guest")).also { it.roleFreshMs = 60_000 }
+        s.sendDm(conv, "still a guest")
+        until("the first message, unencrypted") { clear().size == 2 && store.outbox().isEmpty() }
+        m.refuseEvent = { e -> if (e.kind == 1059) "rate-limited: later" else null }
+        s.sendDm(conv, "written before")
+        until("both copies wait") { store.outbox().count { it.signed?.kind == 1059 && it.tries > 0 } >= 1 && store.outbox().size == 2 }
+        s.stop()
+        m.refuseEvent = null
+    }
+
+    private suspend fun startsAgain(formatKnown: Boolean = true): Session {
+        m.authedAs = null
+        return phoneStarts(formatKnown = formatKnown).also { it.start(); until("connected") { m.authedAs != null } }
+    }
+
+    /** What the belfry said before the app was closed counts for nothing, however short ago: no answer now, nothing leaves. */
+    @Test fun aColdStartAsksAfreshAndWaitsWithoutAnAnswer() = runBlocking<Unit> {
+        waitingWhenClosed()
+        roles = null // it doesn't answer
+        val s = startsAgain()
+        s.flush(); s.settle()
+        delay(3_000)
+        s.flush()
+        assertEquals(2, clear().size, "nothing left on the answer from before")
+        roles = mapOf(bob.pubkey to "member")
+        s.retryHeldDms()
+        until("encrypted, once") { encrypted().size == 2 }
+        delay(300)
+        assertEquals(2, clear().size)
+        assertEquals(1, s.dm().items.count { it.text == "written before" })
+    }
+
+    @Test fun aColdStartStillAGuestGoesAsBefore() = runBlocking<Unit> {
+        waitingWhenClosed()
+        val n = whoisAsked.get()
+        startsAgain()
+        until("out") { clear().size == 4 }
+        assertTrue(whoisAsked.get() > n, "asked again first")
+        assertTrue(encrypted().isEmpty())
+    }
+
+    /** What the phone kept about the belfry can't be read at the start: that is no leave to send unencrypted. */
+    @Test fun aColdStartThatDoesNotKnowTheFormatWaits() = runBlocking<Unit> {
+        waitingWhenClosed()
+        roles = mapOf(bob.pubkey to "member")
+        vault.refusesReads = true
+        val s = startsAgain(formatKnown = false)
+        s.encWriteFormat() // read now, while nothing can be read
+        vault.refusesReads = false
+        s.flush()
+        delay(2_000)
+        assertEquals(2, clear().size, "waits until the belfry's settings are read")
+        s.formatKnownForTests(sh.belfry.core.enc.EncFormatState.DOC_3)
+        s.flush(); s.retryHeldDms()
+        until("encrypted", 60_000) { encrypted().size == 2 }
+        assertEquals(2, clear().size)
+    }
+
+    /** A reaction has no row: who it is for is in my own copy, which only the signer opens. No signer yet: it waits, and holds up nothing else. */
+    @Test fun aReactionWaitsForTheSignerAtAColdStart() = runBlocking<Unit> {
+        val s0 = open(mapOf(bob.pubkey to "guest"))
+        val items = copies(s0, 7)
+        s0.stop()
+        items.forEach { store.putOutbox(it) }
+        signerSilent = true
+        val s = startsAgain()
+        s.flush()
+        delay(1_500)
+        assertEquals(2, clear().size)
+        assertEquals(2, store.outbox().size)
+        signerSilent = false
+        roles = mapOf(bob.pubkey to "member")
+        s.flush()
+        endsWith(2)
+    }
 }
