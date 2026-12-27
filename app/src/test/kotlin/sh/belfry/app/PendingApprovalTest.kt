@@ -44,9 +44,15 @@ class PendingApprovalTest : Shots() {
     private val signed = CopyOnWriteArrayList<WayIn.Signed>()
     private val instead = CopyOnWriteArrayList<String?>()
     @Volatile private var older = 0
+    /** What the app was told to keep (true) or forget (false) of the request. */
+    private val kept = CopyOnWriteArrayList<Boolean>()
+    /** Who signed each ask (NIP-98). */
+    private val askedBy = CopyOnWriteArrayList<String>()
     @Volatile private var opening: () -> Unit = {}
 
     private val http = OkHttpClient.Builder().addInterceptor(Interceptor { chain ->
+        val auth = String(java.util.Base64.getDecoder().decode(chain.request().header("Authorization")!!.removePrefix("Nostr ")))
+        askedBy += Regex("\"pubkey\":\"([0-9a-f]{64})\"").find(auth)!!.groupValues[1]
         asks.incrementAndGet()
         val (code, body) = answer(chain)
         Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(code).message("test").body(body.toResponseBody("application/json".toMediaType())).build()
@@ -57,7 +63,7 @@ class PendingApprovalTest : Shots() {
         compose.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                 BelfryTheme {
-                    WayInFlow(riverside, WayInStart.PENDING, api, { emptyList() }, onSigned = { signed += it; opening() }, onOlder = { older++ }, onSignInInstead = { instead += it }, onPending = {}, onBack = {})
+                    WayInFlow(riverside, WayInStart.PENDING, api, { emptyList() }, onSigned = { signed += it; opening() }, onOlder = { older++ }, onSignInInstead = { instead += it }, onPending = { kept += it }, onBack = {})
                 }
             }
         }
@@ -139,8 +145,10 @@ class PendingApprovalTest : Shots() {
             asked(2)
             stillPending()
         }
+        assertTrue("the request is not forgotten", kept.none { !it })
         answer = { 200 to approved }
         goesOn()
+        assertEquals("every ask by the key the request was sent with", 1, askedBy.toSet().size)
     }
 
     /** The answer with the session got lost and the belfry gives it again. */
