@@ -653,6 +653,8 @@ interface DmHost {
     suspend fun enqueueEnc(event: Event, dm: String, key: String): String = enqueueSigned(Target.MAIN, event, dm)
     /** Takes an item out of the outbox (a format-3 copy rebuilt with fresh dates). */
     suspend fun dropOutbox(localId: String) {}
+    /** KEEP, then these leave the outbox: both, or neither when the session was closed; closing waits for it. */
+    suspend fun takeOut(localIds: List<String>, keep: () -> Unit) { keep(); for (id in localIds) dropOutbox(id) }
     /** Since when (seconds) this device knows the belfry as format 3; null: it doesn't. */
     fun format3Since(): Long? = null
     /** Every key envelope and encrypted message for me was read whole once. */
@@ -2029,10 +2031,12 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     suspend fun encryptInstead(rid: String, box: List<OutboxItem>) {
         val r = plainRumor(rid, box) ?: return // (my copy was there a moment ago: looked at again at the next try)
         val conv = MailThreads.nostrConv(r.pubkey, r.tagValues("p"), host.me)
-        synchronized(lock) { held[rid] = Held(r, MailThreads.peers(conv), true, conv) }
-        update(rid) { it.copy(failed = null, pending = true, heldSince = host.now()) }
-        publish() // kept before its copies go
-        for (o in box) host.dropOutbox(o.localId)
+        // never once this session was closed: the next one has read what was kept already, and would lose what moves now
+        host.takeOut(box.map { it.localId }) {
+            synchronized(lock) { held[rid] = Held(r, MailThreads.peers(conv), true, conv) }
+            update(rid) { it.copy(failed = null, pending = true, heldSince = host.now()) }
+            publish() // kept before its copies go
+        }
         plainRumors.remove(rid)
         host.later(0) { retryHeldNow() }
     }

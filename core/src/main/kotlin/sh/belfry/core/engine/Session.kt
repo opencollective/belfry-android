@@ -1248,6 +1248,8 @@ class Session(
     private val jobs = ArrayList<Job?>()
     @Volatile private var started = false
     @Volatile private var stopped = false
+    /** What moves a message from one kept list to another is done whole or not at all when the session closes ([stop]). */
+    private val closing = Any()
 
     private val typingEngine = SessionTyping(scope, signer.pubkey, signer, clock, { if (localOnly) clock().toDouble() else System.currentTimeMillis() / 1000.0 }, { relay(it) }, { _world.value }, { !reading && !localOnly && !stopped }, { c -> if (c.startsWith("g:")) privateNow(c.removePrefix("g:")) else sealed?.sealedSince?.containsKey(c) == true || encryptedHere(c) },
         encDm = { c -> encryptedHere(c) }, enc3 = { enc3 }, enc3Groups = { enc3Groups }, upToDate = { groupsNow() })
@@ -2254,7 +2256,7 @@ class Session(
 
     /** Closes the connections and stops the background work. The outbox stays in the store. */
     fun stop() {
-        stopped = true
+        synchronized(closing) { stopped = true }
         receipts.stop()
         connections.stop()
         val all = synchronized(jobs) { jobs.toList().also { jobs.clear() } }
@@ -4075,6 +4077,10 @@ class Session(
         override fun keysWhole(): Boolean = enc3 == null || peopleRead?.invoke() ?: store.get("$K_CATCH_UP:enc-people")?.let { "\"top\"" in it && "\"gaps\":[]" in it } == true
         override suspend fun enqueueEnc(event: Event, dm: String, key: String): String = this@Session.enqueueEnc(event, dm, key)
         override suspend fun dropOutbox(localId: String) { enqueueLock.withLock { store.dropOutbox(localId) }; countOutbox() } // never brought back by a pass in flight
+        override suspend fun takeOut(localIds: List<String>, keep: () -> Unit) {
+            enqueueLock.withLock { synchronized(closing) { if (!stopped) { keep(); for (id in localIds) store.dropOutbox(id) } } }
+            countOutbox()
+        }
         override fun format3Since(): Long? = if (localOnly) null else encFormat.state().format3Since
         override suspend fun requeue(items: List<OutboxItem>) {
             for (o in items) store.putOutbox(o.copy(status = OutboxStatus.QUEUED, error = null))

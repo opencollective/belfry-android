@@ -179,6 +179,8 @@ class GuestFreshTest : PrivateGroupSessions() {
         until("both copies wait") { store.outbox().count { it.signed?.kind == 1059 && it.tries > 0 } >= 1 && store.outbox().size == 2 }
         s.stop()
         m.refuseEvent = null
+        // closed in the middle of a try: they still wait, in the one list or the other, for the next start
+        assertEquals(2, store.outbox().size)
     }
 
     private suspend fun startsAgain(formatKnown: Boolean = true): Session {
@@ -223,6 +225,7 @@ class GuestFreshTest : PrivateGroupSessions() {
         s.flush()
         delay(2_000)
         assertEquals(2, clear().size, "waits until the belfry's settings are read")
+        assertEquals(2, store.outbox().size)
         s.formatKnownForTests(sh.belfry.core.enc.EncFormatState.DOC_3)
         s.flush(); s.retryHeldDms()
         until("encrypted", 60_000) { encrypted().size == 2 }
