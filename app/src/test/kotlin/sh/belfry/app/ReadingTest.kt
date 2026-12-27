@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -39,16 +40,21 @@ class ReadingTest {
     private val owner = Owner().apply { registry.currentState = Lifecycle.State.STARTED }
     private var here by mutableStateOf(true)
     private var reads = false
+    private var gone = 0
 
     private fun to(s: Lifecycle.State) { compose.runOnIdle { owner.registry.currentState = s }; frames() }
-    private fun frames() = compose.mainClock.advanceTimeBy(100)
+    /** What was changed is seen first: a clock moved before that draws the old state. */
+    private fun frames(ms: Long = 100) { compose.waitForIdle(); compose.mainClock.advanceTimeBy(ms); compose.waitForIdle() }
 
     private fun show() {
         compose.mainClock.autoAdvance = false
         compose.setContent {
             val kept = rememberSaveableStateHolder()
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
-                if (here) kept.SaveableStateProvider("screen") { reads = rememberReading() }
+                if (here) kept.SaveableStateProvider("screen") {
+                    reads = rememberReading()
+                    DisposableEffect(Unit) { onDispose { gone++ } }
+                }
             }
         }
         frames()
@@ -63,13 +69,13 @@ class ReadingTest {
         to(Lifecycle.State.CREATED)
         assertEquals("the app is away", false, reads)
         to(Lifecycle.State.RESUMED)
-        compose.mainClock.advanceTimeBy(700)
+        frames(700)
         assertEquals("back, not yet a second", false, reads)
         to(Lifecycle.State.STARTED)
         to(Lifecycle.State.RESUMED)
-        compose.mainClock.advanceTimeBy(700)
+        frames(700)
         assertEquals("from zero again", false, reads)
-        compose.mainClock.advanceTimeBy(500)
+        frames(500)
         assertEquals("a whole second", true, reads)
     }
 
@@ -81,10 +87,11 @@ class ReadingTest {
         // another screen over it: it leaves the composition, and comes back when that one closes
         compose.runOnIdle { here = false; reads = false }
         frames()
+        assertEquals("it left the composition", 1, gone)
         compose.runOnIdle { here = true }
-        compose.mainClock.advanceTimeBy(700)
+        frames(700)
         assertEquals("uncovered, not yet a second", false, reads)
-        compose.mainClock.advanceTimeBy(600)
+        frames(600)
         assertEquals("a whole second", true, reads)
     }
 
