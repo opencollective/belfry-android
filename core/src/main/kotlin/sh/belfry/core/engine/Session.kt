@@ -1113,13 +1113,13 @@ class Session(
 
     /** Every write goes through here first: in guest mode it is refused and the Join sheet opens. */
     private fun guard() {
-        if (ending) throw ActionException("closing", CLOSING_TEXT)
+        if (closes) throw ActionException("closing", CLOSING_TEXT)
         guardKept()
     }
 
     /** Where a write that began already queues what it made: only once the session is closed is it refused ([finishWrites] waits for it). */
     private fun guardKept() {
-        if (stopped) throw ActionException("closing", CLOSING_TEXT)
+        if (stopped && !localOnly) throw ActionException("closing", CLOSING_TEXT)
         if (!reading) return
         _joinAsked.value = true
         throw ActionException(GuestMode.REFUSED, GuestMode.REFUSED_TEXT)
@@ -1261,6 +1261,8 @@ class Session(
     private val closing = Any()
     /** Nothing new is taken any more ([finishWrites]); under [closing], as the count of private messages being written. */
     @Volatile private var ending = false
+    /** (The demo opens nothing anew: what is tapped as it closes just ends with it.) */
+    private val closes: Boolean get() = ending && !localOnly
     private var writing = 0
     /** Signed out: nothing of this account is written any more, not even a draft. */
     private var wiped = false
@@ -2622,7 +2624,7 @@ class Session(
         // guest mode: nothing is queued, but a plain message in a topic reached through a card (SPEC 19.77)
         val g = _guest.value
         val guestPost = drafts.size == 1 && drafts[0].let { GuestTopic.mayPost(g?.reading == true, g?.channel, g?.card, it.target, it.kind, it.tags, attachments.map { a -> a.mime }) }
-        if (!guestPost) guard() else if (ending || stopped) throw ActionException("closing", CLOSING_TEXT)
+        if (!guestPost) guard() else if (closes) throw ActionException("closing", CLOSING_TEXT)
         // nothing is queued for an archived or deleted group, whatever a screen forgot to hide (SPEC 19.30)
         val locked = _world.value.lockedGroups
         if (drafts.any { GroupLock.refuses(it, locked) }) throw ActionException("archived", ARCHIVED_TEXT)
@@ -4062,7 +4064,7 @@ class Session(
     suspend fun checkReports() = try { dm.checkReports() } catch (e: Exception) { }
 
     private suspend fun <T> dmCall(block: suspend () -> T): T = withContext(Dispatchers.Default) {
-        synchronized(closing) { if (ending || stopped) throw ActionException("closing", CLOSING_TEXT); writing++ }
+        synchronized(closing) { if (closes) throw ActionException("closing", CLOSING_TEXT); writing++ }
         try { block() } catch (e: DmException) { throw ActionException("dm", e.message ?: "That did not work. Try again.") }
         finally { synchronized(closing) { writing-- } }
     }
