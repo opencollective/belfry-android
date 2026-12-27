@@ -79,12 +79,14 @@ abstract class PrivateGroupSessions {
     @Volatile protected var onUpload: (() -> Unit)? = null
     /** What the belfry's register says (`/whois`); null: it doesn't answer. */
     @Volatile protected var roles: Map<String, String>? = null
+    @Volatile protected var onWhois: (() -> Unit)? = null
     protected val whoisAsked = java.util.concurrent.atomic.AtomicInteger()
     private val api = MockWebServer().also { srv ->
         srv.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 roles?.takeIf { request.path == "/api/whois" }?.let { said ->
                     whoisAsked.addAndGet(1)
+                    onWhois?.invoke() // (this answer is what the register said before it)
                     return MockResponse().setBody(said.entries.joinToString(",", """{"people":{""", "}}") { (k, v) -> "\"$k\":\"$v\"" }).setHeader("Content-Type", "application/json")
                 }
                 if (request.path != "/upload") return MockResponse().setResponseCode(404).setBody("{}")

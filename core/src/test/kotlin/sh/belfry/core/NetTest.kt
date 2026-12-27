@@ -104,6 +104,8 @@ class FakeRelay(
     @Volatile var closeReason = "error: not now"
     /** At most this many events per filter, the newest (rnostr's max_limit). */
     @Volatile var cut = Int.MAX_VALUE
+    /** After each answered REQ. */
+    @Volatile var onAnswered: ((List<JsonObject>) -> Unit)? = null
     /** Every answer comes this late. */
     @Volatile var slowMs = 0L
     /** How many sign-ins get no answer at all (their sockets go on answering everything else). */
@@ -169,6 +171,7 @@ class FakeRelay(
                 else filters.flatMap { f -> stored.filter { pick(it) && matches(it, f) }.sortedByDescending { it.createdAt }.take(cut) }.distinctBy { it.id }
             for (e in out) send(ws, "EVENT", sub, e)
             send(ws, "EOSE", sub)
+            onAnswered?.invoke(filters)
         }
         if (slowMs <= 0) give() else Thread { Thread.sleep(slowMs); try { give() } catch (e: Exception) { /* closed */ } }.start()
     }

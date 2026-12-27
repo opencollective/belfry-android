@@ -649,8 +649,11 @@ class Session(
         val ever = e?.everEncrypted(conv) == true
         var w = sh.belfry.core.enc.EncWrites.people(conv, encFacts(false), ever, guestIn)
         if (w is sh.belfry.core.enc.EncWrite.Hold && w.reason == sh.belfry.core.enc.HoldReason.FORMAT) w = sh.belfry.core.enc.EncWrites.people(conv, encFacts(true), ever, guestIn)
-        // §25: unencrypted because somebody is taken for a guest, only on the belfry's word of the last minute
+        // §25: unencrypted because somebody is taken for a guest, only on the belfry's word of the last minute. What the relay has to
+        // say first (it can take seconds) is asked before that word, not after it
+        var never: Boolean? = null
         if (w is sh.belfry.core.enc.EncWrite.Clear) {
+            if (e != null && !pastUnknown()) never = e.neverEncrypted(conv)
             val meGuest = _guest.value != null
             if (meGuest) taken.add(me)
             val roles = rolesNow(taken)
@@ -666,7 +669,7 @@ class Session(
         // §17.2 / §25: unencrypted (a guest in it, or over 100 devices) only when it was never encrypted, from a complete
         // read, never from this device's memory alone (a new device has none); else held with the reason
         if (w is sh.belfry.core.enc.EncWrite.Clear && pastUnknown()) w = sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.STORE)
-        if (w is sh.belfry.core.enc.EncWrite.Clear && e != null && !e.neverEncrypted(conv))
+        if (w is sh.belfry.core.enc.EncWrite.Clear && e != null && !(never ?: e.neverEncrypted(conv)))
             w = sh.belfry.core.enc.EncWrite.Hold(if (guestIn) sh.belfry.core.enc.HoldReason.GUEST else sh.belfry.core.enc.HoldReason.TOO_MANY)
         if (w is sh.belfry.core.enc.EncWrite.Hold && w.reason == sh.belfry.core.enc.HoldReason.NO_LIST) listsRetrySoon()
         w
@@ -1222,6 +1225,8 @@ class Session(
         Target.API -> null
     }
     /** Tests: what the main relay's client saw (drops handled / ignored / before open, sockets made). */
+    /** Tests: a send asks the community relay's socket first, for PROBEMS (a phone whose connection has to come back). */
+    internal fun askSocketFirstForTests(probeMs: Long) { mainRelay?.let { it.sendQuietMs = 0; it.probeMs = probeMs } }
     internal val mainRelayStats: String get() = mainRelay?.let { "drops ${it.dropCounts.toList()}, sockets ${it.socketsMade}, up ${it.isUp}" } ?: "none"
 
     private sealed interface Incoming {
@@ -2921,7 +2926,8 @@ class Session(
         }
         item.signed?.let { ev ->
             if (localOnly) return SendOutcome.Ok(ev)
-            return publish(item.target, ev, step)
+            // §25: asked again right before it goes, after the wait for the connection and the relay's sign-in
+            return publish(item.target, ev, step) { (plainGate(item) as? SendOutcome.Error)?.message }
         }
         // format 3, a private group (SPEC 19.88): decided before anything is uploaded or signed; never clear when it holds
         val gh = if (item.target == Target.GROUPS && !localOnly) item.tags.firstOrNull { it.size >= 2 && it[0] == "h" }?.get(1) else null

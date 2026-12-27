@@ -1,5 +1,6 @@
 package sh.belfry.core.engine
 
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import sh.belfry.core.dm.GiftWrap
 import sh.belfry.core.enc.Enc
@@ -95,4 +96,74 @@ class GuestFreshTest : PrivateGroupSessions() {
         until("goes once the belfry says guest", 40_000) { clear().size == 2 }
         assertNotNull(s.row("hello"))
     }
+
+    /** The upload takes longer than the belfry's word counts, and Bob becomes a member meanwhile: nothing leaves unencrypted. */
+    @Test fun aSlowUploadDuringWhichTheGuestBecomesAMember() = runBlocking<Unit> {
+        val s = open(mapOf(bob.pubkey to "guest")).also { it.roleFreshMs = 1_000 }
+        onUpload = { Thread.sleep(2_000); roles = mapOf(bob.pubkey to "member") }
+        val plan = "The garden plan, for you only. ".repeat(40).toByteArray()
+        s.sendDmFiles(conv, listOf(sh.belfry.core.dm.DmNewFile("plan.txt", "text/plain", plan)))
+        until("encrypted") { encrypted().size == 2 }
+        assertTrue(clear().isEmpty(), "no copy went unencrypted")
+        until("one row, out") { s.dm().items.filter { it.isFile }.let { l -> l.size == 1 && !l[0].pending } }
+        assertTrue(s.dm().items.single { it.isFile }.enc)
+        // what went up can't be read by whoever has its address, for the old copy either: the one upload serves the new message
+        assertEquals(1, uploads.size)
+        assertTrue(!String(uploads[0], Charsets.ISO_8859_1).contains("garden plan"))
+    }
+
+    /** An unencrypted copy of a KIND for Bob and one for me, as a send leaves them; the conversation was never encrypted, and that is known. */
+    private suspend fun copies(s: Session, kind: Int): List<OutboxItem> {
+        s.sendDm(conv, "still a guest")
+        until("the first message, unencrypted") { clear().size == 2 && store.outbox().isEmpty() }
+        val r = GiftWrap.rumor(kind, account.pubkey, listOf(listOf("p", bob.pubkey), listOf("e", "ab".repeat(32))), if (kind == 7) "👍" else if (kind == 14) "on my way" else "", now())
+        return listOf(bob.pubkey, account.pubkey).map { p -> GiftWrap.wrap(r, p, account).let { w -> OutboxItem("local-${p.take(4)}", Target.MAIN, w.kind, w.content, w.tags, w.createdAt, signed = w, dm = r.id) } }
+    }
+
+    private suspend fun endsWith(encryptedInstead: Int) {
+        until("nothing left to send", 60_000) { store.outbox().isEmpty() && encrypted().size == encryptedInstead }
+        delay(300)
+        assertEquals(2, clear().size, "nothing went on the old answer")
+        assertEquals(encryptedInstead, encrypted().size, "once")
+    }
+
+    /**
+     * Judged, then the connection has to come back first: judged again right before it goes, for a message, a reaction and a receipt.
+     * (To-dos never go the old way: `DirectMessages.sendConvTodo`.)
+     */
+    private fun waitsForTheConnection(kind: Int, encryptedInstead: Int) = runBlocking<Unit> {
+        val s = open(mapOf(bob.pubkey to "guest"))
+        val items = copies(s, kind)
+        s.askSocketFirstForTests(1_500)
+        // the moment the first copy was judged (the belfry said guest, the relay said never encrypted): the line goes dead, Bob becomes a member
+        val seen = java.util.Collections.synchronizedSet(HashSet<String>())
+        val gone = java.util.concurrent.atomic.AtomicInteger()
+        fun judged(part: String) { seen.add(part); if (seen.size == 2 && gone.getAndIncrement() == 0) { m.deafen(); roles = mapOf(bob.pubkey to "member") } }
+        onWhois = { judged("belfry") }
+        m.onAnswered = { fs -> if (fs.any { it["kinds"].toString() == "[${Enc.KEY},${Enc.MSG}]" }) judged("relay") }
+        items.forEach { store.putOutbox(it) }
+        s.flush()
+        assertTrue(gone.get() > 0, "judged as a guest first")
+        endsWith(encryptedInstead)
+    }
+
+    @Test fun aMessageThatWaitsForTheConnectionIsJudgedAgain() = waitsForTheConnection(14, 2)
+    @Test fun aReactionThatWaitsForTheConnectionIsJudgedAgain() = waitsForTheConnection(7, 2)
+    @Test fun aReceiptThatWaitsForTheConnectionIsNotSent() = waitsForTheConnection(Enc.RECEIPT_KIND, 0)
+
+    /** Sent, and the relay asks for a sign-in first: before it is sent a second time it is judged again. */
+    private fun sentAgainAfterASignIn(kind: Int, encryptedInstead: Int) = runBlocking<Unit> {
+        val s = open(mapOf(bob.pubkey to "guest"))
+        val items = copies(s, kind)
+        val refused = java.util.concurrent.atomic.AtomicInteger()
+        m.refuseEvent = { e -> if (e.kind == 1059 && refused.getAndIncrement() == 0) { roles = mapOf(bob.pubkey to "member"); "auth-required: sign in first" } else null }
+        items.forEach { store.putOutbox(it) }
+        s.flush()
+        endsWith(encryptedInstead)
+        assertEquals(1, refused.get(), "no unencrypted copy was offered again")
+    }
+
+    @Test fun aMessageSentAgainAfterASignInIsJudgedAgain() = sentAgainAfterASignIn(14, 2)
+    @Test fun aReactionSentAgainAfterASignInIsJudgedAgain() = sentAgainAfterASignIn(7, 2)
+    @Test fun aReceiptIsNotSentAgainAfterASignIn() = sentAgainAfterASignIn(Enc.RECEIPT_KIND, 0)
 }
