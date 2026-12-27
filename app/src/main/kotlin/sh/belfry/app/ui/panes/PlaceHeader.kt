@@ -85,9 +85,12 @@ fun PlaceHeader(name: String, chosen: Chosen, onChoose: (String?) -> Unit, news:
                         .padding(horizontal = 8.dp, vertical = 4.dp).testTag("place-header"),
                 ) {
                     Text(name, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(chosen.one?.community ?: PanesText.ALL, fontSize = 14.sp, lineHeight = 18.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).testTag("place-shows"))
-                        Icon(BelfryIcons.ChevronDown, contentDescription = null, tint = c.muted, modifier = Modifier.padding(start = 4.dp).size(16.dp).testTag("place-caret"))
+                    // the caret's middle at half a capital's height above the line the letters stand on: in the middle whatever the
+                    // phone's font and text size (Xavier, 2026-12-27)
+                    val half = with(androidx.compose.ui.platform.LocalDensity.current) { (14.sp.toPx() * 0.355f).toInt() }
+                    Row {
+                        Text(chosen.one?.community ?: PanesText.ALL, fontSize = 14.sp, lineHeight = 18.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).alignByBaseline().testTag("place-shows"))
+                        Icon(BelfryIcons.ChevronDown, contentDescription = null, tint = c.muted, modifier = Modifier.alignBy { it.measuredHeight / 2 + half }.padding(start = 4.dp).size(16.dp).testTag("place-caret"))
                     }
                 }
                 actions()
