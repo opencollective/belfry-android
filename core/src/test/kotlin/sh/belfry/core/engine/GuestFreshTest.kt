@@ -236,13 +236,13 @@ class GuestFreshTest : PrivateGroupSessions() {
         s0.stop()
         items.forEach { store.putOutbox(it) }
         signerSilent = true
-        val s = startsAgain()
+        val s = startsAgain().also { it.roleFreshMs = 0 }
         s.flush()
         delay(1_500)
         assertEquals(2, clear().size)
         assertEquals(2, store.outbox().size)
-        signerSilent = false
         roles = mapOf(bob.pubkey to "member")
+        signerSilent = false
         s.flush()
         endsWith(2)
     }
