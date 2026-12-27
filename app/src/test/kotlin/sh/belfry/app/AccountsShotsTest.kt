@@ -43,6 +43,9 @@ class AccountsShotsTest : DemoShots() {
         SheetContent(title = "Accounts") { AccountsList(ui(), {}, {}) }
     }
 
+    @Test fun switcherWithARequestWaiting() = demoShot("accounts-switcher-pending") {
+        SheetContent(title = "Accounts") { AccountsList(AccountsUi(pendingAt = "riverside.example"), {}, {}) }
+    }
     @Test fun switcherAlone() = demoShot("accounts-switcher-one") {
         SheetContent(title = "Accounts") { AccountsList(AccountsUi(), {}, {}) }
     }
