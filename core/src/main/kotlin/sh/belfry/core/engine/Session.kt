@@ -1248,6 +1248,8 @@ class Session(
     private val jobs = ArrayList<Job?>()
     @Volatile private var started = false
     @Volatile private var stopped = false
+    /** [stop] was called: nothing more is written. */
+    val isStopped: Boolean get() = stopped
     /** What moves a message from one kept list to another is done whole or not at all when the session closes ([stop]). */
     private val closing = Any()
 

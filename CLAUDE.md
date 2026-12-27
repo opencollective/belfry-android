@@ -318,6 +318,10 @@ minSdk 26, JDK 17.
   `apply_peek`: an older belfry would hand the one session out.
 - The app never opens `#general`: the belfry does (a relay may only not show the channels yet). `Outbox.opensGeneral`: what
   versions up to 0.29.6 queued for it is dropped at start.
+- §25, where an unencrypted copy leaves (`Session.plainGate`, `GuestFreshTest`): judged at its turn AND right before it goes, after every
+  wait (`publish`'s gate: the connection, the relay's sign-in); it waits while the belfry's format or the signer's answer is missing.
+- Two sessions on one store lose what the old one writes: end the old one first (`AppState.reopenAsMember`), and what moves a message
+  between kept lists goes through `Host.takeOut` (whole, or not at all once closed).
 - ENC-114: a private group never becomes public again: `Actions.groupMeta` keeps it, `GroupJoin.choices`, 409 `always_private`.
 - Kept lists (UI-72 "Local first"): what the belfry answers to a read a screen draws from is kept in the session's `Store`
   (per account already: no `Slots.key`) and the screen shows it at once, refreshing behind it; a refresh with no answer keeps

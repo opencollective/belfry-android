@@ -178,6 +178,8 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
     }
 
     companion object {
+        private const val REOPEN_TRIES = 10
+        private const val REOPEN_MS = 500L
         /** No belfry.json at a looked-up address (Find's words, also for a scanned homepage). */
         const val FIND_FAILED = "No belfry answered at this address. Check the address and your connection."
     }
@@ -739,8 +741,16 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
         scope.launch {
             if (_session.value !== s) return@launch
             if (!channel.isNullOrEmpty()) _openAfter.value = s.community.domain to channel
-            val next = try { onboarding.resume(s.accountId) } catch (e: Exception) { null } ?: return@launch
-            if (_session.value === s) enter(next)
+            // the old one ends first: two on one store, and what the old one still writes is lost to the new (a message held just then)
+            s.stop()
+            var next: Session? = null
+            for (i in 1..REOPEN_TRIES) {
+                next = try { onboarding.resume(s.accountId) } catch (e: Exception) { null }
+                if (next != null || _session.value !== s) break
+                delay(REOPEN_MS)
+            }
+            if (_session.value !== s) { next?.stop(); return@launch }
+            if (next != null) enter(next) else { _session.value = null; nothingOpen(); watchVault() } // the phone's storage can't be read: as at a start
         }
     }
 

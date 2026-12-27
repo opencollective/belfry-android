@@ -184,6 +184,35 @@ class AppStateTest {
         assertTrue(onboarding.accounts.accounts.isEmpty())
     }
 
+    /** Became a member, or a relay moved: the account opens anew, and only once its old session has ended (what that one writes would be lost). */
+    @Test
+    fun theSameAccountOpensAnewAfterItsOldSessionEnded() = runBlocking<Unit>(main) {
+        threeAccounts()
+        var old: sh.belfry.core.engine.Session? = null
+        val ended = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
+        var refuse = 0
+        val slot = AccountList.fromJsonString(vault.get(Onboarding.V_ACCOUNTS)!!)!!.currentAccount!!.slot
+        val watched = object : sh.belfry.core.engine.Vault by vault {
+            override fun get(name: String): String? {
+                val o = old
+                if (o != null && name == Slots.key(Onboarding.V_SESSION, slot)) { ended += o.isStopped; if (refuse-- > 0) return null }
+                return vault.get(name)
+            }
+            override fun has(name: String): Boolean = vault.get(name) != null
+        }
+        val state = AppState(Onboarding(watched, stores, http, scope, { 1_800_000_000L }, ZoneOffset.UTC), scope)
+        try {
+            state.boot()
+            until("open") { state.session.value != null }
+            old = state.session.value
+            refuse = 2 // and the phone's storage hiccups once (asked twice then)
+            old!!.onBecameMember!!(null)
+            until("opened anew") { state.session.value.let { it != null && it !== old } }
+            assertTrue(ended.isNotEmpty() && ended.all { it })
+            assertEquals(old!!.accountId, state.session.value!!.accountId)
+        } finally { state.session.value?.stop() }
+    }
+
     /** SPEC 19.71: a guest told "This event is for members" signs in over the app; the event opens in the new session. */
     @Test
     fun aGuestsWayInKeepsTheEvent() = runBlocking<Unit>(main) {
