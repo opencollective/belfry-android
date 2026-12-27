@@ -100,12 +100,14 @@ fun ThreadScreen(
             flash = resolvedFocus
             kotlinx.coroutines.delay(2_000)
             flash = ""
-        } else if (replies.isNotEmpty() && resolvedFocus == null) list.scrollToItem(replies.size + 1)
+        } else if (replies.isNotEmpty() && resolvedFocus == null) list.scrollToItem(flow.size + 1)
     }
-    // read state (SPEC 19.27): a thread on screen is read up to its newest reply
-    val started = sh.belfry.app.ui.kit.rememberStarted()
+    // read state (SPEC 19.27): a thread at its end is read up to its newest reply (docs/panes.md rule 11)
+    val showing = sh.belfry.app.ui.kit.rememberReading()
+    val atEnd by sh.belfry.app.ui.kit.rememberAtEnd(list)
+    val reads = showing && atEnd
     val newest = replies.lastOrNull()?.ev?.createdAt ?: root?.ev?.createdAt
-    LaunchedEffect(resolvedRootId, started, newest) { if (started && newest != null) session.markThreadRead(groupId, resolvedRootId) }
+    LaunchedEffect(resolvedRootId, reads, newest) { if (reads && newest != null) session.markThreadRead(groupId, resolvedRootId) }
 
     Column(Modifier.fillMaxSize().background(c.bg).imePadding()) {
         // one-shape header: the title is the beginning of the first message, then 👥 who took part · 💬 replies;

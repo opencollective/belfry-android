@@ -267,10 +267,10 @@ fun ChannelScreen(
     }
 
     // Read state (SPEC 19.27): on screen, app in the foreground, at the newest message → read up to it.
-    val started = sh.belfry.app.ui.kit.rememberStarted()
+    val showing = sh.belfry.app.ui.kit.rememberReading()
     val atNewest by remember(list) { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex == 0 } }
     val newest = sh.belfry.core.read.Unread.channelMark(world, groupId)
-    LaunchedEffect(groupId, started, atNewest, newest) { if (feed == null && started && atNewest && newest != null) session.markChannelRead(groupId) }
+    LaunchedEffect(groupId, showing, atNewest, newest) { if (feed == null && showing && atNewest && newest != null) session.markChannelRead(groupId) }
 
     // the channel's address as the belfry says (SPEC 19.60): once a session, kept; shown and answered from
     LaunchedEffect(groupId) { if (!groupId.startsWith("ev-") && !groupId.startsWith("prop-")) try { session.mailAlias.info(groupId) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { } }

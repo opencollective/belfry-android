@@ -277,8 +277,8 @@ private fun ThreadLine(groupId: String, rootId: String, thread: ThreadInfo, open
     // read state (SPEC 19.27): replies I have not read, in a thread I am in; unfolded = read
     val read by session.readState.collectAsState()
     val fresh = if (open) 0 else sh.belfry.core.read.Unread.thread(world, read, groupId, rootId, session.now())
-    val started = sh.belfry.app.ui.kit.rememberStarted()
-    androidx.compose.runtime.LaunchedEffect(open, thread.last, started) { if (open && started) session.markThreadRead(groupId, rootId) }
+    val reads = open && sh.belfry.app.ui.kit.rememberReading()
+    androidx.compose.runtime.LaunchedEffect(thread.last, reads) { if (reads) session.markThreadRead(groupId, rootId) }
     val said = last?.let { replyPreview(it.text) { pk -> world.knownName(pk) }.ifEmpty { if (it.media.isNotEmpty()) "a photo" else "" } }.orEmpty()
     Row(
         Modifier.padding(top = 4.dp, bottom = 2.dp).fillMaxWidth().clip(RoundedCornerShape(6.dp))

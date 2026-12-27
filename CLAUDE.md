@@ -168,7 +168,9 @@ minSdk 26, JDK 17.
   after the community relay's EOSE, 3 s debounce / 10 s gap, `Session.flushRead()` on background;
   guests, guest mode and the demo keep it local). `Session.readState`, `markChannelRead`,
   `markThreadRead`, `markMentionsSeen`; `markRead(conv)` goes through it. DM reactions never count
-  or move a mark. Screens mark only while started (`ui/kit/Started.kt`).
+  or move a mark. Screens mark only while `rememberReading()`
+  (`ui/kit/Started.kt`, core `PaneShow`, vectors/read-on-show.json): at once when opened, a second after being uncovered or
+  the app coming back, never while sliding; a conversation and a thread only with their last row in view.
 
 - Self-update (#issues 2026-11-13): `core/update/AppUpdate.kt` reads GitHub's releases of this
   repository (only its `releases/download/` links, versions compared as numbers, drafts skipped,

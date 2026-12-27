@@ -29,7 +29,7 @@ class ReadOnShowVectorsTest {
         val viewport = doc["viewport"].int()!!
         val now = doc["now"].long()!!
         val cases = doc["cases"].arr()!!.map { it.obj()!! }
-        assertTrue(cases.size >= 20)
+        assertTrue(cases.size >= 23)
         for (c in cases) {
             val name = c.s("name")!!
             val said = c["messages"].arr()!!.map { it.obj()!! }
@@ -50,6 +50,20 @@ class ReadOnShowVectorsTest {
                 for (g in fresh.mapNotNull { channelOf[it] }.distinct()) OnShow.mark(w, r, g, show.seen, now)?.let { r = r.mark('c', g, it) }
             }
             assertEquals(marks(c["want"].obj()), r.c.filter { (k, v) -> start[k] != v }, name)
+        }
+    }
+
+    /** A conversation, a thread, the list of mentions. The file's "panes" are not run: no screen of this app lies partly over another. */
+    @Test
+    fun everyConversation() {
+        val cases = doc["conversations"].arr()!!.map { it.obj()!! }
+        assertTrue(cases.size >= 7)
+        for (c in cases) {
+            val pane = PaneShow()
+            for (l in c["looks"].arr()!!.map { it.obj()!! }) {
+                fun yes(k: String) = l[k].toString() == "true"
+                assertEquals(yes("reads"), pane.look(l["t"].long()!!, yes("half") && yes("front"), yes("opened")), c.s("name") + " at " + l["t"])
+            }
         }
     }
 

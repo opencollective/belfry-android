@@ -59,7 +59,7 @@ import sh.belfry.app.ui.chat.NewTodoContent
 import sh.belfry.app.ui.kit.BelfrySheet
 import sh.belfry.app.ui.kit.DaySeparator
 import sh.belfry.app.ui.kit.EmptyState
-import sh.belfry.app.ui.kit.rememberStarted
+import sh.belfry.app.ui.kit.rememberInFront
 import sh.belfry.app.ui.nav.Routes
 import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.model.Group
@@ -209,24 +209,24 @@ private fun TownSheets(a: OpenAccount, chat: ChatState) {
  */
 @Composable
 private fun ReadWhatShows(accounts: List<OpenAccount>, rows: List<Said>, list: LazyListState, covered: () -> Boolean) {
-    val started = rememberStarted()
+    val front = rememberInFront()
     val now by rememberUpdatedState(rows.associateBy { it.key })
     val open by rememberUpdatedState(accounts.associateBy { it.id })
     val over by rememberUpdatedState(covered)
     val show = remember { OnShow() }
-    LaunchedEffect(started, list) {
+    LaunchedEffect(front, list) {
         var at = 0L // counted in looks: a second here is never less than a second
         while (true) {
             val info = list.layoutInfo
             val height = info.viewportEndOffset - info.viewportStartOffset
             val drawn = info.visibleItemsInfo.map { OnShow.Drawn(it.key.toString(), it.size, minOf(it.offset + it.size, info.viewportEndOffset) - maxOf(it.offset, info.viewportStartOffset)) }
-            val fresh = show.look(at, started && !over(), height, drawn).mapNotNull { now[it] }
+            val fresh = show.look(at, front && !over(), height, drawn).mapNotNull { now[it] }
             for (x in fresh.distinctBy { it.a.id to it.x.channel.id }) {
                 val a = open[x.a.id] ?: continue
                 val seen = show.seen.mapNotNullTo(HashSet()) { k -> k.substringAfter(a.id + "/", "").ifEmpty { null } }
                 OnShow.mark(a.world, a.session.readState.value, x.x.channel.id, seen, a.session.now())?.let { a.session.markChannelReadUpTo(x.x.channel.id, it) }
             }
-            if (!started) break // the timers were dropped; a new look starts when the app is back
+            if (!front) break // the timers were dropped; a new look starts when the app is back
             delay(LOOK_MS)
             at += LOOK_MS
         }

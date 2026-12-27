@@ -1,5 +1,5 @@
 {
- "about": "What counts as read in a feed that mixes channels (docs/panes.md rule 11). viewport: the list's height. named: it names me, somebody else wrote it. marks / mentions: read before, by channel / in the list of mentions. looks: the feed at t (ms); front: the app in front and nothing over the feed; drawn: height and visible part. remote: a mark that comes from another device at t. want: the marks at the end that were set here or came (a channel left out: none). Times of messages in seconds. Made by belfry-android.",
+ "about": "What counts as read in a feed that mixes channels (docs/panes.md rule 11). viewport: the list's height. named: it names me, somebody else wrote it. marks / mentions: read before, by channel / in the list of mentions. looks: the feed at t (ms); front: the app in front and nothing over the feed; drawn: height and visible part. remote: a mark that comes from another device at t. want: the marks at the end that were set here or came (a channel left out: none). Times of messages in seconds. Made by belfry-android. front is also false while less than half of the pane's width shows. panes: when it does (belfry-webapp): stage: the width panes have; x, width: the pane; over: how far to the right what lies over it reaches (none: nothing does); reads: at least half its width shows. conversations: a conversation, a thread, the list of mentions, at its end; looks at t (ms): half: at least half its width shows; front: the app in front; opened: the person opens it at that moment; reads: what stands in it is read then.",
  "viewport": 800,
  "now": 1000,
  "cases": [
@@ -1211,6 +1211,505 @@
    "want": {
     "garden": 300
    }
+  },
+  {
+   "name": "more than half of the pane covered: not read, however long",
+   "messages": [
+    {
+     "id": "a1",
+     "channel": "garden",
+     "at": 100,
+     "named": false
+    }
+   ],
+   "marks": {},
+   "mentions": 0,
+   "looks": [
+    {
+     "t": 0,
+     "front": false,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 5000,
+     "front": false,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    }
+   ],
+   "remote": [],
+   "want": {}
+  },
+  {
+   "name": "uncovered again: the second starts from zero",
+   "messages": [
+    {
+     "id": "a1",
+     "channel": "garden",
+     "at": 100,
+     "named": false
+    }
+   ],
+   "marks": {},
+   "mentions": 0,
+   "looks": [
+    {
+     "t": 0,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 900,
+     "front": false,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 1000,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 1900,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    }
+   ],
+   "remote": [],
+   "want": {}
+  },
+  {
+   "name": "uncovered again for a whole second: read",
+   "messages": [
+    {
+     "id": "a1",
+     "channel": "garden",
+     "at": 100,
+     "named": false
+    }
+   ],
+   "marks": {},
+   "mentions": 0,
+   "looks": [
+    {
+     "t": 0,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 900,
+     "front": false,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 1000,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    },
+    {
+     "t": 2000,
+     "front": true,
+     "drawn": [
+      {
+       "id": "a1",
+       "height": 80,
+       "visible": 80
+      }
+     ]
+    }
+   ],
+   "remote": [],
+   "want": {
+    "garden": 100
+   }
+  }
+ ],
+ "panes": [
+  {
+   "name": "nothing over it",
+   "stage": 868,
+   "x": 448,
+   "width": 420,
+   "over": null,
+   "reads": true
+  },
+  {
+   "name": "a strip of 88 of 420 is left",
+   "stage": 868,
+   "x": 448,
+   "width": 420,
+   "over": 780,
+   "reads": false
+  },
+  {
+   "name": "exactly half",
+   "stage": 868,
+   "x": 448,
+   "width": 420,
+   "over": 658,
+   "reads": true
+  },
+  {
+   "name": "just under half",
+   "stage": 868,
+   "x": 448,
+   "width": 420,
+   "over": 660,
+   "reads": false
+  },
+  {
+   "name": "sliding out from the left edge, less than half yet",
+   "stage": 868,
+   "x": -300,
+   "width": 420,
+   "over": null,
+   "reads": false
+  },
+  {
+   "name": "sliding out, more than half",
+   "stage": 868,
+   "x": -100,
+   "width": 420,
+   "over": null,
+   "reads": true
+  },
+  {
+   "name": "half of it past the right edge of the window",
+   "stage": 868,
+   "x": 700,
+   "width": 420,
+   "over": null,
+   "reads": false
+  },
+  {
+   "name": "a little past the right edge",
+   "stage": 868,
+   "x": 500,
+   "width": 420,
+   "over": null,
+   "reads": true
+  },
+  {
+   "name": "covered and past the right edge together",
+   "stage": 868,
+   "x": 600,
+   "width": 420,
+   "over": 700,
+   "reads": false
+  },
+  {
+   "name": "what lies over it doesn't reach it",
+   "stage": 868,
+   "x": 448,
+   "width": 420,
+   "over": 360,
+   "reads": true
+  }
+ ],
+ "conversations": [
+  {
+   "name": "opened: read as soon as half of it is out",
+   "looks": [
+    {
+     "t": 0,
+     "half": false,
+     "front": true,
+     "opened": true,
+     "reads": false
+    },
+    {
+     "t": 150,
+     "half": true,
+     "front": true,
+     "opened": false,
+     "reads": true
+    },
+    {
+     "t": 5000,
+     "half": true,
+     "front": true,
+     "opened": false,
+     "reads": true
+    }
+   ]
+  },
+  {
+   "name": "uncovered: what lay over it closed: a second later",
+   "looks": [
+    {
+     "t": 0,
+     "half": true,
+     "front": true,
+     "opened": true,
+     "reads": true
+    },
+    {
+     "t": 1000,
+     "half": false,
+     "front": true,
+     "opened": false,
+     "reads": false
+    },
+    {
+     "t": 3000,
+     "half": true,
+     "front": true,
+     "opened": false,
+     "reads": false
+    },
+    {
+     "t": 3999,
+     "half": true,
+     "front": true,
+     "opened": false,
+     "reads": false
+    },
+    {
+     "t": 4000,
+     "half": true,
+     "front": true,
+     "opened": false,
+     "reads": true
+    }
+   ]
+  },
+  {
+   "name": "the app came back to the front: a second later",
+   "looks": [
+    {
+     "t": 0,
+     "half": true,
+     "front": true,
+     "opened": true,
+     "reads": true
+    },
+    {
+     "t": 1000,
+     "half": true,
+     "front": false,
+     "opened": false,
+     "reads": false
+    },
+    {
+     "t": 3000,
+     "half": true,
+     "front": true,
+     "opened": false,
+     "reads": false
+    },
+    {
+     "t": 3999,
+     "half": true,
+     "front": true,
+     "opened": false,
+     "reads": false
+    },
+    {
+     "t": 4000,
+     "half": true,
+     "front": true,
+     "opened": false,
+     "reads": true
+    }
+   ]
+  },
+  {
+   "name": "uncovered and covered again within the second: from zero",
+   "looks": [
+    {
+     "t": 0,
+     "half": true,
+     "front": true,
+     "opened": true,
+     "reads": true
+    },
+    {
+     "t": 1000,
+     "half": false,
+     "front": true,
+     "opened": false,
+     "reads": false
+    },
+    {
+     "t": 2000,
+     "half": true,
+     "front": true,
+     "opened": false,
+     "reads": false
+    },
+    {
+     "t": 2900,
+     "half": false,
+     "front": true,
+     "opened": false,
+     "reads": false
+    },
+    {
+     "t": 3000,
+     "half": true,
+     "front": true,
+     "opened": false,
+     "reads": false
+    },
+    {
+     "t": 3900,
+     "half": true,
+     "front": true,
+     "opened": false,
+     "reads": false
+    },
+    {
+     "t": 4000,
+     "half": true,
+     "front": true,
+     "opened": false,
+     "reads": true
+    }
+   ]
+  },
+  {
+   "name": "opened again while it lay under others: as soon as half of it is out",
+   "looks": [
+    {
+     "t": 0,
+     "half": true,
+     "front": true,
+     "opened": true,
+     "reads": true
+    },
+    {
+     "t": 1000,
+     "half": false,
+     "front": true,
+     "opened": false,
+     "reads": false
+    },
+    {
+     "t": 3000,
+     "half": false,
+     "front": true,
+     "opened": true,
+     "reads": false
+    },
+    {
+     "t": 3150,
+     "half": true,
+     "front": true,
+     "opened": false,
+     "reads": true
+    }
+   ]
+  },
+  {
+   "name": "opened while it shows, covered later: uncovering still takes the second",
+   "looks": [
+    {
+     "t": 0,
+     "half": true,
+     "front": true,
+     "opened": true,
+     "reads": true
+    },
+    {
+     "t": 500,
+     "half": true,
+     "front": true,
+     "opened": true,
+     "reads": true
+    },
+    {
+     "t": 1000,
+     "half": false,
+     "front": true,
+     "opened": false,
+     "reads": false
+    },
+    {
+     "t": 2000,
+     "half": true,
+     "front": true,
+     "opened": false,
+     "reads": false
+    },
+    {
+     "t": 3000,
+     "half": true,
+     "front": true,
+     "opened": false,
+     "reads": true
+    }
+   ]
+  },
+  {
+   "name": "opened, but never half out: not read",
+   "looks": [
+    {
+     "t": 0,
+     "half": false,
+     "front": true,
+     "opened": true,
+     "reads": false
+    },
+    {
+     "t": 9000,
+     "half": false,
+     "front": true,
+     "opened": false,
+     "reads": false
+    }
+   ]
   }
  ]
 }

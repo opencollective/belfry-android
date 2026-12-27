@@ -229,11 +229,13 @@ fun ConversationScreen(conv: String) {
     var recording by remember(conv) { mutableStateOf(false) }
 
     LaunchedEffect(conv, rows.size) {
-        if (rows.isNotEmpty()) state.scrollToItem(rows.size - 1)
+        if (rows.isNotEmpty()) state.scrollToItem(rows.size) // the last row, also with a line above the history
     }
-    // read state (SPEC 19.27): on screen with the app in the foreground → read up to its newest message
-    val started = sh.belfry.app.ui.kit.rememberStarted()
-    LaunchedEffect(conv, list.size, started) { if (started) session.markRead(conv) }
+    // read state (SPEC 19.27, docs/panes.md rule 11): at its end, and it counts as read → up to its newest message
+    val showing = sh.belfry.app.ui.kit.rememberReading()
+    val atEnd by sh.belfry.app.ui.kit.rememberAtEnd(state)
+    val readNow = showing && (rows.isEmpty() || atEnd)
+    LaunchedEffect(conv, list.size, readNow) { if (readNow) session.markRead(conv) }
     if (mail || outside) LaunchedEffect(conv) { session.checkReports() }
 
     Row(Modifier.fillMaxSize()) {
