@@ -766,7 +766,7 @@ object EventActions {
             now.copy(content = if (now.content == before.content) cur.content else now.content, tags = KeepTags.of(cur.tags, before.tags, now.tags, many = setOf("a", "t"), together = listOf(listOf("price", "price_at", "vat"))))
         })
         val closing = form.closed || existing.any { it.closed && !it.implicit && it.id != form.id }
-        if (g != null && g.closed != closing)
+        if (g != null && !g.isPrivate && g.closed != closing) // (a private group is always closed)
             out.add(Draft(Target.GROUPS, 9002, tags = listOf(listOf("h", e.groupId), listOf("name", g.name), listOf("about", g.about), listOf(if (closing) "closed" else "open")) + g.tags.map { listOf("t", it) })) // CH-123
         return out
     }

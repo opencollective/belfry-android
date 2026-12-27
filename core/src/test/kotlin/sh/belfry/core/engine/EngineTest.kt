@@ -37,7 +37,9 @@ import sh.belfry.core.nostr.obj
 import sh.belfry.core.nostr.parseJsonOrNull
 import sh.belfry.core.nostr.s
 import sh.belfry.core.outbox.Outbox
+import sh.belfry.core.outbox.OutboxItem
 import sh.belfry.core.outbox.OutboxStatus
+import sh.belfry.core.outbox.Target
 import sh.belfry.core.store.MemoryStore
 import sh.belfry.core.store.Store
 import java.io.IOException
@@ -129,22 +131,40 @@ class EngineTest {
         assertEquals(times.size, times.toSet().size, "created_at is strictly increasing per client")
     }
 
+    /** The belfry opens #general itself: a relay that shows no channel, before or after its sign-in, makes the app write nothing. */
     @Test
-    fun firstChannelIsCreatedOnceAndAccessIsIn() = runBlocking<Unit> {
-        val g = fake(auth = true); val m = fake()
-        val s = session(community(g, m), MemoryStore(), LocalSigner.random())
-        assertEquals(AccessState.UNKNOWN, s.status.value.access)
-        s.start()
-        until("in") { s.status.value.access == AccessState.IN }
-        until("general exists") { g.published.any { it.kind == 9002 } }
-        assertEquals(1, g.published.count { it.kind == 9007 })
-        assertEquals(listOf(listOf("h", "general"), listOf("name", "general"), listOf("about", "Everything about example.org. Say hi 👋"), listOf("client", "belfry-android")),
-            g.published.first { it.kind == 9002 }.tags)
-        // a reconnect brings a second EOSE: no second #general
-        g.dropAll()
-        until("reconnected") { g.opens >= 2 }
-        delay(500)
-        assertEquals(1, g.published.count { it.kind == 9007 })
+    fun aRelayWithoutChannelsIsLeftAloneAndAccessIsIn() = runBlocking<Unit> {
+        for (auth in listOf(true, false)) {
+            val g = fake(auth = auth); val m = fake()
+            val store = MemoryStore()
+            val s = session(community(g, m), store, LocalSigner.random())
+            assertEquals(AccessState.UNKNOWN, s.status.value.access)
+            s.start()
+            until("in") { s.status.value.access == AccessState.IN }
+            g.dropAll()
+            until("reconnected") { g.opens >= 2 }
+            delay(500)
+            assertEquals(0, g.published.count { it.kind == 9007 || it.kind == 9002 })
+            assertTrue(store.outbox().isEmpty())
+        }
+    }
+
+    /** What an earlier version queued for #general, waiting or refused, goes without a word; a steward's own change to it stays. */
+    @Test
+    fun theOldFirstChannelIsDroppedSilently() = runBlocking<Unit> {
+        val store = MemoryStore()
+        val made = sh.belfry.core.model.Actions.createGeneral("Riverside")
+        made.forEachIndexed { i, d ->
+            store.putOutbox(OutboxItem("waiting-$i", d.target, d.kind, d.content, d.tags + listOf(listOf("client", "belfry-android")), 1_800_000_000L + i))
+            store.putOutbox(OutboxItem("refused-$i", d.target, d.kind, d.content, d.tags, 1_800_000_010L + i, status = OutboxStatus.FAILED, error = "restricted: not an admin"))
+        }
+        store.putOutbox(OutboxItem("mine", Target.GROUPS, 9002, "", listOf(listOf("h", "general"), listOf("name", "general"), listOf("about", "Our square"), listOf("open")), 1_800_000_020L))
+        store.putOutbox(OutboxItem("other", Target.GROUPS, 9007, "", listOf(listOf("h", "garden-1a2b")), 1_800_000_021L))
+        store.putOutbox(OutboxItem("said", Target.GROUPS, 9, "Hello", listOf(listOf("h", "general")), 1_800_000_022L))
+        val g = fake(); val m = fake()
+        val s = session(community(g, m), store, LocalSigner.random())
+        assertEquals(setOf("mine", "other", "said"), store.outbox().map { it.localId }.toSet())
+        assertTrue(s.sync.value.isEmpty(), "said nowhere")
     }
 
     @Test
@@ -153,6 +173,7 @@ class EngineTest {
         val store = MemoryStore()
         val s = session(community(g, m), store, LocalSigner.random())
         s.start()
+        s.send(sh.belfry.core.model.Actions.createGeneral("example.org"))
         until("general exists") { g.published.any { it.kind == 9002 } && store.outbox().isEmpty() }
         g.refuse["B"] = "rate-limited: slow down"
         s.postMessage("general", "A")
@@ -177,6 +198,7 @@ class EngineTest {
         val store = MemoryStore()
         val s = session(community(g, m), store, LocalSigner.random())
         s.start()
+        s.send(sh.belfry.core.model.Actions.createGeneral("example.org"))
         until("general exists") { g.published.any { it.kind == 9002 } && store.outbox().isEmpty() }
         g.refuse["X"] = "blocked: not today"
         g.refuse["D"] = "duplicate: already have this event"
@@ -207,6 +229,7 @@ class EngineTest {
         val store = MemoryStore()
         val s = session(community(g, m), store, LocalSigner.random())
         s.start()
+        s.send(sh.belfry.core.model.Actions.createGeneral("example.org"))
         until("in") { s.status.value.access == AccessState.IN && g.published.any { it.kind == 9002 } }
         g.refuse["R"] = "restricted: members only, get a pass"
         s.postMessage("general", "R")
@@ -226,6 +249,7 @@ class EngineTest {
         val me = LocalSigner.random()
         val s = session(community(g, m, blossom.url("/").toString().trimEnd('/')), store, me)
         s.start()
+        s.send(sh.belfry.core.model.Actions.createGeneral("example.org"))
         until("general exists") { g.published.any { it.kind == 9002 } && store.outbox().isEmpty() }
         val bytes = byteArrayOf(1, 2, 3, 4)
         val id = s.postMessage("general", "Look", listOf(NewAttachment("photo.png", "image/png", bytes, 4, 2)))
@@ -256,6 +280,7 @@ class EngineTest {
         val store = MemoryStore()
         val s = session(community(g, m, blossom.url("/").toString().trimEnd('/')), store, LocalSigner.random())
         s.start()
+        s.send(sh.belfry.core.model.Actions.createGeneral("example.org"))
         until("general exists") { g.published.any { it.kind == 9002 } && store.outbox().isEmpty() }
         val big = s.postMessage("general", "Huge", listOf(NewAttachment("huge.png", "image/png", byteArrayOf(9, 9, 9), 1, 1)))
         s.postMessage("general", "After")
@@ -494,6 +519,7 @@ class EngineTest {
         val g = fake(); val m = fake()
         val s = session(community(g, m).copy(apiBase = whoisBelfry(200, """{"people":{}}""").url("/api/v1").toString()), MemoryStore(), me)
         s.start()
+        s.send(sh.belfry.core.model.Actions.createGeneral("example.org"))
         until("in") { s.status.value.access == AccessState.IN && g.published.any { it.kind == 9002 } }
         g.refuse["R"] = "restricted: members only, get a pass"
         s.postMessage("general", "R")
@@ -503,6 +529,7 @@ class EngineTest {
         val guest = LocalSigner.random()
         val t = session(community(g2, m2).copy(apiBase = whoisBelfry(200, """{"people":{"${guest.pubkey}":"guest"}}""").url("/api/v1").toString()), MemoryStore(), guest)
         t.start()
+        t.send(sh.belfry.core.model.Actions.createGeneral("example.org"))
         until("in") { t.status.value.access == AccessState.IN && g2.published.any { it.kind == 9002 } }
         g2.refuse["R"] = "restricted: members only, get a pass"
         t.postMessage("general", "R")

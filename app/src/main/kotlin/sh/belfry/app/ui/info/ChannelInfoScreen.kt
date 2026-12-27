@@ -350,7 +350,8 @@ fun ChannelSettingsForm(g: Group, onClose: () -> Unit, askPublicAtOnce: Boolean 
     var prompt by remember(g.id) { mutableStateOf(g.prompt ?: "") }
     var vouches by remember(g.id) { mutableStateOf(g.vouches) }
     // a group: who can join, the same three choices as New group (SPEC 19.59)
-    var join by remember(g.id) { mutableStateOf(GroupJoin.of(g)) }
+    var joinPicked by remember(g.id) { mutableStateOf(GroupJoin.of(g)) }
+    val join = if (g.isPrivate) GroupJoin.PRIVATE else joinPicked // also when it became private while this is open
     var openMail by remember(g.id) { mutableStateOf(wasInbox) }
     // touched = sent on Save even when it ends where it started (the start may have been read stale)
     var mailTouched by remember(g.id) { mutableStateOf(false) }
@@ -387,7 +388,8 @@ fun ChannelSettingsForm(g: Group, onClose: () -> Unit, askPublicAtOnce: Boolean 
         Spacer(Modifier.height(14.dp))
         Hint("Who can join")
         Spacer(Modifier.height(6.dp))
-        GroupJoinChoices(join, { join = it }, enabled = !busy.busy, modifier = Modifier.testTag("settings-access"))
+        GroupJoinChoices(join, { joinPicked = it }, enabled = !busy.busy, modifier = Modifier.testTag("settings-access"), choices = GroupJoin.choices(g))
+        if (join == GroupJoin.PRIVATE) Hint(GroupJoin.STAYS + ".", Modifier.padding(top = 6.dp).testTag("stays-private"))
         // groups/settings-closed: the request question and who accepts, for Closed only
         if (join == GroupJoin.CLOSED) {
             Spacer(Modifier.height(14.dp))

@@ -214,6 +214,7 @@ object SyncWords {
             e.startsWith("held:") -> "Waiting before it can be sent"
             e.startsWith("invalid: http") -> {
                 val code = Outbox.refusalCode(e)
+                if (code == "always_private") return sh.belfry.core.model.GroupJoin.STAYS
                 val status = Regex("http (\\d{3})").find(e)?.groupValues?.get(1)
                 "Refused by the belfry" + (code?.let { " ($it)" } ?: status?.let { " ($it)" } ?: "")
             }

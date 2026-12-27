@@ -68,6 +68,7 @@ class SendFailuresTest {
         g.refuseEvent = { e -> if (e.kind == 9 && e.content == "And the cord too") { refused.add(e); "blocked: not now" } else null }
         val s = session(community(g, m), store, LocalSigner.random()) { System.currentTimeMillis() / 1000 }
         s.start()
+        s.send(sh.belfry.core.model.Actions.createGeneral("example.org"))
         until("general exists") { g.published.any { it.kind == 9002 } && store.outbox().isEmpty() }
         val id = s.postMessage("general", "And the cord too")
         until("refused") { store.outbox().singleOrNull()?.status == OutboxStatus.FAILED }

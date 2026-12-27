@@ -117,6 +117,8 @@ object WayIn {
         val error = body.str("error")
         if (error == null && (status == 404 || status == 405)) return Outcome(Screen.OLDER)
         if (status == 202 && body.bool("sent") == true) return Outcome(Screen.CODE)
+        // not the belfry's own answer (a Wi-Fi's log-in page): nothing is decided by it
+        if (call == "apply/status" && status in 200..299 && body == null) return Outcome(Screen.STAY, TRY_AGAIN)
         if (status in 200..299 && error == null) {
             if (call == "welcome") {
                 return if (body.str("username") != null || body.str("nip05") != null) Outcome(Screen.SIGNED_IN, nip05 = address(body.str("nip05"), domain)) else Outcome(Screen.STAY, TRY_AGAIN)

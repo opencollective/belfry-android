@@ -310,6 +310,12 @@ minSdk 26, JDK 17.
   `WayIn.commentRefusal`). The 5 s poll refreshes the thread. A 503 with a `proof` on `/apply/verify` = `Screen.AGAIN_WITH_PROOF`:
   `WayInFlow` sends the form it kept (`SentForm`) to `/apply/start` with that proof, once; never the code again. Not a queued call
   (applying is not safe twice). Tests `WayInThreadTest` (core), `ApplyThreadTest` (app), picture `WayInShotsTest.pendingThread`.
+  The pending screen goes on by itself (`WayInFlow`): an ask of `/apply/status` is never cut short (the session comes once), a
+  session that couldn't be opened is tried again 5 times, and no answer or somebody else's page changes nothing. Test
+  `PendingApprovalTest` (app).
+- The app never opens `#general`: the belfry does (a relay may only not show the channels yet). `Outbox.opensGeneral`: what
+  versions up to 0.29.6 queued for it is dropped at start.
+- ENC-114: a private group never becomes public again: `Actions.groupMeta` keeps it, `GroupJoin.choices`, 409 `always_private`.
 - Kept lists (UI-72 "Local first"): what the belfry answers to a read a screen draws from is kept in the session's `Store`
   (per account already: no `Slots.key`) and the screen shows it at once, refreshing behind it; a refresh with no answer keeps
   it silently (an error shows only on an empty screen). `core/engine/Kept.kt` holds the keys and writes each list in the

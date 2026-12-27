@@ -130,6 +130,18 @@ object Outbox {
     fun groupOf(item: OutboxItem): String? = item.tags.firstOrNull { it.size >= 2 && it[0] == "h" }?.get(1)
 
     /**
+     * Up to 0.29.6 the first member in a belfry without a channel opened #general, also when the relay only didn't show them the
+     * channels yet. True for those two events ([sh.belfry.core.model.Actions.createGeneral]); a steward's own change to #general says more (open / closed).
+     */
+    fun opensGeneral(item: OutboxItem): Boolean {
+        if (item.target != Target.GROUPS || groupOf(item) != "general") return false
+        if (item.kind == 9007) return true
+        fun tag(k: String) = item.tags.firstOrNull { it.size > 1 && it[0] == k }?.get(1)
+        return item.kind == 9002 && item.tags.all { it.firstOrNull() in setOf("h", "name", "about", "client") } &&
+            tag("name") == "general" && tag("about").orEmpty().let { it.startsWith("Everything about ") && it.endsWith(". Say hi 👋") }
+    }
+
+    /**
      * ITEM sets up a group: its settings (closed, private), people and roles. With a group whose own making (9007) still
      * waits, or waited with it, ALL of them go, in order, at any age: nobody else can have changed a group that isn't there
      * yet, and one made private would else arrive open.

@@ -355,6 +355,7 @@ class CardsGuestEngineTest {
         val store = MemoryStore()
         val s = session(community(g, m), store)
         s.start()
+        s.send(sh.belfry.core.model.Actions.createGeneral("example.org"))
         until("in") { s.status.value.access == AccessState.IN && g.published.any { it.kind == 9002 } && store.outbox().isEmpty() }
         m.refuseEvent = { notListed }
         s.saveExtras(listOf("bikes"), Share.NONE, null) // goes to the community relay
@@ -410,6 +411,7 @@ class CardsGuestEngineTest {
         val store = MemoryStore()
         val s = session(community(g, m), store)
         s.start()
+        s.send(sh.belfry.core.model.Actions.createGeneral("example.org"))
         until("in") { s.status.value.access == AccessState.IN && g.published.any { it.kind == 9002 } && store.outbox().isEmpty() }
         // "restricted: connection rate limit exceeded" (Xavier, 2026-11-23): tried again, and never "the relay refused you"
         g.refuse["R"] = "restricted: connection rate limit exceeded"
@@ -425,6 +427,7 @@ class CardsGuestEngineTest {
         val store = MemoryStore()
         val s = session(community(g, m), store)
         s.start()
+        s.send(sh.belfry.core.model.Actions.createGeneral("example.org"))
         until("in") { s.status.value.access == AccessState.IN && g.published.any { it.kind == 9002 } && store.outbox().isEmpty() }
         until("both asked") { g.reqs.contains("main") && m.reqs.contains("main") }
         delay(300)

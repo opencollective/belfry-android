@@ -30,7 +30,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import sh.belfry.app.ui.kit.*
 import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.model.WayIn
@@ -49,6 +51,9 @@ enum class WayInStart { LOGIN, APPLY, PENDING }
 
 /** What the application form sent (sent again once with a proof after a 503 on /apply/verify). */
 private data class SentForm(val why: String, val agreed: List<String>, val name: String, val username: String?)
+
+/** How often a session that came with the approval is tried before the native sign-in takes over. */
+private const val SIGNED_TRIES = 5
 
 private sealed interface Step {
     data object Email : Step
@@ -151,15 +156,30 @@ fun WayInFlow(
                 val owner = LocalLifecycleOwner.current
                 // every 5 s while the screen is open and the app in front, and at once on coming back
                 LaunchedEffect(owner) {
+                    var got: WayIn.Outcome? = null // approved, its session not opened yet
+                    var failed = 0
+                    var done = false
                     owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                        while (true) {
-                            val o = api.applyStatus()
-                            if (o.screen == WayIn.Screen.PENDING) {
-                                val cur = step as? Step.Pending
-                                if (cur != null) step = Step.Pending(cur.info ?: o.pending, o.thread ?: cur.thread)
+                        while (!done) {
+                            // never cut short by the app going away: the belfry gives the session once, and it would go with the answer
+                            withContext(NonCancellable) {
+                                val o = got ?: api.applyStatus()
+                                val signed = o.signed
+                                when {
+                                    signed != null -> {
+                                        got = o
+                                        try { onSigned(signed); done = true } catch (e: Exception) {
+                                            // the signer didn't answer: the same session again, then the native sign-in
+                                            if (++failed >= SIGNED_TRIES) { done = true; onPending(false); onSignInInstead(o.nip05) }
+                                        }
+                                    }
+                                    o.screen == WayIn.Screen.PENDING -> (step as? Step.Pending)?.let { cur -> step = Step.Pending(cur.info ?: o.pending, o.thread ?: cur.thread) }
+                                    // no answer, or not the belfry's (a page in between, a 404 while it restarts): it still waits
+                                    o.screen == WayIn.Screen.STAY || o.screen == WayIn.Screen.OLDER -> Unit
+                                    else -> { done = true; handle(o, "", false) }
+                                }
                             }
-                            else if (o.screen != WayIn.Screen.STAY) handle(o, "", false)
-                            delay(5_000)
+                            if (!done) delay(5_000)
                         }
                     }
                 }

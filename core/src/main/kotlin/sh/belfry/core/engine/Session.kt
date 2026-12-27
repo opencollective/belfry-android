@@ -1265,7 +1265,6 @@ class Session(
 
     /** The demo and tests: PUBKEY types in PLACE now (shows for 6 s). */
     fun showTyping(place: sh.belfry.core.typing.TypingPlace, pubkey: String) = typingEngine.show(place, pubkey)
-    @Volatile private var firstChannelTried = false
     private val enqueueLock = Mutex()
     private val flushLock = Mutex()
     @Volatile private var again = false
@@ -1319,6 +1318,8 @@ class Session(
             all.filter { it.pubkey == me }.maxOfOrNull { it.createdAt } ?: 0,
             store.outbox().filter { it.signed == null }.maxOfOrNull { it.createdAt } ?: 0,
         )
+        // the belfry opens #general itself: what an earlier version queued for it goes, said nowhere
+        if (!localOnly) for (o in store.outbox()) if (Outbox.opensGeneral(o)) store.dropOutbox(o.localId)
         _world = MutableStateFlow(buildWorld())
         if (enc3?.encGroups().orEmpty().isNotEmpty()) _world.value = buildWorld(_world.value) // the groups encrypted before, from the keys kept
         dm = DirectMessages(store, Host())
@@ -1794,13 +1795,6 @@ class Session(
             launchSafely { checkPresence() }
             launchSafely { catchUpNewGroups() }
         }
-        // A new belfry's groups relay has no channel yet: the first member in opens #general. Once.
-        // (Not a guest in guest mode: reading leaves no trace.)
-        if (firstChannelTried || reading || (!authed && groupsRelay?.wantsSignIn == true)) return // (unsigned: only what is public, never "no channel")
-        val any = synchronized(logLock) { log.any { it.kind == 39000 } }
-        if (any) return
-        firstChannelTried = true
-        send(Actions.createGeneral(community.name))
     }
 
     /**
