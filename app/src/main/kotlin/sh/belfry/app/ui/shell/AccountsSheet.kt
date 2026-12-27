@@ -122,7 +122,11 @@ fun AccountsList(accounts: AccountsUi, onDismiss: () -> Unit, go: (String) -> Un
                 )
             }
             accounts.pendingAt?.let { d ->
-                ActionRow(d, onClick = { onDismiss(); accounts.openPending() }, icon = BelfryIcons.Clock, sub = "Your request is pending", chevron = true, enabled = !busy.busy, modifier = Modifier.testTag("account-pending"))
+                ActionRow(d.domain, onClick = { onDismiss(); accounts.openPending() }, icon = BelfryIcons.Clock, sub = when (d.answer) {
+                    sh.belfry.core.model.WayIn.Peek.IN -> "You're in"
+                    sh.belfry.core.model.WayIn.Peek.DECLINED -> "Your request has an answer"
+                    else -> "Your request is pending"
+                }, chevron = true, enabled = !busy.busy, modifier = Modifier.testTag("account-pending"))
             }
         }
         Spacer(Modifier.height(12.dp))

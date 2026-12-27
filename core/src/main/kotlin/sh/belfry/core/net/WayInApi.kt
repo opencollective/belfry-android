@@ -40,6 +40,13 @@ class WayInApi(private val community: Community, private val http: OkHttpClient,
     suspend fun applyVerify(email: String, code: String) = call("apply/verify", buildJsonObject {
         put("email", JsonPrimitive(email.trim())); put("code", JsonPrimitive(code)); DeviceModel.into(this)
     })
+    /** Only the state: no session is made or used up. Never asked of a belfry that doesn't say it knows it: that one would hand the session out. */
+    suspend fun applyPeek(): WayIn.Peek? {
+        if (!community.applyPeek) return null
+        val (status, obj) = try { post("apply/status", buildJsonObject { put("peek", JsonPrimitive(true)) }, secretHex) } catch (e: IOException) { return null }
+        return WayIn.peek(status, obj)
+    }
+
     suspend fun applyStatus() = call("apply/status", buildJsonObject { DeviceModel.into(this) })
 
     /**

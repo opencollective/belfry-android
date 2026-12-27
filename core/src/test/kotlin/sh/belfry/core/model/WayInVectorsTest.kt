@@ -33,6 +33,19 @@ class WayInVectorsTest {
         }
     }
 
+    @Test fun aPeekSaysOnlyTheState() {
+        fun o(s: String) = sh.belfry.core.nostr.parseJsonOrNull(s) as? JsonObject
+        assertEquals(WayIn.Peek.WAITING, WayIn.peek(200, o("""{"state":"pending","name":"Lina"}""")))
+        assertEquals(WayIn.Peek.IN, WayIn.peek(200, o("""{"state":"approved","ready":true}""")))
+        assertEquals(WayIn.Peek.IN, WayIn.peek(200, o("""{"state":"approved","ready":false}""")))
+        assertEquals(WayIn.Peek.DECLINED, WayIn.peek(200, o("""{"state":"declined"}""")))
+        assertEquals(WayIn.Peek.NONE, WayIn.peek(200, o("""{"state":"none"}""")))
+        for ((s, b) in listOf(200 to null, 404 to null, 503 to o("""{"error":"relay"}"""), 200 to o("""{"state":"archived"}"""))) assertEquals(null, WayIn.peek(s, b))
+        val c = sh.belfry.core.net.Community.parse("belfry.sh", o("""{"apply_peek":true}""")!!)
+        assertTrue(c.applyPeek && sh.belfry.core.net.Community.fromJsonString(c.toJsonString())!!.applyPeek)
+        for (d in listOf("""{"name":"x"}""", """{"apply_peek":"true"}""", """{"apply_peek":false}""")) assertEquals(false, sh.belfry.core.net.Community.parse("belfry.sh", o(d)!!).applyPeek, d)
+    }
+
     @Test fun usernameLines() {
         for (c in (v["username_check"] as JsonArray).map { it as JsonObject }) {
             assertEquals(c.s("line"), WayIn.usernameLine(c["body"] as JsonObject, domain), c.s("name"))

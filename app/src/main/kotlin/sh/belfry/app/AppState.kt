@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sh.belfry.core.engine.AccountList
@@ -26,6 +27,7 @@ import sh.belfry.core.model.CardKind
 import sh.belfry.core.model.CardLink
 import sh.belfry.core.model.CardWelcome
 import sh.belfry.core.model.HashtagState
+import sh.belfry.core.model.WayIn
 import sh.belfry.core.net.Community
 import sh.belfry.core.net.EventLink
 import sh.belfry.core.net.InviteLink
@@ -41,6 +43,9 @@ sealed interface Phase {
     /** The belfry ended this account's session on this phone: it is closed until the same account signs in again (SPEC 19.85). */
     data class Closed(val account: sh.belfry.core.engine.AccountRecord) : Phase
 }
+
+/** A request to join the belfry at [domain], and the answer as far as it is known. */
+data class PendingRequest(val domain: String, val answer: WayIn.Peek = WayIn.Peek.WAITING)
 
 /** Signed in and adding another account: the sign-in screens over the app (a back arrow returns). */
 sealed interface Adding {
@@ -798,26 +803,29 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
     fun pendingApplication(): String? = try { onboarding.pendingApplication } catch (e: Exception) { null }
     fun setPendingApplication(domain: String?) {
         try { onboarding.pendingApplication = domain } catch (e: Exception) { }
-        _pendingAt.value = domain
+        _pendingAt.value = domain?.let { PendingRequest(it) }
     }
 
-    private val _pendingAt = MutableStateFlow<String?>(null)
-    /** The belfry (its domain) where a request of mine waits: a row under my accounts leads to its screen. */
-    val pendingAt: StateFlow<String?> = _pendingAt
+    private val _pendingAt = MutableStateFlow<PendingRequest?>(null)
+    /** A request of mine that waits at another belfry, and what is known of its answer: a row under my accounts leads to its screen. */
+    val pendingAt: StateFlow<PendingRequest?> = _pendingAt
 
     /** The app opened with an account in it and a request waiting elsewhere: its screen again, over the app, unless it was left with Back or something else was asked for. */
     private suspend fun pendingAgain() {
         val (d, aside) = withContext(Dispatchers.Default) { pendingApplication() to try { onboarding.pendingAside } catch (e: Exception) { false } }
-        _pendingAt.value = d
-        if (d == null || aside) return
-        val c = try { discover(d) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { return } // the row stays
-        val free = _adding.value == null && _card.value == null && _pushOpen.value == null && _eventLink.value == null && _joinOffer.value == null && _chooseFor.value == null
-        if (free && _pendingAt.value == d && (_phase.value is Phase.SignedIn || _phase.value is Phase.Closed)) _adding.value = Adding.WayIn(c, apply = false, pending = true)
+        if (d == null) return
+        _pendingAt.value = PendingRequest(d)
+        if (!aside) {
+            val c = try { discover(d) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null } // the row stays
+            val free = _adding.value == null && _card.value == null && _pushOpen.value == null && _eventLink.value == null && _joinOffer.value == null && _chooseFor.value == null
+            if (c != null && free && _pendingAt.value?.domain == d && (_phase.value is Phase.SignedIn || _phase.value is Phase.Closed)) _adding.value = Adding.WayIn(c, apply = false, pending = true)
+        }
+        peek()
     }
 
-    /** That row, tapped. */
+    /** That row, tapped: the pending screen, which goes straight into the community once approved. */
     fun openPending() {
-        val d = _pendingAt.value ?: return
+        val d = _pendingAt.value?.domain ?: return
         scope.launch {
             val c = try { discover(d) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { _notice.value = FIND_FAILED; return@launch }
             if (_adding.value == null) _adding.value = Adding.WayIn(c, apply = false, pending = true)
@@ -828,12 +836,47 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
     fun leavePending() {
         scope.launch(Dispatchers.Default) { try { onboarding.pendingAside = true } catch (e: Exception) { } }
         cancelAdd()
+        peek()
+    }
+
+    private var peeking: Job? = null
+    @Volatile private var front = true
+    internal var peekMs = 60_000L
+
+    /**
+     * While the pending screen isn't open: is there an answer? Asked at once and every minute with the app in front, with `peek`, which
+     * uses nothing up. Said once, in the row and a short notice; no screen comes up by itself.
+     */
+    private fun peek() {
+        peeking?.cancel()
+        if (!front || _pendingAt.value?.answer != WayIn.Peek.WAITING) return
+        peeking = scope.launch {
+            var c: Community? = null
+            while (true) {
+                val r = _pendingAt.value
+                if (r == null || r.answer != WayIn.Peek.WAITING || _adding.value is Adding.WayIn || (_phase.value !is Phase.SignedIn && _phase.value !is Phase.Closed)) return@launch
+                val at = c ?: try { discover(r.domain) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+                c = at
+                if (at != null) {
+                    if (!at.applyPeek) return@launch // it would hand the session out
+                    val got = withContext(Dispatchers.Default) { try { onboarding.wayIn(at).applyPeek() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null } }
+                    if (_pendingAt.value !== r || _adding.value is Adding.WayIn) return@launch
+                    when (got) {
+                        WayIn.Peek.IN -> { _pendingAt.value = r.copy(answer = got); _notice.value = "You're in: ${at.name}. Open it from your accounts." }
+                        WayIn.Peek.DECLINED -> _pendingAt.value = r.copy(answer = got)
+                        WayIn.Peek.NONE -> withContext(Dispatchers.Default) { setPendingApplication(null) }
+                        else -> Unit
+                    }
+                }
+                delay(peekMs)
+            }
+        }
     }
 
     /** Signed in by the way in: the session (bound to the applicant key) is saved and opened; the key is let go after the signer answered. */
     suspend fun finishWayIn(c: Community, signed: sh.belfry.core.model.WayIn.Signed) {
         val s = onboarding.openWayIn(c, signed)
-        withContext(Dispatchers.Default) { try { onboarding.forgetApplicant(c.domain) } catch (e: Exception) { }; _pendingAt.value = pendingApplication() }
+        withContext(Dispatchers.Default) { try { onboarding.forgetApplicant(c.domain) } catch (e: Exception) { }; _pendingAt.value = pendingApplication()?.let { PendingRequest(it) } }
         enter(s, fresh = true)
     }
     suspend fun applyToJoin(c: Community, email: String, motivation: String, agreed: List<String>) = onboarding.applyTo(c, email, motivation, agreed)
@@ -1030,10 +1073,10 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
     }
 
     /** The app came to the foreground. */
-    fun wake() { _session.value?.wake(); if (booted) scope.launch { lookAtOthers() } }
+    fun wake() { front = true; _session.value?.wake(); if (booted) { scope.launch { lookAtOthers() }; peek() } }
 
     /** The app went to the background: quiet sockets are no longer asked (SPEC 19.50). */
-    fun background() { _session.value?.background() }
+    fun background() { front = false; peeking?.cancel(); _session.value?.background() }
 
     fun setOnline(value: Boolean, networkChanged: Boolean = false) {
         online = value

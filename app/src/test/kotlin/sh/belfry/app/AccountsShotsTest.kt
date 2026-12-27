@@ -44,7 +44,10 @@ class AccountsShotsTest : DemoShots() {
     }
 
     @Test fun switcherWithARequestWaiting() = demoShot("accounts-switcher-pending") {
-        SheetContent(title = "Accounts") { AccountsList(AccountsUi(pendingAt = "riverside.example"), {}, {}) }
+        SheetContent(title = "Accounts") { AccountsList(AccountsUi(pendingAt = PendingRequest("riverside.example")), {}, {}) }
+    }
+    @Test fun switcherWhenApproved() = demoShot("accounts-switcher-in") {
+        SheetContent(title = "Accounts") { AccountsList(AccountsUi(pendingAt = PendingRequest("riverside.example", sh.belfry.core.model.WayIn.Peek.IN)), {}, {}) }
     }
     @Test fun switcherAlone() = demoShot("accounts-switcher-one") {
         SheetContent(title = "Accounts") { AccountsList(AccountsUi(), {}, {}) }

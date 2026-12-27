@@ -223,10 +223,10 @@ class AppStateTest {
             first.leavePending()
             assertNull(first.adding.value)
             until("kept") { onboarding.pendingAside }
-            assertEquals("the request still waits", "riverside.example", first.pendingAt.value)
+            assertEquals("the request still waits", "riverside.example", first.pendingAt.value?.domain)
 
             val second = start()
-            until("the row") { second.pendingAt.value == "riverside.example" }
+            until("the row") { second.pendingAt.value?.domain == "riverside.example" }
             kotlinx.coroutines.delay(300)
             assertNull("not over the app again", second.adding.value)
             second.openPending()
@@ -239,13 +239,60 @@ class AppStateTest {
         } finally { states.forEach { it.session.value?.stop() } }
     }
 
+    /** After Back the app asks with `peek` only, and only a belfry that says it knows it; the answer is told in the row and a notice, no screen comes up. */
+    @Test
+    fun afterBackTheAnswerIsPeekedAt() = runBlocking<Unit>(main) {
+        threeAccounts()
+        onboarding.pendingApplication = "riverside.example"
+        onboarding.pendingAside = true
+        val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
+        var answer = """{"state":"pending"}"""
+        val net = OkHttpClient.Builder().addInterceptor(Interceptor { chain ->
+            val req = chain.request()
+            if (!req.url.encodedPath.endsWith("/apply/status")) throw IOException("no network in tests")
+            asked += okio.Buffer().also { req.body!!.writeTo(it) }.readUtf8()
+            okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("test").body(okhttp3.ResponseBody.create(null, answer)).build()
+        }).build()
+        fun app(peek: Boolean) = AppState(Onboarding(vault, stores, net, scope, { 1_800_000_000L }, ZoneOffset.UTC, discovery = { Community.defaults(it).copy(name = "Riverside", applyPeek = peek) }), scope).also { it.peekMs = 100 }
+
+        val old = app(peek = false)
+        old.boot()
+        until("the row") { old.pendingAt.value != null }
+        kotlinx.coroutines.delay(500)
+        assertTrue("an older belfry would hand the session out: never asked", asked.isEmpty())
+        old.session.value?.stop()
+
+        val state = app(peek = true)
+        try {
+            state.boot()
+            until("asked again and again") { asked.size >= 3 }
+            assertEquals(sh.belfry.core.model.WayIn.Peek.WAITING, state.pendingAt.value?.answer)
+            state.background()
+            kotlinx.coroutines.delay(300)
+            val n = asked.size
+            kotlinx.coroutines.delay(400)
+            assertEquals("not while the app is away", n, asked.size)
+            answer = """{"state":"approved","ready":true}"""
+            state.wake()
+            until("told in the row") { state.pendingAt.value?.answer == sh.belfry.core.model.WayIn.Peek.IN }
+            assertEquals("You're in: Riverside. Open it from your accounts.", state.notice.value)
+            assertNull("no screen by itself", state.adding.value)
+            val m = asked.size
+            kotlinx.coroutines.delay(400)
+            assertEquals("answered: not asked again", m, asked.size)
+            assertTrue("only ever a peek", asked.all { it == """{"peek":true}""" })
+            state.openPending()
+            until("opened by the tap") { (state.adding.value as? Adding.WayIn)?.pending == true }
+        } finally { state.session.value?.stop() }
+    }
+
     /** No connection at the start: the row is there, and tapping it says why it can't open. */
     @Test
     fun aRequestElsewhereWithNoConnectionKeepsItsRow() = runBlocking<Unit>(main) {
         threeAccounts()
         onboarding.pendingApplication = "riverside.example"
         state.boot()
-        until("the row") { state.pendingAt.value == "riverside.example" }
+        until("the row") { state.pendingAt.value?.domain == "riverside.example" }
         state.openPending()
         until("said") { state.notice.value == AppState.FIND_FAILED }
         assertNull(state.adding.value)

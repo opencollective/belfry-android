@@ -313,7 +313,9 @@ minSdk 26, JDK 17.
   The pending screen goes on by itself (`WayInFlow`): an ask of `/apply/status` is never cut short (the session comes once), a
   session that couldn't be opened is tried again 5 times, and no answer or somebody else's page changes nothing. Test
   `PendingApprovalTest` (app). With an account open it comes back over the app at the next start (`AppState.pendingAgain`); left
-  with Back (`Onboarding.pendingAside`) it is a row under the accounts (`AccountsUi.pendingAt`).
+  with Back (`Onboarding.pendingAside`) it is a row under the accounts (`AccountsUi.pendingAt`),
+  and the app asks `/apply/status {"peek": true}` at once, every minute and on return (`AppState.peek`), ONLY where belfry.json says
+  `apply_peek`: an older belfry would hand the one session out.
 - The app never opens `#general`: the belfry does (a relay may only not show the channels yet). `Outbox.opensGeneral`: what
   versions up to 0.29.6 queued for it is dropped at start.
 - ENC-114: a private group never becomes public again: `Actions.groupMeta` keeps it, `GroupJoin.choices`, 409 `always_private`.
