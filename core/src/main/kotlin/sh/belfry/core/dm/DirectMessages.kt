@@ -653,8 +653,10 @@ interface DmHost {
     suspend fun enqueueEnc(event: Event, dm: String, key: String): String = enqueueSigned(Target.MAIN, event, dm)
     /** Takes an item out of the outbox (a format-3 copy rebuilt with fresh dates). */
     suspend fun dropOutbox(localId: String) {}
-    /** KEEP, then these leave the outbox: both, or neither when the session was closed; closing waits for it. */
-    suspend fun takeOut(localIds: List<String>, keep: () -> Unit) { keep(); for (id in localIds) dropOutbox(id) }
+    /** KEEP runs with what takes these out of the outbox (never brought back by a pass in flight). */
+    suspend fun takeOut(localIds: List<String>, keep: (drop: () -> Unit) -> Unit) { keep {}; for (id in localIds) dropOutbox(id) }
+    /** Runs BLOCK unless the session is closed; closing waits for it. */
+    fun whileOpen(block: () -> Unit) = block()
     /** Since when (seconds) this device knows the belfry as format 3; null: it doesn't. */
     fun format3Since(): Long? = null
     /** Every key envelope and encrypted message for me was read whole once. */
@@ -1001,13 +1003,13 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                         writes[key] = value
                     }
                 }
-                putIfChanged(K_ITEMS, JsonArray(items.values.map { it.toJson() }).toString())
+                putIfChanged(K_ITEMS, JsonArray(items.values.filter { it.rid !in unqueued }.map { it.toJson() }).toString())
                 putIfChanged(K_SEEN, JsonArray(seen.map { JsonPrimitive(it) }).toString())
                 putIfChanged(K_AGAIN, JsonArray(again.map { JsonPrimitive(it) }).toString())
                 putIfChanged(K_REPORTS, buildJsonObject {
                     for ((k, r) in reports) put(k, buildJsonObject { put("status", JsonPrimitive(r.status)); put("details", JsonPrimitive(r.details)); r.at?.let { put("at", JsonPrimitive(it)) } })
                 }.toString())
-                putIfChanged(K_REACTS, JsonArray(reacts.values.map { it.toJson() }).toString())
+                putIfChanged(K_REACTS, JsonArray(reacts.values.filter { it.rid !in unqueued }.map { it.toJson() }).toString())
                 putIfChanged(K_GONE, buildJsonObject { for ((k, v) in gone) put(k, JsonPrimitive(v)) }.toString())
                 putIfChanged(K_WAITING_RECEIPTS, JsonArray(waitingReceipts.values.map { it.toJson() }).toString())
                 putIfChanged(K_WAITING_RECEIPT_DEVICES, buildJsonObject { for ((k, v) in waitingReceiptDevices) put(k, JsonPrimitive(v)) }.toString())
@@ -1016,7 +1018,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 val lockedIds = locked.keys.toList()
                 if (lockedIds != lockedWritten) { putIfChanged(K_LOCKED, buildJsonObject { for ((id, t) in locked) put(id, JsonPrimitive(t)) }.toString()); lockedWritten = lockedIds }
                 putIfChanged(K_SEALED_RUMORS, JsonArray(sealedRumors.values.map { it.toJson() }).toString())
-                putIfChanged(K_TODOS, JsonArray(todoRumors.values.map { it.toJson() }).toString())
+                putIfChanged(K_TODOS, JsonArray(todoRumors.values.filter { it.id !in unqueued }.map { it.toJson() }).toString())
                 val kept3Ids = kept3.keys.toList()
                 if (kept3Ids != kept3Written) { putIfChanged(K_KEPT3, JsonArray(kept3.values.map { it.toJson() }).toString()); kept3Written = kept3Ids }
                 putIfChanged(K_ENCOUT, heldJson(encOut))
@@ -1037,7 +1039,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 putIfChanged(K_SEALQ, buildJsonObject {
                     for ((wid, q) in sealQ) put(wid, buildJsonObject { put("rumor", q.rumor.toJson()); put("to", JsonPrimitive(q.recipient)); put("lb", JsonPrimitive(q.lb)) })
                 }.toString())
-                if (writes.isNotEmpty()) store.setAll(writes)
+                if (writes.isNotEmpty()) host.whileOpen { store.setAll(writes) } // closed: the next session's lists are never written over
             }
             val todosNow = convTodosNow()
             DmSnapshot(items.values.toList(), HashMap(reports), readState, host.me, host.now(), reacts.values.toList(), locked.size,
@@ -1551,10 +1553,11 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val me = host.me
         val conv = sh.belfry.core.model.Notes.conv(me)
         val rumor = GiftWrap.rumor(kind, me, tags, content, nextAt())
+        writing(rumor.id)
         synchronized(lock) { todoRumors[rumor.id] = rumor }
         publish()
         try {
-            deliver(rumor, MailThreads.peers(conv), conv = conv)
+            queueing(rumor.id) { deliver(rumor, MailThreads.peers(conv), conv = conv) }
         } catch (e: Exception) {
             synchronized(lock) { todoRumors.remove(rumor.id) }
             publish()
@@ -1575,11 +1578,12 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val rumor = GiftWrap.rumor(kind, me, tags, content, nextAt())
         if (!host.localOnly && host.encWrite(conv) !is sh.belfry.core.enc.EncWrite.V3 && host.encWrite(conv) !is sh.belfry.core.enc.EncWrite.Hold)
             throw DmException(TODOS_NEED_ENC)
+        writing(rumor.id)
         synchronized(lock) { todoRumors[rumor.id] = rumor; sendingTodos.add(rumor.id) }
         replaces?.let { replacedTodoItems.add(it) }
         publish()
         try {
-            val out = deliver(rumor, MailThreads.peers(conv), conv = conv)
+            val out = queueing(rumor.id) { deliver(rumor, MailThreads.peers(conv), conv = conv) }
             // out at once (the demo, the old way): no copy waits; else onSent ends it with its last copy, a held one stays dim
             if (out && host.outbox().none { it.dm == rumor.id }) synchronized(lock) { sendingTodos.remove(rumor.id) }
         } catch (e: Exception) {
@@ -1743,6 +1747,16 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     }
 
     private val heldWhyNow = HashMap<String, String?>()
+
+    /**
+     * Written, shown, and not yet in the outbox nor held (the signer can take its time): not kept before that. Kept too early, an app or a
+     * session that ends just then finds a message with nothing to send left, and shows it as sent. Under [lock].
+     */
+    private val unqueued = HashSet<String>()
+    private fun writing(rid: String) { synchronized(lock) { unqueued.add(rid) } }
+    /** BLOCK queues RID or holds it; whoever called publishes next. */
+    private suspend fun <T> queueing(rid: String, block: suspend () -> T): T =
+        try { block() } finally { synchronized(lock) { unqueued.remove(rid) } }
 
     /**
      * Format 3 e-mail out (§10; the web's `mailRumor3`, 7401a37): a 1301 names the belfry key in exactly one p tag. One
@@ -2032,10 +2046,15 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val r = plainRumor(rid, box) ?: return // (my copy was there a moment ago: looked at again at the next try)
         val conv = MailThreads.nostrConv(r.pubkey, r.tagValues("p"), host.me)
         // never once this session was closed: the next one has read what was kept already, and would lose what moves now
-        host.takeOut(box.map { it.localId }) {
-            synchronized(lock) { held[rid] = Held(r, MailThreads.peers(conv), true, conv) }
-            update(rid) { it.copy(failed = null, pending = true, heldSince = host.now()) }
-            publish() // kept before its copies go
+        host.takeOut(box.map { it.localId }) { drop ->
+            synchronized(lock) { // (always this lock first, then the session's)
+                host.whileOpen {
+                    held[rid] = Held(r, MailThreads.peers(conv), true, conv)
+                    update(rid) { it.copy(failed = null, pending = true, heldSince = host.now()) }
+                    publish() // kept before its copies go
+                    drop()
+                }
+            }
         }
         plainRumors.remove(rid)
         host.later(0) { retryHeldNow() }
@@ -2061,10 +2080,11 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             if (to.any { !Hex.isKey(it) }) throw DmException("This is not a valid Nostr key.")
             // a reply (docs/one-shape.md 3): ["e", root, "", "root"]; wrapped and sealed like any other 14
             val rumor = GiftWrap.rumor(14, me, sh.belfry.core.model.Notes.pTags(conv, me, to) + listOfNotNull(group?.let { listOf("group", it) }, root?.let { OneShape.dmReplyTag(it) }) + preview, text, at ?: nextAt())
+            writing(rumor.id)
             set(Dm(rumor.id, conv, me, true, rumor.createdAt, 14, text, pending = true, group = group, root = root, preview = sh.belfry.core.preview.LinkPreviews.wireTags(preview), device = host.enc3?.device?.pubkey))
             publish()
             try {
-                if (!deliver(rumor, to, conv = conv)) {
+                if (!queueing(rumor.id) { deliver(rumor, to, conv = conv) }) {
                     val why = synchronized(lock) { heldWhyNow.remove(rumor.id) }
                     update(rumor.id) { it.copy(heldSince = host.now(), heldWhy = why) }
                 }
@@ -2093,11 +2113,12 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val emailId = UUID.randomUUID().toString()
         val rumor = GiftWrap.rumor(1301, me, listOf(listOf("email-id", emailId), listOf("mail-from", myAddress), listOf("rcpt-to", to), listOf("subject", subj)) + belfryPerson() + receiptsOffTag(), built.raw, host.now())
         val refs = if (before != null) listOfNotNull(before.references, before.messageId).joinToString(" ").ifEmpty { null } else null
+        writing(rumor.id)
         set(Dm(rumor.id, target, me, true, rumor.createdAt, 1301, text, subject = subj, emailId = emailId, raw = built.raw, messageId = built.messageId, references = refs, inReplyTo = before?.messageId, verified = true, pending = true))
         synchronized(lock) { reports[emailId] = Report(Report.QUEUED, "Waiting for the connection…"); if (!host.localOnly) putMailOut(MailOut(emailId, rumor.id, to)) }
         publish()
         try {
-            if (!deliver(rumor, listOf(bridge), conv = target)) {
+            if (!queueing(rumor.id) { deliver(rumor, listOf(bridge), conv = target) }) {
                 val why = synchronized(lock) { heldWhyNow.remove(rumor.id) }
                 update(rumor.id) { it.copy(heldSince = host.now(), heldWhy = why) }
             }
@@ -2155,10 +2176,11 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val tags = Outside.answerTags(b, key, theirs)
         val rumor = GiftWrap.rumor(14, me, tags, text, nextAt())
         val mode = if (theirs?.outside == Outside.NIP04) Outside.NIP04 else Outside.NIP17
+        writing(rumor.id)
         set(Dm(rumor.id, conv, me, true, rumor.createdAt, 14, text, pending = true, outside = mode))
         publish()
         try {
-            if (!deliver(rumor, listOf(b), conv = conv)) {
+            if (!queueing(rumor.id) { deliver(rumor, listOf(b), conv = conv) }) {
                 val why = synchronized(lock) { heldWhyNow.remove(rumor.id) }
                 update(rumor.id) { it.copy(heldSince = host.now(), heldWhy = why) }
             }
@@ -2395,10 +2417,12 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             listOf(listOf("e", d.rid, "", d.from), listOf("p", d.from), listOf("k", d.kind.toString())) + to.filter { it != me && it != d.from }.map { listOf("p", it) },
             emoji, host.now(),
         )
+        writing(rumor.id)
         synchronized(lock) { reacts[rumor.id] = DmReaction(rumor.id, d.rid, me, emoji, rumor.createdAt) }
         publish()
         try {
-            deliver(rumor, to, conv = d.conv)
+            queueing(rumor.id) { deliver(rumor, to, conv = d.conv) }
+            publish()
         } catch (e: Exception) {
             synchronized(lock) { reacts.remove(rumor.id) }
             publish()

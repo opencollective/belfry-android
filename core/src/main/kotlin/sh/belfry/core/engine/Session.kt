@@ -764,7 +764,7 @@ class Session(
 
     /** Queues a people 8572 (format 3) of message DM under key KEY: it goes once the key's envelopes are out. */
     internal suspend fun enqueueEnc(event: Event, dm: String, key: String): String = withContext(Dispatchers.Default) {
-        guard()
+        guardKept()
         val item = OutboxItem(newLocalId(), Target.MAIN, event.kind, event.content, event.tags, event.createdAt, signed = event, dm = dm, encKey = key)
         store.putOutbox(item)
         // MSG-105: a note's copy is timed from its writing to the relay's OK (Diagnostics)
@@ -841,7 +841,7 @@ class Session(
 
     /** Queues an event the DEVICE key signs when it is sent (format 3's device events; [OutboxItem.byDevice]). */
     internal suspend fun enqueueByDevice(kind: Int, tags: List<Tag>, content: String): String = withContext(Dispatchers.Default) {
-        guard()
+        guardKept()
         val item = enqueueLock.withLock {
             lastCreatedAt = Outbox.nextCreatedAt(lastCreatedAt, clock())
             OutboxItem(newLocalId(), Target.MAIN, kind, content, tags, lastCreatedAt, byDevice = true).also { store.putOutbox(it) }
@@ -1113,6 +1113,13 @@ class Session(
 
     /** Every write goes through here first: in guest mode it is refused and the Join sheet opens. */
     private fun guard() {
+        if (ending) throw ActionException("closing", CLOSING_TEXT)
+        guardKept()
+    }
+
+    /** Where a write that began already queues what it made: only once the session is closed is it refused ([finishWrites] waits for it). */
+    private fun guardKept() {
+        if (stopped) throw ActionException("closing", CLOSING_TEXT)
         if (!reading) return
         _joinAsked.value = true
         throw ActionException(GuestMode.REFUSED, GuestMode.REFUSED_TEXT)
@@ -1252,6 +1259,11 @@ class Session(
     val isStopped: Boolean get() = stopped
     /** What moves a message from one kept list to another is done whole or not at all when the session closes ([stop]). */
     private val closing = Any()
+    /** Nothing new is taken any more ([finishWrites]); under [closing], as the count of private messages being written. */
+    @Volatile private var ending = false
+    private var writing = 0
+    /** Signed out: nothing of this account is written any more, not even a draft. */
+    private var wiped = false
 
     private val typingEngine = SessionTyping(scope, signer.pubkey, signer, clock, { if (localOnly) clock().toDouble() else System.currentTimeMillis() / 1000.0 }, { relay(it) }, { _world.value }, { !reading && !localOnly && !stopped }, { c -> if (c.startsWith("g:")) privateNow(c.removePrefix("g:")) else sealed?.sealedSince?.containsKey(c) == true || encryptedHere(c) },
         encDm = { c -> encryptedHere(c) }, enc3 = { enc3 }, enc3Groups = { enc3Groups }, upToDate = { groupsNow() })
@@ -2258,12 +2270,22 @@ class Session(
 
     /** Closes the connections and stops the background work. The outbox stays in the store. */
     fun stop() {
-        synchronized(closing) { stopped = true }
+        synchronized(closing) { ending = true; stopped = true }
+        enc3?.close() // its keys are one record: never written over the next session's
         receipts.stop()
         connections.stop()
         val all = synchronized(jobs) { jobs.toList().also { jobs.clear() } }
         all.forEach { it?.cancel() } // outside the lock: a finished job removes itself
         (signer as? BunkerSigner)?.disconnect()
+    }
+
+    /**
+     * The same account opens anew: from now on nothing new is taken (the text stays in the box, [CLOSING_TEXT]), and what is being
+     * written ends first, so all of it is kept. Then [stop]; only then may the next session read what is kept.
+     */
+    suspend fun finishWrites() {
+        synchronized(closing) { ending = true }
+        while (synchronized(closing) { writing > 0 }) delay(20)
     }
 
     /** Ends this device's session with the belfry (best effort, 3 s; not when REVOKE is false: the belfry closed it), stops, and wipes everything stored. */
@@ -2274,6 +2296,7 @@ class Session(
                 try { api().revokeSession(signer, b.bunker.remotePubkey) } catch (e: Exception) { /* offline: an admin or the member can end it later */ }
             }
         }
+        synchronized(closing) { wiped = true }
         stop()
         sealedKeys?.wipe() // the letterbox secrets go with the session; a late write is refused
         enc3?.wipe() ?: enc3Keys?.wipe() // format 3's conversation keys too (the format cache is the device's: it stays)
@@ -2544,9 +2567,10 @@ class Session(
 
     /** Keeps (blank text: forgets) the draft of KEY. Returns at once; writes happen in order off the caller's thread. */
     fun saveDraft(key: String, text: String, picked: List<Pair<String, String>> = emptyList(), channels: List<Pair<String, String>> = emptyList()) {
-        if (stopped) return
         val d = if (text.isBlank()) null else ComposerDraft(text, picked.filter { text.contains("@" + it.first) }, channels.filter { text.contains(it.first) }, clock())
-        draftWrites.trySend(ComposerDraft.storeKey(key) to d?.toJsonString())
+        // typed while the account opens anew: the writer has ended, the next session's box reads it from here
+        if (stopped) synchronized(closing) { if (!wiped) try { if (d == null) store.remove(ComposerDraft.storeKey(key)) else store.set(ComposerDraft.storeKey(key), d.toJsonString()) } catch (e: Exception) { } }
+        else draftWrites.trySend(ComposerDraft.storeKey(key) to d?.toJsonString())
     }
 
     /** The fields kept for the form KEY ([FormDrafts]), or null. */
@@ -2598,7 +2622,7 @@ class Session(
         // guest mode: nothing is queued, but a plain message in a topic reached through a card (SPEC 19.77)
         val g = _guest.value
         val guestPost = drafts.size == 1 && drafts[0].let { GuestTopic.mayPost(g?.reading == true, g?.channel, g?.card, it.target, it.kind, it.tags, attachments.map { a -> a.mime }) }
-        if (!guestPost) guard()
+        if (!guestPost) guard() else if (ending || stopped) throw ActionException("closing", CLOSING_TEXT)
         // nothing is queued for an archived or deleted group, whatever a screen forgot to hide (SPEC 19.30)
         val locked = _world.value.lockedGroups
         if (drafts.any { GroupLock.refuses(it, locked) }) throw ActionException("archived", ARCHIVED_TEXT)
@@ -2629,7 +2653,7 @@ class Session(
 
     /** Saves an event that is signed already (a gift wrap) and publishes it when the relay answers. */
     suspend fun enqueueSigned(target: Target, event: Event, dm: String? = null): String = withContext(Dispatchers.Default) {
-        guard()
+        guardKept()
         val item = OutboxItem(newLocalId(), target, event.kind, event.content, event.tags, event.createdAt, signed = event, dm = dm)
         store.putOutbox(item)
         countOutbox()
@@ -4038,7 +4062,9 @@ class Session(
     suspend fun checkReports() = try { dm.checkReports() } catch (e: Exception) { }
 
     private suspend fun <T> dmCall(block: suspend () -> T): T = withContext(Dispatchers.Default) {
+        synchronized(closing) { if (ending || stopped) throw ActionException("closing", CLOSING_TEXT); writing++ }
         try { block() } catch (e: DmException) { throw ActionException("dm", e.message ?: "That did not work. Try again.") }
+        finally { synchronized(closing) { writing-- } }
     }
 
     private inner class Host : DmHost {
@@ -4062,7 +4088,7 @@ class Session(
         override fun putBlob(key: String, bytes: ByteArray) { store.putBlob(key, bytes) }
         override fun blob(key: String): ByteArray? = store.blob(key)
         override suspend fun enqueue(item: OutboxItem) {
-            guard()
+            guardKept()
             store.putOutbox(item)
             countOutbox()
             requestFlush()
@@ -4079,10 +4105,11 @@ class Session(
         override fun keysWhole(): Boolean = enc3 == null || peopleRead?.invoke() ?: store.get("$K_CATCH_UP:enc-people")?.let { "\"top\"" in it && "\"gaps\":[]" in it } == true
         override suspend fun enqueueEnc(event: Event, dm: String, key: String): String = this@Session.enqueueEnc(event, dm, key)
         override suspend fun dropOutbox(localId: String) { enqueueLock.withLock { store.dropOutbox(localId) }; countOutbox() } // never brought back by a pass in flight
-        override suspend fun takeOut(localIds: List<String>, keep: () -> Unit) {
-            enqueueLock.withLock { synchronized(closing) { if (!stopped) { keep(); for (id in localIds) store.dropOutbox(id) } } }
+        override suspend fun takeOut(localIds: List<String>, keep: (drop: () -> Unit) -> Unit) {
+            enqueueLock.withLock { keep { for (id in localIds) store.dropOutbox(id) } }
             countOutbox()
         }
+        override fun whileOpen(block: () -> Unit) = synchronized(closing) { if (!stopped) block() }
         override fun format3Since(): Long? = if (localOnly) null else encFormat.state().format3Since
         override suspend fun requeue(items: List<OutboxItem>) {
             for (o in items) store.putOutbox(o.copy(status = OutboxStatus.QUEUED, error = null))
@@ -4775,6 +4802,7 @@ class Session(
         /** The session names of my head's devices as last read (device key → name): the waiting view offline. */
         const val K_SEALED_HEAD_NAMES = "sealed-head-names"
         /** Tests shorten it. */
+        const val CLOSING_TEXT = "Your account is opening again. Try again in a moment."
         @Volatile var PUBLISH_TIMEOUT_MS = 15_000L
         /** A signer request at least this slow gets a line of its own in the send trace. */
         const val SLOW_SIGNER_MS = 1_000L

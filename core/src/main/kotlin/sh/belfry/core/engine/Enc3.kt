@@ -630,6 +630,9 @@ class Enc3(
     }
 
     /** Sign-out: the keys go with the session; a late write is refused. */
+    /** The session ended: what was still to be kept is kept now, then nothing more. */
+    fun close() { synchronized(saving) { if (unsaved && storeRead) persist(); keyStore?.close() } }
+
     fun wipe() {
         keyStore?.wipe()
         synchronized(keys) { keys.clear(); aside.clear(); byAlias.clear(); convs.clear(); notes.clear() }

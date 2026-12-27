@@ -741,7 +741,10 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
         scope.launch {
             if (_session.value !== s) return@launch
             if (!channel.isNullOrEmpty()) _openAfter.value = s.community.domain to channel
-            // the old one ends first: two on one store, and what the old one still writes is lost to the new (a message held just then)
+            // the old one ends first, with what is being written: two on one store, and what the old one still writes is lost to the new
+            // (a message held just then). From here a message stays in its box and its draft, for the session that comes
+            s.finishWrites()
+            if (_session.value !== s) return@launch
             s.stop()
             var next: Session? = null
             for (i in 1..REOPEN_TRIES) {

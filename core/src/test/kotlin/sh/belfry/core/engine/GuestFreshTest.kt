@@ -1,6 +1,7 @@
 package sh.belfry.core.engine
 
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import sh.belfry.core.dm.GiftWrap
 import sh.belfry.core.enc.Enc
@@ -248,5 +249,66 @@ class GuestFreshTest : PrivateGroupSessions() {
         signerSilent = false
         s.flush()
         endsWith(2)
+    }
+
+    // ---- the same account opens anew (a guest becomes a member, a relay moves) ----
+
+    private fun Session.has(text: String) = dms.value.items.count { it.text == text }
+
+    /** Written just before: it ends first, whole; written after: refused, the text stays in its box. Never shown as waiting where nothing sends it. */
+    @Test fun whatIsBeingWrittenWhenTheAccountOpensAnewIsKeptOnce() = runBlocking<Unit> {
+        roles = null
+        val s = open(null) // no answer: a message is held
+        onSign = { t -> if (t.kind == 13) delay(700) }
+        s.roleFreshMs = 0
+        roles = mapOf(bob.pubkey to "guest")
+        val sending = kotlinx.coroutines.GlobalScope.launch { s.sendDm(conv, "just before") }
+        until("the signer is asked") { asked.contains(13) }
+        s.finishWrites()
+        assertTrue(sending.isCompleted, "what began ended first")
+        for (again in 1..2) {
+            assertEquals(Session.CLOSING_TEXT, kotlin.runCatching { s.sendDm(conv, "too late") }.exceptionOrNull()?.message)
+            assertEquals(Session.CLOSING_TEXT, kotlin.runCatching { s.toggleDmReaction(s.dm().items.first(), "👍") }.exceptionOrNull()?.message)
+            s.stop()
+        }
+        onSign = null
+        val next = startsAgain()
+        until("out") { clear().size == 2 && store.outbox().isEmpty() }
+        delay(300)
+        assertEquals(2, clear().size)
+        assertEquals(1, next.has("just before"))
+        assertEquals(0, next.has("too late"))
+    }
+
+    /** The signer is asked, and the session ends before anything is queued (another account opened, the app killed): not kept as if it was sent. */
+    @Test fun aMessageThatWasNeverQueuedIsNotShownAsSent() = runBlocking<Unit> {
+        val s = open(mapOf(bob.pubkey to "guest"))
+        onSign = { t -> if (t.kind == 13) delay(1_500) }
+        val sending = kotlinx.coroutines.GlobalScope.launch { kotlin.runCatching { s.sendDm(conv, "cut short") } }
+        until("the signer is asked") { asked.contains(13) }
+        s.settle() // (everything held here is written now and then)
+        s.stop()
+        val next = startsAgain()
+        sending.join()
+        assertEquals(0, next.has("cut short"), "nothing sends it: its text is still the draft")
+        assertTrue(store.outbox().none { it.signed?.kind == 1059 } && clear().isEmpty())
+    }
+
+    /** A closed session never writes its lists over the next one's. */
+    @Test fun aClosedSessionWritesNothingOverTheNext() = runBlocking<Unit> {
+        val s = open(null)
+        s.stop()
+        val next = startsAgain()
+        next.sendDm(conv, "held by the next")
+        until("held") { next.row("held by the next")?.heldSince != null }
+        s.settle(); s.retryHeldDms() // the old one draws and writes once more
+        next.stop()
+        val third = startsAgain()
+        until("still held") { third.row("held by the next")?.heldSince != null }
+        roles = mapOf(bob.pubkey to "member")
+        third.roleFreshMs = 0
+        third.retryHeldDms()
+        until("sent, once") { encrypted().size == 2 }
+        assertTrue(clear().isEmpty())
     }
 }

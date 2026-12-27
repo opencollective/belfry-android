@@ -246,6 +246,10 @@ class EncKeyStore(private val vault: Vault, private val name: String, private va
         return true
     }
 
+    /** The session ended: nothing more is written here (the next one's record is this same one). */
+    @Synchronized
+    fun close() { closed = true }
+
     /** Sign-out: forget them, and refuse any later write. */
     @Synchronized
     fun wipe() {

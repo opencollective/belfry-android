@@ -191,11 +191,20 @@ class AppStateTest {
         var old: sh.belfry.core.engine.Session? = null
         val ended = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
         var refuse = 0
+        val written = java.util.concurrent.CopyOnWriteArrayList<String?>()
         val slot = AccountList.fromJsonString(vault.get(Onboarding.V_ACCOUNTS)!!)!!.currentAccount!!.slot
         val watched = object : sh.belfry.core.engine.Vault by vault {
             override fun get(name: String): String? {
                 val o = old
-                if (o != null && name == Slots.key(Onboarding.V_SESSION, slot)) { ended += o.isStopped; if (refuse-- > 0) return null }
+                if (o != null && name == Slots.key(Onboarding.V_SESSION, slot)) {
+                    ended += o.isStopped
+                    // the screen is still the old session's: what is written there now is refused, its text kept as the draft
+                    written += runCatching { runBlocking { o.sendDm("n:" + key(9), "between the two") } }.exceptionOrNull()?.message
+                    written += runCatching { runBlocking { o.postMessage("general", "between the two") } }.exceptionOrNull()?.message
+                    o.saveDraft("dm:x", "between the two")
+                    Thread.sleep(100)
+                    if (refuse-- > 0) return null
+                }
                 return vault.get(name)
             }
             override fun has(name: String): Boolean = vault.get(name) != null
@@ -205,11 +214,15 @@ class AppStateTest {
             state.boot()
             until("open") { state.session.value != null }
             old = state.session.value
-            refuse = 2 // and the phone's storage hiccups once (asked twice then)
+            refuse = 4 // and the phone's storage hiccups twice (asked twice each time)
             old!!.onBecameMember!!(null)
             until("opened anew") { state.session.value.let { it != null && it !== old } }
             assertTrue(ended.isNotEmpty() && ended.all { it })
             assertEquals(old!!.accountId, state.session.value!!.accountId)
+            val next = state.session.value!!
+            assertTrue(written.toString(), written.size >= 10 && written.all { it == sh.belfry.core.engine.Session.CLOSING_TEXT })
+            assertTrue("shown nowhere as waiting", next.dms.value.items.none { it.text == "between the two" } && next.store.outbox().none { it.content == "between the two" })
+            assertEquals("back in the box", "between the two", next.draft("dm:x")?.text)
         } finally { state.session.value?.stop() }
     }
 
