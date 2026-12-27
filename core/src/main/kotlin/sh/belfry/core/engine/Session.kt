@@ -762,6 +762,17 @@ class Session(
     /** belfry.json was read in this run: its stewards' list is today's, not a copy kept from before. */
     val stewardsRead: Boolean get() = localOnly || formatReadThisRun
 
+    private fun queueItems(list: List<DmHost.Queued>): List<OutboxItem> = list.map { q ->
+        OutboxItem(newLocalId(), Target.MAIN, q.event.kind, q.event.content, q.event.tags, q.event.createdAt, signed = q.event, dm = q.dm, encKey = q.key)
+    }
+
+    private fun afterQueued(items: List<OutboxItem>) {
+        // MSG-105: a note's copy is timed from its writing to the relay's OK (Diagnostics)
+        for (i in items) if (i.encKey != null) dm.snapshot.value.items.firstOrNull { it.rid == i.dm }?.let { d -> if (sh.belfry.core.model.Notes.isNotes(d.conv, me)) liveDiag.noteQueued(i.localId, d.at) }
+        countOutbox()
+        requestFlush()
+    }
+
     /** Queues a people 8572 (format 3) of message DM under key KEY: it goes once the key's envelopes are out. */
     internal suspend fun enqueueEnc(event: Event, dm: String, key: String): String = withContext(Dispatchers.Default) {
         guardKept()
@@ -2283,11 +2294,12 @@ class Session(
 
     /**
      * The same account opens anew: from now on nothing new is taken (the text stays in the box, [CLOSING_TEXT]), and what is being
-     * written ends first, so all of it is kept. Then [stop]; only then may the next session read what is kept.
+     * written ends first, so all of it is kept, for at most LIMITMS (a signer that never answers). Then [stop]; only then may the next
+     * session read what is kept. What was still being written then queues nothing: its text is in its box and its draft.
      */
-    suspend fun finishWrites() {
+    suspend fun finishWrites(limitMs: Long = FINISH_MS) {
         synchronized(closing) { ending = true }
-        while (synchronized(closing) { writing > 0 }) delay(20)
+        withTimeoutOrNull(limitMs) { while (synchronized(closing) { writing > 0 }) delay(20) }
     }
 
     /** Ends this device's session with the belfry (best effort, 3 s; not when REVOKE is false: the belfry closed it), stops, and wipes everything stored. */
@@ -3121,11 +3133,16 @@ class Session(
         }
         val rid = dm.idOf(item.localId) ?: item.localId
         val key = dm.encKeyOf(rid)
-        for (w in wraps) when {
-            key != null && w.kind == sh.belfry.core.enc.Enc.KEY -> enqueueSigned(Target.MAIN, w, null) // format 3: the key's envelopes first
-            key != null && w.kind == sh.belfry.core.enc.Enc.MSG -> enqueueEnc(w, rid, key)
-            else -> enqueueSigned(Target.MAIN, w, rid)
-        }
+        val items = queueItems(wraps.map { w ->
+            when {
+                key != null && w.kind == sh.belfry.core.enc.Enc.KEY -> DmHost.Queued(w, null) // format 3: the key's envelopes first
+                key != null && w.kind == sh.belfry.core.enc.Enc.MSG -> DmHost.Queued(w, rid, key)
+                else -> DmHost.Queued(w, rid)
+            }
+        })
+        // all of them, or the file waits for the next session
+        if (synchronized(closing) { if (!stopped || localOnly) items.forEach { store.putOutbox(it) }; stopped && !localOnly }) return SendOutcome.Error("waiting: closed")
+        afterQueued(items)
         return SendOutcome.Ok(null)
     }
 
@@ -4111,7 +4128,13 @@ class Session(
             enqueueLock.withLock { keep { for (id in localIds) store.dropOutbox(id) } }
             countOutbox()
         }
-        override fun whileOpen(block: () -> Unit) = synchronized(closing) { if (!stopped) block() }
+        override fun whileOpen(block: () -> Unit) = synchronized(closing) { if (!stopped || localOnly) block() }
+        override suspend fun queueAll(list: List<DmHost.Queued>, run: (put: () -> Unit) -> Unit) {
+            guardKept()
+            val items = queueItems(list)
+            run { items.forEach { store.putOutbox(it) } }
+            afterQueued(items)
+        }
         override fun format3Since(): Long? = if (localOnly) null else encFormat.state().format3Since
         override suspend fun requeue(items: List<OutboxItem>) {
             for (o in items) store.putOutbox(o.copy(status = OutboxStatus.QUEUED, error = null))
@@ -4804,7 +4827,8 @@ class Session(
         /** The session names of my head's devices as last read (device key → name): the waiting view offline. */
         const val K_SEALED_HEAD_NAMES = "sealed-head-names"
         /** Tests shorten it. */
-        const val CLOSING_TEXT = "Your account is opening again. Try again in a moment."
+        const val CLOSING_TEXT = DirectMessages.CLOSED
+        const val FINISH_MS = 30_000L
         @Volatile var PUBLISH_TIMEOUT_MS = 15_000L
         /** A signer request at least this slow gets a line of its own in the send trace. */
         const val SLOW_SIGNER_MS = 1_000L

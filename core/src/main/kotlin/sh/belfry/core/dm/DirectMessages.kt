@@ -653,6 +653,13 @@ interface DmHost {
     suspend fun enqueueEnc(event: Event, dm: String, key: String): String = enqueueSigned(Target.MAIN, event, dm)
     /** Takes an item out of the outbox (a format-3 copy rebuilt with fresh dates). */
     suspend fun dropOutbox(localId: String) {}
+    /** One event for the outbox: of message [dm] (null: a key's envelope), under format-3 key [key]. */
+    class Queued(val event: Event, val dm: String?, val key: String? = null)
+    /** RUN runs with what puts ALL of these into the outbox at once: a message never goes to some and not to others. */
+    suspend fun queueAll(list: List<Queued>, run: (put: () -> Unit) -> Unit) {
+        for (q in list) if (q.key != null && q.dm != null) enqueueEnc(q.event, q.dm, q.key) else enqueueSigned(Target.MAIN, q.event, q.dm)
+        run {}
+    }
     /** KEEP runs with what takes these out of the outbox (never brought back by a pass in flight). */
     suspend fun takeOut(localIds: List<String>, keep: (drop: () -> Unit) -> Unit) { keep {}; for (id in localIds) dropOutbox(id) }
     /** Runs BLOCK unless the session is closed; closing waits for it. */
@@ -1753,6 +1760,16 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
      * session that ends just then finds a message with nothing to send left, and shows it as sent. Under [lock].
      */
     private val unqueued = HashSet<String>()
+    /** RID's copies queued all together, its row and ALSO kept with them; or nothing at all, when the session was closed meanwhile. */
+    private suspend fun queueAll(rid: String, list: List<DmHost.Queued>, also: () -> Unit = {}) {
+        var done = false
+        host.queueAll(list) { put ->
+            synchronized(lock) { // (always this lock first, then the session's)
+                host.whileOpen { put(); also(); unqueued.remove(rid); publish(); done = true }
+            }
+        }
+        if (!done) throw DmException(CLOSED)
+    }
     private fun writing(rid: String) { synchronized(lock) { unqueued.add(rid) } }
     /** BLOCK queues RID or holds it; whoever called publishes next. */
     private suspend fun <T> queueing(rid: String, block: suspend () -> T): T =
@@ -1798,10 +1815,12 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             throw DmException(if (e.message?.contains("too long") == true) DmSnapshot.HELD_TOO_LONG else "The message could not be prepared. Try again.")
         }
         // a receipt is never kept to be made again: refused or out of tries, it is gone (receipts.md §3)
-        if (!receipt) synchronized(lock) { encOut[rumor.id] = Held(rumor, to, self, conv); encKeys[rumor.id] = out.key }
-        for (env in out.envelopes) host.enqueueSigned(Target.MAIN, env, null)
-        for (m in out.messages) host.enqueueEnc(m, rumor.id, out.key)
-        if (!receipt) update(rumor.id) { it.copy(enc = true, notTo = out.missing) }
+        queueAll(rumor.id, out.envelopes.map { DmHost.Queued(it, null) } + out.messages.map { DmHost.Queued(it, rumor.id, out.key) }) {
+            if (!receipt) {
+                encOut[rumor.id] = Held(rumor, to, self, conv); encKeys[rumor.id] = out.key
+                update(rumor.id) { it.copy(enc = true, notTo = out.missing) }
+            }
+        }
     }
 
     /** The key a message's format-3 copies are under (the session queues a file's). */
@@ -1838,21 +1857,20 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     /** A mail sealed by the device to the belfry's mail key (§7), the self-copy to my head. */
     private suspend fun mailSealed(rumor: Event, to: List<String>, self: Boolean, plan: sh.belfry.core.sealed.SealedEngine.Plan.Seal) {
         val eng = host.sealed ?: return
-        for (t in to) host.enqueueSigned(Target.MAIN, GiftWrap.wrap(rumor, t, eng.device), rumor.id)
+        val wraps = to.map { GiftWrap.wrap(rumor, it, eng.device) }
         val mine = plan.heads[host.me]
-        if (self && mine != null) enqueueSealed(eng.seal(rumor, sh.belfry.core.sealed.SealedEngine.Plan.Seal(mapOf(host.me to mine))), rumor.id)
+        enqueueSealed(if (self && mine != null) eng.seal(rumor, sh.belfry.core.sealed.SealedEngine.Plan.Seal(mapOf(host.me to mine))) else emptyList(), rumor.id, wraps)
     }
 
     private fun hold(rumor: Event, to: List<String>, self: Boolean, conv: String, why: String?) {
         synchronized(lock) { held[rumor.id] = Held(rumor, to, self, conv); heldWhyNow[rumor.id] = why }
     }
 
-    private suspend fun enqueueSealed(qs: List<sh.belfry.core.sealed.SealedEngine.Queued>, rid: String) {
+    private suspend fun enqueueSealed(qs: List<sh.belfry.core.sealed.SealedEngine.Queued>, rid: String, first: List<Event> = emptyList()) {
         qs.firstOrNull()?.rumor?.takeIf { it.kind in sh.belfry.core.sealed.Sealing.SHARED_KINDS }?.let { r -> synchronized(lock) { sealedRumors[r.id] = r } }
-        for (q in qs) {
-            synchronized(lock) { sealQ[q.wrap.id] = QueuedSeal(q.rumor, q.recipient, q.lb) }
-            host.enqueueSigned(Target.MAIN, q.wrap, rid)
-        }
+        // (known before they are queued: a flush asks at once which are sealed)
+        synchronized(lock) { for (q in qs) sealQ[q.wrap.id] = QueuedSeal(q.rumor, q.recipient, q.lb) }
+        queueAll(rid, (first + qs.map { it.wrap }).map { DmHost.Queued(it, rid) })
     }
 
     /** Held messages: decided at the first complete answer; queued before the held copy goes (64a07fa). */
@@ -2001,7 +2019,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             synchronized(lock) { own.forEach { seen.add(it.id) } }
             host.addLocalEvents(own)
         }
-        for (w in wraps) host.enqueueSigned(Target.MAIN, w, rumor.id)
+        queueAll(rumor.id, wraps.map { DmHost.Queued(it, rumor.id) })
     }
 
     /** An unencrypted message still (partly) in the outbox: its conversation, and whether any copy of it has left already. */
@@ -2836,6 +2854,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         const val K_ENCOUT = "dm-enc3-out"
         /** §25 "Reading", once: what an older build dropped unencrypted, or gave up on after one failed opening, was looked at again. */
         const val K_PLAIN_AGAIN = "dm-plain-again"
+        const val CLOSED = "Your account is opening again. Try again in a moment."
         /** So many wraps looked at again per pass: what comes in meanwhile never waits long. */
         private const val AGAIN_AT_ONCE = 20
         /** So often a wrap is tried in all, over several starts, before it is let go. */

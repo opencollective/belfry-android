@@ -11,6 +11,7 @@ import sh.belfry.core.outbox.OutboxItem
 import sh.belfry.core.outbox.Target
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -310,5 +311,32 @@ class GuestFreshTest : PrivateGroupSessions() {
         third.retryHeldDms()
         until("sent, once") { encrypted().size == 2 }
         assertTrue(clear().isEmpty())
+    }
+
+    /** The signer never answers: the account opens anew all the same after the limit; the text is in the box, and nothing of it leaves later. */
+    @Test fun aSignerThatNeverAnswersDoesNotHoldTheAccount() = runBlocking<Unit> {
+        val s = open(mapOf(bob.pubkey to "guest"))
+        val box = "dm:" + bob.pubkey
+        s.saveDraft(box, "into the void")
+        until("the draft is kept") { s.draft(box) != null }
+        val answers = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var seals = 0
+        // Bob's copy is signed, mine never is
+        onSign = { t -> if (t.kind == 13 && ++seals == 2) answers.await() }
+        val sending = kotlinx.coroutines.GlobalScope.launch { kotlin.runCatching { s.sendDm(conv, "into the void") } }
+        until("the signer is asked twice") { seals == 2 }
+        val began = System.currentTimeMillis()
+        s.finishWrites(500)
+        assertTrue(System.currentTimeMillis() - began in 400..5_000)
+        assertFalse(sending.isCompleted)
+        s.stop()
+        val next = startsAgain()
+        answers.complete(Unit) // and now it does, too late
+        sending.join()
+        s.settle(); next.settle(); next.flush()
+        delay(500)
+        assertEquals(0, next.has("into the void"))
+        assertTrue(store.outbox().none { it.signed?.kind == 1059 } && clear().isEmpty() && encrypted().isEmpty(), "not to Bob alone either")
+        assertEquals("into the void", next.draft(box)?.text)
     }
 }
