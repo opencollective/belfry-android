@@ -135,7 +135,7 @@ abstract class PrivateGroupSessions {
 
     protected suspend fun until(what: String, ms: Long = 20_000, cond: suspend () -> Boolean) {
         if (withTimeoutOrNull(ms) { while (!cond()) delay(20); true } != true)
-            fail("timed out waiting for: $what; outbox ${store.outbox().map { "${it.kind} ${it.error}" }}; groups relay got ${g.published.map { it.kind }}; decided $decided; ${sessions.lastOrNull()?.enc3?.storeWords()}; here ${sessions.map { it.enc3?.here() }}; main asked ${m.reqTexts.filter { "857" in it }.takeLast(3)}")
+            fail("timed out waiting for: $what; outbox ${store.outbox().map { "${it.kind} ${it.error}" }}; groups relay got ${g.published.map { it.kind }}; community relay got ${m.published.map { it.kind }}; private messages ${sessions.lastOrNull()?.dms?.value?.items?.map { "${it.kind} held ${it.heldSince != null} ${it.heldWhy} failed ${it.failed}" }}; decided $decided; ${sessions.lastOrNull()?.enc3?.storeWords()}; here ${sessions.map { it.enc3?.here() }}; main asked ${m.reqTexts.filter { "857" in it }.takeLast(3)}")
     }
 
     protected fun meta(private: Boolean, at: Long): Event = relayKey.signNow(EventTemplate(39000, "",
