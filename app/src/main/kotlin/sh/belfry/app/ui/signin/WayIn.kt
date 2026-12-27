@@ -82,6 +82,8 @@ fun WayInFlow(
     onBack: () -> Unit,
     /** Off in screenshot tests: the pending screen asks /apply/status every 5 s while open. */
     poll: Boolean = true,
+    /** The pending screen has a Back (it lies over an open account); null = none. */
+    onLeavePending: (() -> Unit)? = null,
 ) {
     var step by remember(c.domain) { mutableStateOf<Step>(if (start == WayInStart.PENDING) Step.Pending(null) else Step.Email) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -147,7 +149,8 @@ fun WayInFlow(
             }
         }
         is Step.Pending -> {
-            WayInPending(c, s.info, s.thread, onReply = { text, clientId ->
+            if (onLeavePending != null) BackHandler(onBack = onLeavePending)
+            WayInPending(c, s.info, s.thread, onBack = onLeavePending, onReply = { text, clientId ->
                 val (comment, why) = api.applyComment(text, clientId)
                 if (comment != null) (step as? Step.Pending)?.let { cur -> cur.thread?.let { t -> step = cur.copy(thread = t.copy(comments = t.comments + comment)) } }
                 why
@@ -374,9 +377,11 @@ internal fun WayInPending(
     thread: WayIn.ApplyThread? = null,
     /** Posts a reply (text, client_id); null = sent, else our words for why not. */
     onReply: suspend (String, String) -> String? = { _, _ -> null },
+    onBack: (() -> Unit)? = null,
 ) {
     val col = Belfry.colors
     SignedOutPage {
+        if (onBack != null) Box(Modifier.padding(bottom = 12.dp)) { BackButton(onBack) }
         Heading("Your request is pending", null)
         if (info != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {

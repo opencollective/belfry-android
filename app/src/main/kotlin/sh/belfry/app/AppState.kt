@@ -48,7 +48,7 @@ sealed interface Adding {
     /** A guest link for a belfry where this device has no account. */
     data class Join(val link: InviteLink) : Adding
     /** A guest told "This event is for members" (SPEC 19.71): the e-mail log-in of that belfry, or the application ([apply]), at once. */
-    data class WayIn(val community: Community, val apply: Boolean) : Adding
+    data class WayIn(val community: Community, val apply: Boolean, /** A request sent earlier: its pending screen. */ val pending: Boolean = false) : Adding
     /** A belfry's homepage QR code scanned (the lead, 2026-12-14): its Welcome; [community] null while it is looked up. */
     data class Home(val domain: String, val community: Community? = null) : Adding
 }
@@ -659,6 +659,7 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
             scope.launch { lookAtOthers() }
             // a card that was being dealt with when the app stopped: its screen again
             if (_card.value == null) _card.value = withContext(Dispatchers.Default) { try { onboarding.pendingCard } catch (e: Exception) { null } }
+            if (_phase.value is Phase.SignedIn || _phase.value is Phase.Closed) scope.launch { pendingAgain() }
             // a card's claim whose code was right when the app stopped (kept an hour): its session opens now
             // Another account is open: it stays open. The new one joins the list and a sheet offers to switch (never silently).
             try {
@@ -795,12 +796,44 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
 
     /** A request waiting at this belfry (its domain), shown again when the app opens signed out. */
     fun pendingApplication(): String? = try { onboarding.pendingApplication } catch (e: Exception) { null }
-    fun setPendingApplication(domain: String?) { try { onboarding.pendingApplication = domain } catch (e: Exception) { } }
+    fun setPendingApplication(domain: String?) {
+        try { onboarding.pendingApplication = domain } catch (e: Exception) { }
+        _pendingAt.value = domain
+    }
+
+    private val _pendingAt = MutableStateFlow<String?>(null)
+    /** The belfry (its domain) where a request of mine waits: a row under my accounts leads to its screen. */
+    val pendingAt: StateFlow<String?> = _pendingAt
+
+    /** The app opened with an account in it and a request waiting elsewhere: its screen again, over the app, unless it was left with Back or something else was asked for. */
+    private suspend fun pendingAgain() {
+        val (d, aside) = withContext(Dispatchers.Default) { pendingApplication() to try { onboarding.pendingAside } catch (e: Exception) { false } }
+        _pendingAt.value = d
+        if (d == null || aside) return
+        val c = try { discover(d) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { return } // the row stays
+        val free = _adding.value == null && _card.value == null && _pushOpen.value == null && _eventLink.value == null && _joinOffer.value == null && _chooseFor.value == null
+        if (free && _pendingAt.value == d && (_phase.value is Phase.SignedIn || _phase.value is Phase.Closed)) _adding.value = Adding.WayIn(c, apply = false, pending = true)
+    }
+
+    /** That row, tapped. */
+    fun openPending() {
+        val d = _pendingAt.value ?: return
+        scope.launch {
+            val c = try { discover(d) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { _notice.value = FIND_FAILED; return@launch }
+            if (_adding.value == null) _adding.value = Adding.WayIn(c, apply = false, pending = true)
+        }
+    }
+
+    /** Back on the pending screen: the app under it. The request goes on waiting. */
+    fun leavePending() {
+        scope.launch(Dispatchers.Default) { try { onboarding.pendingAside = true } catch (e: Exception) { } }
+        cancelAdd()
+    }
 
     /** Signed in by the way in: the session (bound to the applicant key) is saved and opened; the key is let go after the signer answered. */
     suspend fun finishWayIn(c: Community, signed: sh.belfry.core.model.WayIn.Signed) {
         val s = onboarding.openWayIn(c, signed)
-        withContext(Dispatchers.Default) { try { onboarding.forgetApplicant(c.domain) } catch (e: Exception) { } }
+        withContext(Dispatchers.Default) { try { onboarding.forgetApplicant(c.domain) } catch (e: Exception) { }; _pendingAt.value = pendingApplication() }
         enter(s, fresh = true)
     }
     suspend fun applyToJoin(c: Community, email: String, motivation: String, agreed: List<String>) = onboarding.applyTo(c, email, motivation, agreed)

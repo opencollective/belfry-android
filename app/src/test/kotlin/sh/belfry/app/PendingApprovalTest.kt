@@ -1,8 +1,12 @@
 package sh.belfry.app
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -87,6 +91,27 @@ class PendingApprovalTest : Shots() {
         goesOn()
         compose.mainClock.advanceTimeBy(20_000)
         assertEquals("opened once", 1, signed.size)
+    }
+
+    /** Over an open account the screen can be left; alone it has no Back. */
+    @Test fun itsBackOnlyOverAnOpenAccount() {
+        var left = 0
+        val api = WayInApi(riverside, http, "11".repeat(32), timeoutMs = 500)
+        var over by androidx.compose.runtime.mutableStateOf(false)
+        compose.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                BelfryTheme {
+                    WayInFlow(riverside, WayInStart.PENDING, api, { emptyList() }, onSigned = {}, onOlder = {}, onSignInInstead = {}, onPending = {}, onBack = {}, onLeavePending = if (over) ({ left++ }) else null)
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Back").assertDoesNotExist()
+        compose.runOnUiThread { over = true }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.waitForIdle()
+        assertEquals(1, left)
     }
 
     @Test fun approvedInTheBackgroundAndBack() {

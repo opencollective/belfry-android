@@ -121,6 +121,9 @@ fun AccountsList(accounts: AccountsUi, onDismiss: () -> Unit, go: (String) -> Un
                     modifier = Modifier.testTag("account-other"),
                 )
             }
+            accounts.pendingAt?.let { d ->
+                ActionRow(d, onClick = { onDismiss(); accounts.openPending() }, icon = BelfryIcons.Clock, sub = "Your request is pending", chevron = true, enabled = !busy.busy, modifier = Modifier.testTag("account-pending"))
+            }
         }
         Spacer(Modifier.height(12.dp))
         ActionGroup {

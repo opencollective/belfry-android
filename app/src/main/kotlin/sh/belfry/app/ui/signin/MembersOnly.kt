@@ -89,18 +89,24 @@ private enum class Way { LOGIN, APPLY, NATIVE, OLD_APPLY, SENT }
  * form). [onBack] pops to where it was opened from.
  */
 @Composable
-fun MemberWayIn(state: AppState, c: Community, apply: Boolean, onBack: () -> Unit) {
-    var way by remember(c.domain, apply) { mutableStateOf(if (apply) Way.APPLY else Way.LOGIN) }
+fun MemberWayIn(
+    state: AppState, c: Community, apply: Boolean, onBack: () -> Unit,
+    /** Opens on the pending screen of a request sent earlier. */
+    pending: Boolean = false,
+    /** Over an open account: the pending screen can be left; null = it is all there is. */
+    onLeavePending: (() -> Unit)? = null,
+) {
+    var way by remember(c.domain, apply, pending) { mutableStateOf(if (apply) Way.APPLY else Way.LOGIN) }
     val api = remember(c.domain) { state.wayIn(c) }
     when (way) {
         Way.LOGIN -> WayInFlow(
-            c, WayInStart.LOGIN, api,
+            c, if (pending) WayInStart.PENDING else WayInStart.LOGIN, api,
             charter = { state.publicCharter(c) },
             onSigned = { signed -> state.finishWayIn(c, signed) },
             onOlder = { way = Way.NATIVE },
             onSignInInstead = { way = Way.NATIVE },
             onPending = { on -> state.setPendingApplication(if (on) c.domain else null) },
-            onBack = onBack,
+            onBack = onBack, onLeavePending = onLeavePending,
         )
         Way.APPLY -> WayInFlow(
             c, WayInStart.APPLY, api,
@@ -109,7 +115,7 @@ fun MemberWayIn(state: AppState, c: Community, apply: Boolean, onBack: () -> Uni
             onOlder = { way = Way.OLD_APPLY },
             onSignInInstead = { way = Way.NATIVE },
             onPending = { on -> state.setPendingApplication(if (on) c.domain else null) },
-            onBack = onBack,
+            onBack = onBack, onLeavePending = onLeavePending,
         )
         Way.NATIVE -> SignInScreen(state, community = c, onLeave = onBack)
         Way.OLD_APPLY -> {

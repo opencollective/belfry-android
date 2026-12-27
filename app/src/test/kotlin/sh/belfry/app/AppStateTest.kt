@@ -208,6 +208,49 @@ class AppStateTest {
         assertEquals(sh.belfry.core.net.EventLink(domain, "members-supper"), state.eventLink.value)
     }
 
+    /** A request sent to a second community: its screen is back after the app was closed; left with Back, only the row under the accounts. */
+    @Test
+    fun aRequestElsewhereComesBackOverTheOpenAccount() = runBlocking<Unit>(main) {
+        threeAccounts()
+        onboarding.pendingApplication = "riverside.example"
+        val key = onboarding.applicantSecret("riverside.example")
+        val states = ArrayList<AppState>()
+        fun start() = AppState(Onboarding(vault, stores, http, scope, { 1_800_000_000L }, ZoneOffset.UTC, discovery = { Community.defaults(it) }), scope).also { states += it; it.boot() }
+        try {
+            val first = start()
+            until("its screen") { first.adding.value == Adding.WayIn(Community.defaults("riverside.example"), apply = false, pending = true) }
+            assertEquals(id(2, "two.example"), first.session.value?.accountId)
+            first.leavePending()
+            assertNull(first.adding.value)
+            until("kept") { onboarding.pendingAside }
+            assertEquals("the request still waits", "riverside.example", first.pendingAt.value)
+
+            val second = start()
+            until("the row") { second.pendingAt.value == "riverside.example" }
+            kotlinx.coroutines.delay(300)
+            assertNull("not over the app again", second.adding.value)
+            second.openPending()
+            until("from the row") { (second.adding.value as? Adding.WayIn)?.pending == true }
+            assertEquals("asked with the same key", key, onboarding.applicantSecret("riverside.example"))
+            // decided: nothing is left of it
+            second.setPendingApplication(null)
+            assertNull(second.pendingAt.value)
+            assertFalse(onboarding.pendingAside)
+        } finally { states.forEach { it.session.value?.stop() } }
+    }
+
+    /** No connection at the start: the row is there, and tapping it says why it can't open. */
+    @Test
+    fun aRequestElsewhereWithNoConnectionKeepsItsRow() = runBlocking<Unit>(main) {
+        threeAccounts()
+        onboarding.pendingApplication = "riverside.example"
+        state.boot()
+        until("the row") { state.pendingAt.value == "riverside.example" }
+        state.openPending()
+        until("said") { state.notice.value == AppState.FIND_FAILED }
+        assertNull(state.adding.value)
+    }
+
     @Test
     fun aGuestLinkFindsItsAccount() = runBlocking<Unit>(main) {
         threeAccounts()

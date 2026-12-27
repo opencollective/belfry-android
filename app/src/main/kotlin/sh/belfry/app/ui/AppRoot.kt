@@ -124,7 +124,7 @@ private fun AddingOver(state: AppState, adding: Adding?) {
         // a guest told "This event is for members" (SPEC 19.71): this belfry's e-mail log-in or application
         is Adding.WayIn -> Over {
             androidx.activity.compose.BackHandler { state.cancelAdd() }
-            sh.belfry.app.ui.signin.MemberWayIn(state, a.community, a.apply, onBack = { state.cancelAdd() })
+            sh.belfry.app.ui.signin.MemberWayIn(state, a.community, a.apply, onBack = { state.cancelAdd() }, pending = a.pending, onLeavePending = { state.leavePending() })
         }
         // a belfry's homepage QR code (the lead, 2026-12-14): its Welcome
         is Adding.Home -> Over { sh.belfry.app.ui.signin.ScannedHome(state, a.domain, a.community, onBack = { state.cancelAdd() }) }
@@ -144,7 +144,8 @@ private fun SignedIn(state: AppState, session: Session) {
     val nav = remember { AppNavigator(controller, shell) }
     val signOut = remember { suspend { state.signOut() } }
     val view by state.accounts.collectAsState()
-    val accounts = remember(view, session) {
+    val pendingAt by state.pendingAt.collectAsState()
+    val accounts = remember(view, session, pendingAt) {
         AccountsUi(
             others = view.list.accounts.filter { it.id != session.accountId },
             unread = view.unread,
@@ -154,6 +155,7 @@ private fun SignedIn(state: AppState, session: Session) {
             charterOf = { state.publicCharter(it) },
             applyTo = { c, e, w, a -> state.applyToJoin(c, e, w, a) },
             wayIn = { event, apply -> state.wayInFor(event, apply) },
+            pendingAt = pendingAt, openPending = { state.openPending() },
         )
     }
     // The channel that was open last time (not when a channel waits to be opened after signing in).

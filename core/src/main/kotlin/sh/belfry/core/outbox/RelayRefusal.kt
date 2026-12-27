@@ -21,6 +21,8 @@ object RelayRefusal {
     fun words(raw: String?, kind: Int? = null): String {
         val m = raw?.trim().orEmpty()
         if (kind == 9007 && Regex("already exists|duplicate", RegexOption.IGNORE_CASE).containsMatchIn(m)) return GROUP_EXISTS
+        // ENC-114: the groups relay's own word for an edit that would open a private group
+        if (m.contains("a private group stays private", ignoreCase = true)) return sh.belfry.core.model.GroupJoin.STAYS
         return when (PREFIX.find(m)?.groupValues?.get(1)) {
             "duplicate" -> DUPLICATE
             "restricted", "auth-required" -> NOT_ALLOWED_HERE
