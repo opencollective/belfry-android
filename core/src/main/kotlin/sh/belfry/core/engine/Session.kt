@@ -357,6 +357,7 @@ class Session(
             override fun resubscribe() { mainRelay?.let { r -> if (r.isUp) subscribeLive(Target.MAIN, r) } }
             override fun later(block: suspend () -> Unit) = launchSafely(block)
             override fun nowMs(): Long = System.currentTimeMillis()
+            override fun keptEnvelopes(): List<Event> = synchronized(logLock) { log.filter { it.kind == sh.belfry.core.enc.Enc.KEY } }
             override fun runningMs(): Long = System.nanoTime() / 1_000_000
             override fun after(ms: Long, block: suspend () -> Unit) = launchSafely { delay(ms); block() }
         }, kept)
@@ -431,6 +432,7 @@ class Session(
             override fun relayKey(): String? = groupsRelayKey
             override fun relayMembers(h: String): Pair<Long, Set<String>>? = _world.value.relayMembers(h)
             override fun relayMembersNow(h: String): Pair<Long, Set<String>>? = groupsNow().relayMembers(h)
+            override fun keptEnvelopes(h: String): List<Event> = synchronized(logLock) { log.filter { it.kind == sh.belfry.core.enc.Enc.KEY && it.sig.isNotEmpty() && it.tag("h") == h } }
             override fun hostsOf(thread: String): String? = appGroups.let { all -> all[thread]?.let { t -> all.entries.firstOrNull { (_, g) -> g.kind == sh.belfry.core.model.AppGroup.Kind.HOSTS && g.d == t.d }?.key } }
             override fun readsApplications(): Boolean = hostApplications
             override fun isApplicant(thread: String): Boolean = appGroups[thread]?.applicant == me

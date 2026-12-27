@@ -37,6 +37,8 @@ interface Enc3GroupPorts {
     fun relayMembers(h: String): Pair<Long, Set<String>>? = null
     /** The same from the log as it is NOW, for a write (never the last snapshot the screens drew). */
     fun relayMembersNow(h: String): Pair<Long, Set<String>>? = relayMembers(h)
+    /** Every envelope (8571) of H kept on this phone, looked at or not. */
+    fun keptEnvelopes(h: String): List<Event> = emptyList()
     /** The hosts' group of application thread THREAD, from the belfry's record kept here; null = not known here. */
     fun hostsOf(thread: String): String? = null
     /** [Session.hostApplications]. */
@@ -460,6 +462,12 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
         }
         // receipts.md §3: a receipt never makes a key (NEW_KEY false): no key to use = no receipt
         if (key == null && !newKey) throw EncException(Enc3.NO_KEY_FOR_RECEIPT)
+        if (key == null) {
+            // before a second key is made beside one that came already: what arrived or is kept and wasn't looked at yet
+            offer(ports.keptEnvelopes(h))
+            for (name in envs.keys.filter { it.startsWith("$h/") }) keyFor(h, name.substring(h.length + 1))
+            key = EncKeys.pickKey(e3.held(), conv, plan.set, now)?.let { e3.key(it.pub) }
+        }
         if (key == null) {
             val kp = EncKeys.newKey()
             val entries = plan.devices.toSortedSet().toList()

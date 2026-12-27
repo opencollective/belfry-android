@@ -339,4 +339,29 @@ class GuestFreshTest : PrivateGroupSessions() {
         assertTrue(store.outbox().none { it.signed?.kind == 1059 } && clear().isEmpty() && encrypted().isEmpty(), "not to Bob alone either")
         assertEquals("into the void", next.draft(box)?.text)
     }
+
+    /** I was a guest and the belfry says member with the app open: the account opens anew, encrypted from the first message, the waiting one too. */
+    @Test fun aGuestWhoBecomesAMemberIsEncryptedAtOnce() = runBlocking<Unit> {
+        session(private = false).stop() // (the lists and the group are there)
+        roles = null
+        val s = phoneStarts(guest = GuestInfo("general", saved = true))
+        val told = java.util.concurrent.atomic.AtomicInteger()
+        s.onBecameMember = { told.incrementAndGet() }
+        s.start(); s.roleFreshMs = 0
+        until("connected") { m.authedAs != null }
+        s.sendDm(conv, "written as a guest")
+        until("held") { s.row("written as a guest")?.heldSince != null }
+        roles = mapOf(account.pubkey to "member", bob.pubkey to "member")
+        s.retryHeldDms()
+        until("told") { told.get() > 0 }
+        s.finishWrites(); s.stop()
+        assertEquals(null, s.guest.value)
+        val next = phoneStarts(guest = s.guest.value)
+        assertNotNull(next.enc3, "encryption is there from the start")
+        m.authedAs = null; next.start()
+        until("connected again") { m.authedAs != null }
+        next.sendDm(conv, "a member now")
+        until("both, encrypted", 60_000) { encrypted().size == 4 }
+        assertTrue(clear().isEmpty())
+    }
 }
