@@ -427,7 +427,7 @@
     }
   ],
   "copies": {
-    "about": "A direct message's wrapped copies (1059, 21059; the lead, 2026-12-28). Each carries a random date of the last two days, so: (1) a copy stands in line by queued_at (milliseconds, compared by the second), never by its created_at; the same second: by seq. (2) \"queue\": among the copies of one message the other people's are queued before the writer's own. (3) \"lines\": one line per recipient: a copy the relay refuses for now (rate-limited:) holds only the later copies for the same person in this pass. (4) no answer or no connection stops the pass. (5) an item stored without queued_at (an older build) stands by its created_at, so before the new ones. (6) no copy goes before the file of its message is uploaded, whichever copy the file is with. attempted: in the order they are tried, where one line is worked at a time; with parallel lines only the order within a recipient counts, and sent and remaining (in the order they stand in line). Not here: an unencrypted copy is judged again right before it goes (docs/encrypted.md §25).",
+    "about": "A direct message's wrapped copies (1059, 21059; the lead, 2026-12-28). Each carries a random date of the last two days, so: (1) a copy stands in line by queued_at (milliseconds, compared by the second), never by its created_at; the same second: by seq. (2) \"queue\": among the copies of one message the other people's are queued before the writer's own. (3) \"lines\": one line per recipient: a copy the relay refuses for now (rate-limited:) holds only the later copies for the same person in this pass. (4) no answer or no connection stops the pass. (5) an item stored without queued_at (an older build) stands by its created_at, so before the new ones. (6) no copy goes before the file of its message is uploaded, whichever copy the file is with. Free to each app: whether a later message passes an earlier one whose file is still uploading; whether a copy stops holding the others after some tries without an answer; what any other passing refusal does to the other people's copies (\"rate-limited:\" lets them go on in every app). An app that queues the copies only after the upload skips the two cases with a file. attempted: in the order they are tried, where one line is worked at a time; with parallel lines only the order within a recipient counts, and sent and remaining (in the order they stand in line). Not here: an unencrypted copy is judged again right before it goes (docs/encrypted.md §25); one held by that is as if it weren't in line.",
     "me": "40cdc7a8f540035aa9d3cd252c780b6e36b5b95815dbb45129895b93ca8ea072",
     "queue": [
       {
@@ -849,7 +849,7 @@
         ]
       },
       {
-        "name": "the file is with bob's copy and its upload gets no answer: the pass stops, no copy of the message goes without its file",
+        "name": "the file is with bob's copy and its upload gets no answer: no copy of the message goes without its file",
         "items": [
           {
             "id": "own",
@@ -875,14 +875,6 @@
             "queued_at": 1798490000000,
             "seq": 1,
             "upload": "waiting"
-          },
-          {
-            "id": "c2",
-            "message": "m2",
-            "to": "6a7808eb1e254a8b8b3c92c059606c4587f284b138270b9f12a9c72aacd7da4f",
-            "created_at": 1798400002,
-            "queued_at": 1798490003000,
-            "seq": 4
           }
         ],
         "passes": [
@@ -898,8 +890,7 @@
               "remaining": [
                 "bob",
                 "carol",
-                "own",
-                "c2"
+                "own"
               ]
             }
           },
@@ -908,14 +899,12 @@
               "attempted": [
                 "bob",
                 "carol",
-                "own",
-                "c2"
+                "own"
               ],
               "sent": [
                 "bob",
                 "carol",
-                "own",
-                "c2"
+                "own"
               ],
               "remaining": []
             }
