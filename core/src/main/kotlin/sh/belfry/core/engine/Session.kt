@@ -830,14 +830,28 @@ class Session(
         if (w !is sh.belfry.core.enc.EncWrite.Clear && w !is sh.belfry.core.enc.EncWrite.V1) return w
         if (EncRules.clearInGroup(Event("", me, 0, kind, tags, ""), community.groupsKey ?: groupsKey)) return w
         // it would go readable: only on settings read on this connection, whoever writes, a member or a guest; then decided on those
-        if (!groupReadHere(groupId)) return sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.GROUP_NOT_READ)
+        when (groupHere(groupId)) {
+            GroupsHere.Look.READ -> {}
+            GroupsHere.Look.WAIT -> return sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.GROUP_NOT_READ)
+            GroupsHere.Look.ABSENT -> return sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.GROUP_ABSENT)
+        }
         return groupWrite(groupId, kind, tags)
     }
 
     /** Which groups' settings were read on this connection. */
-    private val groupsHere = GroupsHere(scope, { groupsRelay.takeIf { !stopped } }, { addToLog(it) }, { requestFlush() })
+    internal val groupsHere = GroupsHere(scope, { groupsRelay.takeIf { !stopped } }, { addToLog(it) }, { requestFlush() },
+        waiting = { store.outbox().filter { it.target == Target.GROUPS && it.status == OutboxStatus.QUEUED }.mapNotNullTo(LinkedHashSet()) { Outbox.groupOf(it) } }, justMade = { groupJustMade(it) })
+    /** When a group's making or change (9007, 9002) went out from here. */
+    private val groupSentAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    /** Its making or change still waits here, or went less than two minutes ago: the relay may not have its settings yet. */
+    private fun groupJustMade(h: String): Boolean {
+        val since = clock() - GroupsHere.JUST_MADE_S
+        if ((groupSentAt[h] ?: 0) > since) return true
+        if (store.outbox().any { it.target == Target.GROUPS && it.status == OutboxStatus.QUEUED && (it.kind == 9007 || it.kind == 9002) && Outbox.groupOf(it) == h }) return true
+        return synchronized(logLock) { log.any { it.createdAt > since && (it.kind == 9007 || it.kind == 9002) && it.pubkey == me && it.tag("h") == h } } // (the app started again meanwhile)
+    }
     /** (Where nothing is ever encrypted, format 1, a group's settings change nothing about how it is written.) */
-    private suspend fun groupReadHere(groupId: String): Boolean = localOnly || encWriteFormat() == 1 || groupsHere.has(groupId, groupsRelayKey)
+    private suspend fun groupHere(groupId: String): GroupsHere.Look = if (localOnly || encWriteFormat() == 1) GroupsHere.Look.READ else groupsHere.has(groupId, groupsRelayKey)
     /** How long the settings of all groups took to read on this connection (null: not read yet). */
     internal val groupsReadMs: Long? get() = groupsHere.lastReadMs
 
@@ -1305,7 +1319,7 @@ class Session(
     private var wiped = false
 
     private val typingEngine = SessionTyping(scope, signer.pubkey, signer, clock, { if (localOnly) clock().toDouble() else System.currentTimeMillis() / 1000.0 }, { relay(it) }, { _world.value }, { !reading && !localOnly && !stopped }, { c -> if (c.startsWith("g:")) privateNow(c.removePrefix("g:")) else sealed?.sealedSince?.containsKey(c) == true || encryptedHere(c) },
-        encDm = { c -> encryptedHere(c) }, enc3 = { enc3 }, enc3Groups = { enc3Groups }, upToDate = { groupsNow() }, groupRead = { groupReadHere(it) })
+        encDm = { c -> encryptedHere(c) }, enc3 = { enc3 }, enc3Groups = { enc3Groups }, upToDate = { groupsNow() }, groupRead = { groupHere(it) == GroupsHere.Look.READ })
 
     /** Who is typing where (docs/typing.md; SPEC 19.51): for the line above the composer and the DM list. */
     val typing: StateFlow<sh.belfry.core.typing.TypingState> get() = typingEngine.state
@@ -2935,6 +2949,7 @@ class Session(
             addToLog(listOf(event))
             if (localOnly) synthesizeRelayEvents(event)
         }
+        if (item.kind == 9007 || item.kind == 9002) Outbox.groupOf(item)?.let { groupSentAt[it] = clock() } // before it leaves the outbox
         store.dropOutbox(item.localId)
         liveDiag.sent(item.localId)
         if (item.kind == sh.belfry.core.enc.Enc.KEY) item.signed?.let { enc3?.envelopeSent(it.id) } // format 3: confirmed out
@@ -3093,6 +3108,7 @@ class Session(
     private fun heldError(h: sh.belfry.core.enc.EncWrite.Hold): String =
         if (h.reason == sh.belfry.core.enc.HoldReason.TOO_MANY) "invalid: " + HELD_PREFIX + "TOO_MANY"
         else if (h.reason == sh.belfry.core.enc.HoldReason.GROUP_NOT_READ) GROUP_NOT_READ // (a connection that isn't there yet: said as one)
+        else if (h.reason == sh.belfry.core.enc.HoldReason.GROUP_ABSENT) GROUP_ABSENT
         else "held: " + HELD_PREFIX + h.reason.name + (h.who?.let { ":$it" } ?: "")
 
     /**
@@ -4823,6 +4839,7 @@ class Session(
         const val HELD_PREFIX = "enc3:"
         /** A group became private, or who is in it changed, while a message was on its way out: tried again at once. */
         internal const val GROUP_NOT_READ = "waiting: the group's settings weren't read on this connection yet"
+        internal const val GROUP_ABSENT = "invalid: the server says this group isn't there"
         internal const val GROUP_MOVED = "waiting: who can read this group changed"
         /** What says who is in a group and whether it is private. */
         private val GROUP_STATE_KINDS = setOf(9000, 9001, 9002, 9007, 9008, 9022, 39000, 39001, 39002, 39003)

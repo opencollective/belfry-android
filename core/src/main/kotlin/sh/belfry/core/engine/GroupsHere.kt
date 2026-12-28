@@ -12,8 +12,9 @@ import sh.belfry.core.net.Filters
 
 /**
  * Which groups' settings (39000) were read on the groups relay's connection as it is now, signed in. One read of them all per
- * connection; a group that isn't in it (just made, or the answer was cut) is asked for alone. What is kept from before says how a
- * group was, not how it is: an event for a group that is written readable waits for this ([Session.encWriteGroup]).
+ * connection; a group that wasn't IN the answer (just made, or the answer was cut) is asked for by name, with the others that wait.
+ * What is kept from before says how a group was, not how it is: an event for a group that is written readable waits for this
+ * ([Session.encWriteGroup]).
  */
 internal class GroupsHere(
     private val scope: CoroutineScope,
@@ -22,69 +23,98 @@ internal class GroupsHere(
     private val keep: (List<Event>) -> Unit,
     /** Something was read that a write waited for. */
     private val go: () -> Unit,
+    /** The groups something waits to be sent to. */
+    private val waiting: () -> Collection<String> = { emptyList() },
+    /** Made or changed from here just now: the relay may not have its settings yet. */
+    private val justMade: (String) -> Boolean = { false },
     private val nowMs: () -> Long = { Relay.nowMs() },
 ) {
+    /** READ: here. WAIT: not known yet, asked again. ABSENT: a complete answer about this very group was without it. */
+    enum class Look { READ, WAIT, ABSENT }
+
     private val lock = Any()
     private var conn = 0
     /** Every group's settings were asked for on [conn]. */
     private var all = false
     private val read = HashSet<String>()
-    private val askedAloneAt = HashMap<String, Long>()
+    /** Asked for by name on [conn], and the complete answer was without it: when. */
+    private val absentAt = HashMap<String, Long>()
     private var asking: Deferred<Unit>? = null
     private var askingSince = 0L
     private var waited = false
-    /** How long the last read of them all took, and when it began (Diagnostics; the added wait at a start). */
+    /** How long the last read of them all took (Diagnostics: the most a message written before the start waits more). */
     @Volatile var lastReadMs: Long? = null
         private set
+    /** The most groups in one answer, and in one question by name (tests make them small). */
+    @Volatile var limit = 1_000
+    @Volatile var perQuestion = 100
 
     private fun id(author: String, group: String) = "$author:$group"
 
-    /** GROUP's settings, signed by KEY, were read on the connection that is up now. */
-    private fun here(group: String, key: String?): Boolean {
-        val r = relay()?.takeIf { it.isUp } ?: return false
-        return synchronized(lock) { conn == r.socketsMade && key != null && id(key, group) in read }
+    private fun look(group: String, key: String?): Look {
+        val r = relay()?.takeIf { it.isUp } ?: return Look.WAIT
+        val absent = synchronized(lock) {
+            if (conn != r.socketsMade) return Look.WAIT
+            if (key != null && id(key, group) in read) return Look.READ
+            absentAt[group]?.let { nowMs() - it < ABSENT_MS } == true
+        }
+        return if (absent && !justMade(group)) Look.ABSENT else Look.WAIT
     }
 
-    /** As [here]; waits for a read under way, at most [WAIT_MS] after it began, so one that gets no answer holds up nothing else for long. */
-    suspend fun has(group: String, key: String?): Boolean {
-        if (here(group, key)) return true
-        repeat(2) { // (a read of all under way, then the one for this group alone)
+    /** GROUP's settings, signed by KEY: waits for a read, at most [WAIT_MS] after it began, so one that gets no answer holds up nothing else for long. */
+    suspend fun has(group: String, key: String?): Look {
+        repeat(2) { // (the read of all, then the one by name)
+            look(group, key).let { if (it != Look.WAIT) return it }
             val job = ask(group, key) ?: return@repeat
             val left = synchronized(lock) { askingSince } + WAIT_MS - nowMs()
             if (left > 0 && relay()?.isUp == true) withTimeoutOrNull(left) { job.join() }
-            if (here(group, key)) return true
         }
         synchronized(lock) { waited = true }
-        return here(group, key) // (read just before it was noted that something waits)
+        return look(group, key) // (it may have been read just before it was noted that something waits)
     }
 
-    /** Starts what has to be read, unless it is being read: all of them, or GROUP alone. */
+    /** Starts what has to be read, unless something is being read: all of them, or GROUP by name. */
     fun ask(group: String? = null, key: String? = null): Deferred<Unit>? {
         val r = relay() ?: return null
+        val again = if (group != null && justMade(group)) MADE_AGAIN_MS else ABSENT_MS
         synchronized(lock) {
             asking?.takeIf { it.isActive }?.let { return it }
             val whole = !(all && conn == r.socketsMade)
             if (!whole) {
                 if (group == null || (key != null && id(key, group) in read)) return null
-                if (askedAloneAt[group]?.let { nowMs() - it < ALONE_AGAIN_MS } == true) return null
-                askedAloneAt[group] = nowMs()
+                if (absentAt[group]?.let { nowMs() - it < again } == true) return null
             }
             askingSince = nowMs()
-            return scope.async(Dispatchers.Default) { try { read(r, if (whole) null else group) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { /* asked again at the next try */ } }.also { asking = it }
+            return scope.async(Dispatchers.Default) {
+                try { read(r, if (whole) null else group) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { /* asked again at the next try */ }
+            }.also { asking = it }
         }
     }
 
     private suspend fun read(r: Relay, group: String?) {
         r.connect(READ_MS)
         val at = r.socketsMade
-        val began = nowMs()
-        val f: JsonObject = if (group == null) Filters.of(kinds = listOf(39000), limit = LIMIT) else Filters.of(kinds = listOf(39000), tags = mapOf("d" to listOf(group)))
-        val got = r.queryAuthed(listOf(f), READ_MS, tries = 1) ?: return
-        if (r.socketsMade != at) return // (the answer came on another connection than the one it was asked on)
-        keep(got)
-        if (group == null) lastReadMs = nowMs() - began
-        note(at, got, whole = group == null)
+        if (group == null) {
+            val began = nowMs()
+            val got = answer(r, at, Filters.of(kinds = listOf(39000), limit = limit)) ?: return
+            keep(got)
+            lastReadMs = nowMs() - began
+            note(at, got, whole = true)
+        }
+        // what waits and wasn't in it is asked for by name, never taken as read
+        val here = synchronized(lock) { read.mapTo(HashSet()) { it.substringAfter(':') } }
+        val missing = (listOfNotNull(group) + waiting()).distinct().filter { it == group || it !in here }
+        for (some in missing.chunked(perQuestion)) {
+            val got = answer(r, at, Filters.of(kinds = listOf(39000), tags = mapOf("d" to some))) ?: return
+            keep(got)
+            val there = got.mapNotNull { it.tag("d") }
+            synchronized(lock) { if (conn == at) for (g in some) if (g in there) absentAt.remove(g) else absentAt[g] = nowMs() }
+            note(at, got)
+        }
     }
+
+    /** A complete answer, signed in, on connection AT; null: none. */
+    private suspend fun answer(r: Relay, at: Int, f: JsonObject): List<Event>? = r.queryAuthed(listOf(f), READ_MS, tries = 1)?.takeIf { r.socketsMade == at }
 
     /** EVENTS arrived on connection AT and are in the log. */
     fun note(at: Int, events: List<Event>, whole: Boolean = false) {
@@ -92,7 +122,7 @@ internal class GroupsHere(
         if (ids.isEmpty() && !whole) return
         val wake = synchronized(lock) {
             if (at < conn) return
-            if (at > conn) { conn = at; all = false; read.clear(); askedAloneAt.clear() }
+            if (at > conn) { conn = at; all = false; read.clear(); absentAt.clear() }
             read += ids
             if (whole) all = true
             waited.also { waited = false }
@@ -104,7 +134,11 @@ internal class GroupsHere(
         /** A write waits this long, counted from the read's start, before it goes back in line. */
         const val WAIT_MS = 2_000L
         const val READ_MS = 8_000L
-        const val ALONE_AGAIN_MS = 5_000L
-        const val LIMIT = 1_000
+        /** An answer without the group counts this long; then (Try again) it is asked for anew. */
+        const val ABSENT_MS = 5_000L
+        /** A group just made is asked for again this soon. */
+        const val MADE_AGAIN_MS = 1_000L
+        /** This long after its making or change went out a group counts as just made. */
+        const val JUST_MADE_S = 120L
     }
 }

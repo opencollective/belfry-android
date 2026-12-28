@@ -178,8 +178,11 @@ Every write is saved locally **before** anything goes on the network, and shows 
   `queued_at` stands by its date, before the new ones. A copy refused for now holds only later
   copies to the same person; no answer holds the relay as in 19.50.
 - A group's event that would leave readable goes only once that group's settings (39000) were read,
-  signed in, on the connection it leaves on (`GroupsHere`; one read of them all per connection, a
-  group missing in it alone). No answer: it waits. Not where the format is 1.
+  signed in, on the connection it leaves on (`GroupsHere`; one read of them all per connection).
+  A group counts only when its 39000 was IN the answer; one missing is asked for by name (cut
+  answers). No answer: it waits. A complete answer by name without the group: "Not sent" with Try
+  again, but a group whose 9007 / 9002 waits here or went less than 2 minutes ago is asked for
+  again. Not where the format is 1.
 - Attachments (Blossom BUD-02): `PUT <blossom>/upload` with the bytes, `Content-Type`, and
   `Authorization: Nostr base64(kind 24242 {content:"Upload <name>", tags:[["t","upload"],
   ["x",sha256hex],["expiration",now+600]]})`. Then add
