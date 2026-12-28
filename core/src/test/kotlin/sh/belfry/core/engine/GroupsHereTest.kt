@@ -95,12 +95,13 @@ class GroupsHereTest : PrivateGroupSessions() {
     /** A group made offline with a message in it: the relay has its settings only a while after its making arrived. */
     @Test fun aGroupMadeOffline() = runBlocking<Unit> {
         val s = session(private = false)
+        open("general", "general").let { store.addEvents(listOf(it)); g.stored.add(it) } // (the group is announced there)
         val id = s.createPod("Seeds", "", "general")
         s.postMessage(id, "first words")
         val failed = java.util.concurrent.CopyOnWriteArrayList<String?>()
         g.onPublished = { _, e -> if (e.kind == 9007) Thread { Thread.sleep(2_500); g.inject(open(id, "Seeds")) }.start() }
         s.start()
-        until("both arrived") { store.outbox().filter { it.status == sh.belfry.core.outbox.OutboxStatus.FAILED }.forEach { failed.add(it.error) }; g.published.any { it.kind == 9007 } && inClear().size == 1 && store.outbox().isEmpty() }
+        until("both arrived") { store.outbox().filter { it.status == sh.belfry.core.outbox.OutboxStatus.FAILED }.forEach { failed.add(it.error) }; inClear().any { it.content == "first words" && it.tag("h") == id } && store.outbox().isEmpty() }
         assertEquals(emptyList(), failed.toList(), "nothing was Not sent")
         assertTrue(g.stored.any { it.kind == 39000 && it.tag("d") == id })
     }
