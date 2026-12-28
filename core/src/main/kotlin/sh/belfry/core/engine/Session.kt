@@ -825,7 +825,23 @@ class Session(
      * guest guard): private = its metadata (a group, closed + private) or a key of it seen here; V3 once its members'
      * lists are checked ([Enc3.groupReady]).
      */
-    suspend fun encWriteGroup(groupId: String, kind: Int, tags: List<Tag> = emptyList()): sh.belfry.core.enc.EncWrite = withContext(Dispatchers.Default) {
+    suspend fun encWriteGroup(groupId: String, kind: Int, tags: List<Tag> = emptyList()): sh.belfry.core.enc.EncWrite {
+        val w = groupWrite(groupId, kind, tags)
+        if (w !is sh.belfry.core.enc.EncWrite.Clear && w !is sh.belfry.core.enc.EncWrite.V1) return w
+        if (EncRules.clearInGroup(Event("", me, 0, kind, tags, ""), community.groupsKey ?: groupsKey)) return w
+        // it would go readable: only on settings read on this connection, whoever writes, a member or a guest; then decided on those
+        if (!groupReadHere(groupId)) return sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.GROUP_NOT_READ)
+        return groupWrite(groupId, kind, tags)
+    }
+
+    /** Which groups' settings were read on this connection. */
+    private val groupsHere = GroupsHere(scope, { groupsRelay.takeIf { !stopped } }, { addToLog(it) }, { requestFlush() })
+    /** (Where nothing is ever encrypted, format 1, a group's settings change nothing about how it is written.) */
+    private suspend fun groupReadHere(groupId: String): Boolean = localOnly || encWriteFormat() == 1 || groupsHere.has(groupId, groupsRelayKey)
+    /** How long the settings of all groups took to read on this connection (null: not read yet). */
+    internal val groupsReadMs: Long? get() = groupsHere.lastReadMs
+
+    private suspend fun groupWrite(groupId: String, kind: Int, tags: List<Tag>): sh.belfry.core.enc.EncWrite = withContext(Dispatchers.Default) {
         val e = enc3
         if (e != null && !e.storeRead) e.storeReady() // what was kept is read first: "once encrypted" below comes from it
         val w0 = groupsNow()
@@ -1261,7 +1277,8 @@ class Session(
     internal val mainRelayStats: String get() = mainRelay?.let { "drops ${it.dropCounts.toList()}, sockets ${it.socketsMade}, up ${it.isUp}" } ?: "none"
 
     private sealed interface Incoming {
-        class Ev(val e: Event) : Incoming
+        /** ON: the groups relay's connection it came on, for a group's settings. */
+        class Ev(val e: Event, val on: Int? = null) : Incoming
         /** [authed]: the relay had accepted our NIP-42 (or asks for none) when it said EOSE. */
         /** MANY: so many events that the relay may have cut its answer at its own limit. */
         class Eose(val target: Target, val authed: Boolean = true, val many: Boolean = false) : Incoming
@@ -1288,7 +1305,7 @@ class Session(
     private var wiped = false
 
     private val typingEngine = SessionTyping(scope, signer.pubkey, signer, clock, { if (localOnly) clock().toDouble() else System.currentTimeMillis() / 1000.0 }, { relay(it) }, { _world.value }, { !reading && !localOnly && !stopped }, { c -> if (c.startsWith("g:")) privateNow(c.removePrefix("g:")) else sealed?.sealedSince?.containsKey(c) == true || encryptedHere(c) },
-        encDm = { c -> encryptedHere(c) }, enc3 = { enc3 }, enc3Groups = { enc3Groups }, upToDate = { groupsNow() })
+        encDm = { c -> encryptedHere(c) }, enc3 = { enc3 }, enc3Groups = { enc3Groups }, upToDate = { groupsNow() }, groupRead = { groupReadHere(it) })
 
     /** Who is typing where (docs/typing.md; SPEC 19.51): for the line above the composer and the DM list. */
     val typing: StateFlow<sh.belfry.core.typing.TypingState> get() = typingEngine.state
@@ -1722,7 +1739,10 @@ class Session(
             while (batch.size < 1000) batch.add(incoming.tryReceive().getOrNull() ?: break)
             // the phone may refuse a write (its storage is full): nothing of it is held in memory either, no mark moves over it, and it
             // is asked for again; the app goes on taking in what comes
-            try { addToLog(batch.filterIsInstance<Incoming.Ev>().map { it.e }) }
+            try {
+                addToLog(batch.filterIsInstance<Incoming.Ev>().map { it.e })
+                for (x in batch) if (x is Incoming.Ev && x.on != null) groupsHere.note(x.on, listOf(x.e))
+            }
             catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { notKept = true }
             val groupsEose = batch.filterIsInstance<Incoming.Eose>().filter { it.target == Target.GROUPS }
             if (groupsEose.isNotEmpty()) onGroupsEose(groupsEose.any { it.authed })
@@ -1954,7 +1974,7 @@ class Session(
             r.authSigner = signer
             r.signInExpected = r.url.startsWith("wss://") // the belfry's own relays always ask (a test's plain ws:// one is believed once it did)
             r.redialWhenRefused = true // a refused sign-in is tried again after 30 s, 2 min, then every 5 min (never the signer's relay)
-            r.onEvent = { _, e -> if (!typingEngine.offer(e)) incoming.trySend(Incoming.Ev(e)) } // typing: live only, never stored
+            r.onEvent = { _, e -> if (!typingEngine.offer(e)) incoming.trySend(Incoming.Ev(e, if (t == Target.GROUPS && e.kind == 39000 && r.isAuthenticated) r.socketsMade else null)) } // typing: live only, never stored
             r.known = { id -> synchronized(logLock) { id in logIds } }
             r.onEose = { sub ->
                 if (isLiveSub(sub)) {
@@ -1981,6 +2001,7 @@ class Session(
             }
             r.onAuthenticated = {
                 behindHold = 0L // (a new connection: what broke off may go on now)
+                if (t == Target.GROUPS && encWriteFormat() != 1) groupsHere.ask()
                 // sealed: first device / request again when AUTH lands late (64a07fa); chains before the flush
                 if (t == Target.MAIN) sealed?.trace("auth (session)")
                 if (t == Target.MAIN && sealed != null) launchSafely { sealedStart(); requestFlush() } else requestFlush()
@@ -2209,6 +2230,7 @@ class Session(
             append("${e.role}: ${e.relay.state.value.name.lowercase()}" + (if (q > 0) ", quiet ${SendTrace.secs(q)}" else "") + ", " + signInWords(e.relay) + "\n")
         }
         append("online: ${_status.value.online}, foreground: ${connections.foreground}\n")
+        groupsReadMs?.let { append("groups' settings read on this connection in ").append(it).append(" ms\n") }
         if (!localOnly && _guest.value == null) append(enc3?.storeWords() ?: "encryption keys: no place to keep them on this phone").append('\n')
         store.get(sh.belfry.core.dm.DirectMessages.K_BACK_COUNT)?.let { append("private messages hidden by an earlier version that came back: ").append(it).append('\n') }
         if (caughtUp) append("caught up on return: ${SendTrace.secs(Relay.nowMs() - caughtUpAt)} ago\n")
@@ -3057,7 +3079,7 @@ class Session(
         }
         if (localOnly) return SendOutcome.Ok(ev)
         var kept = false
-        val out = publish(item.target, ev, step) { still().also { kept = it != null } }
+        val out = publish(item.target, ev, step) { still().also { kept = it != null && it != GROUP_NOT_READ } } // (not read yet: the signed one stays, it may well go)
         if (kept) {
             // it never went and never will: the next try makes the encrypted one, from the words and files as they were written
             signedNow.remove(item.localId)
@@ -3070,6 +3092,7 @@ class Session(
     /** SPEC 19.88: a held group write's error: `held: enc3:<REASON>[:<who>]` is tried again; too many devices is refused for good (never clear). */
     private fun heldError(h: sh.belfry.core.enc.EncWrite.Hold): String =
         if (h.reason == sh.belfry.core.enc.HoldReason.TOO_MANY) "invalid: " + HELD_PREFIX + "TOO_MANY"
+        else if (h.reason == sh.belfry.core.enc.HoldReason.GROUP_NOT_READ) GROUP_NOT_READ // (a connection that isn't there yet: said as one)
         else "held: " + HELD_PREFIX + h.reason.name + (h.who?.let { ":$it" } ?: "")
 
     /**
@@ -4799,6 +4822,7 @@ class Session(
         /** SPEC 19.88: an outbox item's error while format 3 holds a group write (`held: enc3:<REASON>[:who]`). */
         const val HELD_PREFIX = "enc3:"
         /** A group became private, or who is in it changed, while a message was on its way out: tried again at once. */
+        internal const val GROUP_NOT_READ = "waiting: the group's settings weren't read on this connection yet"
         internal const val GROUP_MOVED = "waiting: who can read this group changed"
         /** What says who is in a group and whether it is private. */
         private val GROUP_STATE_KINDS = setOf(9000, 9001, 9002, 9007, 9008, 9022, 39000, 39001, 39002, 39003)

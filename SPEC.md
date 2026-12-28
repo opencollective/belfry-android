@@ -177,6 +177,9 @@ Every write is saved locally **before** anything goes on the network, and shows 
   other people's copies before my own, one line per recipient. One stored by an older build without
   `queued_at` stands by its date, before the new ones. A copy refused for now holds only later
   copies to the same person; no answer holds the relay as in 19.50.
+- A group's event that would leave readable goes only once that group's settings (39000) were read,
+  signed in, on the connection it leaves on (`GroupsHere`; one read of them all per connection, a
+  group missing in it alone). No answer: it waits. Not where the format is 1.
 - Attachments (Blossom BUD-02): `PUT <blossom>/upload` with the bytes, `Content-Type`, and
   `Authorization: Nostr base64(kind 24242 {content:"Upload <name>", tags:[["t","upload"],
   ["x",sha256hex],["expiration",now+600]]})`. Then add

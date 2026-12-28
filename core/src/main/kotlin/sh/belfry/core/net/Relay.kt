@@ -519,21 +519,29 @@ class Relay(
         if (quietFor(sendQuietMs)) { step(STEP_CHECK); probe() }
         if (openSocket() == null) { step(STEP_CONNECT); connect(timeoutMs) }
         step(STEP_WAIT)
-        gate?.invoke()
         try {
-            publishOnce(event, timeoutMs)
+            publishOnce(event, timeoutMs, asked(gate))
         } catch (e: RelayException) {
             if (!e.reason.startsWith("auth-required") || authSigner == null) throw e
             waitForAuth(timeoutMs)
-            gate?.invoke()
-            publishOnce(event, timeoutMs)
+            publishOnce(event, timeoutMs, asked(gate))
         }
     }
 
-    private suspend fun publishOnce(event: Event, timeoutMs: Long) {
+    /** GATE's yes is for the connection it was asked on: asked again when that changed meanwhile. The connection (null: no gate). */
+    private suspend fun asked(gate: (suspend () -> Unit)?): Int? {
+        if (gate == null) return null
+        while (true) {
+            val on = socketsMade
+            gate()
+            if (on == socketsMade) return on
+        }
+    }
+
+    private suspend fun publishOnce(event: Event, timeoutMs: Long, on: Int?) {
         val d = CompletableDeferred<Unit>()
         val ws = synchronized(lock) {
-            val s = if (isOpen) socket else null
+            val s = if (isOpen && (on == null || on == socketsMade)) socket else null
             if (s != null) {
                 pendingOk.remove(event.id)?.completeExceptionally(RelayException("timeout: replaced"))
                 pendingOk[event.id] = d

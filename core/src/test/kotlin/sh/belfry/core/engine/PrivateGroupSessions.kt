@@ -147,12 +147,12 @@ abstract class PrivateGroupSessions {
     private fun list(who: LocalSigner, device: LocalSigner): Event =
         Enc.signWith(belfrySecret, Enc.LIST, t0, listOf(listOf("p", who.pubkey), listOf("n", "1"), listOf("device", device.pubkey)), "")
 
-    protected fun session(private: Boolean): Session {
+    protected fun session(private: Boolean, guest: GuestInfo? = null): Session {
         val state = listOf(meta(private, t0), members(t0, account, bob, carol))
         store.addEvents(state)
         g.stored.addAll(state)
         m.stored.addAll(listOf(list(account, phone), list(bob, bobPhone), list(carol, carolPhone)))
-        return phoneStarts()
+        return phoneStarts(guest = guest)
     }
 
     /** The app on this phone, opened on what is kept there (not connected yet). DEAD: no relay can be reached. */
@@ -165,7 +165,7 @@ abstract class PrivateGroupSessions {
         return s
     }
 
-    protected suspend fun started(private: Boolean): Session = session(private).also { s ->
+    protected suspend fun started(private: Boolean, guest: GuestInfo? = null): Session = session(private, guest).also { s ->
         s.start()
         until("the group as the relay's key says it") { s.world.value.groupMetaTrusted && s.world.value.group(gid)?.isPrivate == private }
         until("both relays") { s.status.value.online && m.authedAs != null && g.authedAs != null }

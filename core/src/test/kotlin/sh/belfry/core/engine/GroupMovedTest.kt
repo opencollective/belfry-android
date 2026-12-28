@@ -66,6 +66,23 @@ class GroupMovedTest : PrivateGroupSessions() {
         assertEquals(1, s.world.value.messages(gid).size, "shown once")
     }
 
+    /** A guest's session decides on the same log: held, for a guest has no way to write in a private group. */
+    @Test fun privateWhileAGuestsSignerSigns() = runBlocking<Unit> {
+        val s = started(private = false, guest = GuestInfo("general", saved = true))
+        s.postMessage(gid, "while it was open")
+        until("out, readable: the group is open") { inClear().size == 1 }
+        val done = java.util.concurrent.atomic.AtomicBoolean()
+        onSign = { t -> if (t.kind == 9 && done.compareAndSet(false, true)) arrives(meta(true, now())) }
+        s.postMessage(gid, "For the group only")
+        until("held") { store.outbox().singleOrNull()?.error == "held: enc3:GUEST" }
+        assertTrue(done.get(), "it had been decided in clear")
+        // a file is held before it goes up
+        s.postMessage(gid, "A photo", listOf(NewAttachment("a.jpg", "image/jpeg", "a photo".toByteArray())))
+        delay(1_500)
+        assertEquals(1, inClear().size)
+        assertEquals(0, uploads.size)
+    }
+
     @Test fun privateWhileAFileGoesUp() = runBlocking<Unit> {
         val s = started(private = false)
         onUpload = { onUpload = null; runBlocking { arrives(meta(true, now())) } }
@@ -113,8 +130,7 @@ class GroupMovedTest : PrivateGroupSessions() {
 
     /** A write is decided on the log as it is, not on the world the screens drew last (drawn again some 100 ms later). */
     @Test fun decidedOnTheLog() = runBlocking<Unit> {
-        val s = session(private = false)
-        s.refreshRelayKey(true)
+        val s = started(private = false)
         assertIs<EncWrite.Clear>(s.encWriteGroup(gid, 9))
         for (i in 1..20) {
             val private = i % 2 == 1
