@@ -110,7 +110,7 @@ class OwnWordsTest {
     }
 
     @Test fun aDeletedMessagesPicturesLeaveTheFiles() {
-        val m = ev(1, bob, 9, listOf(listOf("h", "general")), "https://belfry.example/a.jpg")
+        val m = ev(1, bob, 9, listOf(listOf("h", "general"), listOf("imeta", "url https://belfry.example/a.jpg", "m image/jpeg")), "https://belfry.example/a.jpg")
         assertEquals(listOf(id(1)), world(m).postedFiles("general").map { it.message })
         assertEquals(emptyList(), world(m, ev(2, bob, 5, listOf(listOf("h", "general"), listOf("e", id(1))))).postedFiles("general"))
     }
