@@ -185,6 +185,7 @@ fun Actions.groupMeta(
     if (isClosed && !priv && v > 0) tags.add(listOf("vouches", v.coerceIn(1, 5).toString()))
     if (archived != null) tags.add(listOf("archived", if (archived) "1" else "0")) else if (g.archived) tags.add(listOf("archived", "1"))
     if (!AppGroups.isAppGroup(g.id)) for (t in GroupTags.clean(tagsNew ?: g.tags)) tags.add(listOf("t", t))
+    tags.addAll(g.kept) // what this app doesn't know stays as it is
     return Draft(sh.belfry.core.outbox.Target.GROUPS, 9002, tags = tags)
 }
 

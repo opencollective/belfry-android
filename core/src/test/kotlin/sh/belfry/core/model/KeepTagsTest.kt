@@ -32,6 +32,37 @@ class KeepTagsTest {
     private fun event(tags: List<Tag> = rich, words: String = "We plant beans.\n") = world(listOf(chat(), ev(t0 + 1, 31923, words, tags))).calendar.single()
     private val said = setOf("client", "notify", "changed")
     private fun form(e: CalEvent) = Meetings.formOf(e, "Asia/Tokyo")
+    /** A group's 9002 says again what this app doesn't know, whole and in every edit; the relay's newest copy counts. */
+    @Test
+    fun aGroupsSettingsKeepWhatIsNotKnown() {
+        val unknown = listOf(listOf("expenses", "everyone", "EUR"), listOf("join", "apply", "Which Sunday?"), listOf("history", "share"), listOf("x"), listOf("x", "2", "", "3"))
+        fun group(id: String, vararg more: List<String>) = World(listOf(
+            ev(10, 39000, "", listOf(listOf("d", id), listOf("name", "Old"), listOf("expenses", "off", "USD"))),
+            ev(20, 39000, "", listOf(listOf("d", id), listOf("-"), listOf("name", "Soup"), listOf("about", "a"), listOf("t", "food")) + more.toList() + unknown),
+            ev(30, 9002, "", listOf(listOf("h", id), listOf("name", "Soup"), listOf("about", "a"), listOf("t", "food")) + more.toList()), // (another phone's, from before)
+        ), emptyList(), WorldContext(me = "me")).group(id)!!
+        for (g in listOf(group("pod-soup", listOf("closed"), listOf("private")), group("pod-soup", listOf("open"), listOf("public")), group("roof", listOf("open")))) {
+            assertEquals(unknown, g.kept)
+            for (d in listOf(Actions.groupMeta(g, name = "Soups"), Actions.archive(g, true), Actions.groupMeta(g, closed = true, prompt = "Why?"), Actions.groupMeta(g, tagsNew = emptyList()))) {
+                assertEquals(unknown, d.tags.filter { it[0] in setOf("expenses", "join", "history", "x") }, d.tags.toString())
+                assertEquals(1, d.tags.count { it[0] == "name" })
+                assertTrue(d.tags.none { it[0] == "-" || it[0] == "d" })
+            }
+        }
+    }
+
+    /** The two edits of an event that write its group's settings too: its name, and a ticket that takes applications. */
+    @Test
+    fun anEventsGroupKeepsThemToo() {
+        val setting = listOf("expenses", "everyone", "EUR")
+        val w = world(listOf(chat(), ev(t0, 39000, "", listOf(listOf("d", g), listOf("name", "Garden day"), listOf("about", ""), listOf("open"), setting)), ev(t0 + 1, 31923, "We plant beans.", rich)))
+        val e = w.calendar.single()
+        val renamed = EventActions.edit(e, form(e).copy(title = "Garden evening"), w.group(g), "wss://g").single { it.kind == 9002 }
+        assertTrue(setting in renamed.tags && listOf("name", "Garden evening") in renamed.tags)
+        val closing = EventActions.saveTicket(e, TicketForm(null, "Speaker", closed = true, prompt = "Why?"), w.tickets(e), w.group(g), "wss://m").single { it.kind == 9002 }
+        assertTrue(setting in closing.tags && listOf("closed") in closing.tags)
+    }
+
     private fun save(e: CalEvent, f: (EventForm) -> EventForm) = EventActions.edit(e, f(form(e)), null, "wss://g").first { it.kind == 31923 || it.kind == 31922 }
 
     @Test

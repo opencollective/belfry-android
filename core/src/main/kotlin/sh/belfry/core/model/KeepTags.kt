@@ -10,6 +10,12 @@ object KeepTags {
     /** Said about one save only, never carried into the next: the app's name, and "mail the people going" with what changed. */
     val ONCE = setOf("client", "notify", "changed")
 
+    /** A group's metadata as this app models it (and what belongs to the event alone: `d`, `h`, `-`, the app's name). */
+    private val GROUP_KNOWN = setOf("d", "h", "-", "client", "name", "about", "picture", "open", "closed", "public", "private", "prompt", "vouches", "archived", "t")
+
+    /** What a 39000 (CUR) holds beyond that: the relay replaces the whole metadata with each 9002, so one without these would drop them. */
+    fun ofGroup(cur: List<Tag>): List<Tag> = cur.filter { !it.firstOrNull().isNullOrEmpty() && it[0] !in GROUP_KNOWN }
+
     /**
      * [cur], the newest version's tags, with only what the host changed: [before] and [after] are the tags the form writes for
      * what it showed and for what it says now. A field that reads the same keeps its tags as they are, whatever they hold; a

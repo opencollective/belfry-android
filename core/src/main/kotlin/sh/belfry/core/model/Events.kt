@@ -726,7 +726,7 @@ object EventActions {
         val out = arrayListOf(Draft(Target.MAIN, kind, words, tags))
         if (g != null && (g.name != n.title.jsTrim() || (!n.cover.isNullOrEmpty() && g.picture != n.cover)))
             out.add(Draft(Target.GROUPS, 9002, tags = listOf(listOf("h", e.groupId), listOf("name", n.title.jsTrim()), listOf("about", g.about)) +
-                (if (!n.cover.isNullOrEmpty()) listOf(listOf("picture", n.cover)) else emptyList()) + g.tags.map { listOf("t", it) } + if (g.isPrivate) GroupJoin.tags(true, true) else emptyList())) // CH-123: every 9002 keeps the t tags; ENC-114: and a private one says so
+                (if (!n.cover.isNullOrEmpty()) listOf(listOf("picture", n.cover)) else emptyList()) + g.tags.map { listOf("t", it) } + g.kept + if (g.isPrivate) GroupJoin.tags(true, true) else emptyList())) // CH-123: every 9002 keeps the t tags; ENC-114: and a private one says so
         return out
     }
 
@@ -767,7 +767,7 @@ object EventActions {
         })
         val closing = form.closed || existing.any { it.closed && !it.implicit && it.id != form.id }
         if (g != null && !g.isPrivate && g.closed != closing) // (a private group is always closed)
-            out.add(Draft(Target.GROUPS, 9002, tags = listOf(listOf("h", e.groupId), listOf("name", g.name), listOf("about", g.about), listOf(if (closing) "closed" else "open")) + g.tags.map { listOf("t", it) })) // CH-123
+            out.add(Draft(Target.GROUPS, 9002, tags = listOf(listOf("h", e.groupId), listOf("name", g.name), listOf("about", g.about), listOf(if (closing) "closed" else "open")) + g.tags.map { listOf("t", it) } + g.kept)) // CH-123
         return out
     }
 

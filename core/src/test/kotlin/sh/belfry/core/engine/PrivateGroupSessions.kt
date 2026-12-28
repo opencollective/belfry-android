@@ -107,7 +107,9 @@ abstract class PrivateGroupSessions {
     protected val phone = LocalSigner.random()
     protected val bobPhone = LocalSigner.random()
     protected val carolPhone = LocalSigner.random()
-    protected val gid = "pod-garden-00"
+    protected open val gid = "pod-garden-00"
+    /** What a private group's metadata says of it. */
+    protected open val privateSays = listOf(listOf("private"), listOf("closed"))
     protected val t0 = System.currentTimeMillis() / 1000 - 600
     protected val store = FlakyStore()
     protected val sessions = ArrayList<Session>()
@@ -139,7 +141,7 @@ abstract class PrivateGroupSessions {
     }
 
     protected fun meta(private: Boolean, at: Long): Event = relayKey.signNow(EventTemplate(39000, "",
-        listOf(listOf("d", gid), listOf("name", "Garden")) + if (private) listOf(listOf("private"), listOf("closed")) else listOf(listOf("public"), listOf("open")), at))
+        listOf(listOf("d", gid), listOf("name", "Garden")) + if (private) privateSays else listOf(listOf("public"), listOf("open")), at))
 
     protected fun members(at: Long, vararg who: LocalSigner): Event =
         relayKey.signNow(EventTemplate(39002, "", listOf(listOf("d", gid)) + who.map { listOf("p", it.pubkey) }, at))

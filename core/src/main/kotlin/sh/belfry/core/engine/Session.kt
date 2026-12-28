@@ -427,7 +427,7 @@ class Session(
                 return Paging.all { f -> r.queryKnown(listOf(f), pageMs) }(filter).takeIf { it.complete || it.events.isNotEmpty() }
             }
             override fun addEvents(events: List<Event>) = addToLog(events)
-            override fun privateMeta(h: String): Boolean = _world.value.group(h)?.let { it.isPod && it.closed && it.isPrivate } == true
+            override fun privateMeta(h: String): Boolean = _world.value.group(h)?.isPrivate == true
             override fun members(h: String): Set<String>? = _world.value.group(h)?.members
             override fun relayKey(): String? = groupsRelayKey
             override fun relayMembers(h: String): Pair<Long, Set<String>>? = _world.value.relayMembers(h)
@@ -454,7 +454,7 @@ class Session(
         val w0 = _world.value
         val g = w0.group(groupId)
         // shown private (trusted or not): the screens' gates stay on; the table gets only trusted metadata (SPEC 19.94)
-        val privateMeta = g != null && g.isPod && g.closed && g.isPrivate
+        val privateMeta = g?.isPrivate == true // the word alone: whatever its id looks like, closed or not
         val trusted = w0.groupMetaTrusted
         val ever = enc3?.everEncrypted(Enc3.groupConv(groupId)) == true
         val f = sh.belfry.core.enc.EncWrites.Facts(localOnly, _guest.value != null, encWriteFormat())
@@ -863,7 +863,7 @@ class Session(
         val trusted = w0.groupMetaTrusted || localOnly
         if (!trusted) launchSafely { refreshRelayKey() }
         val g = w0.group(groupId)
-        val privateMeta = g != null && g.isPod && g.closed && g.isPrivate
+        val privateMeta = g?.isPrivate == true // the word alone: whatever its id looks like, closed or not
         val clearKind = EncRules.clearInGroup(Event("", me, 0, kind, tags, ""), community.groupsKey ?: groupsKey)
         if (e != null && !clearKind && !privateMeta && encWriteFormat() == 3 && !e.mayBeClear(Enc3.groupConv(groupId))) enc3Groups?.readWhetherEncrypted(groupId)
         val ever = e?.everEncrypted(Enc3.groupConv(groupId)) == true
@@ -1559,7 +1559,7 @@ class Session(
 
     /** SPEC 19.88: the private groups I'm in (their 8571 / 8572 are asked on the groups relay by `#h`). */
     private fun myPrivateGroups(w: World): List<String> =
-        if (enc3Groups == null) emptyList() else w.groups.filter { it.isPod && it.closed && it.isPrivate && me in it.members }.map { it.id }.sorted()
+        if (enc3Groups == null) emptyList() else w.groups.filter { it.isPrivate && me in it.members }.map { it.id }.sorted()
 
     @Volatile private var privateSubscribed: List<String> = emptyList()
     private val encSeenLock = Any()

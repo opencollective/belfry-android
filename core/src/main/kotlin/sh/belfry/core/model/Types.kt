@@ -106,6 +106,8 @@ data class Group(
     val ownStewards: Set<String> = emptySet(),
     /** CH-123: its hashtags, the `t` tags of its current metadata (9002 / 39000), lower case, at most 10. */
     val tags: List<String> = emptyList(),
+    /** What the relay's copy of its metadata (39000) holds that this app doesn't model, whole: every 9002 says it again ([KeepTags.ofGroup]). */
+    val kept: List<sh.belfry.core.nostr.Tag> = emptyList(),
 ) {
     val isEvent get() = type == ChannelType.EVENT
     /** Where it lives, null when not known (CH-124, EV-97; iOS knownParent). */
