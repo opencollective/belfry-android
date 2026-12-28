@@ -138,20 +138,25 @@ class GroupsHereTest : PrivateGroupSessions() {
         assertEquals(1, g.published.count { it.kind == Enc.MSG }, "the private one encrypted")
     }
 
-    /** What a message written before the start waits more for: the read, with a relay whose every answer takes 150 ms. Printed; compared with format 1, which doesn't wait. */
-    @Test fun theAddedWaitAtAStart() = runBlocking<Unit> {
+    /**
+     * What a message written before the start waits more for: from the sign-in to its way out, on format 3 (settings read first) and
+     * on format 1 (nothing waited for). Every answer of the relay takes 85 ms, as measured on a real one (28 Dec 2026). In core/build/perf-start.txt.
+     */
+    private suspend fun signInToOut(name: String, doc: String) {
         val s = session(private = false)
-        s.formatKnownForTests(EncFormatState.DOC_3)
-        g.slowMs = 150
+        s.formatKnownForTests(doc)
+        g.slowMs = 85
         queued("written offline")
         val at = java.util.concurrent.atomic.AtomicLong(); val out = java.util.concurrent.atomic.AtomicLong()
         g.onPublished = { _, e -> if (e.kind == 9) out.compareAndSet(0, System.nanoTime()) }
-        val t = Thread { while (g.authedAs == null) Thread.sleep(1); at.set(System.nanoTime()) }.also { it.isDaemon = true; it.start() }
+        Thread { while (g.authedAs == null) Thread.sleep(1); at.set(System.nanoTime()) }.also { it.isDaemon = true; it.start() }
         s.start()
-        until("out") { out.get() != 0L }
-        t.join(1_000)
+        until("out") { out.get() != 0L && at.get() != 0L }
         val ms = (out.get() - at.get()) / 1_000_000
-        println("ADDED-WAIT sign-in to out $ms ms, the read ${s.groupsReadMs} ms, relay's answers 150 ms late")
+        java.io.File("build").mkdirs()
+        java.io.File("build/perf-start.txt").appendText("sign-in to a waiting group message's way out, $name: $ms ms (settings read in ${s.groupsReadMs} ms)\n")
         assertTrue(ms < 1_500, "$ms ms")
     }
+    @Test fun theWaitAtAStart() = runBlocking<Unit> { signInToOut("format 3", EncFormatState.DOC_3) }
+    @Test fun theWaitAtAStartWithoutTheRead() = runBlocking<Unit> { signInToOut("format 1", EncFormatState.DOC_NONE) }
 }
