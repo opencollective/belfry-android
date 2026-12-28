@@ -79,7 +79,7 @@ class NewestFirstTest : PrivateGroupSessions() {
         val people = """{"${"1".repeat(64)}":{"s":"accepted","at":5}}"""
         mine(ReceiptSettings.D, """{"v":1,"read_receipts":true,"outside_people":$people,"later":1}""")
         val s = fresh()
-        s.receipts.settings.set(false)
+        s.setReadReceipts(false)
         // (a pin is queued once the relay has answered: as an earlier build left it, encrypted, without what it was changed from)
         store.putOutbox(OutboxItem("local-pins", Target.MAIN, 30078, account.nip44Encrypt(account.pubkey, """{"v":1,"c":["hello"]}"""), listOf(listOf("d", OneShape.PINS_D)), now()))
         tried()
@@ -89,7 +89,7 @@ class NewestFirstTest : PrivateGroupSessions() {
         suspend fun said(d: String) = Rebase.fields(account.nip44Decrypt(account.pubkey, out(30078, d).last().content))
         assertEquals(Rebase.fields("""{"v":1,"c":["garden","hello"],"later":1}"""), said(OneShape.PINS_D))
         assertEquals(Rebase.fields("""{"v":1,"read_receipts":false,"outside_people":$people,"later":1}"""), said(ReceiptSettings.D))
-        until("here too") { s.pins.value.c == listOf("garden", "hello") && !s.receipts.settings.readReceipts.value && s.receipts.settings.outsidePeople.value.size == 1 }
+        until("here too") { s.pins.value.c == listOf("garden", "hello") && !s.readReceipts.value && s.outsidePeople.value.size == 1 }
     }
 
     /** What may be posted, chosen on a phone that never saw that the channel is public: it stays public. */
