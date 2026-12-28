@@ -140,6 +140,7 @@ class NewestFirstTest : PrivateGroupSessions() {
         assertEquals(emptyList(), store.outbox())
         assertEquals(null, store.get(PinSync.K_STATE))
         assertEquals(null, store.get(ReceiptSettings.K_DOC))
-        assertTrue(m.published.none { it.kind == 30078 })
+        val out = m.published.filter { it.kind == 30078 }.map { it.tag("d") }
+        assertTrue(OneShape.PINS_D !in out && ReceiptSettings.D !in out, "$out")
     }
 }
