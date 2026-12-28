@@ -54,7 +54,6 @@ class ChannelLogTest {
         assertEquals("👍 reacted", words(7, h(listOf("e", "m1")), ":a-long-custom-emoji:"))
         assertEquals("🗑 took back a reaction", words(5, h(listOf("e", "r1"), listOf("k", "7"))))
         assertEquals("🗑 deleted something", words(5, h(listOf("e", "m1"))))
-        assertEquals("🗑 deleted something", words(9005, h(listOf("e", "m1"))))
         assertEquals("☑️ made a to-do", words(2100, h(), "Book the room"))
         assertEquals("☑️ took a to-do", words(2101, h(listOf("e", "t1"), listOf("action", "claim"))))
         assertEquals("✅ marked a to-do done", words(2101, h(listOf("e", "t1"), listOf("action", "done"))))
@@ -127,6 +126,50 @@ class ChannelLogTest {
         assertEquals(w.displayName(admin), w.logWho(g, admin))
         assertEquals(2, w.channelLog(g, limit = 2).size)
         assertTrue(w.channelLog("nowhere").isEmpty())
+    }
+
+    /** The belfry's docs/moderation.md, "The Activity log": who deleted whose message. */
+    @Test
+    fun aDeletionSaysWhoAndWhose() {
+        val key = "9".repeat(64); val ana = "1".repeat(64); val sam = "2".repeat(64); val nobody = "3".repeat(64)
+        fun named(pk: String, name: String) = ev(pk, now - 9000, 0, emptyList(), "{\"name\":\"$name\"}")
+        val target = "e".repeat(64)
+        fun said(signer: String, vararg tags: List<String>, held: Event? = null, community: String = "Example"): String? {
+            val x = ev(signer, now, 9005, h(listOf("e", held?.id ?: target)) + tags)
+            val w = World(listOfNotNull(named(ana, "Ana"), named(sam, "Sam"), held, x), emptyList(),
+                WorldContext(me = member, domain = "example.org", communityName = community, groupsKey = key, zone = ZoneOffset.UTC))
+            return w.channelLog(g).singleOrNull { it.ev.kind == 9005 }?.let { w.logWho(g, it.ev) + " " + it.text }
+        }
+        fun by(pk: String) = listOf("by", pk)
+        fun p(pk: String) = listOf("p", pk)
+        fun k(n: Int) = listOf("k", "$n")
+        val thread = listOf("thread", "1")
+        assertEquals("Sam deleted a message by Ana", said(key, by(sam), p(ana), k(9)))
+        assertEquals("Sam deleted a to-do by Ana", said(key, by(sam), p(ana), k(2100)))
+        assertEquals("Sam deleted a thread by Ana", said(key, by(sam), p(ana), k(9), thread))
+        assertEquals("Ana deleted their message", said(key, by(ana), p(ana), k(9)))
+        assertEquals("Ana deleted their to-do", said(key, by(ana), p(ana), k(2100)))
+        assertEquals("You deleted your message", said(key, by(member), p(member), k(9)))
+        assertEquals("You deleted a message by Ana", said(key, by(member), p(ana), k(9)))
+        assertEquals("Sam deleted a message by you", said(key, by(sam), p(member), k(9)))
+        // what the groups key posted: an e-mail, unless the event held here is not one
+        assertEquals("Sam deleted an e-mail", said(key, by(sam), p(key), k(9)))
+        val mail = ev(key, now - 900, 9, h(listOf("client", "belfry-mail"), listOf("mail-from", "x@example.org")), "Dear all")
+        assertEquals("Sam deleted an e-mail", said(key, by(sam), p(key), k(9), held = mail))
+        val own = ev(key, now - 900, 9, h(), "Welcome")
+        assertEquals("Sam deleted a message by Example", said(key, by(sam), p(key), k(9), held = own))
+        assertEquals("Sam deleted a message by the belfry", said(key, by(sam), p(key), k(9), held = own, community = ""))
+        assertEquals("Sam deleted a thread", said(key, by(sam), p(key), k(9), thread))
+        // no line: a part of a larger deletion; the belfry's own housekeeping
+        assertNull(said(key, by(sam), p(ana), k(9), listOf("part", target)))
+        assertNull(said(key, p(ana), k(9)))
+        assertNull(said(key, by("not a key"), p(ana), k(9)))
+        // by anybody else: its signer, whatever its `by` says
+        assertEquals("Ana deleted a message by Sam", said(ana, by(sam), p(sam), k(9)))
+        assertEquals("Ana deleted a message", said(ana))
+        // never a key for a name
+        assertEquals("Sam deleted a message by somebody", said(key, by(sam), p(nobody), k(9)))
+        assertEquals("Somebody deleted a message by Ana", said(key, by(nobody), p(ana), k(9)))
     }
 
     /** MSG-24: the log says who deleted something, never what it said. */
