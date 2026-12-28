@@ -63,6 +63,24 @@ class GuestFreshTest : PrivateGroupSessions() {
         assertTrue(s.dm().items.none { it.clear })
     }
 
+    /** The copies carry random dates: they leave as written all the same, Bob's before mine (vectors/outbox.json "copies"). */
+    @Test fun copiesLeaveInTheOrderTheyWereWritten() = runBlocking<Unit> {
+        val s = open(mapOf(bob.pubkey to "guest")).also { it.roleFreshMs = 60_000 }
+        m.refuseEvent = { e -> if (e.kind == 1059) "rate-limited: later" else null }
+        for (i in 1..4) s.sendDm(conv, "message $i")
+        until("all wait") { store.outbox().count { it.signed?.kind == 1059 } == 8 }
+        val line = store.outbox().sortedWith(sh.belfry.core.outbox.Outbox.byLine)
+        assertTrue(line.all { it.queuedAt > 0 })
+        assertEquals(List(4) { listOf(bob.pubkey, account.pubkey) }.flatten(), line.map { it.signed!!.tag("p") })
+        val order = line.map { it.signed!!.id }
+        m.refuseEvent = { null }
+        until("all out") { store.outbox().isEmpty() }
+        val out = clear().map { it.id }.distinct().filter { it in order }
+        fun to(p: String) = line.filter { it.signed!!.tag("p") == p }.map { it.signed!!.id }
+        assertEquals(to(bob.pubkey), out.filter { it in to(bob.pubkey) }, "to Bob as written")
+        assertEquals(to(account.pubkey), out.filter { it in to(account.pubkey) })
+    }
+
     private suspend fun queued(text: String, vararg to: String): Pair<String, List<OutboxItem>> {
         val r = GiftWrap.rumor(14, account.pubkey, listOf(listOf("p", bob.pubkey)), text, now())
         return r.id to to.map { p -> GiftWrap.wrap(r, p, account).let { w -> OutboxItem("local-$text-${p.take(4)}", Target.MAIN, w.kind, w.content, w.tags, w.createdAt, signed = w, dm = r.id) } }

@@ -221,6 +221,35 @@ object Outbox {
         return "k:${item.kind}" + (d?.let { ":$it" } ?: "")
     }
 
+    // The copies of a direct message (vectors/outbox.json "copies"; one rule for the three apps, the lead, 2026-12-28).
+
+    /** A NIP-17 copy: its date is a random one of the last two days, so it says nothing about its turn. */
+    fun isWrapped(kind: Int): Boolean = kind == 1059 || kind == 21059
+
+    /** Where ITEM stands in line (seconds): a wrapped copy by when it was queued (one of an older build, without that: by its date, before the new ones), the rest by date. */
+    fun goesAt(item: OutboxItem): Long = if (isWrapped(item.kind) && item.queuedAt > 0) item.queuedAt / 1000 else item.createdAt
+
+    /** The line: [goesAt], in the same second a format-3 key before its messages, then as queued. */
+    val byLine: Comparator<OutboxItem> = compareBy<OutboxItem> { goesAt(it) }.thenBy { kindOrder(it.kind) }.thenBy { it.seq }
+
+    private fun kindOrder(kind: Int): Int = when (kind) {
+        sh.belfry.core.enc.Enc.KEY -> 0
+        sh.belfry.core.enc.Enc.MSG -> 1
+        sh.belfry.core.enc.Enc.PACK -> 2
+        sh.belfry.core.enc.Enc.ANSWER -> 3
+        else -> 1
+    }
+
+    /** What is queued for one message, my own (ME) wrapped copies moved to the end; everything else stays in its order. */
+    fun ownLast(events: List<Event>, me: String): List<Event> {
+        val (mine, others) = events.partition { isWrapped(it.kind) && it.tag("p") == me }
+        return others + mine
+    }
+
+    private val lastSeq = java.util.concurrent.atomic.AtomicLong()
+    /** Always more than the last, also after a restart (it starts from the clock). */
+    fun nextSeq(): Long = lastSeq.updateAndGet { maxOf(it + 1, System.currentTimeMillis()) }
+
     /** After this many transient failures an item holds back only its own lane, never its whole relay. */
     const val STALLS_RELAY_UNTIL = 3
 
@@ -232,7 +261,7 @@ object Outbox {
 
     /**
      * One flush pass over [items]. [send] signs (unless pre-signed), uploads and publishes one
-     * item and says how it went. Items are walked by created_at; failed ones are skipped. After a
+     * item and says how it went. Items are walked in line ([byLine]); failed ones are skipped. After a
      * retryable error (SPEC 5, 19.50):
      * - the item's lane ([lane]) waits for the rest of the pass (order kept within it);
      * - a signer that did not answer holds back every item that still needs signing;
@@ -266,14 +295,7 @@ object Outbox {
             val i = box.indexOfFirst { it.localId == next.localId }
             if (i >= 0) box[i] = next
         }
-        fun kindOrder(kind: Int): Int = when (kind) {
-            sh.belfry.core.enc.Enc.KEY -> 0
-            sh.belfry.core.enc.Enc.MSG -> 1
-            sh.belfry.core.enc.Enc.PACK -> 2
-            sh.belfry.core.enc.Enc.ANSWER -> 3
-            else -> 1
-        }
-        for (given in items.sortedWith(compareBy<OutboxItem> { it.createdAt }.thenBy { kindOrder(it.kind) })) {
+        for (given in items.sortedWith(byLine)) {
             val item = if (current == null) given else current(given.localId) ?: run {
                 box.removeAll { it.localId == given.localId } // gone: nothing to try, nothing to write back
                 null

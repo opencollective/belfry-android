@@ -764,9 +764,16 @@ class Session(
     /** belfry.json was read in this run: its stewards' list is today's, not a copy kept from before. */
     val stewardsRead: Boolean get() = localOnly || formatReadThisRun
 
-    private fun queueItems(list: List<DmHost.Queued>): List<OutboxItem> = list.map { q ->
-        OutboxItem(newLocalId(), Target.MAIN, q.event.kind, q.event.content, q.event.tags, q.event.createdAt, signed = q.event, dm = q.dm, encKey = q.key)
+    /** One message's events as outbox items: the other people's copies first, mine last ([Outbox.ownLast]), so theirs never wait for mine. */
+    private fun queueItems(list: List<DmHost.Queued>): List<OutboxItem> {
+        val of = list.associateBy { it.event.id }
+        return Outbox.ownLast(list.map { it.event }, me).map { e ->
+            val q = of.getValue(e.id)
+            inLine(OutboxItem(newLocalId(), Target.MAIN, e.kind, e.content, e.tags, e.createdAt, signed = e, dm = q.dm, encKey = q.key))
+        }
     }
+    /** A wrapped copy gets its place in line: when it is queued, never its own (random) date. */
+    private fun inLine(item: OutboxItem): OutboxItem = if (Outbox.isWrapped(item.kind)) item.copy(queuedAt = clock() * 1000, seq = Outbox.nextSeq()) else item
 
     private fun afterQueued(items: List<OutboxItem>) {
         // MSG-105: a note's copy is timed from its writing to the relay's OK (Diagnostics)
@@ -2670,7 +2677,7 @@ class Session(
     /** Saves an event that is signed already (a gift wrap) and publishes it when the relay answers. */
     suspend fun enqueueSigned(target: Target, event: Event, dm: String? = null): String = withContext(Dispatchers.Default) {
         guardKept()
-        val item = OutboxItem(newLocalId(), target, event.kind, event.content, event.tags, event.createdAt, signed = event, dm = dm)
+        val item = inLine(OutboxItem(newLocalId(), target, event.kind, event.content, event.tags, event.createdAt, signed = event, dm = dm))
         store.putOutbox(item)
         countOutbox()
         requestFlush()

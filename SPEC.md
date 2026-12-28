@@ -172,13 +172,18 @@ Every write is saved locally **before** anything goes on the network, and shows 
   queued. The outbox and its attachments MUST survive app restarts.
 - Pre-signed gift wraps (DMs, e-mail) go through the same outbox (`enqueueSigned`). A DM counts
   as sent once no wrap for **someone else** is left (the self-copy may follow).
+- The copies' order (28 Dec 2026, `outbox.json` "copies"): a wrap's `created_at` is random, so a
+  1059 / 21059 stands in line by when it was **queued** (`queued_at`, `seq` within a second), the
+  other people's copies before my own, one line per recipient. One stored by an older build without
+  `queued_at` stands by its date, before the new ones. A copy refused for now holds only later
+  copies to the same person; no answer holds the relay as in 19.50.
 - Attachments (Blossom BUD-02): `PUT <blossom>/upload` with the bytes, `Content-Type`, and
   `Authorization: Nostr base64(kind 24242 {content:"Upload <name>", tags:[["t","upload"],
   ["x",sha256hex],["expiration",now+600]]})`. Then add
   `["imeta","url <url>","m <mime>","size <n>","x <sha256>","dim <w>x<h>","alt <name>"]` and
   append the URL on its own line to the content.
 
-Vectors: `outbox.json` (error classes, a multi-round sequence).
+Vectors: `outbox.json` (error classes, a multi-round sequence, a message's copies).
 
 ## 6. Event log and derived state
 
