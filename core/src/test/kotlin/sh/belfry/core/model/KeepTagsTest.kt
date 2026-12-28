@@ -37,6 +37,7 @@ class KeepTagsTest {
     fun aGroupsSettingsKeepWhatIsNotKnown() {
         val unknown = listOf(listOf("expenses", "everyone", "EUR"), listOf("join", "apply", "Which Sunday?"), listOf("history", "share"), listOf("x"), listOf("x", "2", "", "3"))
         fun group(id: String, vararg more: List<String>) = World(listOf(
+            ev(10, 39002, "", listOf(listOf("d", id), listOf("p", "me"))),
             ev(10, 39000, "", listOf(listOf("d", id), listOf("name", "Old"), listOf("expenses", "off", "USD"))),
             ev(20, 39000, "", listOf(listOf("d", id), listOf("-"), listOf("name", "Soup"), listOf("about", "a"), listOf("t", "food")) + more.toList() + unknown),
             ev(30, 9002, "", listOf(listOf("h", id), listOf("name", "Soup"), listOf("about", "a"), listOf("t", "food")) + more.toList()), // (another phone's, from before)
