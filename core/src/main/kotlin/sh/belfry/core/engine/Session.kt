@@ -1599,7 +1599,9 @@ class Session(
         privateSubscribed = now
         enc3Groups?.poke() // messages of a group that just became known as private are judged now
         val r = groupsRelay ?: return
-        if (r.isUp) subscribeLive(Target.GROUPS, r)
+        // also before the relay is up: what is asked then goes out with the connection. Left for later, a world drawn between the start
+        // and the connection would leave these groups out of the live subscription until something else asks again
+        subscribeLive(Target.GROUPS, r)
         val fresh = now - encGroupsSeen().toSet()
         if (fresh.isEmpty()) return
         launchSafely {
@@ -1608,7 +1610,7 @@ class Session(
                 val x = Stream("enc-group:$h", Target.GROUPS, 3600, { encIn(listOf(h)) }) { isEnc(it) && it.tag("h") == h }
                 synchronized(encSeenLock) { encGroupReads[h] = x }
                 var whole = false
-                for (wait in listOf(0L, BEHIND_AGAIN_MS, BEHIND_AGAIN_MS)) {
+                for (wait in listOf(0L, 2_000L, 5_000L, BEHIND_AGAIN_MS, BEHIND_AGAIN_MS)) { // (the first ones: it may not be signed in yet)
                     delay(wait)
                     if (encGroupReads[h] !== x) break // forgotten meanwhile: another read has it
                     if (r.isAuthenticated && readStream(x)) { whole = true; break }

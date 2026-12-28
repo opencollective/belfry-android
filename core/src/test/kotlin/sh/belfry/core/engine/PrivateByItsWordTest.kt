@@ -33,6 +33,16 @@ abstract class PrivateByItsWord : PrivateGroupSessions() {
         assertEquals(listOf("the first"), s.world.value.messages(gid).map { it.text })
     }
 
+    /** The world is drawn again between the start and the connection, as often happens: the group is still asked for live. */
+    @Test fun drawnBeforeTheConnection() = runBlocking<Unit> {
+        val s = session(private = true)
+        s.refreshRelayKey(true)
+        s.start()
+        s.settle()
+        until("signed in") { g.authedAs != null }
+        until("asked for live") { g.reqTexts.any { !it.startsWith("[\"REQ\",\"q") && "8572" in it && "\"#h\":[\"$gid\"]" in it } }
+    }
+
     @Test fun oneThatBecomesPrivateIsEncryptedFromThenOn() = runBlocking<Unit> {
         val s = started(private = false)
         s.postMessage(gid, "one")
