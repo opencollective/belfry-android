@@ -158,6 +158,7 @@ class ChannelLogTest {
         assertEquals("Sam deleted a reaction by Ana", said(key, by(sam), p(ana), k(7)))
         assertEquals("Sam deleted an edit by Ana", said(key, by(sam), p(ana), k(1010)))
         assertEquals("Sam deleted a note by Ana", said(key, by(sam), p(ana), k(30023)))
+        assertEquals("Sam deleted something", said(key, by(sam), p(ana), k(31923)), "no word for a calendar event")
         // what the groups key posted: an e-mail, unless the event held here is not one
         assertEquals("Sam deleted an e-mail", said(key, by(sam), p(key), k(9)))
         val mail = ev(key, now - 900, 9, h(listOf("client", "belfry-mail"), listOf("mail-from", "x@example.org")), "Dear all")

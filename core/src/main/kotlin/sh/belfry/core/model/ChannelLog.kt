@@ -156,7 +156,8 @@ fun World.deletionLine(e: Event): LogItem? {
     val by = if (key != null && e.pubkey == key) CardAuthors.by(e, key) ?: return null else e.pubkey
     val p = e.t("p")?.takeIf { sh.belfry.core.crypto.Hex.isKey(it) }
     val thread = e.t("thread") == "1"
-    val what = if (thread) "thread" else e.t("k")?.let(::thing) ?: "message"
+    // a calendar event, a file link: no word for it
+    val what = if (thread) "thread" else thing(e.t("k") ?: "9") ?: return LogItem(e, "🗑", "deleted something")
     val a = (if (what == "edit") "an " else "a ") + what
     val text = when {
         p == null -> "deleted $a"
