@@ -143,8 +143,8 @@ class GroupsHereTest : PrivateGroupSessions() {
      * on format 1 (nothing waited for). Every answer of the relay takes 85 ms, as measured on a real one (28 Dec 2026). In core/build/perf-start.txt.
      */
     private suspend fun signInToOut(name: String, doc: String) {
-        val s = session(private = false)
-        s.formatKnownForTests(doc)
+        val s = session(private = false, format = doc) // (a belfry seen on 3 never counts as 1 again)
+        assertEquals(if (doc == EncFormatState.DOC_3) 3 else 1, s.encWriteFormat())
         g.slowMs = 85
         queued("written offline")
         val at = java.util.concurrent.atomic.AtomicLong(); val out = java.util.concurrent.atomic.AtomicLong()

@@ -147,19 +147,19 @@ abstract class PrivateGroupSessions {
     private fun list(who: LocalSigner, device: LocalSigner): Event =
         Enc.signWith(belfrySecret, Enc.LIST, t0, listOf(listOf("p", who.pubkey), listOf("n", "1"), listOf("device", device.pubkey)), "")
 
-    protected fun session(private: Boolean, guest: GuestInfo? = null): Session {
+    protected fun session(private: Boolean, guest: GuestInfo? = null, format: String = EncFormatState.DOC_3): Session {
         val state = listOf(meta(private, t0), members(t0, account, bob, carol))
         store.addEvents(state)
         g.stored.addAll(state)
         m.stored.addAll(listOf(list(account, phone), list(bob, bobPhone), list(carol, carolPhone)))
-        return phoneStarts(guest = guest)
+        return phoneStarts(guest = guest, format = format)
     }
 
     /** The app on this phone, opened on what is kept there (not connected yet). DEAD: no relay can be reached. */
-    protected fun phoneStarts(dead: Boolean = false, guest: GuestInfo? = null, formatKnown: Boolean = true): Session {
+    protected fun phoneStarts(dead: Boolean = false, guest: GuestInfo? = null, formatKnown: Boolean = true, format: String = EncFormatState.DOC_3): Session {
         val c = Community.defaults("example.org").copy(groupsRelay = if (dead) "ws://localhost:9" else g.url, mainRelay = if (dead) "ws://localhost:9" else m.url, belfryPubkey = Enc.pub(belfrySecret),
             apiBase = api.url("/api").toString().trimEnd('/'), blossom = api.url("/").toString().trimEnd('/'))
-        val s = Session(c, store, signer, http, scope, false, { System.currentTimeMillis() / 1000 }, guest, ZoneOffset.UTC, testDevice = phone, vault = vault).also { if (formatKnown) it.formatKnownForTests(EncFormatState.DOC_3) }
+        val s = Session(c, store, signer, http, scope, false, { System.currentTimeMillis() / 1000 }, guest, ZoneOffset.UTC, testDevice = phone, vault = vault).also { if (formatKnown) it.formatKnownForTests(format) }
         s.relayInfoRead = { RelayInfo.Read.Key(relayKey.pubkey) }
         sessions.add(s)
         return s
