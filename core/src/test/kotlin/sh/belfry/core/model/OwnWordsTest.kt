@@ -81,4 +81,37 @@ class OwnWordsTest {
         assertEquals(0 to 0, count(del(4, ann), del(5, bob)), "another person's after it changes nothing")
         assertEquals(0 to 0, count(del(4, bob, 9005)), "the relay takes it from stewards only")
     }
+
+    // ---- a to-do's comment, a channel's pictures
+
+    @Test fun aTodosComment() {
+        val g = "general"
+        fun by(n: Int, who: String, d: Draft) = ev(n, who, d.kind, d.tags, d.content)
+        val todo = by(1, ann, Actions.addTask(g, "Fix the gate"))
+        val comment = by(2, bob, Actions.commentTask(g, id(1), "On it"))
+        fun del(n: Int, who: String, kind: Int = 5) = ev(n, who, kind, listOf(listOf("h", g), listOf("e", id(2))))
+        fun said(vararg more: Event) = world(todo, comment, *more).tasks(g).single().comments.map { it.text }
+        assertEquals(listOf("On it"), said())
+        assertEquals(listOf("On it"), said(del(3, ann)))
+        assertEquals(emptyList(), said(del(3, bob)))
+        assertEquals(emptyList(), said(del(3, bob), del(4, ann)))
+        assertEquals(emptyList(), said(del(3, ann, 9005)))
+    }
+
+    @Test fun aTodoAStewardDeleted() {
+        val d = Actions.addTask("general", "Fix the gate")
+        val todo = ev(1, ann, d.kind, d.tags, d.content)
+        fun del(who: String, kind: Int) = ev(2, who, kind, listOf(listOf("h", "general"), listOf("e", id(1))))
+        fun left(vararg more: Event) = world(todo, *more).tasks("general").size
+        assertEquals(1, left())
+        assertEquals(1, left(del(bob, 5)))
+        assertEquals(0, left(del(bob, 9005)))
+        assertEquals(0, left(del(ann, 5)))
+    }
+
+    @Test fun aDeletedMessagesPicturesLeaveTheFiles() {
+        val m = ev(1, bob, 9, listOf(listOf("h", "general")), "https://belfry.example/a.jpg")
+        assertEquals(listOf(id(1)), world(m).postedFiles("general").map { it.message })
+        assertEquals(emptyList(), world(m, ev(2, bob, 5, listOf(listOf("h", "general"), listOf("e", id(1))))).postedFiles("general"))
+    }
 }
