@@ -52,8 +52,6 @@ class ChannelLogTest {
         assertEquals("🎉 reacted", words(7, h(listOf("e", "m1")), "🎉"))
         assertEquals("👍 reacted", words(7, h(listOf("e", "m1")), "+"))
         assertEquals("👍 reacted", words(7, h(listOf("e", "m1")), ":a-long-custom-emoji:"))
-        assertEquals("🗑 took back a reaction", words(5, h(listOf("e", "r1"), listOf("k", "7"))))
-        assertEquals("🗑 deleted something", words(5, h(listOf("e", "m1"))))
         assertEquals("☑️ made a to-do", words(2100, h(), "Book the room"))
         assertEquals("☑️ took a to-do", words(2101, h(listOf("e", "t1"), listOf("action", "claim"))))
         assertEquals("✅ marked a to-do done", words(2101, h(listOf("e", "t1"), listOf("action", "done"))))
@@ -151,7 +149,15 @@ class ChannelLogTest {
         assertEquals("Ana deleted their to-do", said(key, by(ana), p(ana), k(2100)))
         assertEquals("You deleted your message", said(key, by(member), p(member), k(9)))
         assertEquals("You deleted a message by Ana", said(key, by(member), p(ana), k(9)))
-        assertEquals("Sam deleted a message by you", said(key, by(sam), p(member), k(9)))
+        assertEquals("Sam deleted your message", said(key, by(sam), p(member), k(9)))
+        assertEquals("Sam deleted your to-do", said(key, by(sam), p(member), k(2100)))
+        assertEquals("Sam deleted your thread", said(key, by(sam), p(member), k(9), thread))
+        // by its kind
+        assertEquals("Sam deleted a message by Ana", said(key, by(sam), p(ana), k(1111)))
+        assertEquals("Sam deleted a comment by Ana", said(key, by(sam), p(ana), k(2103)))
+        assertEquals("Sam deleted a reaction by Ana", said(key, by(sam), p(ana), k(7)))
+        assertEquals("Sam deleted an edit by Ana", said(key, by(sam), p(ana), k(1010)))
+        assertEquals("Sam deleted a note by Ana", said(key, by(sam), p(ana), k(30023)))
         // what the groups key posted: an e-mail, unless the event held here is not one
         assertEquals("Sam deleted an e-mail", said(key, by(sam), p(key), k(9)))
         val mail = ev(key, now - 900, 9, h(listOf("client", "belfry-mail"), listOf("mail-from", "x@example.org")), "Dear all")
@@ -170,6 +176,27 @@ class ChannelLogTest {
         // never a key for a name
         assertEquals("Sam deleted a message by somebody", said(key, by(sam), p(nobody), k(9)))
         assertEquals("Somebody deleted a message by Ana", said(key, by(nobody), p(ana), k(9)))
+    }
+
+    /** An author's own kind 5 reads as a 9005 whose `by` is its `p`. */
+    @Test
+    fun anAuthorsOwnDeletion() {
+        fun said(signer: String, vararg tags: List<String>, held: Event? = null): String? {
+            val x = ev(signer, now, 5, h(listOf("e", held?.id ?: "e".repeat(64))) + tags)
+            val w = world(listOfNotNull(ev(admin, now - 9000, 0, emptyList(), "{\"name\":\"Ana\"}"), held, x))
+            return w.channelLog(g).singleOrNull { it.ev.kind == 5 }?.let { w.logWho(g, it.ev) + " " + it.text }
+        }
+        assertEquals("Ana deleted their message", said(admin))
+        assertEquals("You deleted your message", said(member))
+        assertEquals("Ana deleted their to-do", said(admin, listOf("k", "2100")))
+        assertEquals("Ana took back a reaction", said(admin, listOf("k", "7")))
+        assertEquals("You took back a reaction", said(member, listOf("k", "7")))
+        // without a `k`: what the event held here is
+        assertEquals("Ana deleted their message", said(admin, held = ev(admin, now - 9, 1111, h(), "Yes")))
+        assertEquals("Ana deleted their comment", said(admin, held = ev(admin, now - 9, 2103, h(listOf("e", "t1")), "Yes")))
+        assertEquals("Ana took back a reaction", said(admin, held = ev(admin, now - 9, 7, h(listOf("e", "m1")), "🎉")))
+        assertEquals("Ana deleted something", said(admin, listOf("a", "30078:$admin:drop:tok")), "a file link is no message")
+        assertNull(said(admin, held = ev(member, now - 9, 9, h(), "Hello")), "another person's: nothing was deleted")
     }
 
     /** MSG-24: the log says who deleted something, never what it said. */

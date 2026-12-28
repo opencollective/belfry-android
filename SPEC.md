@@ -1170,7 +1170,7 @@ For the iPhone app to port; the web's code is the reference for each.
   imeta `m audio/…`: "posted a recording" 🎙; `image/…`: "posted a photo" / "posted N photos"
   🖼; other imeta: "posted a file" 📎; `mail-from`: "an e-mail came in" ✉️); 1111 "replied in a
   thread" ↩️; 1010 "edited a message" ✏️; 7 "reacted" (its emoji when ≤ 4 UTF-16 units and not
-  "+", else 👍); 5 "deleted something" 🗑 (`k` = 7: "took back a reaction"); 9005 "deleted a message by Ana" 🗑
+  "+", else 👍); 5 "deleted their message" 🗑 (`k` = 7: "took back a reaction"); 9005 "deleted a message by Ana" 🗑
   (docs/moderation.md "The Activity log"; `World.deletionLine`); 2100 "made a
   todo" ☑️; 2101 by `action`: claim "took a todo", unclaim "let go of a todo", done "marked a
   todo done" ✅, undone "reopened a todo", delete "deleted a todo" (working / idle: no line);
