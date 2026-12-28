@@ -1292,6 +1292,9 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         return parseJsonOrNull(own.content.ifEmpty { "{}" }).obj() ?: empty
     }
 
+    /** Whose web settings of G count: its admins' and the relay's key. */
+    fun webAuthors(g: Group): List<String> = (g.admins + listOfNotNull(firstMetaAuthor[g.id])).toSortedSet().toList()
+
     /** A public channel: its page on the web is on and anyone may read it (a globe, not a hash). */
     fun isPublicChannel(g: Group?): Boolean = webPage(g)?.let { it.on && it.visibility == "public" } == true
 

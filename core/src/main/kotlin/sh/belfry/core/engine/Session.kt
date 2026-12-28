@@ -110,6 +110,7 @@ import sh.belfry.core.outbox.ErrorClass
 import sh.belfry.core.outbox.Outbox
 import sh.belfry.core.outbox.OutboxItem
 import sh.belfry.core.outbox.OutboxStatus
+import sh.belfry.core.outbox.Rebase
 import sh.belfry.core.outbox.SendOutcome
 import sh.belfry.core.outbox.SendProgress
 import sh.belfry.core.outbox.SendState
@@ -1527,7 +1528,70 @@ class Session(
         val key = community.groupsKey ?: groupsKey
         val shown = if (localOnly || (!hostApplications && first.isEmpty())) events
             else events.filterNot { (hostApplications && Enc3Groups.saidInClear(it, key)) || (first.isNotEmpty() && g!!.refuses(it, first)) }
-        return World(shown, box, ctx(), prev)
+        return World(shown, onNewest(shown, box), ctx(), prev)
+    }
+
+    /** BOX as it is shown: a waiting change of something replaced whole stands on the newest copy that is HERE, as it will be written. */
+    private fun onNewest(here: List<Event>, box: List<OutboxItem>): List<OutboxItem> {
+        if (box.none { it.base != null && !Rebase.toMe(it) }) return box
+        val made = ArrayList<OutboxItem>()
+        for (o in box.sortedBy { it.createdAt }) {
+            if (o.base == null || Rebase.toMe(o)) { made.add(o); continue }
+            val before = made.lastOrNull { Rebase.same(it, o) && it.base != null }?.content ?: newestCopy(here, o)?.content
+            made.add(o.copy(content = Rebase.content(o.base, o.content, before, o.fills)))
+        }
+        return made
+    }
+
+    /** The newest copy in EVENTS of what ITEM replaces, by those whose copies count. */
+    private fun newestCopy(events: List<Event>, item: OutboxItem): Event? {
+        val d = item.tags.firstOrNull { it.size >= 2 && it[0] == "d" }?.get(1)
+        return events.filter { it.kind == item.kind && (it.pubkey == me || it.pubkey in item.authors) && (d == null || it.tag("d") == d) }
+            .maxWithOrNull(compareBy<Event> { it.createdAt }.thenByDescending { it.id })
+    }
+
+    private class NotNow(val said: String) : Exception(said)
+
+    /**
+     * ITEM as it is written ([Rebase]): what it changed, put on the newest copy its relay has, read now, signed in and to the end.
+     * "None" is an answer; no answer: [NotNow], it waits in the outbox. Where the event is ENCRYPTED for a private group the relay
+     * can't say which one it is: the copy held here counts.
+     */
+    private suspend fun ontoNewest(item: OutboxItem, encrypted: Boolean): Pair<String, Long> {
+        if (!encrypted) {
+            val r = relay(item.target) ?: throw NotNow("timeout: no relay")
+            val d = item.tags.firstOrNull { it.size >= 2 && it[0] == "d" }?.get(1)
+            val f = Filters.of(kinds = listOf(item.kind), authors = (item.authors + me).distinct(), tags = if (d == null) emptyMap() else mapOf("d" to listOf(d)))
+            var refused: String? = null
+            // (a relay that refuses this account says so, as it would to the write: a member just let in is listed within minutes, SPEC 19.79)
+            val got = r.queryAuthed(listOf(f), GroupsHere.READ_MS, tries = 1) { why -> refused = why.takeIf { it.startsWith("restricted") || it.startsWith("blocked") } }
+                ?: throw NotNow(refused ?: MINE_NOT_READ)
+            addToLog(got)
+        }
+        val there = newestCopy(synchronized(logLock) { ArrayList(log) }, item)
+        val at = Rebase.date(item.createdAt, there?.createdAt, clock()) ?: throw NotNow(DATED_AHEAD)
+        if (!Rebase.toMe(item)) return Rebase.content(item.base, item.content, there?.content, item.fills) to at
+        // (an earlier build queued it encrypted)
+        val new = if (item.base != null) item.content else signer.nip44Decrypt(me, item.content)
+        val current = there?.let { signer.nip44Decrypt(me, it.content) }
+        return signer.nip44Encrypt(me, Rebase.content(item.base, new, current, item.fills)) to at
+    }
+
+    /**
+     * ITEM went out: its fields leave every older change of the same event that waits or was refused, so that Try again brings back
+     * only what nothing newer replaced. One with nothing left is dropped, without a word.
+     */
+    private suspend fun replacedBy(item: OutboxItem) {
+        val base = item.base ?: return
+        val dropped = enqueueLock.withLock {
+            store.outbox().filter { it.localId != item.localId && it.createdAt < item.createdAt && it.base != null && it.signed == null && Rebase.same(it, item) }.filter { old ->
+                val was = Rebase.fields(old.content)
+                val left = Rebase.left(Rebase.fields(old.base), was, Rebase.fields(base), Rebase.fields(item.content), item.fills)
+                if (left == null) store.dropOutbox(old.localId) else if (left != was) store.putOutbox(old.copy(content = left.toString()))
+                left == null
+            }
+        }
+        for (o in dropped) { syncLog.cancelled(o, clock()); trace.forget(o.localId) }
     }
 
     /**
@@ -2700,6 +2764,7 @@ class Session(
                 val item = OutboxItem(
                     localId = newLocalId(), target = d.target, kind = d.kind, content = d.content,
                     tags = d.tags + listOf(Actions.CLIENT_TAG), createdAt = lastCreatedAt, attachments = atts,
+                    base = d.base, fills = d.fills, authors = d.authors,
                 )
                 store.putOutbox(item)
                 ids.add(item.localId)
@@ -2876,7 +2941,7 @@ class Session(
                     val id = item.dm ?: item.localId
                     val label = SendTrace.label(item)
                     val outcome = sendOne(item, signedNow, signedPlain) { step -> trace.step(id, label, step) }
-                    if (outcome is SendOutcome.Ok) { handled.add(item.localId); sent(item, outcome.event ?: item.signed) }
+                    if (outcome is SendOutcome.Ok) { handled.add(item.localId); sent(item, outcome.event ?: item.signed); replacedBy(item) }
                     val cls = (outcome as? SendOutcome.Error)?.let { Outbox.classify(it.message, item, clock()) }
                     val said = when (cls) {
                         null, ErrorClass.DUPLICATE -> "OK"
@@ -2891,9 +2956,11 @@ class Session(
                 // under the enqueue lock, and only items still there: one dropped meanwhile (a newer call for the same key,
                 // Discard) must not come back, or it would be sent again (QueuedCallsTest's flake, 2026-12-08)
                 val present = enqueueLock.withLock {
-                    val present = store.outbox().mapTo(HashSet()) { it.localId }
-                    for (left0 in result.items) {
-                        if (left0.localId !in present) continue
+                    val stored = store.outbox().associateBy { it.localId }
+                    val present = stored.keys.toSet()
+                    for (tried in result.items) {
+                        // (a newer change that went out in this pass took its fields out of this one: [replacedBy])
+                        val left0 = (stored[tried.localId] ?: continue).let { if (it.base != null) tried.copy(content = it.content) else tried }
                         // a plain item signed in this pass keeps that event for its next tries (never signed again, UI-66)
                         val left = signedPlain[left0.localId]?.takeIf { left0.signedOnce == null && left0.signed == null }?.let { left0.copy(signedOnce = it) } ?: left0
                         if (before[left.localId] != left) store.putOutbox(left)
@@ -3035,12 +3102,27 @@ class Session(
         // only once the group's write decision above still says clear (never in clear where format 3 now holds or seals)
         val decided = plan
         val still: suspend () -> String? = { if (gh == null) null else groupMoved(gh, item.kind, item.tags, decided) }
-        if (plan == null) item.signedOnce?.let { ev ->
+        val whole = !localOnly && Rebase.isWhole(item) // written anew on what is there now, never the event of an earlier try
+        if (plan == null && !whole) item.signedOnce?.let { ev ->
             signedNow[item.localId] = ev
             if (localOnly) return SendOutcome.Ok(ev)
             return publish(item.target, ev, step, still)
         }
         var content = item.content
+        var at = item.createdAt
+        if (whole) try {
+            step(SendState.STEP_SIGN)
+            ontoNewest(item, encrypted = plan != null).let { (c, a) -> content = c; at = a }
+        } catch (e: NotNow) {
+            return SendOutcome.Error(e.said)
+        } catch (e: SignerTimeout) {
+            setStatus { it.copy(signerTrouble = true) }
+            return SendOutcome.Error("timeout: the signer did not answer")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return SendOutcome.Error(MINE_NOT_READ) // the copy there can't be opened now: never written over
+        }
         val tags = ArrayList<Tag>(relinked(item.tags))
         for (a in item.attachments) {
             val bytes = store.blob(a.blobKey) ?: continue
@@ -3075,12 +3157,12 @@ class Session(
             content = if (content.isNotEmpty()) content + "\n" + url else url
         }
         if (item.attachments.isNotEmpty()) still()?.let { return SendOutcome.Error(it) }
-        if (plan != null && gh != null) return sendGroupEncrypted(item, gh, plan, EventTemplate(item.kind, content, tags, item.createdAt), signedNow, step)
+        if (plan != null && gh != null) return sendGroupEncrypted(item, gh, plan, EventTemplate(item.kind, content, tags, at), signedNow, step)
         // a private group's receipt (8576) is only ever sent sealed: a group that no longer seals gets none (dropped)
         if (item.kind == sh.belfry.core.enc.Enc.RECEIPT_KIND && !localOnly) return SendOutcome.Error("invalid: a receipt is never sent in the clear")
         step(SendState.STEP_SIGN)
         val ev = try {
-            signer.sign(EventTemplate(item.kind, content, tags, item.createdAt)).also { setStatus { s -> if (s.signerTrouble) s.copy(signerTrouble = false) else s } }
+            signer.sign(EventTemplate(item.kind, content, tags, at)).also { setStatus { s -> if (s.signerTrouble) s.copy(signerTrouble = false) else s } }
         } catch (e: SignerTimeout) {
             setStatus { it.copy(signerTrouble = true) }
             return SendOutcome.Error("timeout: the signer did not answer")
@@ -3088,10 +3170,10 @@ class Session(
             return SendOutcome.Error(e.message ?: "the signer refused")
         }
         signedNow[item.localId] = ev
-        signedPlain?.put(item.localId, ev)
+        if (!whole) signedPlain?.put(item.localId, ev)
         noteOutId(item.localId, ev.id)
         // Persist signedOnce immediately before publishing so an OS kill mid-flush never loses the signed event
-        if (!localOnly && item.signed == null && item.signedOnce == null) {
+        if (!localOnly && !whole && item.signed == null && item.signedOnce == null) {
             try { store.putOutbox(item.copy(signedOnce = ev)) } catch (e: Exception) { }
         }
         if (localOnly) return SendOutcome.Ok(ev)
@@ -3320,11 +3402,7 @@ class Session(
     private fun callDone(item: OutboxItem, answer: JsonObject?) {
         when (item.path) {
             "/username" -> answer?.s("nip05")?.let { nip05 ->
-                launchSafely {
-                    val w = _world.value
-                    val p = w.profiles[me]
-                    send(Actions.saveProfile(w.myProfileJson, p?.name ?: "", p?.about ?: "", nip05))
-                }
+                launchSafely { send(Actions.setNip05(_world.value.myProfileJson, nip05)) }
             }
             "/mail-alias" -> mailAlias.took(answer)
             "/notifications" -> if (answer != null) {
@@ -3978,21 +4056,20 @@ class Session(
         val w = _world.value
         val cur = w.everyonePins()
         val next = if (on) (if (channel in cur) cur else cur + channel) else cur.filter { it != channel }
-        send(Actions.everyonePins(w.channelOrderContent, next))
+        send(Actions.everyonePins(w.channelOrderContent, next, w.ctx.communityAdmins))
     }
 
     private inner class PinHost : PinSync.Host {
         override fun shared(): Boolean = !localOnly && !reading && !stopped && !(_guest.value != null && _world.value.amGuest)
-        override suspend fun encryptToSelf(text: String): String = signer.nip44Encrypt(me, text)
         override suspend fun decryptFromSelf(payload: String): String = signer.nip44Decrypt(me, payload)
-        override suspend fun publish(content: String, minCreatedAt: Long) = withContext(Dispatchers.Default) {
+        override suspend fun publish(content: String, minCreatedAt: Long, base: String) = withContext(Dispatchers.Default) {
             enqueueLock.withLock {
                 // the newest list replaces one still waiting
                 for (o in store.outbox()) if (o.kind == PinSync.KIND && o.status == OutboxStatus.QUEUED && o.tags.any { it.size >= 2 && it[0] == "d" && it[1] == sh.belfry.core.model.OneShape.PINS_D }) store.dropOutbox(o.localId)
                 lastCreatedAt = Outbox.nextCreatedAt(maxOf(lastCreatedAt, minCreatedAt - 1), clock())
                 store.putOutbox(OutboxItem(
                     localId = newLocalId(), target = Target.MAIN, kind = PinSync.KIND, content = content,
-                    tags = listOf(listOf("d", sh.belfry.core.model.OneShape.PINS_D), Actions.CLIENT_TAG), createdAt = lastCreatedAt,
+                    tags = listOf(listOf("d", sh.belfry.core.model.OneShape.PINS_D), Actions.CLIENT_TAG), createdAt = lastCreatedAt, base = base,
                 ))
             }
             countOutbox()
@@ -4033,15 +4110,14 @@ class Session(
 
     private inner class SettingsHost : ReceiptSettings.Host {
         override fun shared(): Boolean = !localOnly && !reading && !stopped && !(_guest.value != null && _world.value.amGuest)
-        override suspend fun encryptToSelf(text: String): String = signer.nip44Encrypt(me, text)
         override suspend fun decryptFromSelf(payload: String): String = signer.nip44Decrypt(me, payload)
-        override suspend fun publish(content: String, minCreatedAt: Long) = withContext(Dispatchers.Default) {
+        override suspend fun publish(content: String, minCreatedAt: Long, base: String) = withContext(Dispatchers.Default) {
             enqueueLock.withLock {
                 for (o in store.outbox()) if (o.kind == ReceiptSettings.KIND && o.status == OutboxStatus.QUEUED && o.tags.any { it.size >= 2 && it[0] == "d" && it[1] == ReceiptSettings.D }) store.dropOutbox(o.localId)
                 lastCreatedAt = Outbox.nextCreatedAt(maxOf(lastCreatedAt, minCreatedAt - 1), clock())
                 store.putOutbox(OutboxItem(
                     localId = newLocalId(), target = Target.MAIN, kind = ReceiptSettings.KIND, content = content,
-                    tags = listOf(listOf("d", ReceiptSettings.D), Actions.CLIENT_TAG), createdAt = lastCreatedAt,
+                    tags = listOf(listOf("d", ReceiptSettings.D), Actions.CLIENT_TAG), createdAt = lastCreatedAt, base = base,
                 ))
             }
             countOutbox()
@@ -4767,10 +4843,8 @@ class Session(
     /** Changes my address here (`<username>@<domain>`) and puts it in my profile. Codes: `taken`, `invalid`, `not_member`, `own_key`. */
     suspend fun setUsername(username: String): String {
         guard()
-        val w = _world.value
         val nip05 = if (localOnly) "${username.trim().lowercase()}@${community.domain}" else call { it.setUsername(signer, username.trim().lowercase()) }
-        val p = w.profiles[me]
-        send(Actions.saveProfile(w.myProfileJson, p?.name ?: "", p?.about ?: "", nip05))
+        send(Actions.setNip05(_world.value.myProfileJson, nip05))
         return nip05
     }
 
@@ -4841,6 +4915,9 @@ class Session(
         const val HELD_PREFIX = "enc3:"
         /** A group became private, or who is in it changed, while a message was on its way out: tried again at once. */
         internal const val GROUP_NOT_READ = "waiting: the group's settings weren't read on this connection yet"
+        /** Something of mine that is replaced whole: what is there now isn't known, so nothing is written over it ([Rebase]). */
+        internal const val MINE_NOT_READ = "waiting: the relay did not say what is there now"
+        internal const val DATED_AHEAD = "waiting: what is there now carries a later date than the relay takes yet"
         internal const val GROUP_ABSENT = "invalid: the server says this group isn't there"
         internal const val GROUP_MOVED = "waiting: who can read this group changed"
         /** What says who is in a group and whether it is private. */

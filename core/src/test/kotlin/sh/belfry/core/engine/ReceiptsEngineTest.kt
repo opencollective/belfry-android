@@ -75,9 +75,8 @@ class ReceiptsEngineTest {
 
     private object Local : ReceiptSettings.Host {
         override fun shared(): Boolean = false
-        override suspend fun encryptToSelf(text: String) = text
         override suspend fun decryptFromSelf(payload: String) = payload
-        override suspend fun publish(content: String, minCreatedAt: Long) {}
+        override suspend fun publish(content: String, minCreatedAt: Long, base: String) {}
     }
 
     private fun receipts(store: Store, host: FakeHost): SessionReceipts =

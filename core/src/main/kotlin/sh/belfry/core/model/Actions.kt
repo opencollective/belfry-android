@@ -9,13 +9,18 @@ import sh.belfry.core.crypto.sha256Hex
 import sh.belfry.core.nostr.Event
 import sh.belfry.core.nostr.EventTemplate
 import sh.belfry.core.nostr.Tag
+import sh.belfry.core.nostr.str
 import sh.belfry.core.outbox.Target
 import java.net.URI
 import java.text.Normalizer
 import java.util.Locale
 
 /** An event an action queues: where it goes and what it says, before the client tag and signing. */
-data class Draft(val target: Target, val kind: Int, val content: String = "", val tags: List<Tag> = emptyList()) {
+data class Draft(
+    val target: Target, val kind: Int, val content: String = "", val tags: List<Tag> = emptyList(),
+    /** It replaces something whole ([sh.belfry.core.outbox.Rebase]): what it was changed from, the fields only filled in, whose copies count. */
+    val base: String? = null, val fills: List<String> = emptyList(), val authors: List<String> = emptyList(),
+) {
     fun template(createdAt: Long = 0): EventTemplate = EventTemplate(kind, content, tags, createdAt)
 }
 
@@ -211,8 +216,8 @@ object Actions {
      * The shared inbox switch: d = `belfry:inbox:<channel>` + h (docs/mail.md @73a414f). Never the
      * old d `belfry:inbox` alone: one admin's setting for a channel replaced theirs for every other.
      */
-    fun setInbox(groupId: String, on: Boolean): Draft =
-        Draft(Target.GROUPS, 30078, "{\"on\":$on}", listOf(listOf("d", World.inboxD(groupId)), listOf("h", groupId)))
+    fun setInbox(groupId: String, on: Boolean, authors: List<String> = emptyList()): Draft =
+        Draft(Target.GROUPS, 30078, "{\"on\":$on}", listOf(listOf("d", World.inboxD(groupId)), listOf("h", groupId)), base = "{}", authors = authors)
 
     /** Close or reopen an e-mail card. */
     fun setCardStatus(groupId: String, card: String, closed: Boolean): Draft =
@@ -464,20 +469,24 @@ object Actions {
 
     /** My tags and place (kind 30078, d = belfry:profile), the other keys of [current] (World.myExtrasJson) kept. */
     fun saveExtras(tags: List<String>, share: Share, place: Place?, current: JsonObject = JsonObject(emptyMap())): Draft =
-        Draft(Target.MAIN, 30078, People.extrasContent(tags, share, place, current), listOf(listOf("d", World.PROFILE_D)))
+        Draft(Target.MAIN, 30078, People.extrasContent(tags, share, place, current), listOf(listOf("d", World.PROFILE_D)),
+            // written the way the save writes it: a place nobody touched is no change
+            base = if (current.isEmpty()) "{}" else People.parseExtras(current.toString(), 0)?.let { People.extrasContent(it.tags, it.share, it.place, current) } ?: "{}")
 
     /** Name and about in my kind 0, the rest of it ([current], see World.myProfileJson) kept. */
     fun saveProfile(current: JsonObject, name: String, about: String, nip05: String? = null, picture: String? = null): Draft {
-        val n = name.jsTrim().sliceUnits(100)
-        val content = buildJsonObject {
+        fun written(name: String, about: String) = buildJsonObject {
+            val n = name.jsTrim().sliceUnits(100)
             for ((k, v) in current) put(k, v)
             put("name", JsonPrimitive(n))
             put("display_name", JsonPrimitive(n))
             put("about", JsonPrimitive(about.jsTrim().sliceUnits(2000)))
-            if (!nip05.isNullOrEmpty()) put("nip05", JsonPrimitive(nip05))
-            if (!picture.isNullOrEmpty()) put("picture", JsonPrimitive(picture))
         }
-        return Draft(Target.MAIN, 0, content.toString(), emptyList())
+        val was = if (current.isEmpty()) current else written(current["name"].str() ?: "", current["about"].str() ?: "")
+        val content = LinkedHashMap(written(name, about))
+        if (!nip05.isNullOrEmpty()) content["nip05"] = JsonPrimitive(nip05)
+        if (!picture.isNullOrEmpty()) content["picture"] = JsonPrimitive(picture)
+        return Draft(Target.MAIN, 0, JsonObject(content).toString(), emptyList(), base = was.toString())
     }
 
     /** A new picture in my kind 0 (the URL of the uploaded, resized image), the rest kept. */
@@ -486,6 +495,10 @@ object Actions {
             for ((k, v) in current) put(k, v)
             put("picture", JsonPrimitive(url))
         }
-        return Draft(Target.MAIN, 0, content.toString(), emptyList())
+        return Draft(Target.MAIN, 0, content.toString(), emptyList(), base = current.toString())
     }
+
+    /** My address here in my kind 0 (the belfry took the username), the rest kept. */
+    fun setNip05(current: JsonObject, nip05: String): Draft =
+        Draft(Target.MAIN, 0, JsonObject(current + ("nip05" to JsonPrimitive(nip05))).toString(), emptyList(), base = current.toString())
 }

@@ -8,7 +8,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import sh.belfry.core.nostr.LocalSigner
-import sh.belfry.core.nostr.SignerTimeout
 import sh.belfry.core.store.MemoryStore
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
@@ -43,12 +42,9 @@ class FundamentalsTest {
 
         val sync = PinSync(store, signer.pubkey, { now }, scope, object : PinSync.Host {
             override fun shared(): Boolean = true
-            override suspend fun encryptToSelf(text: String): String {
-                if (!online) throw SignerTimeout("offline")
-                return signer.nip44Encrypt(signer.pubkey, text)
-            }
             override suspend fun decryptFromSelf(payload: String): String = signer.nip44Decrypt(signer.pubkey, payload)
-            override suspend fun publish(content: String, minCreatedAt: Long) {
+            override suspend fun publish(content: String, minCreatedAt: Long, base: String) {
+                if (!online) throw java.io.IOException("not queued")
                 published.add(content)
             }
         })
@@ -65,8 +61,7 @@ class FundamentalsTest {
         now += 10
         sync.wake()
         until("pin published after wake") { published.size == 1 }
-        val decrypted = signer.nip44Decrypt(signer.pubkey, published.single())
-        assertEquals(listOf("garden"), PinSync.parse(decrypted))
+        assertEquals(listOf("garden"), PinSync.parse(published.single()))
     }
 
     @Test
@@ -78,12 +73,9 @@ class FundamentalsTest {
 
         val settings = ReceiptSettings(store, signer.pubkey, scope, object : ReceiptSettings.Host {
             override fun shared(): Boolean = true
-            override suspend fun encryptToSelf(text: String): String {
-                if (!online) throw SignerTimeout("offline")
-                return signer.nip44Encrypt(signer.pubkey, text)
-            }
             override suspend fun decryptFromSelf(payload: String): String = signer.nip44Decrypt(signer.pubkey, payload)
-            override suspend fun publish(content: String, minCreatedAt: Long) {
+            override suspend fun publish(content: String, minCreatedAt: Long, base: String) {
+                if (!online) throw java.io.IOException("not queued")
                 published.add(content to minCreatedAt)
             }
         })
@@ -96,12 +88,9 @@ class FundamentalsTest {
         // Survives restart and still knows it hasn't synced remotely yet
         val reopened = ReceiptSettings(store, signer.pubkey, scope, object : ReceiptSettings.Host {
             override fun shared(): Boolean = true
-            override suspend fun encryptToSelf(text: String): String {
-                if (!online) throw SignerTimeout("offline")
-                return signer.nip44Encrypt(signer.pubkey, text)
-            }
             override suspend fun decryptFromSelf(payload: String): String = signer.nip44Decrypt(signer.pubkey, payload)
-            override suspend fun publish(content: String, minCreatedAt: Long) {
+            override suspend fun publish(content: String, minCreatedAt: Long, base: String) {
+                if (!online) throw java.io.IOException("not queued")
                 published.add(content to minCreatedAt)
             }
         })
@@ -111,8 +100,7 @@ class FundamentalsTest {
         online = true
         reopened.wake()
         until("settings published after wake") { published.size == 1 }
-        val decrypted = signer.nip44Decrypt(signer.pubkey, published.single().first)
-        assertTrue(decrypted.contains("\"read_receipts\":false"))
+        assertTrue(published.single().first.contains("\"read_receipts\":false"))
     }
 
     @Test

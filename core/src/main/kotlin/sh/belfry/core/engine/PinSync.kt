@@ -20,13 +20,14 @@ import sh.belfry.core.nostr.long
 import sh.belfry.core.nostr.obj
 import sh.belfry.core.nostr.parseJsonOrNull
 import sh.belfry.core.nostr.str
+import sh.belfry.core.outbox.Rebase
 import sh.belfry.core.store.Store
 
 /**
  * The channels I pinned for myself (docs/one-shape.md §1, SPEC 19.53): one kind 30078
  * `d=belfry:pins` per person on the community relay, its content NIP-44 v2 encrypted to myself,
- * `{"v":1,"c":[group ids]}`. Unlike the read state there is nothing to merge: the newest copy wins
- * (mine on this device included, by the time it was changed). Published through the outbox once
+ * `{"v":1,"c":[group ids]}`. What I pinned, took away or moved here since the relay's copy I last saw is put on every newer
+ * copy that arrives, and on the newest one when it goes out ([sh.belfry.core.outbox.Rebase]). Published through the outbox once
  * the community relay has answered this session, and only when this device holds something newer
  * than the relay's copy. Guests, guest mode and the demo keep it on the device ([Host.shared] false).
  */
@@ -40,10 +41,12 @@ class PinSync(
     interface Host {
         /** False: keep it on the device (guests, guest mode, the demo). */
         fun shared(): Boolean
-        suspend fun encryptToSelf(text: String): String
         suspend fun decryptFromSelf(payload: String): String
-        /** Queues the kind 30078 for the community relay, created at least at [minCreatedAt], replacing an unsent earlier one. */
-        suspend fun publish(content: String, minCreatedAt: Long)
+        /**
+         * Queues the kind 30078 for the community relay, created at least at [minCreatedAt], replacing an unsent earlier one.
+         * CONTENT, changed from BASE, is encrypted to myself when it goes.
+         */
+        suspend fun publish(content: String, minCreatedAt: Long, base: String)
     }
 
     /** The list and when it was set (Unix seconds; 0 = never). */
@@ -56,6 +59,9 @@ class PinSync(
 
     // the relay's newest copy as far as this device knows (what it published counts too)
     private var remoteAt = 0L
+    // the relay's newest copy I saw, and its date: what is here differs from it by what I changed
+    private var base: List<String> = emptyList()
+    private var baseAt = 0L
     @Volatile private var checked = false
     private val handled = HashSet<String>()
     private val backlog = ArrayList<Event>()
@@ -67,6 +73,9 @@ class PinSync(
         val o = parseJsonOrNull(store.get(K_STATE) ?: "").obj()
         val local = if (o == null) Pins() else Pins(o["c"].arr()?.mapNotNull { it.str() }.orEmpty().distinct(), o["at"].long() ?: 0)
         remoteAt = store.get(K_REMOTE_AT)?.toLongOrNull() ?: 0
+        // (an earlier build kept no base: what it published is taken for one, what it didn't is all added)
+        baseAt = o?.get("base_at").long() ?: if (local.at <= remoteAt) local.at else 0
+        base = o?.get("base").arr()?.mapNotNull { it.str() } ?: if (local.at <= remoteAt) local.c else emptyList()
         _state = MutableStateFlow(local)
     }
 
@@ -82,7 +91,10 @@ class PinSync(
     private fun set(p: Pins) {
         synchronized(lock) { _state.value = p }
         try {
-            store.set(K_STATE, buildJsonObject { put("at", JsonPrimitive(p.at)); put("c", JsonArray(p.c.map { JsonPrimitive(it) })) }.toString())
+            store.set(K_STATE, buildJsonObject {
+                put("at", JsonPrimitive(p.at)); put("c", JsonArray(p.c.map { JsonPrimitive(it) }))
+                put("base_at", JsonPrimitive(baseAt)); put("base", JsonArray(base.map { JsonPrimitive(it) }))
+            }.toString())
         } catch (e: Exception) { /* a full disk: kept in memory */ }
     }
 
@@ -98,7 +110,7 @@ class PinSync(
         if (any) scope.launch(Dispatchers.Default) { try { process() } catch (e: Exception) { /* next event or wake-up */ } }
     }
 
-    /** Decrypts what waits; a copy newer than this device's list replaces it. A signer that does not answer leaves the rest for later. */
+    /** Decrypts what waits; what I changed here is put on a copy newer than the last one seen. A signer that does not answer leaves the rest for later. */
     suspend fun process() = busy.withLock {
         val todo = synchronized(lock) { backlog.sortedBy { it.createdAt } }
         for (e in todo) {
@@ -111,10 +123,14 @@ class PinSync(
             }
             synchronized(lock) {
                 handled.add(e.id); backlog.removeAll { it.id == e.id }
-                if (got != null) {
+                if (got != null && e.createdAt > baseAt) {
+                    val cur = _state.value
+                    val unsent = cur.at > remoteAt
+                    val next = if (cur.c == base) got else Rebase.list(base, cur.c, got)
+                    base = got; baseAt = e.createdAt
                     if (e.createdAt > remoteAt) { remoteAt = e.createdAt; saveRemote() }
-                    // newest wins; at the same second the relay's copy (what every device sees) wins
-                    if (e.createdAt >= _state.value.at) set(Pins(got, e.createdAt))
+                    set(Pins(next, maxOf(cur.at, if (unsent && next != got) e.createdAt + 1 else e.createdAt)))
+                    if (next == got && _state.value.at > remoteAt) { remoteAt = _state.value.at; saveRemote() } // nothing of mine is left to say
                 }
             }
         }
@@ -133,7 +149,7 @@ class PinSync(
 
     private fun needed(): Boolean = synchronized(lock) { _state.value.at > remoteAt }
 
-    /** Back online / foreground: retry any pin change that failed to encrypt while offline. */
+    /** Back online / foreground: a pin change that is not in the outbox yet. */
     fun wake() {
         retryStep = 0
         schedule()
@@ -152,13 +168,11 @@ class PinSync(
 
     private suspend fun publishNow() {
         if (!checked || !host.shared() || !needed()) return
-        val p = _state.value
-        val content = try { host.encryptToSelf(OneShape.pinsContent(p.c)) } catch (e: Exception) {
-            val wait = minOf(30_000L, DEBOUNCE_MS * (1L shl minOf(retryStep++, 4)))
-            schedule(wait)
+        val (p, was) = synchronized(lock) { _state.value to base }
+        try { host.publish(OneShape.pinsContent(p.c), p.at, OneShape.pinsContent(was)) } catch (e: Exception) {
+            schedule(minOf(30_000L, DEBOUNCE_MS * (1L shl minOf(retryStep++, 4))))
             return
         }
-        try { host.publish(content, p.at) } catch (e: Exception) { return }
         retryStep = 0
         synchronized(lock) {
             if (p.at > remoteAt) { remoteAt = p.at; saveRemote() }

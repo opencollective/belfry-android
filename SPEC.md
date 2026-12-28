@@ -4220,3 +4220,22 @@ Tests `CatchUpTest`, `CatchUpSessionTest` (a relay that answers after 7 s, one t
   notifications, the files it opened or played (`PrivateFiles`: decrypted, a folder per account and per file; opened ones an hour
   at most), and its recordings not posted yet, which the sign-out question counts (`LeavingText`). The first slot is given again:
   a new account's slot is emptied under every name (`Slots.NAMES`), and a closed database never writes to its file again.
+
+### 19.107 What is replaced whole is written on the newest copy (UI-74; the lead and belfry-ios, 28 Dec 2026; iOS SPEC 19.121)
+
+Kind 0, 30078 `belfry:profile`, `belfry:pins`, `belfry:settings`, `belfry:channel-order`, a channel's `belfry:web:<id>` and `belfry:inbox:<id>`:
+each write replaces the whole event. `core/outbox/Rebase.kt`, `vectors/rebase.json` (the three apps').
+
+- A change is queued with what it was changed FROM (`OutboxItem.base`: what this phone held, `{}` when nothing).
+- Right before it is signed (`Session.ontoNewest`) the newest copy is asked for at its relay, signed in, to the end of the answer. "None" is
+  an answer. No answer: nothing is written, it waits. A relay that refuses the account: as a refused write (19.79). Whose copies count: mine;
+  the belfry's admins for the channel order; the channel's admins and the relay's key for its settings. A newer copy held here counts too; in
+  a private group, where the relay can't tell the events apart, the held copy alone.
+- Only the fields that differ from FROM go on that copy; lists by what was added, taken away or moved; `outside_people` person by person, the
+  later `at`. Values the app only filled in (`OutboxItem.fills`; `share` "city") give way. Queued by an earlier build: what stands in it counts.
+- Dated at least a second after the copy it replaces; more than 300 s ahead of now it waits. Each try is written and signed anew (never
+  `signedOnce`).
+- While it waits, the screens show it on the newest copy held here (`Session.onNewest`). Pins and settings keep the last copy seen and put
+  what was changed since on every newer one that arrives.
+- Out: its fields leave every older change of the same event that waits or was refused (`Rebase.left`).
+- Forms fill in, as they arrive, the fields nobody touched.

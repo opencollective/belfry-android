@@ -1,0 +1,127 @@
+package sh.belfry.core.engine
+
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import sh.belfry.core.model.OneShape
+import sh.belfry.core.model.PostKind
+import sh.belfry.core.model.Actions
+import sh.belfry.core.model.World
+import sh.belfry.core.model.webSettings
+import sh.belfry.core.nostr.EventTemplate
+import sh.belfry.core.nostr.LocalSigner
+import sh.belfry.core.nostr.s
+import sh.belfry.core.outbox.OutboxItem
+import sh.belfry.core.outbox.OutboxStatus
+import sh.belfry.core.outbox.Rebase
+import sh.belfry.core.outbox.Target
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** What is replaced whole is never written on a copy this phone doesn't hold: the newest is read first, only what was changed is put on it ([Rebase]). */
+class NewestFirstTest : PrivateGroupSessions() {
+    private val full = """{"name":"Sam","display_name":"Sam","about":"I keep the bees","picture":"https://files.example.org/sam.jpg","nip05":"sam@example.org","lud16":"sam@pay.example.org","later":{"x":[1]}}"""
+    private fun theirs(kind: Int, content: String, d: String? = null, at: Long = t0, by: LocalSigner = account) =
+        by.signNow(EventTemplate(kind, content, if (d == null) emptyList() else listOf(listOf("d", d)), at))
+    private fun out(kind: Int, d: String? = null) = m.published.filter { it.kind == kind && (d == null || it.tag("d") == d) }
+    private fun with(o: String, vararg more: Pair<String, String>) = JsonObject(Rebase.fields(o) + more.associate { (k, v) -> k to kotlinx.serialization.json.JsonPrimitive(v) })
+    private suspend fun tried(n: Int = 2) = until("tried") { store.outbox().any { it.tries >= n } }
+
+    /** A new phone that holds nothing of mine: the community relay takes writes and answers no question. */
+    private suspend fun fresh(): Session {
+        m.closeReqs = true
+        return session(private = false).also { s -> s.start(); until("signed in") { s.status.value.online && m.authedAs != null } }
+    }
+
+    /** A member with a full profile, a fresh phone, the answer held back. */
+    @Test fun aNewPhoneNeverEmptiesMyProfile() = runBlocking<Unit> {
+        m.stored.add(theirs(0, full))
+        m.stored.add(theirs(30078, """{"tags":["bees"],"share":"country","place":{"country":"BE"},"later":1}""", World.PROFILE_D))
+        val s = fresh()
+        s.saveProfile("Samira", "")
+        s.saveExtras(listOf("honey"), sh.belfry.core.model.Share.CITY, null)
+        tried()
+        assertTrue(m.published.none { it.kind == 0 || it.kind == 30078 }, "nothing is written while nobody said what is there")
+        assertEquals(Session.MINE_NOT_READ, store.outbox().first { it.kind == 0 }.error)
+        assertTrue(store.outbox().all { it.status == OutboxStatus.QUEUED }, "it waits, it isn't refused")
+        assertEquals("Samira", s.world.value.profiles[account.pubkey]?.name)
+        m.closeReqs = false
+        until("both out", 60_000) { out(0).size == 1 && out(30078, World.PROFILE_D).size == 1 && store.outbox().isEmpty() }
+        assertEquals(with(full, "name" to "Samira", "display_name" to "Samira"), Rebase.fields(out(0).single().content))
+        assertEquals(Rebase.fields("""{"tags":["bees","honey"],"share":"country","place":{"country":"BE"},"later":1}"""), Rebase.fields(out(30078, World.PROFILE_D).single().content))
+        assertTrue(out(0).single().createdAt > t0)
+    }
+
+    @Test fun aPictureAndAUsernameLeaveTheRest() = runBlocking<Unit> {
+        m.stored.add(theirs(0, full))
+        val s = fresh()
+        s.send(Actions.setAvatar(s.world.value.myProfileJson, "https://files.example.org/new.jpg"))
+        s.send(Actions.setNip05(s.world.value.myProfileJson, "samira@example.org"))
+        tried(1)
+        m.closeReqs = false
+        until("both out", 60_000) { out(0).size == 2 && store.outbox().isEmpty() }
+        assertEquals(with(full, "picture" to "https://files.example.org/new.jpg", "nip05" to "samira@example.org"), Rebase.fields(out(0).last().content))
+        assertTrue(out(0)[1].createdAt > out(0)[0].createdAt)
+    }
+
+    /** "None" is an answer. */
+    @Test fun aFirstProfileGoesAsItIs() = runBlocking<Unit> {
+        val s = session(private = false).also { it.start() }
+        s.saveProfile("Sam", "")
+        until("out") { out(0).size == 1 && store.outbox().isEmpty() }
+        assertEquals("Sam", Rebase.fields(out(0).single().content).s("name"))
+    }
+
+    /** Pins and settings: encrypted when they go, on what is there; decisions about people are kept. */
+    @Test fun pinsAndSettings() = runBlocking<Unit> {
+        suspend fun mine(d: String, content: String) = m.stored.add(theirs(30078, account.nip44Encrypt(account.pubkey, content), d))
+        mine(OneShape.PINS_D, """{"v":1,"c":["garden"],"later":1}""")
+        val people = """{"${"1".repeat(64)}":{"s":"accepted","at":5}}"""
+        mine(ReceiptSettings.D, """{"v":1,"read_receipts":true,"outside_people":$people,"later":1}""")
+        val s = fresh()
+        s.receipts.settings.set(false)
+        // (a pin is queued once the relay has answered: as an earlier build left it, encrypted, without what it was changed from)
+        store.putOutbox(OutboxItem("local-pins", Target.MAIN, 30078, account.nip44Encrypt(account.pubkey, """{"v":1,"c":["hello"]}"""), listOf(listOf("d", OneShape.PINS_D)), now()))
+        tried()
+        assertTrue(m.published.none { it.kind == 30078 })
+        m.closeReqs = false
+        until("both out", 60_000) { out(30078, OneShape.PINS_D).isNotEmpty() && out(30078, ReceiptSettings.D).isNotEmpty() && store.outbox().isEmpty() }
+        suspend fun said(d: String) = Rebase.fields(account.nip44Decrypt(account.pubkey, out(30078, d).last().content))
+        assertEquals(Rebase.fields("""{"v":1,"c":["garden","hello"],"later":1}"""), said(OneShape.PINS_D))
+        assertEquals(Rebase.fields("""{"v":1,"read_receipts":false,"outside_people":$people,"later":1}"""), said(ReceiptSettings.D))
+        until("here too") { s.pins.value.c == listOf("garden", "hello") && !s.receipts.settings.readReceipts.value && s.receipts.settings.outsidePeople.value.size == 1 }
+    }
+
+    /** What may be posted, chosen on a phone that never saw that the channel is public: it stays public. */
+    @Test fun aPublicChannelStaysPublic() = runBlocking<Unit> {
+        val admins = relayKey.signNow(EventTemplate(39001, "", listOf(listOf("d", gid), listOf("p", account.pubkey, "admin"), listOf("p", bob.pubkey, "admin")), t0))
+        store.addEvents(listOf(admins)); g.stored.add(admins)
+        val s = started(private = false)
+        until("I run it") { account.pubkey in s.world.value.group(gid)!!.admins }
+        val w = s.world.value
+        // (it reached the relay, not yet this phone)
+        g.stored.add(bob.signNow(EventTemplate(30078, """{"on":true,"visibility":"public","slug":"our-garden","periods":[{"from":1}],"later":1}""",
+            listOf(listOf("d", World.WEB_D + gid), listOf("h", gid)), t0 + 5)))
+        s.send(Actions.webSettings(w.group(gid)!!, w, now(), public = false, posts = null, accepts = setOf(PostKind.EVENT))!!)
+        until("out") { g.published.any { it.kind == 30078 && it.tag("d") == World.WEB_D + gid } && store.outbox().isEmpty() }
+        val said = Rebase.fields(g.published.last { it.tag("d") == World.WEB_D + gid }.content)
+        assertEquals(Rebase.fields("""{"on":true,"visibility":"public","slug":"our-garden","periods":[{"from":1}],"later":1,"accepts":["event"],"posts":"event"}"""), said)
+    }
+
+    /** Refused, then changed again: Try again brings back only what nothing newer replaced. */
+    @Test fun tryAgainUndoesNothingNewer() = runBlocking<Unit> {
+        m.stored.add(theirs(0, full))
+        val s = started(private = false)
+        until("my profile is here") { s.world.value.profiles[account.pubkey]?.name == "Sam" }
+        m.refuseEvent = { if (it.kind == 0 && "Refused" in it.content) "blocked: not this" else null }
+        s.saveProfile("Refused", "Honey")
+        until("refused") { store.outbox().singleOrNull()?.status == OutboxStatus.FAILED }
+        s.saveProfile("Samira", "Honey")
+        until("the second is out") { out(0).size == 1 }
+        until("the name is out of the first") { store.outbox().singleOrNull()?.let { "Refused" !in it.content } == true }
+        m.refuseEvent = null
+        s.tryAgain(store.outbox().single().localId)
+        until("the rest too") { out(0).size == 2 && store.outbox().isEmpty() }
+        assertEquals(with(full, "name" to "Samira", "display_name" to "Samira", "about" to "Honey"), Rebase.fields(out(0).last().content))
+    }
+}
