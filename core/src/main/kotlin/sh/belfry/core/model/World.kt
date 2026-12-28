@@ -473,7 +473,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
                     g.metaAt["tags"] = e.createdAt
                 }
                 if (e.kind == 39000 && (g.metaAt["kept"] ?: 0) <= e.createdAt) { g.kept = KeepTags.ofGroup(e.tags); g.metaAt["kept"] = e.createdAt }
-                val access = if (e.tags.any { it.firstOrNull() == "closed" }) true else if (e.tags.any { it.firstOrNull() == "open" }) false else null
+                val access = if (e.tags.any { it.firstOrNull() == "closed" }) true else if (e.tags.any { it.firstOrNull() == "open" } || e.kind == 39000) false else null // (the relay's own copy without `closed` is an open group: it lets anyone in)
                 if (access != null && (g.metaAt["closed"] ?: 0) <= e.createdAt) { g.closed = access; g.metaAt["closed"] = e.createdAt }
                 // SPEC 19.59: `private` / `public` (NIP-29); a 9002 that says neither keeps what was said
                 val priv = if (e.tags.any { it.firstOrNull() == "private" }) true else if (e.tags.any { it.firstOrNull() == "public" }) false else null

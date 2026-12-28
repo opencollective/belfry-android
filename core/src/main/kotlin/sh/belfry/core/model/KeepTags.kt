@@ -13,7 +13,7 @@ object KeepTags {
     /** A group's metadata as this app models it (and what belongs to the event alone: `d`, `h`, `-`, the app's name). */
     private val GROUP_KNOWN = setOf("d", "h", "-", "client", "name", "about", "picture", "open", "closed", "public", "private", "prompt", "vouches", "archived", "t")
 
-    /** What a 39000 (CUR) holds beyond that: the relay replaces the whole metadata with each 9002, so one without these would drop them. */
+    /** What a 39000 (CUR) holds beyond that: the relay replaces the whole metadata with each 9002, so one without these would drop them. (Of its own the relay adds only `d`: seen on a real one, 28 Dec 2026.) */
     fun ofGroup(cur: List<Tag>): List<Tag> = cur.filter { !it.firstOrNull().isNullOrEmpty() && it[0] !in GROUP_KNOWN }
 
     /**

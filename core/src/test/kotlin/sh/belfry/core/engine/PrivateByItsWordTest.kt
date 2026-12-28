@@ -54,6 +54,20 @@ abstract class PrivateByItsWord : PrivateGroupSessions() {
     }
 }
 
+/** An application's thread and a hosts' group go under their own keys, which this app doesn't write with: nothing leaves, encrypted for the group or readable. */
+class PrivateApplicationTest : PrivateGroupSessions() {
+    override val gid = "pod-apply-abcd1234"
+    override val privateSays = listOf(listOf("private"))
+    @Test fun nothingIsWrittenThere() = runBlocking<Unit> {
+        store.putOutbox(sh.belfry.core.outbox.OutboxItem("local-a", sh.belfry.core.outbox.Target.GROUPS, 9, "an answer", listOf(listOf("h", gid)), now()))
+        val s = session(private = true)
+        s.start()
+        until("refused") { store.outbox().singleOrNull()?.status == sh.belfry.core.outbox.OutboxStatus.FAILED }
+        assertTrue(runCatching { s.postMessage(gid, "another") }.exceptionOrNull() is ActionException)
+        assertTrue(g.published.none { it.kind == 9 || it.kind == Enc.KEY || it.kind == Enc.MSG })
+    }
+}
+
 class PrivateChannelTest : PrivateByItsWord() { override val gid = "roof-12" }
 class PrivateEventGroupTest : PrivateByItsWord() { override val gid = "ev-dinner-1" }
 class PrivatePodNotClosedTest : PrivateByItsWord() { override val gid = "pod-garden-00" }
