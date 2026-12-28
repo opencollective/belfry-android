@@ -124,4 +124,22 @@ class NewestFirstTest : PrivateGroupSessions() {
         until("the rest too") { out(0).size == 2 && store.outbox().isEmpty() }
         assertEquals(with(full, "name" to "Samira", "display_name" to "Samira", "about" to "Honey"), Rebase.fields(out(0).last().content))
     }
+
+    /** A pin and a setting wait in the outbox as they were written: they go with the account. */
+    @Test fun signingOutTakesWhatWaits() = runBlocking<Unit> {
+        val s = started(private = false)
+        until("the relay answered") { m.reqs.isNotEmpty() }
+        kotlinx.coroutines.delay(500)
+        m.closeReqs = true // from now on nobody says what is there
+        s.togglePin("garden")
+        s.setReadReceipts(false)
+        fun waiting(d: String) = store.outbox().any { it.tags.any { t -> t == listOf("d", d) } && it.tries > 0 }
+        until("both wait") { waiting(OneShape.PINS_D) && waiting(ReceiptSettings.D) }
+        s.signOut(revoke = false)
+        kotlinx.coroutines.delay(PinSync.DEBOUNCE_MS + 1_000) // (nothing is put back later)
+        assertEquals(emptyList(), store.outbox())
+        assertEquals(null, store.get(PinSync.K_STATE))
+        assertEquals(null, store.get(ReceiptSettings.K_DOC))
+        assertTrue(m.published.none { it.kind == 30078 })
+    }
 }
