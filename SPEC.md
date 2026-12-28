@@ -1160,6 +1160,8 @@ For the iPhone app to port; the web's code is the reference for each.
   the channel's admins answer as the channel."); "Public | Members only · web page:
   <domain>/<slug>"; "Channel id <id>".
 - **Log.** Every event with the channel's `h`, newest first, at most 1000, a section per day,
+  (MSG-24) what was deleted, by its author's kind 5 or a 9005, keeps its line without its words, detail or "Go there"; so
+  do a deleted to-do's steps and comments and the edits of a deleted message (`World.wordless`);
   the days as chips that jump. A line: an icon, **who** what, a short detail, the time; a tap
   unfolds the whole detail, the full date and "Go there". Who = the member's name, or the
   community's name for the key that signed the channel's 39000 (the relay). Words by kind

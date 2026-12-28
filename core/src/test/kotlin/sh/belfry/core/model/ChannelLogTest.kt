@@ -129,6 +129,42 @@ class ChannelLogTest {
         assertTrue(w.channelLog("nowhere").isEmpty())
     }
 
+    /** MSG-24: the log says who deleted something, never what it said. */
+    @Test
+    fun whatWasDeletedKeepsItsLineWithoutItsWords() {
+        val list = listOf("t", World.listIdFor(g))
+        val msg = ev(member, now - 900, 9, h(), "Secret soup")
+        val edit = ev(member, now - 890, 1010, h(listOf("e", msg.id)), "Secret stew")
+        val mail = ev(admin, now - 880, 9, h(listOf("mail-from", "x@example.org"), listOf("subject", "Secret offer")), "Dear all")
+        val reply = ev(member, now - 870, 1111, h(listOf("E", mail.id), listOf("e", mail.id)), "Secret answer")
+        val todo = ev(member, now - 860, 2100, h(list, listOf("imeta", "url https://x/secret.pdf", "m application/pdf")), "Secret errand https://x/secret.pdf")
+        val said = ev(admin, now - 850, 2103, h(list, listOf("e", todo.id)), "Secret comment")
+        val done = ev(admin, now - 840, 2101, h(list, listOf("e", todo.id), listOf("action", "done")))
+        val event = ev(member, now - 830, 31923, h(listOf("d", "2026-abc123"), listOf("title", "Secret party")))
+        val all = listOf(msg, edit, mail, reply, todo, said, done, event)
+        fun del(pk: String, kind: Int, vararg of: Event) = ev(pk, now, kind, h() + of.map { listOf("e", it.id) })
+        fun log(vararg more: Event) = world(all + more).channelLog(g).filter { it.ev.kind != 5 && it.ev.kind != 9005 }
+        fun silent(vararg more: Event) = log(*more).filter { it.gone }.map { it.ev.id }.toSet()
+
+        assertEquals(emptySet(), silent())
+        assertEquals("Secret errand https://x/secret.pdf", log().single { it.ev.id == todo.id }.detail)
+        // somebody else's kind 5 hides nothing; the author's hides the message and its edit
+        assertEquals(emptySet(), silent(del(admin, 5, msg, todo)))
+        assertEquals(setOf(msg.id, edit.id), silent(del(member, 5, msg)))
+        assertEquals(setOf(event.id), silent(ev(member, now, 5, h(listOf("a", "31923:$member:2026-abc123")))), "by its address")
+        // a to-do: its title, its files, its comments, its steps; also by its author's own delete
+        val aTodo = setOf(todo.id, said.id, done.id)
+        assertEquals(aTodo, silent(del(member, 5, todo)))
+        val own = ev(member, now, 2101, h(list, listOf("e", todo.id), listOf("action", "delete")))
+        assertEquals(aTodo + own.id, silent(own))
+        assertEquals(emptySet(), silent(ev(admin, now, 2101, h(list, listOf("e", todo.id), listOf("action", "delete")))), "not its author")
+        // a steward's 9005 counts for all: every line is there, none says a word nor leads anywhere
+        val left = log(del(relay, 9005, msg, mail, reply, todo, event))
+        assertEquals(all.map { it.id }.toSet(), left.map { it.ev.id }.toSet())
+        assertTrue(left.all { it.gone && it.detail == null && it.go == null && "Secret" !in it.text })
+        assertEquals(setOf("posted a message", "edited a message", "an e-mail came in", "replied in a thread", "made a to-do", "commented on a to-do", "marked a to-do done", "set the event"), left.map { it.text }.toSet())
+    }
+
     @Test
     fun theLatestTodosOpenOnesFirst() {
         fun task(id: String, at: Long, done: Boolean) = Task(id, id, member, null, done, false, emptyList(), at = at)
