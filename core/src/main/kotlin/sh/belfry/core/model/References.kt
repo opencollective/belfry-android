@@ -257,11 +257,14 @@ fun World.canOpenRef(g: Group): Boolean {
 fun World.refSeen(t: RefTarget, now: Long = System.currentTimeMillis() / 1000): RefSeen = when (t) {
     is RefTarget.Person -> RefSeen.PersonSeen(t.pubkey)
     is RefTarget.Drop -> {
-        val e = ofKind(30078).lastOrNull { it.t("d") == "drop:${t.token}" }
-        val until = e?.t("expiration")?.toDoubleOrNull()?.toLong() ?: 0
+        // each person's newest with this token: one that is still there counts, whatever somebody else wrote or took back
+        val each = ofKind(30078).filter { it.t("d") == "drop:${t.token}" }.groupBy { it.pubkey }.values.map { it.maxWith(World.BY_TIME) }
+        fun ends(x: sh.belfry.core.nostr.Event) = x.t("expiration")?.toDoubleOrNull()?.toLong() ?: 0
+        val e = each.filter { it.id !in deleted && "30078:${it.pubkey}:drop:${t.token}" !in deleted && ends(it) !in 1..now }.minWithOrNull(World.BY_TIME)
+        val until = e?.let { ends(it) } ?: 0
         when {
-            e == null -> RefSeen.Loading(RefKind.DROP)
-            e.id in deleted || "30078:${e.pubkey}:drop:${t.token}" in deleted || (until in 1..now) -> RefSeen.Deleted(RefKind.DROP)
+            each.isEmpty() -> RefSeen.Loading(RefKind.DROP)
+            e == null -> RefSeen.Deleted(RefKind.DROP)
             else -> RefSeen.DropSeen(t.token, dropUrl(t.token), e.t("h")?.let { group(it) }, until)
         }
     }
