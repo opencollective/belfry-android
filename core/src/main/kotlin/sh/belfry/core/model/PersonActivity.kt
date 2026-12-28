@@ -233,10 +233,15 @@ fun World.personActivity(pk: String, limit: Int? = null, skip: Set<String> = emp
         }
         // to-dos made and marked done
         val titles = HashMap<String, String>()
-        for (e in taskEventsOf(g.id)) {
+        val steps = taskEventsOf(g.id).filter { it.id !in gone }
+        // a to-do its author deleted (2101 `delete`) has no lines either
+        val authors = steps.filter { it.kind == 2100 }.associate { it.id to it.pubkey }
+        val ended = steps.filter { it.kind == 2101 && it.t("action") == "delete" && authors[it.t("e")] == it.pubkey }.mapNotNull { it.t("e") }.toSet()
+        for (e in steps) {
             if (e.kind == 2100) {
+                if (e.id in ended) continue
                 titles[e.id] = e.content.trim()
-                if (realAuthor(e) == pk && e.id !in gone && e.id !in skip && e.content.isNotBlank()) {
+                if (realAuthor(e) == pk && e.id !in skip && e.content.isNotBlank()) {
                     out.add(PersonActivity(e.id, e.createdAt, PersonActivity.What.CreatedTodo(e.content.trim().sliceUnits(140)), g.id, e.id))
                 }
             } else if (e.kind == 2101 && e.t("action") == "done" && realAuthor(e) == pk) {

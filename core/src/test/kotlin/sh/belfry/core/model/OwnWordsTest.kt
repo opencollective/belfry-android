@@ -114,4 +114,22 @@ class OwnWordsTest {
         assertEquals(listOf(id(1)), world(m).postedFiles("general").map { it.message })
         assertEquals(emptyList(), world(m, ev(2, bob, 5, listOf(listOf("h", "general"), listOf("e", id(1))))).postedFiles("general"))
     }
+
+    @Test fun aDeletedTodoHasNoLinesOnAProfile() {
+        fun by(n: Int, who: String, d: Draft) = ev(n, who, d.kind, d.tags, d.content)
+        val meta = ev(8, "c".repeat(64), 39000, listOf(listOf("d", "general"), listOf("name", "general")))
+        val todo = by(1, ann, Actions.addTask("general", "Fix the gate"))
+        val done = by(2, bob, Actions.taskAction("general", id(1), "done"))
+        fun del(who: String, kind: Int, of: Int = 1) = ev(3, who, kind, listOf(listOf("h", "general"), listOf("e", id(of))))
+        fun lines(vararg more: Event) = world(meta, todo, done, *more).let { w ->
+            listOf(ann, bob).map { pk -> w.personActivity(pk).count { it.what is PersonActivity.What.CreatedTodo || it.what is PersonActivity.What.CompletedTodo } }
+        }
+        assertEquals(listOf(1, 1), lines())
+        assertEquals(listOf(1, 1), lines(del(bob, 5)))
+        assertEquals(listOf(0, 0), lines(del(bob, 9005)))
+        assertEquals(listOf(0, 0), lines(del(ann, 5)))
+        assertEquals(listOf(0, 0), lines(by(3, ann, Actions.taskAction("general", id(1), "delete"))))
+        assertEquals(listOf(1, 1), lines(by(3, bob, Actions.taskAction("general", id(1), "delete"))), "only its author's")
+        assertEquals(listOf(1, 0), lines(del(bob, 5, of = 2)), "the step taken back")
+    }
 }
