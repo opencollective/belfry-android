@@ -178,6 +178,8 @@ class ExpensesTest : DemoShots() {
         on()
         compose.setContent { BelfryTheme { InDemo { ChannelScreen(pod) } } }
         fun open() { compose.onNodeWithTag("composer-chip").performClick(); compose.onNodeWithTag("chip-expense").performClick(); compose.waitForIdle() }
+        // (the chip is there once something is written)
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasTestTag("composer-field")).performTextInput("Paint")
         open()
         compose.onNode(amount).performTextInput("42")
         compose.waitForIdle()
@@ -208,6 +210,8 @@ class ExpensesTest : DemoShots() {
         until { session.dms.value.expenses[conv]?.setting?.on == true }
         compose.setContent { BelfryTheme { InDemo { sh.belfry.app.ui.people.ConversationScreen(conv) } } }
         fun open() { compose.onNodeWithTag("composer-chip").performClick(); compose.onNodeWithTag("chip-expense").performClick(); compose.waitForIdle() }
+        // (the chip is there once something is written)
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasTestTag("composer-field")).performTextInput("Paint")
         open()
         compose.onNodeWithTag("conv-feed").performTouchInput { click(center) }
         gone("put away by a tap")
