@@ -117,7 +117,7 @@ fun World.movePlace(p: TodoPlace): TodoMove.Place = when (p) {
 }
 
 /** A channel's or group's name as a to-do's bar says it: "#garden", "Garden crew"; null when it isn't known here. */
-fun World.movePlaceName(groupId: String?): String? = groupId?.let { group(it) }?.takeIf { it.named }?.let { if (it.isPod || it.closed) it.name else "#" + it.name }
+fun World.movePlaceName(groupId: String?): String? = groupId?.let { group(it) }?.takeIf { it.named }?.let { if (it.closed) it.name else it.word }
 
 /** The channels and the groups I can move a to-do to (I write there), each by name. */
 fun World.moveTargets(): Pair<List<Group>, List<Group>> {

@@ -186,7 +186,7 @@ fun World.personReq(p: BelfryRequest, m: MembershipSettings, community: String):
     val admin = isCommunityAdmin
     val guest = if (p.isGuest) {
         var s = "Guest"
-        if (p.channels.isNotEmpty()) s += " in " + p.channels.joinToString(", ") { id -> group(id)?.takeIf { it.named }?.let { "#" + it.name } ?: "a channel" }
+        if (p.channels.isNotEmpty()) s += " in " + p.channels.joinToString(", ") { id -> group(id)?.takeIf { it.named }?.word ?: "a channel" }
         if (p.since.length >= 10) s += " since " + p.since.take(10)
         if (p.inviter.isNotEmpty()) s += ", invited by " + p.inviter
         s
@@ -302,7 +302,7 @@ fun agentReq(a: AgentRequest): Req = Req(
 
 /** A request to join group G (a pod, a closed channel, an event's chat) as a row. */
 fun World.groupReq(g: Group, a: Application): Req {
-    val label = if (g.isPod || g.isEvent) g.name else "#" + g.name
+    val label = g.word
     val verb = if (g.isPod || g.isEvent) "join" else "follow"
     val vouchers = if (g.vouches > 0) vouchesFor(g, a) else emptyList()
     // an event's: the ticket asked for, when it has a name

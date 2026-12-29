@@ -115,7 +115,7 @@ fun ChannelTodos(groupId: String, modifier: Modifier = Modifier, canAdd: Boolean
             }
             sh.belfry.app.ui.chat.Composer(
                 composer,
-                placeholder = sh.belfry.core.model.ConvTodoText.newFor(on, world.me, { world.shortName(it) }, world.group(groupId)?.let { if (it.isPod) it.name else "#" + it.name }),
+                placeholder = sh.belfry.core.model.ConvTodoText.newFor(on, world.me, { world.shortName(it) }, world.group(groupId)?.let { it.word }),
                 onSend = { text, files, picked, _ -> add(text, files, picked) },
                 modifier = Modifier.testTag("todo-column-composer"),
                 onPlus = { plusOpen = true },

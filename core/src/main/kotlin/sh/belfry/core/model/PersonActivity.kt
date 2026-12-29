@@ -122,7 +122,7 @@ object Profiles {
     fun where(w: World, group: String): String {
         val g = w.group(group) ?: return "a group"
         if (!g.named) return "a group"
-        return if (g.isPod || g.isEvent || g.isProposal) g.name else "#" + g.name
+        return g.word
     }
 
     /**

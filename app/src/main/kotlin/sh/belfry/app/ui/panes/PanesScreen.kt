@@ -306,8 +306,9 @@ private fun PlacesBar(
     val c = Belfry.colors
     val colors = NavigationBarItemDefaults.colors(selectedIconColor = c.text, selectedTextColor = c.text, indicatorColor = c.surface2, unselectedIconColor = c.muted, unselectedTextColor = c.muted)
     NavigationBar(containerColor = c.bg, contentColor = c.text, tonalElevation = 0.dp, modifier = Modifier.testTag("places-bar")) {
+        // (on a narrow phone a word may use the room beside it: never cut)
         for (p in places) NavigationBarItem(
-            selected = on == p, onClick = { go(p) }, colors = colors, label = { Text(title(p), maxLines = 1) },
+            selected = on == p, onClick = { go(p) }, colors = colors, label = { Text(title(p), maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Visible) },
             icon = { Box { PlaceIcon(p, on == p, badges[p] ?: 0); menu(p) } },
             modifier = Modifier.testTag("place-" + p.name.lowercase()).said(p, badges[p] ?: 0).held(holds(p)),
         )

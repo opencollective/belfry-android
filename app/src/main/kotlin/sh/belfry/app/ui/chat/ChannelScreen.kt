@@ -481,7 +481,7 @@ fun ChannelScreen(
                     chat.topic != null -> "Message #${chat.topic}"
                     sh.belfry.core.model.PostKind.MESSAGE !in accepts -> "Start a thread"
                     fieldName != null -> "Message $fieldName"
-                    else -> "Message " + (g?.let { if (it.type == sh.belfry.core.model.ChannelType.CHANNEL) "#" + it.name else it.name } ?: "this channel")
+                    else -> "Message " + (g?.let { it.word } ?: "this channel")
                 },
                 onSend = { text, files, picked, announce ->
                     if (editing != null) {
@@ -855,4 +855,4 @@ private fun ReplyQuote(root: Message, open: Boolean, onOpen: () -> Unit) {
 }
 
 /** "#garden" for a channel; "in Finance", "in Town square", "in Seed swap" for everything else. */
-internal fun placeWord(g: sh.belfry.core.model.Group): String = if (g.type == sh.belfry.core.model.ChannelType.CHANNEL && g.id != "general") "#" + g.name.removePrefix("#") else "in " + g.name
+internal fun placeWord(g: sh.belfry.core.model.Group): String = g.word.let { if (it.startsWith("#") && g.type == sh.belfry.core.model.ChannelType.CHANNEL) it else "in $it" }

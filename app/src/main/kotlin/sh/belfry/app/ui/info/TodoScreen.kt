@@ -596,7 +596,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.TodoBar(groupId: Stri
     val whoLine = if (t.everybody) sh.belfry.core.model.TodoEverybody.line(t.doneBy.keys, sh.belfry.core.model.TodoEverybody.total(g))
         else TodoWho.title(who, world.me) { world.displayName(it) }
     TodoTopBar(
-        t.title, whoLine, TodoWho.after(t.due?.let { TodoShape.dayLabel(it, world.ctx.zone, now) }, t.done && !t.everybody, TodoWho.inPlace(g?.let { if (it.isPod) it.name else "#" + it.name })),
+        t.title, whoLine, TodoWho.after(t.due?.let { TodoShape.dayLabel(it, world.ctx.zone, now) }, t.done && !t.everybody, TodoWho.inPlace(g?.let { it.word })),
         pending = sh.belfry.core.model.TodoColumn.of(t, world.me, pending = world::isPending).whoPending,
         items = if (still) items else sh.belfry.app.ui.people.todoPlaceItems("todo-", null, session.community.todoLink(groupId, t.id)), onBack = { nav.back() },
         tag = "todo-bar", menuTag = "todo-overflow", whoShort = if (t.everybody) sh.belfry.core.model.TodoEverybody.EVERYBODY else null,

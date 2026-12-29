@@ -118,6 +118,8 @@ data class Group(
     val knownParent: String? get() = parent.takeIf { !parentAssumed }
     val isPod get() = type == ChannelType.POD
     val isProposal get() = type == ChannelType.PROPOSAL
+    /** As it is written in a sentence: "#garden" for a channel, "Town square" while the main channel has its default name, a group's own name. */
+    val word: String get() = if (type != ChannelType.CHANNEL || (id in PlaceNames.defaults && name == PlaceNames.defaults[id])) name else "#" + name.removePrefix("#")
     /** "#", "📅", "⬡" or "📝" (the web chat's channelIcon). */
     val icon: String get() = when (type) { ChannelType.EVENT -> "📅"; ChannelType.POD -> "⬡"; ChannelType.PROPOSAL -> "📝"; else -> "#" }
 }

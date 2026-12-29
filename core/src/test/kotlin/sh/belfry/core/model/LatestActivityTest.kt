@@ -59,3 +59,15 @@ class LatestActivityTest {
         assertEquals("assigned it to everybody", Latest.words(LatestRow(listOf(gave.copy(to = Actions.EVERYBODY))), null))
     }
 }
+
+/** One word for a place, wherever a sentence names it ([Group.word]). */
+class PlaceWordTest {
+    private fun g(id: String, name: String, type: ChannelType = ChannelType.CHANNEL) = Group(id = id, name = name, about = "", picture = null, createdAt = 0, lastActivity = 0, members = emptySet(), admins = emptySet(), type = type,
+        parent = null, closed = false, prompt = null, applications = emptyList(), pending = false)
+    @Test fun words() {
+        assertEquals("#garden", g("garden", "garden").word)
+        assertEquals("Town square", g("general", "Town square").word)
+        assertEquals("#Agora", g("general", "Agora").word, "a name the community chose keeps its #")
+        assertEquals("Finance", g("pod-finance", "Finance", ChannelType.POD).word)
+    }
+}

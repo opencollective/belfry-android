@@ -57,7 +57,7 @@ internal fun InfoDot(label: String, onClick: () -> Unit, modifier: Modifier = Mo
 internal fun PublicSheet(groupId: String, address: String, onClose: () -> Unit) {
     val c = Belfry.colors
     val g = LocalWorld.current.group(groupId)
-    val place = g?.let { if (it.isPod) it.name else "#" + it.name } ?: "this channel"
+    val place = g?.let { it.word } ?: "this channel"
     BelfrySheet(onDismiss = onClose) {
         Column(Modifier.fillMaxWidth().padding(bottom = 16.dp).testTag("public-sheet")) {
             Row(Modifier.padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {

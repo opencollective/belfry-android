@@ -29,7 +29,7 @@ object Followers {
     fun askButton(g: Group?): String = if (followsIt(g)) "Ask to follow" else "Ask to join"
 
     /** The ask sheet's title: "Ask to follow #tools", "Ask to join Finance". */
-    fun askTitle(g: Group): String = if (followsIt(g)) "Ask to follow #${g.name}" else "Ask to join ${if (g.isPod) g.name else "#" + g.name}"
+    fun askTitle(g: Group): String = if (followsIt(g)) "Ask to follow #${g.name}" else "Ask to join ${g.word}"
 
     /** Who can read it → Closed, the line under it. */
     fun closedLine(g: Group?): String = if (g == null || followsIt(g)) "People ask to follow. A steward of this channel approves." else "People ask to join. A steward of this ${if (g.isPod) "group" else "channel"} approves."

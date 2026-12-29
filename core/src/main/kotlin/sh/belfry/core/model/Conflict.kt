@@ -94,7 +94,7 @@ object ConflictText {
     fun several(c: Conflict, w: World): String = "Keep mine saves only what you changed; the rest ${first(c, w)?.let { "of $it’s" } ?: "of the other one"} stays. " +
         "${keepTheirs(c, w)} drops all of this change of yours."
 
-    private fun channel(id: String, w: World): String = w.group(id)?.let { if (it.type == ChannelType.CHANNEL && (it.id != "general" || it.name.startsWith("#"))) "#" + it.name.removePrefix("#") else it.name } ?: "a channel"
+    private fun channel(id: String, w: World): String = w.group(id)?.word ?: "a channel"
 
     /** The value of field K as words; of a list of channels only what moved or is new against [other]. */
     fun value(k: String, v: JsonElement?, other: JsonElement?, w: World): String = when (k) {

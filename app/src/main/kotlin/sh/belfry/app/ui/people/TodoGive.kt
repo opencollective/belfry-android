@@ -71,7 +71,7 @@ fun TodoGiveScreen(groupId: String, taskId: String) {
     val session = LocalSession.current
     val t = world.tasks(groupId).firstOrNull { it.id == taskId }
     val group = world.group(groupId)
-    val place = group?.let { if (it.isPod) it.name else "#" + it.name }
+    val place = group?.let { it.word }
     val everyone = remember(world, groupId) { world.todoPeople(groupId, "").filter { it != world.me } }
     val todos = remember(world, groupId) { world.tasks(groupId).map { sh.belfry.core.model.TodoColumn.of(it) } }
     val current = if (t?.everybody == true) Actions.EVERYBODY else t?.assignee

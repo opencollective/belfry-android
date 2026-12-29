@@ -73,8 +73,7 @@ import sh.belfry.core.read.Unread
 private const val PAGE = 40
 private const val LOOK_MS = 250L
 
-/** "Town square" without a #, every other channel with one. */
-internal fun channelWord(g: Group): String = if (g.id == "general" && !g.name.startsWith("#")) g.name else "#" + g.name
+internal fun channelWord(g: Group): String = g.word
 
 /** One message of the mixed feed and whose community it is from. */
 private class Said(val a: OpenAccount, val x: TownSaid) { val key = a.id + "/" + x.m.id }
