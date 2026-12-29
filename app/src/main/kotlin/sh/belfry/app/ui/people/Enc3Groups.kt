@@ -75,25 +75,34 @@ internal fun Session.groupLocked(h: String): Boolean = enc3View?.groupPrivate(h)
 /** The double lock in a private group's header (MSG-104): the e2e sheet, whose last row opens Who can read this. */
 @Composable
 fun GroupLock(groupId: String) {
-    var open by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf(false) }
     // MSG-110: an agent the belfry runs among its members: the single lock; not known yet which those are: none
     val world = LocalWorld.current
-    val reads = world.reads(world.group(groupId)?.members.orEmpty())
-    if (reads == sh.belfry.core.model.Reads.Unknown) return
-    val agents = (reads as? sh.belfry.core.model.Reads.Belfry)?.agents
-    if (agents != null) {
-        BelfryLockButton { sheet = true }
-        if (sheet) AgentLockSheet(agents, many = true, onClose = { sheet = false }, onWho = { sheet = false; open = true })
-    } else Box(
-        Modifier.size(32.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button) { sheet = true }
-            .semantics { contentDescription = GroupEncText.LOCK }.testTag("enc3-group-lock"),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(BelfryIcons.DoubleLock, contentDescription = null, tint = Belfry.colors.text, modifier = Modifier.size(17.dp))
+    when (world.reads(world.group(groupId)?.members.orEmpty())) {
+        sh.belfry.core.model.Reads.Unknown -> return
+        is sh.belfry.core.model.Reads.Belfry -> BelfryLockButton { sheet = true }
+        else -> Box(
+            Modifier.size(32.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button) { sheet = true }
+                .semantics { contentDescription = GroupEncText.LOCK }.testTag("enc3-group-lock"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(BelfryIcons.DoubleLock, contentDescription = null, tint = Belfry.colors.text, modifier = Modifier.size(17.dp))
+        }
     }
-    if (sheet && agents == null) E2ELockSheet(onClose = { sheet = false }, onWho = { sheet = false; open = true })
-    if (open) GroupWhoSheet(groupId) { open = false }
+    if (sheet) GroupLockSheet(groupId) { sheet = false }
+}
+
+/** What the lock, and the menu's "who can read" row, opens for a private group. */
+@Composable
+fun GroupLockSheet(groupId: String, onClose: () -> Unit) {
+    var who by remember { mutableStateOf(false) }
+    val world = LocalWorld.current
+    val reads = world.reads(world.group(groupId)?.members.orEmpty())
+    when {
+        who || reads == sh.belfry.core.model.Reads.Unknown -> GroupWhoSheet(groupId, onClose)
+        reads is sh.belfry.core.model.Reads.Belfry -> AgentLockSheet(reads.agents, many = true, onClose = onClose, onWho = { who = true })
+        else -> E2ELockSheet(onClose = onClose, onWho = { who = true })
+    }
 }
 
 @Composable

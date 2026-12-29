@@ -272,14 +272,6 @@ fun ChannelScreen(
 
     // the channel's address as the belfry says (SPEC 19.60): once a session, kept; shown and answered from
     LaunchedEffect(groupId) { if (!groupId.startsWith("ev-") && !groupId.startsWith("prop-")) try { session.mailAlias.info(groupId) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { } }
-    // "Got it, hide" on a pinned message is remembered on the device.
-    LaunchedEffect(groupId) {
-        val saved = withContext(Dispatchers.IO) { session.store.get(K_HIDDEN_PINS) }.orEmpty().split(',').filter { it.isNotEmpty() }
-        chat.hiddenPins = chat.hiddenPins + saved
-    }
-    LaunchedEffect(chat.hiddenPins) {
-        if (chat.hiddenPins.isNotEmpty()) withContext(Dispatchers.IO) { session.store.set(K_HIDDEN_PINS, chat.hiddenPins.toList().takeLast(200).joinToString(",")) }
-    }
     BackHandler(enabled = chat.lineOpen) { chat.pushLine() }
 
     val pinnedIds = remember(world, groupId) { world.pinned(groupId).map { it.id }.toSet() }
@@ -313,7 +305,7 @@ fun ChannelScreen(
             pullLabel = if (chat.lineOpen) "Close the channel summary" else "Open the channel summary",
             navigation = onBack?.let { back -> { BackButton(back) } },
             // nothing at the top right but the bell (search is a row of the pull-down)
-            actions = { if (g != null && !guestReading && !world.isLocked(groupId)) ChannelBell(groupId, g.name) },
+            arrow = g != null,
             titleMark = run {
                 val failed = g != null && world.failedSettings(groupId).isNotEmpty()
                 // SPEC 19.88: a private group's lock (encrypted/group) opens Who can read this
@@ -393,7 +385,7 @@ fun ChannelScreen(
             }
             // the header pulled down, over the feed: about and pins, then the rows (each pushes its screen)
             if (g != null) OnePulled(chat.lineOpen, onClose = { chat.closeLine() }) {
-                ChannelMenu(groupId, chat, now, onShowMessage = { chat.focus = it })
+                ChannelMenu(groupId, now)
             }
         }
 
@@ -453,7 +445,7 @@ fun ChannelScreen(
         if (!readOnly && kinds.isEmpty() && (chat.topic != Topics.ANNOUNCE || admin)) {
             val purse = if (chat.expense == null) null else world.expensePlace(groupId)?.takeIf { it.mayAdd }
             val money = chat.expense
-            if (money != null && purse != null) sh.belfry.app.ui.expenses.QuickExpense(purse, money, onType = { chat.expense = it }, onPlus = { chat.plusOpen = true }, onClose = { chat.expense = null }, onDone = { chat.expense = null; onSent() }, modifier = Modifier.navigationBarsPadding())
+            if (money != null && purse != null) sh.belfry.app.ui.expenses.QuickExpense(purse, money, onType = { chat.expense = it }, onPlus = { chat.plusOpen = true }, onClose = { chat.expense = null }, onDone = { chat.expense = null; onSent() }, title = chat.expenseTitle, onMessage = { chat.expense = null; composer.set(it) }, modifier = Modifier.navigationBarsPadding())
             else {
             if (editing != null) EditingBar(onCancel = { chat.editing = null; composer.clear() })
             Composer(
@@ -521,7 +513,7 @@ fun ChannelScreen(
         }
         composer.focus?.invoke()
     }
-    if (chat.plusOpen) PlusSheet(groupId, admin, composer, onClose = { chat.plusOpen = false }, onTodo = { chat.newTodo = true }, onRecord = { chat.recorderOpen = true }, onExpense = { chat.expense = it })
+    if (chat.plusOpen) PlusSheet(groupId, admin, composer, onClose = { chat.plusOpen = false }, onTodo = { chat.newTodo = true }, onRecord = { chat.recorderOpen = true }, onExpense = { chat.expenseTitle = if (chat.expense == null) composer.value.text.trim().replace(Regex("\\s+"), " ").take(sh.belfry.core.model.Expenses.TITLE_MAX - 12) else ""; if (chat.expense == null) composer.clear(); chat.expense = it })
     if (chat.recorderOpen) RecorderSheet(groupId, onClose = { chat.recorderOpen = false })
     if (chat.newTodo) {
         val close = { chat.newTodo = false; chat.todoText = ""; chat.todoFrom = null }
@@ -792,7 +784,6 @@ fun NewTodoContent(groupId: String?, onDone: () -> Unit, initial: String = "", f
     )
 }
 
-private const val K_HIDDEN_PINS = "pins-hidden"
 
 /**
  * The snapshot the feed is drawn from: the latest one whenever what the channel's rows show has

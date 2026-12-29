@@ -53,6 +53,8 @@ class ChatState(val groupId: String) {
     var recorderOpen by mutableStateOf(false)
     /** An expense is being recorded where a message is written: its kind. */
     var expense by mutableStateOf<sh.belfry.core.model.Expenses.Type?>(null)
+    /** What was typed as a message goes along as its title. */
+    var expenseTitle = ""
     /** The "New to-do" sheet. */
     var newTodo by mutableStateOf(false)
     /** What the "New to-do" sheet starts from: a message too long to become a to-do as it is. */
@@ -64,12 +66,9 @@ class ChatState(val groupId: String) {
     fun closeLine() { lineOpen = false }
     fun pullLine() { lineOpen = true }
     fun pushLine() { lineOpen = false }
-    /** Pinned messages I said "Got it, hide" to (kept on the device; the pull-down still lists them). */
-    var hiddenPins by mutableStateOf<Set<String>>(emptySet())
     /** A message to scroll to and highlight ("Show in the channel"). */
     var focus by mutableStateOf<String?>(null)
 
-    fun hidePin(id: String) { hiddenPins = hiddenPins + id }
 
     fun menu(m: Message, emojiOnly: Boolean = false) {
         this.emojiOnly = emojiOnly

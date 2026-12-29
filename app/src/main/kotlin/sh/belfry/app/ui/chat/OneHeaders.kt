@@ -94,39 +94,7 @@ fun threadTitle(world: World, root: Message?): String {
     return text.ifEmpty { if (root.media.isNotEmpty()) "A photo" else "Thread" }
 }
 
-/**
- * The bell at a channel's top right (CH-61 as changed, board channels/bell-android): it opens the "Notify me about #x"
- * sheet (the same as the pull-down's Notifications row) and never toggles by itself. It always draws the stored level
- * (Xavier, 2026-12-07; iOS SPEC 19.73): filled = Everything (`all`), struck through = Nothing (`off`), outline = the rest
- * (when it's for me). The glyph changes, not only its colour (e-ink). It follows
- * [sh.belfry.core.engine.Session.notificationsNow], so a level picked in any sheet shows at once (Xavier, 2026-12-22).
- */
-@Composable
-fun ChannelBell(groupId: String, channelName: String, modifier: Modifier = Modifier) {
-    val c = Belfry.colors
-    val session = LocalSession.current
-    val context = LocalContext.current
-    // UI-72: the settings as last read here at once; asked again behind them
-    val settings by session.notificationsNow.collectAsState()
-    val level = settings?.level(groupId)
-    var open by remember { mutableStateOf(false) }
-    LaunchedEffect(groupId) {
-        try { session.notificationSettings() } catch (e: CancellationException) { throw e } catch (e: Exception) { }
-    }
-    IconButton(
-        onClick = { open = true },
-        modifier = modifier.testTag("channel-bell").semantics {
-            contentDescription = "Notifications for $channelName"
-            stateDescription = when (level) { PushLevel.ALL -> "Everything"; PushLevel.OFF -> "Nothing"; else -> "When it's for me" }
-        },
-    ) {
-        Icon(bellIcon(level), contentDescription = null, tint = c.text, modifier = Modifier.size(22.dp))
-    }
-    if (open) sh.belfry.app.ui.info.NotifySheet(groupId, onDismiss = { open = false })
-    LaunchedEffect(Unit) { AndroidPush.refreshState(context, session) }
-}
-
-/** The channel bell's glyph for a stored level (null = not known yet: outline). */
+/** The Notifications row's glyph for a stored level (Xavier, 2026-12-07): filled = Everything, struck through = Nothing, outline = the rest or not known yet. */
 internal fun bellIcon(level: PushLevel?) = when (level) {
     PushLevel.ALL -> BelfryIcons.BellFilled
     PushLevel.OFF -> BelfryIcons.BellOff

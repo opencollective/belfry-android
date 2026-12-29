@@ -122,10 +122,10 @@ class R5ShotsTest : DemoShots() {
         val chat = ChatState(Demo.RANDOM).apply { lineOpen = true }
         compose.setContent { BelfryTheme { InDemo { ChannelScreen(Demo.RANDOM, onBack = {}, chat = chat) } } }
         compose.waitForIdle()
-        for (tag in listOf("pd-pinned", "pd-photos", "pd-files", "pd-todos", "pd-groups")) {
+        for (tag in listOf("pd-pinned", "pd-files", "pd-expenses", "pd-groups")) {
             assertTrue(tag, compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty())
         }
-        for (tag in listOf("pd-members", "pd-log", "pd-settings")) {
+        for (tag in listOf("pd-who", "pd-search", "pd-todos", "pd-members", "pd-log", "pd-settings")) {
             assertTrue(tag, compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty())
         }
     }

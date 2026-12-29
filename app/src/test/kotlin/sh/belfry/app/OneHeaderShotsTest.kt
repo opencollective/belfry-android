@@ -50,7 +50,7 @@ class OneHeaderShotsTest : DemoShots() {
     /** #garden folded: the name, one icon row (👥 · 📌 · ✓ · 📅), ☰ on the left and only the bell on the right. */
     @Test fun channelFolded() {
         demoShot("oneshape-channel") { ChannelScreen(Demo.GARDEN, onBack = {}) }
-        compose.onNodeWithTag("channel-bell").assertExists()
+        compose.onNodeWithTag("bar-menu").assertExists()
         compose.onNodeWithTag("row-item-people", useUnmergedTree = true).assertExists()
         assertTrue("no search at the top right", compose.onAllNodesWithTag("one-header").fetchSemanticsNodes().size == 1)
     }
@@ -69,7 +69,7 @@ class OneHeaderShotsTest : DemoShots() {
         compose.setContent { sh.belfry.app.ui.theme.BelfryTheme { InDemo { ChannelScreen(Demo.GARDEN, onBack = {}, chat = chat) } } }
         compose.onNodeWithTag("one-header-title").performClick()
         compose.waitUntil(5_000) { chat.lineOpen }
-        compose.onNodeWithTag("pull-handle").performClick()
+        compose.onNodeWithTag("bar-menu").performClick()
         compose.waitUntil(5_000) { !chat.lineOpen }
     }
 

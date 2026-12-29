@@ -136,6 +136,8 @@ private fun Thumbs(photos: SnapshotStateList<PickedPhoto>, modifier: Modifier = 
 @Composable
 fun QuickExpense(
     p: ExpensePlace, type: Expenses.Type, onType: (Expenses.Type) -> Unit, onClose: () -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier, onPlus: (() -> Unit)? = null,
+    /** What was typed as a message goes along as [title]; "Message" in the chip takes it back. */
+    title: String = "", onMessage: ((String) -> Unit)? = null,
 ) {
     val c = Belfry.colors
     val world = LocalWorld.current
@@ -143,8 +145,8 @@ fun QuickExpense(
     val unit = p.setting?.unit ?: p.unit
     val faces = p.faces
     val today = world.dayOf(session.now()).toString()
-    var f by remember(p.id) { mutableStateOf(ExpenseForm.fresh(p, type, today)) }
-    val draft = rememberFormDraft(FormDrafts.expense(p.id)) { kept -> f = f.restored(kept).ofType(type, faces) }
+    var f by remember(p.id) { mutableStateOf(ExpenseForm.fresh(p, type, today).copy(title = title)) }
+    val draft = rememberFormDraft(FormDrafts.expense(p.id)) { kept -> f = f.restored(kept).ofType(type, faces).let { if (title.isEmpty()) it else it.copy(title = title) } }
     draft.Keep(*f.fields())
     LaunchedEffect(type) { if (f.type != type) f = f.ofType(type, faces) }
     var open by remember { mutableStateOf("") }
@@ -233,7 +235,7 @@ fun QuickExpense(
                     }
                     DropdownMenu(types, onDismissRequest = { types = false }, containerColor = c.bg) {
                         for (t in Expenses.Type.entries) DropdownMenuItem(text = { Text(ExpenseWords.kind(t), color = c.text) }, onClick = { types = false; open = ""; onType(t) }, modifier = Modifier.testTag("quick-type-${t.key}"))
-                        if (onPlus != null) DropdownMenuItem(text = { Text("Message", color = c.text) }, onClick = { types = false; onClose() })
+                        if (onMessage != null) DropdownMenuItem(text = { Text("Message", color = c.text) }, onClick = { types = false; draft.clear(); onMessage(f.title) }, modifier = Modifier.testTag("quick-type-message"))
                     }
                 }
                 Round(MoreIcons.Camera, "Add a photo of the receipt", on = !busy.busy && photos.size < PHOTOS_MAX, onClick = pick)

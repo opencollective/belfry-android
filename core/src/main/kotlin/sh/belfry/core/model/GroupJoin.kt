@@ -77,3 +77,21 @@ fun Actions.addMembers(id: String, pubkeys: List<String>): List<Draft> = pubkeys
  */
 fun World.whoReads(g: Group): String =
     if (g.isPrivate) "The people in this group can read it." else "Every member of ${ctx.communityName.ifEmpty { "this belfry" }} can read it."
+
+/** The menu's "who can read" row of a place that isn't encrypted, and what stands behind it (UI-89; the web's `visibilityText`). */
+data class WhoReadsText(val title: String, val lines: List<String>, val address: String?)
+const val READ_MEMBERS = "Only members can read this"
+fun World.whoReadsText(g: Group): WhoReadsText {
+    val page = webPage(g)?.takeIf { it.on && it.slug.isNotEmpty() }?.let { ctx.domain + "/" + it.slug }
+    val lines = ArrayList<String>()
+    if (isPublicChannel(g)) {
+        lines += "Everything posted here is public: anyone can read it" + (page?.let { " at $it." } ?: ".")
+        lines += if (webPage(g)?.posts in setOf("proposal", "event")) "Members post here; people from outside read." else "People from outside can open a thread there; members answer here."
+        return WhoReadsText("Public", lines, page)
+    }
+    lines += whoReads(g)
+    if (g.closed && !g.isPrivate) lines += "Only the people in this ${if (g.isPod) "group" else "channel"} can write."
+    if (page != null) lines += "People from outside can open a thread at $page: they see only their own."
+    if (publicPeriods(g).isNotEmpty()) lines += "What was posted while it was public stays readable at ${page ?: ctx.domain}."
+    return WhoReadsText(READ_MEMBERS, lines, null)
+}

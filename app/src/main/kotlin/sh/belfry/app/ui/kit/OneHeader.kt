@@ -77,6 +77,8 @@ fun OneHeader(
     leading: (@Composable () -> Unit)? = null,
     /** On the name line after [titleMark]: a conversation's to-dos (Xavier 2026-12-17: "after the lock … two lines instead of 3"). */
     titleItems: List<RowItem> = emptyList(),
+    /** ⌄ at the end, ⌃ while [pulled]: what is under the bar (UI-127). */
+    arrow: Boolean = false,
 ) {
     val c = Belfry.colors
     Column(modifier.fillMaxWidth().background(c.bg).windowInsetsPadding(WindowInsets.statusBars).testTag("one-header")) {
@@ -122,6 +124,9 @@ fun OneHeader(
                 }
             }
             actions()
+            if (arrow && onPull != null) IconAction(
+                if (pulled) BelfryIcons.ChevronUp else BelfryIcons.ChevronDown, if (pulled) "Close the menu" else "Open the menu", { if (pulled) onPush?.invoke() else onPull() }, Modifier.testTag("bar-menu"),
+            )
         }
         if (quick != null) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) { quick() }
         Hairline()
@@ -130,8 +135,8 @@ fun OneHeader(
 
 /**
  * The header pulled down, drawn over the screen's content (put it last in a [Box] that holds the
- * content): a dimmed backdrop that closes it, [content] (scrolls itself), and a handle that closes
- * on a tap or a drag up. Test tags `pull-open` and `pull-handle`.
+ * content): a dimmed backdrop that closes it and [content] (scrolls itself); the bar's ⌃, a tap on its title or a drag up close it too.
+ * Test tag `pull-open`.
  */
 @Composable
 fun BoxScope.OnePulled(open: Boolean, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
@@ -143,19 +148,8 @@ fun BoxScope.OnePulled(open: Boolean, onClose: () -> Unit, content: @Composable 
         )
     }
     AnimatedVisibility(visible = open, enter = expandVertically(), exit = shrinkVertically()) {
-        Column(Modifier.fillMaxWidth().background(c.bg).testTag("pull-open")) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)).background(c.bg).testTag("pull-open")) {
             Column(Modifier.weight(1f, fill = false)) { content() }
-            Box(
-                Modifier.fillMaxWidth().height(24.dp)
-                    .pointerInput(Unit) {
-                        var moved = 0f
-                        detectVerticalDragGestures(onDragStart = { moved = 0f }, onDragEnd = { if (moved < -16f) onClose() }) { _, dy -> moved += dy }
-                    }
-                    .clickable(role = Role.Button, onClickLabel = "Fold the header") { onClose() }
-                    .testTag("pull-handle"),
-                contentAlignment = Alignment.Center,
-            ) { Box(Modifier.width(40.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(c.line)) }
-            Hairline()
         }
     }
 }

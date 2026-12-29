@@ -116,4 +116,18 @@ class ExpensesTest : DemoShots() {
         compose.onNodeWithTag("conv-expenses").performClick()
         assertEquals(Routes.expenses(conv), nav.went.last())
     }
+
+    /** UI-129 / CH-133: the menu under the bar, in the web's order; leaving asks. */
+    @Test fun theMenuUnderTheBar() {
+        on(); dinner()
+        compose.setContent { BelfryTheme { InDemo { sh.belfry.app.ui.chat.ChannelMenu(pod, NOW) } } }
+        val tags = listOf("pd-parent", "pd-who", "pd-search", "pd-todos", "pd-expenses", "pd-notifications", "pd-members", "pd-log", "pd-settings", "pd-leave")
+        val tops = tags.map { compose.onNodeWithTag(it).fetchSemanticsNode().positionInRoot.y }
+        assertEquals(tops.sorted(), tops)
+        shows("Only members can read this")
+        assertTrue(compose.onAllNodesWithText("Invite", substring = true).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithTag("pd-leave").performScrollTo().performClick()
+        compose.onNodeWithTag("leave-yes").performClick()
+        until { session.me !in world.group(pod)!!.members }
+    }
 }

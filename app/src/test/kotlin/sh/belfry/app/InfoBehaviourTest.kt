@@ -216,7 +216,7 @@ class InfoBehaviourTest : DemoShots() {
         assertTrue(nav.went.toString(), sh.belfry.app.ui.nav.Routes.channelPlace(Demo.GARDEN, "members") in nav.went)
         chat.lineOpen = true
         compose.waitForIdle()
-        compose.onNodeWithTag("pull-handle").performClick()
+        compose.onNodeWithTag("bar-menu").performClick()
         compose.waitUntil(5_000) { !chat.lineOpen }
     }
 }

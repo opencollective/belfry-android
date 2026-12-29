@@ -346,20 +346,6 @@ class R5Test {
         assertEquals(setOf(Target.API), r2.stalled)
         assertEquals(OutboxStatus.QUEUED, r2.items.first { it.localId == "local-1" }.status)
     }
-
-    // ---- the pull-down's rows -----------------------------------------------------------------
-
-    @Test
-    fun emptyRowsLeaveThePullDown() {
-        val none = ChannelCounts(active = 0, photos = 0, groups = 0, pins = 0, events = 0, proposals = 0, todos = 0, todosDone = 0, files = 0, topics = 0, members = 3, isPublic = true)
-        for (row in listOf("pinned", "events", "decide", "todos", "photos", "files", "groups", "topics")) assertFalse(none.showsRow(row), row)
-        for (row in listOf("members", "notifications", "log", "settings")) assertTrue(none.showsRow(row), row)
-        val some = none.copy(pins = 1, todos = 2, todosDone = 2, photos = 4)
-        assertTrue(some.showsRow("pinned"))
-        assertTrue(some.showsRow("todos"), "to-dos that are all done still show")
-        assertTrue(some.showsRow("photos"))
-        assertFalse(some.showsRow("files"))
-    }
 }
 
 /** "This group has been deleted" for a group just made (iPhone bug, 2026-11-17): the rules of the web's groupstate.ts. */
