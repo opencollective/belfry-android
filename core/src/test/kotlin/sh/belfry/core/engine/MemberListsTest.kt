@@ -119,6 +119,20 @@ class MemberListsTest : PrivateGroupSessions() {
         assertEquals(without, phonesOf(s, messages().last()))
     }
 
+    /** A relay that lost the newest list says an older one again: the newest it signed counts. */
+    @Test fun anOlderOneSaidAgain() = runBlocking<Unit> {
+        val s = withOneOut()
+        val before = g.stored.last { it.kind == 39002 && it.tag("d") == gid }
+        arrives(list(1, now(), account, bob))
+        g.stored.removeAll { it.kind == 39002 && it.tag("d") == gid }; g.stored.add(before)
+        val opened = g.opens
+        g.dropAll()
+        until("connected again") { g.opens > opened }
+        s.postMessage(gid, "two")
+        until("two is out") { messages().size == 2 && store.outbox().none { it.kind == 9 } }
+        assertEquals(without, phonesOf(s, messages().last()))
+    }
+
     /** Who is shown as a member: the relay's own answer, also after the app started again without a connection. */
     @Test fun whoIsShown() = runBlocking<Unit> {
         val s = started(private = false)
