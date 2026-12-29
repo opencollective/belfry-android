@@ -123,6 +123,9 @@ class MemberListsTest : PrivateGroupSessions() {
     @Test fun whoIsShown() = runBlocking<Unit> {
         val s = started(private = false)
         two(arrayOf(account, bob), arrayOf(account, bob, carol))
+        delay(500) // (both are in the log)
+        s.settle()
+        assertEquals(3, s.world.value.relayMembers(gid)?.second?.size, "the last that came, at first")
         g.closeReqs = false
         val want = setOf(account.pubkey, bob.pubkey)
         g.dropAll() // (asked again on the next connection)
