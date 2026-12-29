@@ -137,6 +137,97 @@ class NewestFirstTest : PrivateGroupSessions() {
         assertEquals(with(full, "name" to "Samira", "display_name" to "Samira", "about" to "Honey"), Rebase.fields(out(0).single().content))
     }
 
+    /** A profile that is here, and what happens at the relay as soon as my first write is stored there. */
+    private suspend fun afterMyWrite(then: (sh.belfry.core.nostr.Event) -> sh.belfry.core.nostr.Event): Session {
+        m.stored.add(theirs(0, full))
+        val s = started(private = false)
+        until("my profile is here") { s.world.value.profiles[account.pubkey]?.name == "Sam" }
+        val once = java.util.concurrent.atomic.AtomicBoolean()
+        // (a relay holds one of them)
+        m.onPublished = { _, e -> if (e.kind == 0 && once.compareAndSet(false, true)) { val n = then(e); m.stored.removeAll { it.kind == 0 }; m.stored.add(n) } }
+        return s
+    }
+
+    /** Another device changes the same field a moment after mine was stored: the later one stands. */
+    @Test fun theSameFieldChangedAfterMine() = runBlocking<Unit> {
+        val s = afterMyWrite { mine -> theirs(0, with(mine.content, "name" to "Samuel", "display_name" to "Samuel").toString(), at = mine.createdAt + 1) }
+        s.saveProfile("Samira", "I keep the bees")
+        until("done") { out(0).size == 1 && store.outbox().none { it.kind == 0 } }
+        kotlinx.coroutines.delay(1_500)
+        assertEquals(1, out(0).size, "nothing more is sent")
+        until("theirs is here") { s.world.value.profiles[account.pubkey]?.name == "Samuel" }
+    }
+
+    /** Another device changes another field, on the copy from before mine: mine comes back, theirs stays. */
+    @Test fun anotherFieldFromAnOldCopy() = runBlocking<Unit> {
+        val s = afterMyWrite { mine -> theirs(0, with(full, "about" to "Honey").toString(), at = mine.createdAt + 1) }
+        s.saveProfile("Samira", "I keep the bees")
+        until("out") { out(0).size == 2 && store.outbox().none { it.kind == 0 } }
+        assertEquals(with(full, "name" to "Samira", "display_name" to "Samira", "about" to "Honey"), Rebase.fields(out(0).last().content))
+    }
+
+    /** (In the same second: what the relay gives counts, not the id.) Both at once, each in its own way: of the field both changed the later stands, what only I changed comes back. */
+    @Test fun oneFieldOfTwo() = runBlocking<Unit> {
+        val s = afterMyWrite { mine -> theirs(0, with(full, "name" to "Samuel", "display_name" to "Samuel").toString(), at = mine.createdAt) }
+        s.saveProfile("Samira", "Honey")
+        until("out") { out(0).size == 2 && store.outbox().none { it.kind == 0 } }
+        assertEquals(with(full, "name" to "Samuel", "display_name" to "Samuel", "about" to "Honey"), Rebase.fields(out(0).last().content))
+    }
+
+    /** The same when the answer to the second read comes only later: what was there when it was written is kept with it. */
+    @Test fun theLaterOneStandsAfterAWait() = runBlocking<Unit> {
+        val s = afterMyWrite { mine -> m.closeReqs = true; theirs(0, with(mine.content, "name" to "Samuel", "display_name" to "Samuel").toString(), at = mine.createdAt + 1) }
+        s.saveProfile("Samira", "I keep the bees")
+        until("it waits") { store.outbox().singleOrNull { it.kind == 0 }?.let { it.tries > 0 && it.onto != null } == true }
+        assertEquals(full.let { Rebase.fields(it) }, Rebase.fields(sh.belfry.core.outbox.OutboxItem.fromJson(store.outbox().single { it.kind == 0 }.toJson()).onto))
+        m.closeReqs = false
+        until("done", 60_000) { store.outbox().none { it.kind == 0 } }
+        assertEquals(1, out(0).size)
+    }
+
+    /** An OK, no answer to the second read, and later somebody's copy without mine: did it arrive? Nothing goes by itself. */
+    @Test fun notKnownWhetherItArrived() = runBlocking<Unit> {
+        val s = afterMyWrite { mine -> m.closeReqs = true; theirs(0, with(full, "about" to "Honey").toString(), at = mine.createdAt + 1) }
+        s.saveProfile("Samira", "I keep the bees")
+        until("it waits") { store.outbox().singleOrNull { it.kind == 0 }?.written != null }
+        m.closeReqs = false
+        until("Not sent", 60_000) { store.outbox().singleOrNull { it.kind == 0 }?.status == OutboxStatus.FAILED }
+        assertEquals(Session.CHANGED_MEANWHILE, store.outbox().single { it.kind == 0 }.error)
+        assertEquals(1, out(0).size)
+        s.tryAgain(store.outbox().single { it.kind == 0 }.localId)
+        until("out") { out(0).size == 2 && store.outbox().none { it.kind == 0 } }
+        assertEquals(with(full, "name" to "Samira", "display_name" to "Samira", "about" to "Honey"), Rebase.fields(out(0).last().content))
+    }
+
+    /** The same, and the relay has it: it is out, and isn't sent again. */
+    @Test fun itHadArrived() = runBlocking<Unit> {
+        val s = afterMyWrite { mine -> m.closeReqs = true; mine }
+        s.saveProfile("Samira", "I keep the bees")
+        until("it waits") { store.outbox().singleOrNull { it.kind == 0 }?.let { it.written != null && it.tries > 0 } == true }
+        m.closeReqs = false
+        until("done", 60_000) { store.outbox().none { it.kind == 0 } }
+        assertEquals(1, out(0).size)
+    }
+
+    /** Two devices change one field at the same time: one value in the end, the later one's, and both are done. */
+    @Test fun twoDevicesAtOnce() = runBlocking<Unit> {
+        m.stored.add(theirs(0, full))
+        val s = started(private = false)
+        val otherStore = sh.belfry.core.store.MemoryStore()
+        val other = otherDevice(otherStore).also { it.start() }
+        for (x in listOf(s, other)) until("my profile is here") { x.world.value.profiles[account.pubkey]?.name == "Sam" }
+        fun newest() = m.stored.filter { it.kind == 0 }.maxWithOrNull(compareBy<sh.belfry.core.nostr.Event> { it.createdAt }.thenByDescending { it.id })!!
+        s.saveProfile("Samira", "I keep the bees")
+        other.saveProfile("Samuel", "I keep the bees")
+        until("both done") { store.outbox().none { it.kind == 0 } && otherStore.outbox().none { it.kind == 0 } }
+        val n = out(0).size
+        kotlinx.coroutines.delay(1_500)
+        assertEquals(n, out(0).size, "nothing goes on")
+        assertTrue(n <= 3, "$n writes")
+        val name = Rebase.fields(newest().content).s("name")
+        for (x in listOf(s, other)) until("the same here") { x.world.value.profiles[account.pubkey]?.name == name }
+    }
+
     /** The groups relay says OK and keeps the newer one, another host's here. */
     @Test fun acceptedButNotKept() = runBlocking<Unit> {
         val admins = relayKey.signNow(EventTemplate(39001, "", listOf(listOf("d", gid), listOf("p", account.pubkey, "admin"), listOf("p", bob.pubkey, "admin")), t0))

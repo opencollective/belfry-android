@@ -4227,17 +4227,21 @@ Kind 0, 30078 `belfry:profile`, `belfry:pins`, `belfry:settings`, `belfry:channe
 each write replaces the whole event. `core/outbox/Rebase.kt`, `vectors/rebase.json` (the three apps').
 
 - A change is queued with what it was changed FROM (`OutboxItem.base`: what this phone held, `{}` when nothing).
-- Right before it is signed (`Session.ontoNewest`) the newest copy is asked for at its relay, signed in, to the end of the answer. "None" is
+- Right before it is signed (`Session.newestThere`) the newest copy is asked for at its relay, signed in, to the end of the answer. "None" is
   an answer. No answer: nothing is written, it waits. A relay that refuses the account: as a refused write (19.79). Whose copies count: mine;
-  the belfry's admins for the channel order; the channel's admins and the relay's key for its settings. A newer copy held here counts too; in
-  a private group, where the relay can't tell the events apart, the held copy alone.
+  the belfry's admins for the channel order; the channel's admins and the relay's key for its settings. What the relay gives
+  counts, not what came live; in a private group, where it can't tell the events apart, the held copy.
 - Only the fields that differ from FROM go on that copy; lists by what was added, taken away or moved; `outside_people` person by person, the
   later `at`. Values the app only filled in (`OutboxItem.fills`; `share` "city") give way. Queued by an earlier build: what stands in it counts.
 - Dated at least a second after the copy it replaces; more than 300 s ahead of now it waits. Each try is written and signed anew (never
   `signedOnce`).
 - Read again after the relay's answer, OK or "duplicate:" (`Session.sendWhole`): somebody may have written in between, and the relay keeps
-  the newer one (the groups relay then says OK too). Out only when the relay has this one, or a newer one that says the same; else it is put
-  on the newer one and sent again, 3 times, and then it waits.
+  the newer one (the groups relay then says OK too, and may send mine round all the same). The copy it was put on, the event's id and date
+  are kept with the item before it goes (`onto`, `written`, `written_at`). The relay gives mine: out. After an OK nothing, or an earlier
+  one: out. Another of the same second or later: what changed there since `onto` stands, what is left of mine (`Rebase.left`) goes on it;
+  nothing left: out. 3 rounds, then it waits.
+- An earlier try whose end isn't known: the relay gives that event: out. A newer one with something of mine missing: "Not sent", nothing goes
+  by itself; Try again puts it on what is there.
 - While it waits, the screens show it on the newest copy held here (`Session.onNewest`). Pins and settings keep the last copy seen and put
   what was changed since on every newer one that arrives.
 - Out: its fields leave every older change of the same event that waits or was refused (`Rebase.left`).

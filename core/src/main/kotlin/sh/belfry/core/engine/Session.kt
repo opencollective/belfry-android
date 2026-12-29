@@ -1553,62 +1553,95 @@ class Session(
 
     private class NotNow(val said: String) : Exception(said)
 
+    /** What is there now: the newest copy (null: none), its CONTENT opened, and the ids of all the relay gave. */
+    private class There(val copy: Event?, val content: String?, val ids: Set<String>)
+
     /**
-     * ITEM as it is written ([Rebase]): what it changed, put on the newest copy its relay has, read now, signed in and to the end.
-     * "None" is an answer; no answer: [NotNow], it waits in the outbox. Where the event is ENCRYPTED for a private group the relay
-     * can't say which one it is: the copy held here counts.
+     * The newest copy of what ITEM replaces, as its relay gives it, read now, signed in and to the end (one that came live proves
+     * nothing: the groups relay also sends round what it didn't keep). "None" is an answer; no answer: [NotNow], it waits in the outbox.
+     * Where the event is ENCRYPTED for a private group the relay can't say which one it is: the copy held here counts.
      */
-    private suspend fun ontoNewest(item: OutboxItem, encrypted: Boolean): Onto {
-        var said: Event? = null
-        if (!encrypted) {
+    private suspend fun newestThere(item: OutboxItem, encrypted: Boolean): There {
+        val got = if (encrypted) synchronized(logLock) { ArrayList(log) } else {
             val r = relay(item.target) ?: throw NotNow("timeout: no relay")
             val d = item.tags.firstOrNull { it.size >= 2 && it[0] == "d" }?.get(1)
             val f = Filters.of(kinds = listOf(item.kind), authors = (item.authors + me).distinct(), tags = if (d == null) emptyMap() else mapOf("d" to listOf(d)))
             var refused: String? = null
             // (a relay that refuses this account says so, as it would to the write: a member just let in is listed within minutes, SPEC 19.79)
-            val got = r.queryAuthed(listOf(f), GroupsHere.READ_MS, tries = 1) { why -> refused = why.takeIf { it.startsWith("restricted") || it.startsWith("blocked") } }
-                ?: throw NotNow(refused ?: MINE_NOT_READ)
-            addToLog(got)
-            said = newestCopy(got, item)
+            r.queryAuthed(listOf(f), GroupsHere.READ_MS, tries = 1) { why -> refused = why.takeIf { it.startsWith("restricted") || it.startsWith("blocked") } }
+                ?.also { addToLog(it) } ?: throw NotNow(refused ?: MINE_NOT_READ)
         }
-        val there = newestCopy(synchronized(logLock) { ArrayList(log) }, item)
-        val at = Rebase.date(item.createdAt, there?.createdAt, clock()) ?: throw NotNow(DATED_AHEAD)
-        fun onto(content: String, before: String?) = Onto(content, at, said, before != null && Rebase.fields(content) == Rebase.fields(before))
-        if (!Rebase.toMe(item)) return onto(Rebase.content(item.base, item.content, there?.content, item.fills), there?.content)
-        // (an earlier build queued it encrypted)
-        val new = if (item.base != null) item.content else signer.nip44Decrypt(me, item.content)
-        val current = there?.let { signer.nip44Decrypt(me, it.content) }
-        val made = onto(Rebase.content(item.base, new, current, item.fills), current)
-        return Onto(signer.nip44Encrypt(me, made.content), at, said, made.nothingNew)
+        val there = newestCopy(got, item)
+        return There(there, there?.let { if (Rebase.toMe(item)) signer.nip44Decrypt(me, it.content) else it.content }, if (encrypted) emptySet() else got.mapTo(HashSet()) { it.id })
     }
 
-    /** What to write and its date; SAID: the newest copy the relay gave; NOTHING_NEW: what is there says it already. */
-    private class Onto(val content: String, val at: Long, val said: Event?, val nothingNew: Boolean)
+    private fun dateAfter(item: OutboxItem, there: There): Long = Rebase.date(item.createdAt, there.copy?.createdAt, clock()) ?: throw NotNow(DATED_AHEAD)
+
+    /** What a whole item is by now, as [sendWhole] left it: written back with it at the end of the pass. */
+    private val wholeNow = java.util.concurrent.ConcurrentHashMap<String, OutboxItem>()
+    private fun asWhole(o: OutboxItem, now: OutboxItem) = o.copy(content = now.content, base = now.base, onto = now.onto, written = now.written, writtenAt = now.writtenAt)
+    private suspend fun keepWhole(item: OutboxItem) {
+        wholeNow[item.localId] = item
+        enqueueLock.withLock { store.getOutbox(item.localId)?.let { store.putOutbox(asWhole(it, item)) } }
+    }
 
     /**
-     * ITEM, replaced whole and written in the clear ([Rebase]): read, put together, sent, and read again. Somebody may have written
-     * between the read and the write: then the relay keeps the newer one, and says "duplicate:" or even OK. So it is out only when
-     * the relay has it, or has a newer one that says the same; else it is put on the newer one, [WHOLE_ROUNDS] times, and then waits.
+     * ITEM, replaced whole and written in the clear ([Rebase]): what it changed is put on the newest copy, sent, and read again. Somebody
+     * may have written between the read and the write: then the relay keeps the newer one, and says "duplicate:" or even OK.
+     * What changed there since the copy this was put on is newer than this change and stands ([Rebase.left]); only what is left of
+     * this one goes on it, [WHOLE_ROUNDS] times, and then it waits. Out: the relay has it, or nothing is left.
+     *
+     * When it isn't known what became of an earlier try (no answer, the app closed): the relay gives that event, it had arrived. It
+     * gives a newer one and something of mine is missing there: never arrived, or undone by somebody? Then nothing goes by itself:
+     * "Not sent", and Try again puts it on what is there.
      */
-    private suspend fun sendWhole(item: OutboxItem, signedNow: MutableMap<String, Event>, still: suspend () -> String?, step: (String) -> Unit): SendOutcome {
+    private suspend fun sendWhole(given: OutboxItem, signedNow: MutableMap<String, Event>, still: suspend () -> String?, step: (String) -> Unit): SendOutcome {
+        var item = given
         var last: Event? = null
         var accepted = false
         try {
+            // (an earlier build queued it encrypted)
+            if (item.base == null && Rebase.toMe(item)) item = item.copy(content = signer.nip44Decrypt(me, item.content), base = "{}")
             for (round in 0..WHOLE_ROUNDS) {
                 step(SendState.STEP_SIGN)
-                val o = ontoNewest(item, encrypted = false)
+                val there = newestThere(item, encrypted = false)
+                val before = item.written.takeIf { last == null } // of an earlier try
+                val earlier = there.copy == null || there.copy.createdAt < item.writtenAt
+                if (before != null && before in there.ids) { wholeNow.remove(item.localId); return SendOutcome.Ok(null) }
                 last?.let { ev ->
                     // (OK, and it isn't readable yet: no newer one is there)
-                    if (o.said?.id == ev.id || (accepted && (o.said == null || o.said.createdAt < ev.createdAt))) { signedNow[item.localId] = ev; noteOutId(item.localId, ev.id); return SendOutcome.Ok(ev) }
-                    if (o.nothingNew) return SendOutcome.Ok(null)
+                    if (there.copy?.id == ev.id || (accepted && earlier)) {
+                        signedNow[item.localId] = ev; noteOutId(item.localId, ev.id); wholeNow.remove(item.localId)
+                        return SendOutcome.Ok(ev)
+                    }
+                }
+                if (before != null && earlier) item = item.copy(onto = null) // it never arrived, and nothing newer did: as the first time
+                item.onto?.let { onto ->
+                    val left = Rebase.left(Rebase.fields(item.base), Rebase.fields(item.content), Rebase.fields(onto), Rebase.fields(there.content))
+                    if (left == null || (there.content != null && Rebase.fields(Rebase.content(item.base, left.toString(), there.content, item.fills)) == Rebase.fields(there.content))) {
+                        wholeNow.remove(item.localId)
+                        return SendOutcome.Ok(null)
+                    }
+                    item = item.copy(content = left.toString(), base = item.base ?: "{}", onto = there.content ?: "{}", written = null)
+                    if (before != null) { keepWhole(item.copy(onto = null)); return SendOutcome.Error(CHANGED_MEANWHILE) }
+                    keepWhole(item)
                 }
                 if (round == WHOLE_ROUNDS) break
-                val ev = signer.sign(EventTemplate(item.kind, o.content, relinked(item.tags), o.at)).also { setStatus { s -> if (s.signerTrouble) s.copy(signerTrouble = false) else s } }
+                val at = dateAfter(item, there)
+                val made = Rebase.content(item.base, item.content, there.content, item.fills).let { if (Rebase.toMe(item)) signer.nip44Encrypt(me, it) else it }
+                val ev = signer.sign(EventTemplate(item.kind, made, relinked(item.tags), at)).also { setStatus { s -> if (s.signerTrouble) s.copy(signerTrouble = false) else s } }
+                item = item.copy(onto = there.content ?: "{}", written = ev.id, writtenAt = ev.createdAt)
+                keepWhole(item) // before it goes: the app may be closed before the answer is read
                 val out = publish(item.target, ev, step, still)
-                if (out is SendOutcome.Error && Outbox.classify(out.message) != ErrorClass.DUPLICATE) return out
+                if (out is SendOutcome.Error && Outbox.classify(out.message) != ErrorClass.DUPLICATE) {
+                    // refused, or it never left: it isn't there
+                    if (out.message != "connection closed" && out.message != "timeout: the relay did not answer") keepWhole(item.copy(onto = null, written = null))
+                    return out
+                }
                 last = ev
                 accepted = out is SendOutcome.Ok
             }
+            keepWhole(item)
             return SendOutcome.Error(NEWER_THERE)
         } catch (e: NotNow) {
             return SendOutcome.Error(e.said)
@@ -3007,7 +3040,8 @@ class Session(
                         // (a newer change that went out in this pass took its fields out of this one: [replacedBy])
                         val left0 = (stored[tried.localId] ?: continue).let { if (it.base != null) tried.copy(content = it.content) else tried }
                         // a plain item signed in this pass keeps that event for its next tries (never signed again, UI-66)
-                        val left = signedPlain[left0.localId]?.takeIf { left0.signedOnce == null && left0.signed == null }?.let { left0.copy(signedOnce = it) } ?: left0
+                        val left = signedPlain[left0.localId]?.takeIf { left0.signedOnce == null && left0.signed == null }?.let { left0.copy(signedOnce = it) }
+                            ?: wholeNow.remove(left0.localId)?.let { asWhole(left0, it) } ?: left0
                         if (before[left.localId] != left) store.putOutbox(left)
                     }
                     present
@@ -3158,7 +3192,9 @@ class Session(
         var at = item.createdAt
         if (whole) try {
             step(SendState.STEP_SIGN)
-            ontoNewest(item, encrypted = true).let { content = it.content; at = it.at }
+            val there = newestThere(item, encrypted = true)
+            content = Rebase.content(item.base, item.content, there.content, item.fills)
+            at = dateAfter(item, there)
         } catch (e: NotNow) {
             return SendOutcome.Error(e.said)
         } catch (e: SignerTimeout) {
@@ -4965,6 +5001,8 @@ class Session(
         /** Something newer was there each time ([sendWhole]). */
         internal const val NEWER_THERE = "waiting: something newer was written meanwhile"
         private const val WHOLE_ROUNDS = 3
+        /** An earlier try may have arrived and been undone, or not ([sendWhole]). */
+        internal const val CHANGED_MEANWHILE = "invalid: This was changed on another device meanwhile. Try again puts your change on it."
         internal const val MINE_NOT_READ = "waiting: the relay did not say what is there now"
         internal const val DATED_AHEAD = "waiting: what is there now carries a later date than the relay takes yet"
         internal const val GROUP_ABSENT = "invalid: the server says this group isn't there"
