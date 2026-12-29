@@ -1,5 +1,6 @@
 package sh.belfry.app.ui.panes
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -287,7 +288,7 @@ fun CalendarAllPlace(chosen: Chosen, invitedNew: Map<String, Int>, header: @Comp
         val later = sorted.filter { (a, e) -> a.world.dayOf(e.start) > day }
         if (sorted.isEmpty()) {
             EmptyState(when (list) { CalendarList.MINE -> "Nothing on your calendar yet"; CalendarList.PUBLIC -> "No public events coming up"; else -> "No other events coming up" }, icon = BelfryIcons.Calendar)
-            chosen.alone()?.let { AllEvents(it) }
+            chosen.one?.let { AllEvents(it) }
             return@Column
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
@@ -304,13 +305,10 @@ fun CalendarAllPlace(chosen: Chosen, invitedNew: Map<String, Int>, header: @Comp
                 EventCard(later, chosen.mixed, withDay = true)
             }
             // one community's calendar (hand-over, picture 36)
-            item(key = "<all>") { chosen.alone()?.let { AllEvents(it) }; Spacer(Modifier.height(24.dp)) }
+            item(key = "<all>") { chosen.one?.let { AllEvents(it) }; Spacer(Modifier.height(24.dp)) }
         }
     }
 }
-
-/** The one community shown, chosen or the only one. */
-private fun Chosen.alone(): OpenAccount? = shown.singleOrNull()
 
 @Composable
 private fun AllEvents(a: OpenAccount) {
