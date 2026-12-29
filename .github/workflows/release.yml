@@ -7,16 +7,40 @@ name: Release
 #   ANDROID_KEY_ALIAS         the key's alias (belfry)
 #   ANDROID_KEY_PASSWORD      the key's password (the same as the store's for PKCS12)
 # The version code grows with every tag: major*10000 + minor*100 + patch.
+#
+# To try the very file first: push a branch signed-draft/v<major>.<minor>.<patch>. The same signed APK goes into a DRAFT release: no tag,
+# seen by nobody but the repository's own people, and the updater doesn't know it. `gh release edit v… --draft=false` publishes that
+# file; the tag it makes then builds nothing again. Android never goes back to an older version, on the phone that tried it either.
 
 on:
   push:
     tags: ["v*.*.*"]
+    branches: ["signed-draft/v*"]
 
 permissions:
   contents: write
 
 jobs:
+  # the tag of a published draft: its APK is there, tried, and stays
+  there:
+    runs-on: ubuntu-latest
+    outputs:
+      out: ${{ steps.r.outputs.out }}
+    steps:
+      - id: r
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF_NAME#signed-draft/}"
+          if got=$(gh release view "$tag" -R "$GITHUB_REPOSITORY" --json isDraft,assets -q '"\(.isDraft) \(.assets | length)"' 2>/dev/null); then
+            echo "$tag: draft and files: $got"
+            if [ "$GITHUB_REF_TYPE" = tag ] && [[ "$got" =~ ^false\ [1-9] ]]; then echo "out=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+            echo "::error::there is a release $tag already"; exit 1
+          fi
+          echo "out=false" >> "$GITHUB_OUTPUT"
   release:
+    needs: there
+    if: needs.there.outputs.out == 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -29,7 +53,7 @@ jobs:
       - name: Version from the tag
         id: v
         run: |
-          tag="${GITHUB_REF_NAME}"
+          tag="${GITHUB_REF_NAME#signed-draft/}"
           [[ "$tag" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] || { echo "::error::tag $tag is not v<major>.<minor>.<patch>"; exit 1; }
           echo "name=${tag#v}" >> "$GITHUB_OUTPUT"
           echo "code=$(( BASH_REMATCH[1] * 10000 + BASH_REMATCH[2] * 100 + BASH_REMATCH[3] ))" >> "$GITHUB_OUTPUT"
@@ -66,7 +90,8 @@ jobs:
       - name: What isn't finished is off
         run: |
           f=$(find app/build/generated/source/buildConfig/release -name BuildConfig.java)
-          grep -q "HOST_APPLICATIONS = false" "$f" || { echo "::error::HOST_APPLICATIONS must be off in this build"; exit 1; }
+          for x in HOST_APPLICATIONS TEST_APP MEASURE; do grep -q " $x = false;" "$f" || { echo "::error::$x must be off in this build"; exit 1; }; done
+          grep -q " PUSH = true;" "$f" || { echo "::error::a release without notifications"; exit 1; }
       - name: Check the signature
         run: |
           apk=app/build/outputs/apk/release/app-release.apk
@@ -83,6 +108,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "belfry-${{ steps.v.outputs.name }}.apk" "belfry-${{ steps.v.outputs.name }}.apk.sha256" \
+          draft=(); [ "$GITHUB_REF_TYPE" = tag ] || draft=(--draft --target "$GITHUB_SHA")
+          gh release create "v${{ steps.v.outputs.name }}" "${draft[@]}" "belfry-${{ steps.v.outputs.name }}.apk" "belfry-${{ steps.v.outputs.name }}.apk.sha256" \
             --title "Belfry for Android ${{ steps.v.outputs.name }}" --prerelease \
             --notes "Signed APK of Belfry for Android ${{ steps.v.outputs.name }}. Install it on a phone (allow installs from this source); it signs in to any belfry. Not on Google Play yet. The SHA-256 of the signing certificate is in the workflow log (for assetlinks.json)."

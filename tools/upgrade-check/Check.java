@@ -36,6 +36,8 @@ public class Check extends Instrumentation {
     static final String REC2 = "aaaaaaaaaaaaaaaa", RECGONE = "bbbbbbbbbbbbbbbb";
     static final String DOMAIN = "upgrade-check.invalid";
     static final String UNSENT = "Written before the update, never sent";
+    /** The town square's message box, half written (ComposerDraft.storeKey). */
+    static final String DRAFT = "draft:c:general";
     static final String ALIAS = "belfry.session";
 
     private String step;
@@ -184,6 +186,7 @@ public class Check extends Instrumentation {
 
     private static void put(Context c, String name, String words, long now) {
         try (SQLiteDatabase db = SQLiteDatabase.openDatabase(c.getDatabasePath(name).getPath(), null, SQLiteDatabase.OPEN_READWRITE)) {
+            db.execSQL("INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)", new Object[]{DRAFT, "{\"text\":\"half a thought in " + name + "\",\"at\":" + now + "}"});
             db.execSQL("INSERT INTO outbox (local_id, created_at, json) VALUES (?, ?, ?)", new Object[]{"local-upgrade", now,
                 "{\"localId\":\"local-upgrade\",\"target\":\"groups\",\"kind\":9,\"content\":\"" + words + "\",\"tags\":[[\"h\",\"general\"]],\"created_at\":" + now + ",\"attachments\":[],\"status\":\"queued\",\"tries\":0}"});
         }
@@ -196,6 +199,10 @@ public class Check extends Instrumentation {
             StringBuilder all = new StringBuilder();
             while (q.moveToNext()) all.append(q.getString(0));
             must(all.indexOf(words) >= 0 && all.indexOf(others) < 0, "the unsent message in " + name + ", and only this account's");
+            must(all.indexOf(words) == all.lastIndexOf(words), "once");
+            try (Cursor d = db.rawQuery("SELECT value FROM kv WHERE key = ?", new String[]{DRAFT})) {
+                must(d.moveToNext() && d.getString(0).contains("half a thought in " + name), "what was being written in " + name);
+            }
         }
     }
 
