@@ -56,32 +56,14 @@ fun AddFilesButton(picked: PickedFiles, enabled: Boolean = true, tag: String = "
     }
 }
 
-/**
- * Add to an open to-do (CH-111, boards todo-column/phone-todo, -todo-no-files): "Add a picture or a file" when it has
- * none, else "Add" at the end of its pictures ([MediaWithAdd]). What is added goes as a comment ("added 3 pictures and a file").
- */
+/** "Show more" under a long description that is folded, only there. */
 @Composable
-fun AddToTodoRow(hasFiles: Boolean, enabled: Boolean = true, tag: String, onAdd: () -> Unit) {
-    val c = Belfry.colors
-    Row(
-        Modifier.padding(vertical = 4.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, c.line, RoundedCornerShape(8.dp))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onAdd).heightIn(min = 44.dp).padding(horizontal = 12.dp, vertical = 8.dp).testTag(tag),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(BelfryIcons.Plus, null, tint = c.text, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(if (hasFiles) "Add" else "Add a picture or a file", fontSize = 14.sp, color = c.text)
-    }
-}
-
-/** A to-do's files with "Add" at the end of its pictures (before the other files), as boards phone-todo and todo-file-menu. */
-@Composable
-fun MediaWithAdd(media: List<sh.belfry.core.model.Media>, chat: sh.belfry.app.ui.chat.ChatState, tag: String, onAdd: () -> Unit) {
-    val (pictures, others) = media.partition { it.isImage }
-    if (pictures.isNotEmpty()) sh.belfry.app.ui.chat.MediaList(pictures, chat)
-    AddToTodoRow(true, tag = tag, onAdd = onAdd)
-    if (others.isNotEmpty()) sh.belfry.app.ui.chat.MediaList(others, chat)
-}
+internal fun TodoMore(open: Boolean, tag: String, onOpen: (Boolean) -> Unit) = Text(
+    if (open) "Show less" else "Show more", fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = Belfry.colors.text,
+    textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button, onClickLabel = if (open) "Show less of the to-do" else "Show the whole to-do") { onOpen(!open) }
+        .padding(horizontal = 4.dp, vertical = 8.dp).testTag(tag),
+)
 
 /** The system's document picker into [picked]; call the result to open it. */
 @Composable

@@ -32,12 +32,10 @@ class TodoShapeShotsTest : DemoShots() {
         compose.onNodeWithTag("todo-edit-row").assertDoesNotExist()
     }
 
-    /** Open: the message it came from, Edit, the due date. */
+    /** Open: a long description whole. */
     @Test fun open() {
         demoShot("todo-open") { TodoScreen(Demo.KITCHEN, cable.id, startOpen = true) }
         compose.onNodeWithTag("todo-full").assertExists()
-        compose.onNodeWithTag("todo-source").assertExists()
-        compose.onNodeWithTag("todo-edit-row").assertExists()
     }
 
     /** Done (by Sam): the tick filled with a check, the title struck, "Done <day>". */

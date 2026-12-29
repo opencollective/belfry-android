@@ -1098,6 +1098,9 @@ minSdk 26, JDK 17.
   What the person sees (the web's ui/Conflict.tsx): `core/model/Conflict.kt` (`World.conflicts(h)`, `conflictOf`, every word), `ui/people/Conflict.kt`
   (`ConflictMark` on my picture in Me and by a channel's name, `ConflictDot` on my picture in every place, `ConflictSheet`), a row in Me. Closed without an
   answer the ! stays. Tests `ConflictTest`, `NewestFirstTest`; pictures `ConflictShotsTest`.
+- **An open to-do** (Xavier, 29 Dec 2026): ⌄ at the end of its bar opens the menu under it, as on every screen (`TodoTopBar`, which holds the rest of the screen as its
+  content; no ⋯). On the screen itself no Edit, no due date row and no "Add a picture or a file": they are in the menu, a file goes with a comment. "Show more"
+  (`TodoMore`) only under a description that `TodoShape.folded` cuts. The microphone stays beside Send while no TEXT is written, a picture attached or not.
 - A tap in a feed (`Modifier.onTapThrough`) and the menu under the bar opened put the keyboard and a new expense away (Xavier, 29 Dec 2026). What is in the expense
   stays: its fields as a form draft, its photos in `ExpenseInput`. Never while it is being sent. A scroll puts nothing away. Not around a text field.
 - A test that waits for a screen after a tap: `waitOrSay` (DemoShots) says what is on the screen when it never comes.

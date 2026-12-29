@@ -221,7 +221,7 @@ fun Composer(
     limit: sh.belfry.core.model.TextLimit? = null,
     /** The channel or group what is written here goes to, when the website may show it: "Public on …" while writing (PRIV-54). */
     publicIn: String? = null,
-    /** The microphone beside Send, while nothing is typed (UI-101). */
+    /** The microphone beside Send, while nothing is typed (UI-101); also with a picture attached, which stays here (Xavier, 29 Dec 2026). */
     onRecord: (() -> Unit)? = null,
     /** What is sent and where, under the text once it is written in: "Message #garden" (UI-101). */
     chip: ComposerChip? = null,
@@ -420,7 +420,7 @@ fun Composer(
                 },
                 send = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (onRecord != null && !canSend && !busy.busy) RoundAction(MoreIcons.Mic, "Record a voice message", onRecord)
+                    if (onRecord != null && v.text.isBlank() && !busy.busy) RoundAction(MoreIcons.Mic, "Record a voice message", onRecord)
                     Box(Modifier.size(40.dp).clip(CircleShape).background(if (canSend || busy.busy) (tint ?: c.accent) else c.surface2), contentAlignment = Alignment.Center) {
                         BusyIconButton(
                             BelfryIcons.ArrowUp, "Send",

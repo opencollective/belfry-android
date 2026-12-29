@@ -70,7 +70,7 @@ class TodoColumnShotsTest : DemoShots() {
         sh.belfry.app.ui.info.TodoScreen(Demo.GARDEN, mine().id)
     }
 
-    /** CH-113, phone-todo: the channel's to-do open whole, "Add a picture or a file", then one feed. */
+    /** CH-113, phone-todo: the channel's to-do open whole, then one feed. */
     @Test fun feed() = demoScreenShot("todo-column-feed") {
         sh.belfry.app.ui.info.TodoScreen(Demo.GARDEN, door().id, startOpen = true)
     }

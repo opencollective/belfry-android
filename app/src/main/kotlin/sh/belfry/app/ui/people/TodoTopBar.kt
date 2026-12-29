@@ -1,5 +1,14 @@
 package sh.belfry.app.ui.people
 
+import sh.belfry.app.ui.kit.onTapThrough
+import sh.belfry.app.ui.kit.OnePulled
+import sh.belfry.app.ui.kit.IconAction
+import sh.belfry.app.ui.kit.Hairline
+import sh.belfry.app.ui.chat.MenuRow
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,10 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,7 +48,7 @@ import sh.belfry.app.ui.kit.rememberBusy
 import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.model.TodoWho
 
-/** One line of an open to-do's ⋯ (CH-116). WORK runs with the menu locked; GO (a new screen) instead runs at once. */
+/** One line of an open to-do's menu (CH-116). WORK runs with the menu locked; GO (a new screen) instead runs at once. */
 class TodoMenuItem(
     val label: String, val icon: ImageVector, val tag: String, val danger: Boolean = false,
     val go: (() -> Unit)? = null, val work: (suspend () -> Unit)? = null,
@@ -65,16 +70,19 @@ fun todoMenuItems(choices: List<TodoWho.Choice>, prefix: String, give: () -> Uni
 
 /**
  * An open to-do's top bar (CH-116, CH-130): ‹, "To-do: <beginning of the title>" over WHO · AFTER (when it is due · where it is; no
- * face: the tick is the only disc on the screen), ⋯ on the right with every action. Short of room, the title is cut, then WHO,
+ * face: the tick is the only disc on the screen), ⌄ on the right: the menu under the bar with every action, as on the other screens (Xavier, 29 Dec 2026). Short of room, the title is cut, then WHO,
  * last AFTER. WHO is dimmed while a change of who is on its way (CH-115). Tags `<tag>-sub` / `<tag>-sub-pending` / `<tag>-after`.
  */
 @Composable
-fun TodoTopBar(
+fun ColumnScope.TodoTopBar(
     title: String, who: String, after: String, pending: Boolean, items: List<TodoMenuItem>, onBack: () -> Unit,
     tag: String, menuTag: String, onFailed: (Throwable) -> Unit,
     /** WHO in less room: "Everybody" for "Everybody · 2 of 4 done" (the count goes first). */
     whoShort: String? = null,
+    /** The rest of the screen: the menu slides down over it. */
+    content: @Composable () -> Unit,
 ) {
+    val keyboard = androidx.compose.ui.platform.LocalFocusManager.current
     val c = Belfry.colors
     var open by remember { mutableStateOf(false) }
     val busy = rememberBusy()
@@ -83,7 +91,7 @@ fun TodoTopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BackButton(onBack)
-        Column(Modifier.weight(1f).padding(start = 4.dp, top = 6.dp, bottom = 6.dp).testTag(tag)) {
+        Column(Modifier.weight(1f).onTapThrough { if (items.isNotEmpty()) open = !open }.padding(start = 4.dp, top = 6.dp, bottom = 6.dp).testTag(tag)) {
             Text(
                 TodoWho.topTitle(sh.belfry.app.ui.kit.shownLine(title)), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() }.testTag("$tag-title"),
@@ -102,21 +110,23 @@ fun TodoTopBar(
                 if (after.isNotEmpty()) Text(" · $after", fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 230.dp).testTag("$tag-after"))
             } }
         }
-        if (items.isNotEmpty()) Box {
-            IconButton(onClick = { open = true }, enabled = !busy.busy, modifier = Modifier.testTag(menuTag)) {
-                if (busy.busy) Spinner(size = 18.dp) else Icon(BelfryIcons.More, contentDescription = "More", tint = c.text)
-            }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = c.bg) {
-                for (it in items) DropdownMenuItem(
-                    text = { Text(it.label, color = if (it.danger) c.danger else c.text) },
-                    onClick = {
-                        open = false
-                        it.go?.invoke()
-                        it.work?.let { w -> busy.run(onFailed) { w() } }
-                    },
-                    leadingIcon = { Icon(it.icon, null, tint = if (it.danger) c.danger else c.text) },
-                    modifier = Modifier.testTag(it.tag),
-                )
+        if (items.isNotEmpty()) {
+            if (busy.busy) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Spinner(size = 18.dp) }
+            else IconAction(if (open) BelfryIcons.ChevronUp else BelfryIcons.ChevronDown, if (open) "Close the menu" else "Open the menu", { open = !open }, Modifier.testTag(menuTag))
+        }
+    }
+    Hairline()
+    LaunchedEffect(open) { if (open) keyboard.clearFocus() }
+    androidx.activity.compose.BackHandler(enabled = open) { open = false }
+    Box(Modifier.weight(1f).fillMaxWidth().onTapThrough { keyboard.clearFocus() }) {
+        content()
+        OnePulled(open && items.isNotEmpty(), onClose = { open = false }) {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                for (it in items) MenuRow(it.icon, it.label, tag = it.tag, danger = it.danger) {
+                    open = false
+                    it.go?.invoke()
+                    it.work?.let { w -> busy.run(onFailed) { w() } }
+                }
             }
         }
     }

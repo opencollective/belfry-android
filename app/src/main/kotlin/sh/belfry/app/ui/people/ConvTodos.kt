@@ -458,17 +458,18 @@ fun ConvTodoScreen(conv: String, id: String) {
     // a pending to-do (its outbox item's local id) is replaced once sent: the screen follows it
     val t = dms.convTodo(conv, id) ?: session.sentAs(id)?.let { dms.convTodo(conv, it) }
     if (t == null) { Page(ConvTodoText.TODO_TITLE) { Hint(ConvTodoText.GONE) }; return }
-    // CH-116: "To-do: <title>" and who · how far, every action in ⋯
+    // CH-116: "To-do: <title>" and who · how far, every action in the menu under the bar
     Column(Modifier.fillMaxSize().background(Belfry.colors.bg).imePadding()) {
-        ConvTodoBar(conv, t, onDeleted = { nav.back() })
         // CH-113: ONE feed (its steps and comments by time) under the title; the comment box stays at the foot
         val scroll = rememberScrollState()
-        // the + sheet of the comment box; "Add a picture or a file" on the to-do opens it too
+        // the + sheet of the comment box
         var plusOpen by remember(id) { mutableStateOf(false) }
         var seen by remember(id) { mutableStateOf(t.comments.size) }
         LaunchedEffect(t.comments.size) { if (t.comments.size > seen) scroll.animateScrollTo(scroll.maxValue); seen = t.comments.size }
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp)) {
-            androidx.compose.runtime.CompositionLocalProvider(sh.belfry.app.ui.chat.LocalPosted provides sh.belfry.app.ui.chat.Posted(t.author, t.at, what = sh.belfry.app.ui.chat.Posted.TODO)) { ConvTodoBody(conv, t, world.agentsOnly(people), onDeleted = { nav.back() }, onAdd = { plusOpen = true }) }
+        ConvTodoBar(conv, t, onDeleted = { nav.back() }) {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp)) {
+            androidx.compose.runtime.CompositionLocalProvider(sh.belfry.app.ui.chat.LocalPosted provides sh.belfry.app.ui.chat.Posted(t.author, t.at, what = sh.belfry.app.ui.chat.Posted.TODO)) { ConvTodoBody(conv, t, world.agentsOnly(people), onDeleted = { nav.back() }) }
+        }
         }
         if (t.moved != null) MovedFoot() else if (!t.pending) ConvTodoComposer(conv, t, plusOpen) { plusOpen = it } else Spacer(Modifier.navigationBarsPadding())
     }
@@ -476,7 +477,7 @@ fun ConvTodoScreen(conv: String, id: String) {
 
 /** CH-116: the top bar of a conversation's to-do: "To-do: <title>", who · how far (dimmed on its way, CH-115), ⋯. */
 @Composable
-private fun ConvTodoBar(conv: String, t: ConvTodo, onDeleted: () -> Unit) {
+private fun androidx.compose.foundation.layout.ColumnScope.ConvTodoBar(conv: String, t: ConvTodo, onDeleted: () -> Unit, content: @Composable () -> Unit) {
     val world = LocalWorld.current
     val session = LocalSession.current
     val nav = sh.belfry.app.ui.nav.LocalNav.current
@@ -502,12 +503,12 @@ private fun ConvTodoBar(conv: String, t: ConvTodo, onDeleted: () -> Unit) {
         t.title, sh.belfry.core.model.TodoWho.title(who, world.me) { world.displayName(it) },
         sh.belfry.core.model.TodoWho.after(t.due?.let { sh.belfry.core.model.TodoShape.dayLabel(it, world.ctx.zone, session.now()) }, t.done, convPlace(conv)), t.whoPending, items,
         onBack = { nav.back() }, tag = "conv-todo-bar", menuTag = "conv-todo-overflow",
-        onFailed = { android.widget.Toast.makeText(context, it.message ?: sh.belfry.core.model.TodoAssign.FAILED, android.widget.Toast.LENGTH_SHORT).show() },
+        onFailed = { android.widget.Toast.makeText(context, it.message ?: sh.belfry.core.model.TodoAssign.FAILED, android.widget.Toast.LENGTH_SHORT).show() }, content = content,
     )
 }
 
 @Composable
-private fun ConvTodoBody(conv: String, t: ConvTodo, agent: Boolean, onDeleted: () -> Unit, onAdd: () -> Unit) {
+private fun ConvTodoBody(conv: String, t: ConvTodo, agent: Boolean, onDeleted: () -> Unit) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val session = LocalSession.current
@@ -557,11 +558,14 @@ private fun ConvTodoBody(conv: String, t: ConvTodo, agent: Boolean, onDeleted: (
             }
         }
         MovedBar(t.id, t.moved, rememberMoving(t.id))
-        t.description?.let { sh.belfry.app.ui.kit.MarkdownText(it, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("conv-todo-description"), fontSize = 15.sp) }
-        // CH-111: the to-do's own pictures, "Add" at the end of their row, then its other files
-        if (t.moved != null) { if (t.media.isNotEmpty()) Column(Modifier.fillMaxWidth().testTag("conv-todo-media")) { sh.belfry.app.ui.chat.MediaList(t.media, chat) } }
-        else if (t.media.isNotEmpty()) Column(Modifier.fillMaxWidth().testTag("conv-todo-media")) { MediaWithAdd(t.media, chat, tag = "conv-todo-add-files", onAdd = onAdd) }
-        else AddToTodoRow(false, tag = "conv-todo-add-files", onAdd = onAdd)
+        t.description?.let { d ->
+            val folded = remember(d) { sh.belfry.core.model.TodoShape.folded(d) }
+            var open by androidx.compose.runtime.saveable.rememberSaveable(t.id) { mutableStateOf(false) }
+            sh.belfry.app.ui.kit.MarkdownText(if (open) d else folded ?: d, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("conv-todo-description"), fontSize = 15.sp)
+            if (folded != null) TodoMore(open, "conv-todo-more") { open = it }
+        }
+        // its own pictures and files; one more goes with a comment (Xavier, 29 Dec 2026)
+        if (t.media.isNotEmpty()) Column(Modifier.fillMaxWidth().testTag("conv-todo-media")) { sh.belfry.app.ui.chat.MediaList(t.media, chat) }
         // CH-130: mine, my next step is a button here too, not only in ⋯
         if (t.moved == null && !t.done && t.assignee == world.me) TodoSteps(t.onItSince != null, onFailed = { error = it.message }) { ch ->
             when (ch) {

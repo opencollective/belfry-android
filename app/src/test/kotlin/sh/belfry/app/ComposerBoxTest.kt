@@ -1,5 +1,6 @@
 package sh.belfry.app
 
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -14,6 +15,7 @@ import sh.belfry.app.ui.chat.ChannelScreen
 import sh.belfry.app.ui.chat.ThreadScreen
 import sh.belfry.app.ui.theme.BelfryTheme
 import sh.belfry.core.engine.Demo
+import sh.belfry.core.engine.NewAttachment
 import sh.belfry.core.model.Actions
 
 /** UI-100 (channels/composer-*): the tall box, everything inside; PRIV-54 (channels/public-line*): "Public on …" while writing. */
@@ -43,6 +45,23 @@ class ComposerBoxTest : DemoShots() {
         compose.waitForIdle()
         compose.onNodeWithTag("composer-field").assertIsFocused()
         assertEquals("members only: no line", 0, count("public-line"))
+    }
+
+    /** Xavier, 29 Dec 2026: with an image attached a voice message can still be recorded; it goes away only for text. */
+    @Test fun theMicrophoneStaysWithAnImageAttached() {
+        val composer = sh.belfry.app.ui.chat.ComposerState()
+        compose.setContent { BelfryTheme { InDemo { ChannelScreen(Demo.GARDEN, composer = composer) } } }
+        compose.runOnIdle {
+            val b = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)
+            composer.photos.add(sh.belfry.app.ui.chat.PickedPhoto(NewAttachment("a.jpg", "image/jpeg", ByteArray(4), 4, 4), b.asImageBitmap()))
+        }
+        compose.waitForIdle()
+        val mic = androidx.compose.ui.test.hasContentDescription("Record a voice message")
+        compose.onNode(mic).assertExists()
+        compose.onNode(mic).performClick()
+        compose.waitForIdle()
+        assertEquals("the image stays", 1, composer.photos.size)
+        compose.onAllNodes(androidx.compose.ui.test.hasText("Audio recording")).fetchSemanticsNodes().let { assertTrue("the recorder opens", it.isNotEmpty()) }
     }
 
     @Test fun aPublicChannelSaysSoWhileWriting() {

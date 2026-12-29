@@ -17,6 +17,8 @@ import sh.belfry.app.ui.info.TodoScreen
 import sh.belfry.app.ui.theme.BelfryTheme
 import sh.belfry.core.engine.Demo
 import sh.belfry.core.model.Actions
+import sh.belfry.core.model.taskEvent
+import sh.belfry.core.model.editTask
 import sh.belfry.core.model.myDoneToday
 import sh.belfry.core.model.myTodos
 
@@ -47,16 +49,31 @@ class TodoEditTest : DemoShots() {
         assertEquals("Empty the left compost bin", said)
     }
 
-    @Test fun showMoreAndLess() {
+    /** Xavier, 29 Dec 2026: Show more only under a long description that is folded; no Edit and no Add a file on the screen, all of it in the menu under the bar. */
+    @Test fun showMoreOnlyWhenItIsFolded() {
+        started()
         val t = compost
+        fun describe(text: String) {
+            val made = world.taskEvent(Demo.GARDEN, t.id)!!
+            runBlocking { session.send(Actions.editTask(made, made, made.content, null, text)) }
+            compose.waitUntil(10_000) { settle(); world.tasks(Demo.GARDEN).first { it.id == t.id }.description == text }
+        }
+        describe("Start with the left one.")
         compose.setContent { BelfryTheme { InDemo { TodoScreen(Demo.GARDEN, t.id) } } }
-        assertTrue(shown("todo-folded"))
+        assertTrue(shown("todo-folded") && !shown("todo-more"))
+        for (gone in listOf("todo-edit-row", "todo-due-row", "todo-add-files")) assertTrue(gone, !shown(gone))
+        describe((1..8).joinToString("\n\n") { "Step $it: turn the heap, take out what has not rotted, and put it back in the bin on the right." })
+        compose.waitUntil(5_000) { shown("todo-more") }
         compose.onNodeWithTag("todo-more").performClick()
         compose.waitForIdle()
-        assertTrue(shown("todo-full") && shown("todo-edit-row") && shown("todo-due-row"))
-        compose.onNodeWithTag("todo-more").performClick()
+        assertTrue(shown("todo-full"))
+        compose.onNodeWithTag("todo-feed").performScrollToNode(hasTestTag("todo-full"))
+        compose.onNodeWithTag("todo-overflow").performClick()
         compose.waitForIdle()
-        assertTrue(shown("todo-folded") && !shown("todo-edit-row"))
+        assertTrue(shown("pull-open") && shown("todo-edit") && shown("todo-due"))
+        // the same caret closes it
+        compose.onNodeWithTag("todo-overflow").performClick()
+        compose.waitUntil(5_000) { !shown("todo-edit") }
     }
 
     @Test fun everybodysIsOnMyListUntilIDidIt() {
