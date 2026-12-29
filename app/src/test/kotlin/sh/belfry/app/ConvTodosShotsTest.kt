@@ -30,7 +30,10 @@ class ConvTodosShotsTest : DemoShots() {
 
     @Test fun pulled() {
         seed()
-        demoScreenShot("conv-todos-pulled", act = { compose.onNodeWithContentDescription("To-dos: 2 open, 1 on you").performClick() }) { ConversationScreen(conv) }
+        demoShot("conv-menu", act = { compose.onNodeWithTag("bar-menu").performClick() }) { ConversationScreen(conv) }
+        demoShot("conv-todos-list") { sh.belfry.app.ui.people.ConvPlaceScreen(conv, "todos") }
+        demoShot("conv-photos") { sh.belfry.app.ui.people.ConvPlaceScreen(conv, "photos") }
+        demoShot("conv-files") { sh.belfry.app.ui.people.ConvPlaceScreen(conv, "files") }
     }
 
     @Test fun plusMenu() {

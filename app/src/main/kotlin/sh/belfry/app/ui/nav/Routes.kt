@@ -126,6 +126,9 @@ object Routes {
     /** One to-do of a people conversation (CH-103; todos/todo-screen). */
     const val CONV_TODO = "conv-todo/{conv}/{id}"
     fun convTodo(conv: String, id: String) = "conv-todo/${enc(conv)}/${enc(id)}"
+    /** A screen behind a private conversation's menu: `ConvPlaceKey`. */
+    const val CONV_PLACE = "conv-place/{conv}/{key}"
+    fun convPlace(conv: String, key: String) = "conv-place/${enc(conv)}/${enc(key)}"
     const val CONV_TODO_GIVE = "conv-todo-give/{conv}/{id}"
     fun convTodoGive(conv: String, id: String) = "conv-todo-give/${enc(conv)}/${enc(id)}"
     /** Me › Mail client (docs/imap.md). */

@@ -113,7 +113,9 @@ class ExpensesTest : DemoShots() {
         compose.setContent { BelfryTheme { InDemo { sh.belfry.app.ui.people.ConversationScreen(conv) } } }
         compose.onNodeWithTag("expense-card").assertExists()
         shows("you owe €15.00")
-        compose.onNodeWithTag("conv-expenses").performClick()
+        compose.onNodeWithTag("bar-menu").performClick()
+        for (t in listOf("cm-todos", "cm-photos", "cm-files", "cm-profile", "cm-settings")) compose.onNodeWithTag(t).assertExists()
+        compose.onNodeWithTag("cm-expenses").performScrollTo().performClick()
         assertEquals(Routes.expenses(conv), nav.went.last())
     }
 

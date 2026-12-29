@@ -125,7 +125,7 @@ internal fun FilesBubble(g: DmGroup, dms: DmSnapshot, world: World, group: Boole
 
 /** The ＋ in a conversation (canvas v109 messages/attach-plus): Photos, File, Audio recording. */
 @Composable
-internal fun DmPlusSheet(conv: String, composer: ComposerState, onClose: () -> Unit, onRecord: () -> Unit, root: String? = null, onTodo: (() -> Unit)? = null, onExpense: ((sh.belfry.core.model.Expenses.Type) -> Unit)? = null, onExpenses: (() -> Unit)? = null) {
+internal fun DmPlusSheet(conv: String, composer: ComposerState, onClose: () -> Unit, onRecord: () -> Unit, root: String? = null, onTodo: (() -> Unit)? = null, onExpense: ((sh.belfry.core.model.Expenses.Type) -> Unit)? = null) {
     val context = LocalContext.current
     val session = LocalSession.current
     val scope = rememberCoroutineScope()
@@ -158,7 +158,6 @@ internal fun DmPlusSheet(conv: String, composer: ComposerState, onClose: () -> U
                 ActionRow("Expense", onClick = { onClose(); onExpense(sh.belfry.core.model.Expenses.Type.EXPENSE) }, icon = MoreIcons.receipt("eur"), sub = "Who paid, and who it was for", modifier = Modifier.testTag("plus-expense"))
                 ActionRow("Transaction", onClick = { onClose(); onExpense(sh.belfry.core.model.Expenses.Type.TRANSFER) }, icon = MoreIcons.Swap, sub = "Somebody paid somebody back", modifier = Modifier.testTag("plus-transaction"))
             }
-            if (onExpenses != null) ActionRow("Expenses", onClick = { onClose(); onExpenses() }, icon = MoreIcons.receipt("eur"), sub = "Turn them on for this conversation", modifier = Modifier.testTag("plus-expenses"))
         }
     }
 }

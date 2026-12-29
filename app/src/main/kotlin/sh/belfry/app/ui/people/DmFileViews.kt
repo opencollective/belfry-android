@@ -129,7 +129,7 @@ fun DmFileParts(files: List<Dm>, pending: Boolean, modifier: Modifier = Modifier
             rowH = sh.belfry.core.model.PictureRow.ROW_H_DM, edge = 12.dp,
         ) { i, box ->
             val d = pictures[i]
-            RowCell(d, if (pictures.size == 1) 1080 else 540, box, onOpen = { open = i }) { loaded[d.rid] = it }
+            PictureCell(d, if (pictures.size == 1) 1080 else 540, box, onOpen = { open = i }) { loaded[d.rid] = it }
         }
         for (d in others) {
             if (d.file?.isAudio == true) Recording(d) else FileRow(d)
@@ -138,7 +138,7 @@ fun DmFileParts(files: List<Dm>, pending: Boolean, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun RowCell(d: Dm, side: Int, box: Modifier, onOpen: () -> Unit, onRatio: (Float) -> Unit) {
+internal fun PictureCell(d: Dm, side: Int, box: Modifier, crop: Boolean = false, onOpen: () -> Unit, onRatio: (Float) -> Unit) {
     val c = Belfry.colors
     val (failed, bmp) = rememberPicture(d, side)
     LaunchedEffect(bmp) { bmp?.let { if (it.width > 0 && it.height > 0) onRatio(it.width.toFloat() / it.height) } }
@@ -147,7 +147,7 @@ private fun RowCell(d: Dm, side: Int, box: Modifier, onOpen: () -> Unit, onRatio
         when {
             failed -> Unreadable(Modifier.fillMaxSize())
             bmp == null -> Box(Modifier.fillMaxSize().background(c.surface), contentAlignment = Alignment.Center) { Spinner(size = 16.dp) }
-            else -> Image(bmp, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().background(c.surface).testTag("dm-picture"))
+            else -> Image(bmp, contentDescription = null, contentScale = if (crop) ContentScale.Crop else ContentScale.Fit, modifier = Modifier.fillMaxSize().background(c.surface).testTag("dm-picture"))
         }
     }
 }
@@ -169,7 +169,7 @@ fun sizeText(n: Long): String = when {
 fun middleCut(s: String, max: Int = 34): String = if (s.length <= max) s else s.take(max / 2 - 1) + "…" + s.takeLast(max / 2 - 1)
 
 @Composable
-private fun FileRow(d: Dm) {
+internal fun FileRow(d: Dm) {
     val c = Belfry.colors
     val f = d.file ?: return
     val context = LocalContext.current

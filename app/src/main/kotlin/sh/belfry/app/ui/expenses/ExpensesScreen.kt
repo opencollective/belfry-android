@@ -79,8 +79,6 @@ import sh.belfry.core.engine.addExpense
 import sh.belfry.core.engine.commentExpense
 import sh.belfry.core.engine.removeExpense
 import sh.belfry.core.engine.restoreExpense
-import sh.belfry.core.engine.setExpenses
-import sh.belfry.app.ui.kit.rememberBusy
 import sh.belfry.core.model.ComposerDraft
 import sh.belfry.core.model.ExpensePlace
 import sh.belfry.core.model.ExpenseWords
@@ -108,14 +106,12 @@ fun ExpensesScreen(place: String) {
     val may = p?.mayAdd == true && (p.group != null || convWrites(place))
     var adding by remember { mutableStateOf<Expenses.Type?>(null) }
     var settling by remember { mutableStateOf<Pair<Expenses.Payment, String>?>(null) }
-    var settings by remember { mutableStateOf(false) }
     var showGone by remember { mutableStateOf(false) }
     val all = p?.records.orEmpty()
     val (gone, list) = remember(all) { all.partition { it.now.removed } }
     val balances = remember(all) { Expenses.balances(list) }
     Column(Modifier.fillMaxSize().background(c.bg).testTag("expenses-screen")) {
         TopBar("Expenses", subtitle = p?.name, navigation = { BackButton { nav.back() } }, actions = {
-            if (p != null && p.group == null) IconAction(BelfryIcons.Settings, "Settings", { settings = true }, Modifier.testTag("expenses-settings"))
             if (may && adding == null) IconAction(BelfryIcons.Plus, "Add an expense", { adding = Expenses.Type.EXPENSE }, Modifier.testTag("expenses-add"))
         })
         if (p == null) return@Column
@@ -149,30 +145,7 @@ fun ExpensesScreen(place: String) {
         if (type != null && may) QuickExpense(p, type, onType = { adding = it }, onClose = { adding = null }, onDone = { adding = null }, modifier = Modifier.navigationBarsPadding().imePadding())
         else Spacer(Modifier.navigationBarsPadding())
     }
-    if (settings && p != null) ConvSwitchSheet(p) { settings = false }
     settling?.let { (pay, u) -> if (p != null) SettleSheet(p, pay, u) { settling = null } }
-}
-
-/** A private conversation's own setting: a switch there counts at once, for everybody in it (§5). */
-@Composable
-private fun ConvSwitchSheet(p: ExpensePlace, onClose: () -> Unit) {
-    val c = Belfry.colors
-    val session = LocalSession.current
-    val busy = rememberBusy()
-    var error by remember { mutableStateOf<String?>(null) }
-    val can = convWrites(p.id)
-    BelfrySheet(onDismiss = onClose) {
-        if (!can || !p.maySet(session.community.expenses)) Text("Nothing to set here.", fontSize = 15.sp, color = c.muted)
-        else {
-            ExpenseSettingRows(p, ExpenseWords.settingNow(p.setting), { s -> busy.run({ error = plain(it) }) { error = null; session.setExpenses(p.id, if (s.on) "everyone" else "off", s.unit) } }, enabled = !busy.busy)
-            Text(
-                if (p.everyone.size == 2) "Either of you can turn it on or off, for both of you. Both of you can add expenses." else "Any of you can turn it on or off, for everyone here. All of you can add expenses.",
-                fontSize = 13.sp, lineHeight = 18.sp, color = c.muted, modifier = Modifier.padding(top = 8.dp),
-            )
-            error?.let { Text(it, fontSize = 14.sp, color = c.danger, modifier = Modifier.padding(top = 8.dp)) }
-        }
-        Spacer(Modifier.height(12.dp))
-    }
 }
 
 /** Whether this device can write expenses in private conversation CONV now (as its to-dos: encrypted ones only). */

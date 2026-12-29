@@ -46,13 +46,23 @@ class ConvTodosTest : DemoShots() {
         assertTrue("after the name", todos.left >= name.right)
     }
 
-    @Test fun theHeaderLineOpensTheList() {
-        val id = runBlocking { session.addConvTodo(conv, "Bring the long ladder", to = session.me) }
+    @Test fun theHeaderLineOpensTheMenu() {
+        runBlocking { session.addConvTodo(conv, "Bring the long ladder", to = session.me) }
         runBlocking { session.addConvTodo(conv, "Buy tea lights") }
         settle()
         compose.setContent { BelfryTheme { InDemo { ConversationScreen(conv) } } }
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("To-dos: 2 open, 1 on you").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("To-dos: 2 open, 1 on you").performClick()
+        compose.onNodeWithTag("cm-todos").performClick()
+        assertEquals(sh.belfry.app.ui.nav.Routes.convPlace(conv, "todos"), nav.went.last())
+    }
+
+    @Test fun theListOfAConversation() {
+        val id = runBlocking { session.addConvTodo(conv, "Bring the long ladder", to = session.me) }
+        runBlocking { session.addConvTodo(conv, "Buy tea lights") }
+        settle()
+        compose.setContent { BelfryTheme { InDemo { sh.belfry.app.ui.people.ConvPlaceScreen(conv, "todos") } } }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("conv-todos-composer").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("conv-todos-sheet").assertExists()
         // CH-110: Nobody picked when the list opens: only the one nobody took
         shows("Nobody yet")

@@ -53,7 +53,7 @@ class ExpensesShotsTest : DemoShots() {
         repeat(20) { settle(); Thread.sleep(25) }
     }
     @Test fun conversation() { privately(); demoShot("expenses-conversation") { sh.belfry.app.ui.people.ConversationScreen(conv) } }
-    @Test fun conversationSettings() { privately(); demoScreenShot("expenses-conversation-settings", act = { tap("expenses-settings") }) { ExpensesScreen(conv) } }
+    @Test fun conversationSettings() { privately(); demoShot("expenses-conversation-settings") { sh.belfry.app.ui.people.ConvPlaceScreen(conv, "settings") } }
     @Test fun plus() { on(false); demoShot("expenses-plus") {
         androidx.compose.foundation.layout.Column { sh.belfry.app.ui.chat.PlusSheetContent(pod, true, sh.belfry.app.ui.chat.rememberComposerState(pod), {}, {}, {}, {}, {}) }
     } }

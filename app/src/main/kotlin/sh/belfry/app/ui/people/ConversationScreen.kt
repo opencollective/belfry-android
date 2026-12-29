@@ -185,7 +185,9 @@ fun ConversationScreen(conv: String) {
     val shownTodos = remember(convTodos, todoNow / 60) { sh.belfry.core.model.ConvTodoText.shown(convTodos, todoNow, world.ctx.zone) }
     var todosHere by remember(conv) { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(conv, todoPeople) { todosHere = todoPeople != null && session.convTodosHere(conv) }
-    var todosOpen by remember(conv) { mutableStateOf(false) }
+    // what the bar pulls down; a screen opened from it leaves it open (UI-99)
+    var menuOpen by androidx.compose.runtime.saveable.rememberSaveable(conv) { mutableStateOf(false) }
+    val menu = !mail && !outside
     var newTodoOpen by remember(conv) { mutableStateOf(false) }
     var newTodoFor by remember(conv) { mutableStateOf<String?>(null) }
     // CH-109: one moved away keeps the lines it made here (and opens, read-only)
@@ -266,14 +268,13 @@ fun ConversationScreen(conv: String) {
             else if (notesDevices != null) listOf(sh.belfry.app.ui.kit.RowItem("notes-devices", null, sh.belfry.core.enc.EncText.notesDevices(notesDevices), sh.belfry.core.enc.EncText.notesDevices(notesDevices)))
             else sh.belfry.app.ui.chat.dmRowItems(0, dmFiles.size - dmPhotos + list.sumOf { it.attachments.size }, dmPhotos),
             // the to-dos after the lock, on the name line (messages/dm-todos-*, Xavier 2026-12-17); "writing…" leaves them be
-            titleItems = if (mail || outside || notesDevices != null) emptyList() else convTodoHeaderItems(shownTodos, agentConv),
+            titleItems = if (mail || outside || notesDevices != null) emptyList() else convTodoHeaderItems(shownTodos, agentConv) + listOfNotNull(purse?.takeIf { it.setting?.on == true && it.counted.isNotEmpty() }?.let { sh.belfry.app.ui.kit.RowItem("expenses", sh.belfry.app.ui.kit.MoreIcons.receipt(it.unit), "${it.counted.size}", if (it.counted.size == 1) "1 expense" else "${it.counted.size} expenses") }),
             navigation = { BackButton { nav.back() } },
-            // Notes to myself on format 3 (encrypted/notes-self): a tap on the header opens Who can read this
-            // CH-103: with to-dos, pulling the header (or a tap) opens their list in place under it (messages/dm-todos-pulled)
-            onPull = if (notesDevices != null) ({ whoOpen = true }) else if (shownTodos.isNotEmpty()) ({ todosOpen = !todosOpen }) else peer?.let { p -> { nav.go(Routes.profile(p)) } },
-            onPush = if (todosOpen) ({ todosOpen = false }) else null,
-            pulled = todosOpen,
-            pullLabel = if (notesDevices != null) "Who can read this" else if (shownTodos.isNotEmpty()) (if (todosOpen) "Close the to-dos" else "Open the to-dos") else peer?.let { "Open ${world.displayName(it)}'s profile" },
+            onPull = if (menu) ({ menuOpen = true }) else peer?.let { p -> { nav.go(Routes.profile(p)) } },
+            onPush = if (menu) ({ menuOpen = false }) else null,
+            pulled = menuOpen,
+            pullLabel = if (menu) (if (menuOpen) "Close the menu" else "Open the menu") else peer?.let { "Open ${world.displayName(it)}'s profile" },
+            arrow = menu,
             // while this device waits to be allowed, every conversation shows the lock (the lead, 2026-11-22):
             // it can't know which are sealed until it can read them
             // MSG-103: everything through the belfry (an outside person, an e-mail thread) carries the one belfry lock
@@ -287,7 +288,6 @@ fun ConversationScreen(conv: String) {
             else if (enc3Lock) ({ Enc3Lock { if (whoOpen) whoOpen = false else e2eOpen = true } })
             else if (!format3 && (seal != null || (!newMail && (sealState.earlierLocked || sealState.waitingKeys)))) ({ SealLock { nav.go(Routes.encryption(conv)) } }) else null,
             actions = {
-                if (purse?.any == true) IconAction(sh.belfry.app.ui.kit.MoreIcons.receipt(purse.unit), if (purse.counted.isEmpty()) "Expenses" else "Expenses: ${purse.counted.size}", { nav.go(Routes.expenses(conv)) }, Modifier.testTag("conv-expenses"))
                 if (mail && !newMail) IconAction(BelfryIcons.Plus, "New e-mail to $who", { nav.go(Routes.conversation("m:$address")) })
             },
         )
@@ -367,21 +367,13 @@ fun ConversationScreen(conv: String) {
                 }
             }
         }
-            // CH-103 (boards messages/dm-todos-pulled, todo-column/phone-group): the To-dos column pulls down in place, over the feed
-            OnePulled(todosOpen, onClose = { todosOpen = false }) {
-                val recent = rememberRecentGiven(everybody = false).filter { it in todoPeople.orEmpty() }
-                ConvTodosColumn(
-                    shownTodos, todoPeople.orEmpty(), agentConv, onOpen = { todosOpen = false; nav.go(Routes.convTodo(conv, it.id)) },
-                    // CH-112: Me, then the people here it was given to recently, and Other… (the conversation's people)
-                    swipe = { t ->
-                        TodoRowSwipe(
-                            mine = t.assignee == world.me, recent = recent.filter { it != t.assignee },
-                            onMe = { session.assignConvTodo(conv, t.id, world.me) },
-                            onGive = { pk -> session.assignConvTodo(conv, t.id, pk) },
-                            onOther = { todosOpen = false; nav.go(Routes.convTodoGive(conv, t.id)) },
-                        )
-                    },
-                )
+            // the menu under the bar (docs/panes.md): who can read it, to-dos, photos, files, their profile
+            androidx.activity.compose.BackHandler(enabled = menuOpen) { menuOpen = false }
+            OnePulled(menuOpen, onClose = { menuOpen = false }) {
+                ConvMenu(conv, if (enc3Lock || agentsHere != null || (format3 && reads == sh.belfry.core.model.Reads.Unknown)) world.convReadBy(peers + world.me, reads) else null, single = agentsHere != null) {
+                    menuOpen = false
+                    if (enc3Lock || agentsHere != null) e2eOpen = true else whoOpen = true
+                }
             }
         }
         // boards messages/writing-dm (never for e-mail, never in Notes to myself): the dots in a bubble above the
@@ -457,15 +449,15 @@ fun ConversationScreen(conv: String) {
             if (outside) OutsideLockSheet { lockOpen = false } else MailLockSheet { lockOpen = false }
         }
         if (plusOpen) DmPlusSheet(conv, composer, onClose = { plusOpen = false }, onRecord = { recording = true }, onTodo = if (todosHere) ({ newTodoOpen = true }) else null,
-            onExpense = if (todosHere && purse?.mayAdd == true) ({ recordingExpense = it }) else null, onExpenses = if (todosHere && purse?.setting?.on != true && session.community.expenses && !world.amGuest) ({ nav.go(Routes.expenses(conv)) }) else null)
+            onExpense = if (todosHere && purse?.mayAdd == true) ({ recordingExpense = it }) else null)
         if (newTodoOpen && todoPeople != null) NewConvTodoSheet(conv, todoPeople, newTodoFor) { newTodoOpen = false; newTodoFor = null }
         if (recording) DmRecorderSheet(conv) { recording = false }
         if (e2eOpen && agentsHere != null) AgentLockSheet(agentsHere, many = peers.count { it != world.me } > 1, onClose = { e2eOpen = false }, onWho = { e2eOpen = false; whoOpen = true })
         else if (e2eOpen) E2ELockSheet(onClose = { e2eOpen = false }, onWho = { e2eOpen = false; whoOpen = true })
-        if (whoOpen && (enc3Lock || agentsHere != null) && !beside) WhoCanReadSheet(conv) { whoOpen = false }
+        if (whoOpen && (enc3Lock || agentsHere != null || reads == sh.belfry.core.model.Reads.Unknown) && !beside) WhoCanReadSheet(conv) { whoOpen = false }
     }
     // encrypted/laptop-who: beside the conversation when the window has room for both
-    if (whoOpen && (enc3Lock || agentsHere != null) && beside) WhoCanReadPanel(conv) { whoOpen = false }
+    if (whoOpen && (enc3Lock || agentsHere != null || reads == sh.belfry.core.model.Reads.Unknown) && beside) WhoCanReadPanel(conv) { whoOpen = false }
     }
 }
 
