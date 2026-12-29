@@ -33,17 +33,17 @@ import sh.belfry.core.model.eventByLink
 class ParityShotsTest : DemoShots() {
     private val general = Demo.GENERAL
 
-    @Test fun headerClosed() = demoShot("channel-header") { ChannelScreen(general, onMenu = {}) }
+    @Test fun headerClosed() = demoShot("channel-header") { ChannelScreen(general, onBack = {}) }
     @Test fun headerOpen() {
         val chat = ChatState(general).apply { lineOpen = true }
-        demoShot("channel-header-open") { ChannelScreen(general, onMenu = {}, chat = chat) }
+        demoShot("channel-header-open") { ChannelScreen(general, onBack = {}, chat = chat) }
     }
     @Test fun pinned() = demoShot("channel-pinned") { ChannelPlaceScreen(Demo.GARDEN, ChannelPlaceKey.PINNED) }
     @Test fun channelMembers() = demoShot("channel-members") { ChannelPlaceScreen(general, ChannelPlaceKey.MEMBERS) }
     @Test fun channelSettings() = demoShot("channel-settings") { ChannelPlaceScreen(Demo.GARDEN, ChannelPlaceKey.SETTINGS) }
     @Test fun invite() = demoShot("invite-c") { InviteScreen(Demo.GARDEN, startAsGuest = true) }
 
-    @Test fun mailFeed() = demoShot("mail-feed") { ChannelScreen(Demo.HELLO, onMenu = {}) }
+    @Test fun mailFeed() = demoShot("mail-feed") { ChannelScreen(Demo.HELLO, onBack = {}) }
     @Test fun mailThread() {
         val t = world.mailThreads(Demo.HELLO).list.first()
         demoShot("mail-thread") { MailThreadScreen(Demo.HELLO, t) }

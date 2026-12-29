@@ -37,7 +37,7 @@ class R6ShotsTest : DemoShots() {
     @Test fun notifySheet() {
         val push = runBlocking { session.notificationSettings() }
         demoScreenShot("channel-notify") {
-            ChannelScreen(Demo.GARDEN, onMenu = {})
+            ChannelScreen(Demo.GARDEN, onBack = {})
             BelfrySheet(onDismiss = {}) { NotifyBody(Demo.GARDEN, push = push, follows = "stop", state = PushState.NEEDS_PERMISSION) }
         }
         compose.onNodeWithTag("notify-default").assertExists()
@@ -76,7 +76,7 @@ class R6ShotsTest : DemoShots() {
         assertTrue(g.closed)
         assertTrue(world.needsJoinBar(g))
         assertTrue(world.readOnlyClosed(g))
-        demoShot("channel-closed") { ChannelScreen(Demo.TOOLS, onMenu = {}) }
+        demoShot("channel-closed") { ChannelScreen(Demo.TOOLS, onBack = {}) }
         compose.onNodeWithTag("ask-to-join").assertExists()
     }
 
@@ -84,7 +84,7 @@ class R6ShotsTest : DemoShots() {
         runBlocking { session.setAdmin(session.me, false) }
         val g = world.group(Demo.TOOLS)!!
         demoScreenShot("channel-closed-ask") {
-            ChannelScreen(Demo.TOOLS, onMenu = {})
+            ChannelScreen(Demo.TOOLS, onBack = {})
             BelfrySheet(onDismiss = {}, title = sh.belfry.core.model.Followers.askTitle(g)) {
                 ApplyBody(g, "A drill for the community shelves, and I can lend my sander.", {}) {}
             }
@@ -154,6 +154,6 @@ class R6ShotsTest : DemoShots() {
         val st = sh.belfry.app.ui.chat.ComposerState().apply {
             set("Thanks @Maya Okafor, see #kitchen for the list", listOf("Maya Okafor" to Demo.maya.pubkey), listOf("#kitchen" to "nostr:naddr1demo"))
         }
-        demoShot("composer-picks") { ChannelScreen(Demo.GENERAL, onMenu = {}, composer = st) }
+        demoShot("composer-picks") { ChannelScreen(Demo.GENERAL, onBack = {}, composer = st) }
     }
 }

@@ -10,7 +10,7 @@ import sh.belfry.core.engine.Demo
 /** CH-99 pictures (by hand: `-f shots='*SenderFaces*'`): the sender's face on every e-mail row, card and thread header. */
 class SenderFacesShotsTest : DemoShots() {
     @Test fun emails() = demoShot("sender-faces-emails") { EmailsScreen(Demo.HELLO) }
-    @Test fun feed() = demoShot("sender-faces-feed") { ChannelScreen(Demo.HELLO, onMenu = {}) }
+    @Test fun feed() = demoShot("sender-faces-feed") { ChannelScreen(Demo.HELLO, onBack = {}) }
     @Test fun thread() {
         val t = world.mailThreads(Demo.HELLO).shown.first()
         demoShot("sender-faces-thread") { ThreadScreen(Demo.HELLO, t.id) }

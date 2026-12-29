@@ -102,7 +102,7 @@ class NavShotsTest : DemoShots() {
     // ---- the composer's ＋ (nav2/plus) ----
     @Test fun plus() {
         val chat = ChatState(Demo.GENERAL).apply { plusOpen = true }
-        demoScreenShot("nav-plus") { ChannelScreen(Demo.GENERAL, onMenu = {}, chat = chat) }
+        demoScreenShot("nav-plus") { ChannelScreen(Demo.GENERAL, onBack = {}, chat = chat) }
         compose.onNodeWithTag("plus-file").assertExists()
         compose.onNodeWithTag("plus-create-in").assertExists()
         assertTrue(compose.onAllNodes(hasTestTag("create-group")).fetchSemanticsNodes().isEmpty())

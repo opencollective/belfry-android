@@ -35,7 +35,7 @@ class ActivityRunsTest : DemoShots() {
 
     private fun channel() {
         F.add(session)
-        demoShot("activity-runs-test") { ChannelScreen(F.G, onMenu = {}) }
+        demoShot("activity-runs-test") { ChannelScreen(F.G, onBack = {}) }
     }
 
     @Test fun fourOrMoreFoldAndFewerStayPlain() {
@@ -77,7 +77,7 @@ class ActivityRunsTest : DemoShots() {
     @Test fun anOpenRunFoldsAgainWhenTheChannelIsLeft() {
         F.add(session)
         var here by mutableStateOf(F.G)
-        demoShot("activity-runs-leave") { ChannelScreen(here, onMenu = {}) }
+        demoShot("activity-runs-leave") { ChannelScreen(here, onBack = {}) }
         compose.onNodeWithText(TOMAS).performClick()
         compose.waitForIdle()
         assertEquals(1, count("run-caret-open"))
@@ -149,7 +149,7 @@ class ActivityRunsTest : DemoShots() {
     /** Given to everybody or to a person: the line says to whom (vectors/activity.json). Everybody's waits for me: it starts open, over its card. */
     @Test fun whoAToDoWasGivenTo() {
         F.gave(session)
-        demoShot("activity-gave-test") { ChannelScreen(F.G, onMenu = {}) }
+        demoShot("activity-gave-test") { ChannelScreen(F.G, onBack = {}) }
         assertTrue(has("Maya gave Fix the gate latch to Sam"))
         compose.onNodeWithText("Maya gave a to-do to everybody").performClick()
         compose.waitUntil(5_000) { has("Maya gave Read the new house rules to everybody") }
@@ -158,7 +158,7 @@ class ActivityRunsTest : DemoShots() {
     /** Four or more joins in a row are one line; opened, each has its own. */
     @Test fun joinsFold() {
         F.joined(session)
-        demoShot("activity-joins-test") { ChannelScreen(F.G, onMenu = {}) }
+        demoShot("activity-joins-test") { ChannelScreen(F.G, onBack = {}) }
         assertFalse(has("Noor joined as", substring = true))
         compose.onNodeWithText("5 people joined").performClick()
         compose.waitForIdle()

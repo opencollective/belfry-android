@@ -11,7 +11,7 @@ import sh.belfry.core.engine.Demo
 class UnverifiedShotsTest : DemoShots() {
     @Test fun menu() {
         val chat = ChatState(Demo.HELLO).apply { lineOpen = true }
-        demoShot("unverified-menu") { ChannelScreen(Demo.HELLO, onMenu = {}, chat = chat) }
+        demoShot("unverified-menu") { ChannelScreen(Demo.HELLO, onBack = {}, chat = chat) }
     }
 
     @Test fun list() = demoShot("unverified-list") { UnverifiedScreen(Demo.HELLO) }
@@ -21,5 +21,5 @@ class UnverifiedShotsTest : DemoShots() {
         demoShot("unverified-thread") { ThreadScreen(Demo.HELLO, t.id) }
     }
 
-    @Test fun feed() = demoShot("unverified-feed") { ChannelScreen(Demo.HELLO, onMenu = {}) }
+    @Test fun feed() = demoShot("unverified-feed") { ChannelScreen(Demo.HELLO, onBack = {}) }
 }

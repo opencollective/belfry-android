@@ -93,10 +93,8 @@ internal fun ConvFace(conv: String, dms: DmSnapshot, world: World, size: Dp = 44
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun MessagesScreen(
-    /** Navigation v2: the bar's Messages place (a root: ☰ or nothing, never ‹). */
+    /** A root: no back arrow. */
     place: Boolean = false,
-    onMenu: (() -> Unit)? = null,
-    menuBadge: Int = 0,
 ) {
     // while this is on screen, a "dm" push is not shown (the person is reading their messages)
     val account = LocalSession.current.accountId
@@ -141,11 +139,7 @@ fun MessagesScreen(
         TopBar(
             "Messages", subtitle = if (copied) "Copied" else address,
             onTitleClick = address?.let { a -> { sh.belfry.app.ui.kit.copyText(context, a, "Address"); copied = true } },
-            navigation = when {
-                !place -> ({ BackButton { nav.back() } })
-                onMenu != null -> ({ IconAction(BelfryIcons.Menu, "Menu", onMenu, badge = menuBadge) })
-                else -> null
-            },
+            navigation = if (place) null else ({ BackButton { nav.back() } }),
             actions = { IconAction(BelfryIcons.Plus, "New message", { nav.go(Routes.NEW_CONVERSATION) }) },
         )
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

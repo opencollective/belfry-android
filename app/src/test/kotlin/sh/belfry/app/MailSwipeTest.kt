@@ -118,7 +118,7 @@ class MailSwipeTest : DemoShots() {
     @Test fun theChannelFeedRowSwipesToo() {
         fun closed() = world.mailThreads(hello).shown.count { it.state.status == CardStatus.CLOSED }
         val before = closed()
-        show { ChannelScreen(hello, onMenu = {}) }
+        show { ChannelScreen(hello, onBack = {}) }
         compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("mail-swipe"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         // the last thread row drawn (the feed shows the newest at the bottom)
         compose.onAllNodes(hasTestTag("mail-swipe"), useUnmergedTree = true).onLast()

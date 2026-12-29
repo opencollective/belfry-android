@@ -26,7 +26,7 @@ class OneShapeMenuShotsTest : DemoShots() {
     @Test fun channelMenu() {
         val m = world.messages(Demo.KITCHEN).last { it.pubkey != session.me && it.text.isNotEmpty() }
         val chat = ChatState(Demo.KITCHEN).apply { menu(m) }
-        demoScreenShot("oneshape-menu-channel") { ChannelScreen(Demo.KITCHEN, onMenu = {}, chat = chat) }
+        demoScreenShot("oneshape-menu-channel") { ChannelScreen(Demo.KITCHEN, onBack = {}, chat = chat) }
         compose.onNodeWithTag("menu-reply").assertExists()
         compose.onNodeWithText("Start a thread").assertDoesNotExist()
         compose.onNodeWithText("Make a to-do").assertExists()

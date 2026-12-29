@@ -57,7 +57,7 @@ class TicksShotsTest : DemoShots() {
     }
 
     /** A message that did not go: the red ! after its time in the channel. */
-    @Test fun notSent() { SendFailuresFixture.notSent(session); demoShot("ticks-channel-not-sent") { ChannelScreen(Demo.GENERAL, onMenu = {}) } }
+    @Test fun notSent() { SendFailuresFixture.notSent(session); demoShot("ticks-channel-not-sent") { ChannelScreen(Demo.GENERAL, onBack = {}) } }
 
     /** messages/ticks-sheet-android: the details over the channel. */
     @Test fun sheetOverChannel() {
@@ -66,7 +66,7 @@ class TicksShotsTest : DemoShots() {
             compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("send-mark-" + SendFailuresFixture.ID), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNode(hasTestTag("send-mark-" + SendFailuresFixture.ID), useUnmergedTree = true).performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithText("Copy details").fetchSemanticsNodes().isNotEmpty() }
-        }) { ChannelScreen(Demo.GENERAL, onMenu = {}) }
+        }) { ChannelScreen(Demo.GENERAL, onBack = {}) }
     }
 
     @Test fun sheetFailed() = sheet("ticks-sheet-failed", DetailsFacts(
@@ -110,7 +110,7 @@ class TicksShotsTest : DemoShots() {
             compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("send-mark-" + m.id), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNode(hasTestTag("send-mark-" + m.id), useUnmergedTree = true).performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithText("People", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
-        }) { ChannelScreen(Demo.GENERAL, onMenu = {}) }
+        }) { ChannelScreen(Demo.GENERAL, onBack = {}) }
     }
 
     /** messages/ticks-sheet-receipts-off: my read receipts off, two grey; the Read step says why. */

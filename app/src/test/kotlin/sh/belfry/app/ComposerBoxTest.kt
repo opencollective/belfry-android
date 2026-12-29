@@ -28,7 +28,7 @@ class ComposerBoxTest : DemoShots() {
     }
 
     @Test fun theBoxGrowsUnderTheTextAndKeepsTheFocus() {
-        compose.setContent { BelfryTheme { InDemo { ChannelScreen(Demo.GARDEN, onMenu = {}) } } }
+        compose.setContent { BelfryTheme { InDemo { ChannelScreen(Demo.GARDEN, onBack = {}) } } }
         compose.waitForIdle()
         val idle = box("composer-box")
         val send = box("composer-send")
@@ -47,7 +47,7 @@ class ComposerBoxTest : DemoShots() {
 
     @Test fun aPublicChannelSaysSoWhileWriting() {
         public()
-        compose.setContent { BelfryTheme { InDemo { ChannelScreen(Demo.HELLO, onMenu = {}) } } }
+        compose.setContent { BelfryTheme { InDemo { ChannelScreen(Demo.HELLO, onBack = {}) } } }
         compose.waitForIdle()
         assertEquals("not before the box is written in", 0, count("public-line"))
         compose.onNodeWithTag("composer-field").performClick()

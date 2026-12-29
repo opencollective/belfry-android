@@ -53,6 +53,6 @@ class MessagesFilterShotsTest : DemoShots() {
     @Test fun writingChannel() {
         session.showTyping(TypingPlace.channel(Demo.GENERAL), Demo.lena.pubkey)
         session.showTyping(TypingPlace.channel(Demo.GENERAL), Demo.maya.pubkey)
-        demoShot("messages-writing-channel") { ChannelScreen(Demo.GENERAL, onMenu = {}) }
+        demoShot("messages-writing-channel") { ChannelScreen(Demo.GENERAL, onBack = {}) }
     }
 }

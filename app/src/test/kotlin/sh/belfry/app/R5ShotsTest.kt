@@ -36,7 +36,7 @@ class R5ShotsTest : DemoShots() {
         assertEquals("error", world.buttonState(v3).mine?.status)
         assertFalse(world.buttonState(v4).closed)
         assertEquals(2, world.buttons(v4).size)
-        demoShot("buttons-website") { ChannelScreen(Demo.WEBSITE, onMenu = {}) }
+        demoShot("buttons-website") { ChannelScreen(Demo.WEBSITE, onBack = {}) }
     }
 
     /** A belfry action asks first with the app's own words; Publish sends the press; the belfry's answer closes the buttons. */
@@ -64,7 +64,7 @@ class R5ShotsTest : DemoShots() {
         assertFalse(world.buttonState(open).closed)
         assertEquals(sh.belfry.core.model.Buttons.REQUEST_CLOSE, world.buttons(open).single().action)
         assertFalse(world.buttons(open).single().unknown)
-        demoShot("buttons-requests") { ChannelScreen(Demo.REQUESTS, onMenu = {}) }
+        demoShot("buttons-requests") { ChannelScreen(Demo.REQUESTS, onBack = {}) }
     }
 
     /** MSG-113: the same request opened, its Close under it. */
@@ -91,11 +91,11 @@ class R5ShotsTest : DemoShots() {
     @Test fun settingsNotSaved() {
         assertEquals(1, world.failedSettings(Demo.RANDOM).size)
         assertEquals("Anything else: lost and found, spare pears.", world.group(Demo.RANDOM)?.about)
-        demoShot("settings-failed") { ChannelScreen(Demo.RANDOM, onMenu = {}) }
+        demoShot("settings-failed") { ChannelScreen(Demo.RANDOM, onBack = {}) }
     }
 
     @Test fun settingsNotSavedDialogAndDiscard() {
-        compose.setContent { BelfryTheme { InDemo { ChannelScreen(Demo.RANDOM, onMenu = {}) } } }
+        compose.setContent { BelfryTheme { InDemo { ChannelScreen(Demo.RANDOM, onBack = {}) } } }
         compose.onNodeWithTag("settings-failed").performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("settings-discard").fetchSemanticsNodes().isNotEmpty() }
         captureScreenRoboImage("${Shots.DIR}/settings-failed-dialog.png")
@@ -107,7 +107,7 @@ class R5ShotsTest : DemoShots() {
 
     /** Try again: the demo's belfry takes it this time. */
     @Test fun settingsNotSavedTryAgain() {
-        compose.setContent { BelfryTheme { InDemo { ChannelScreen(Demo.RANDOM, onMenu = {}) } } }
+        compose.setContent { BelfryTheme { InDemo { ChannelScreen(Demo.RANDOM, onBack = {}) } } }
         compose.onNodeWithTag("settings-failed").performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("settings-retry").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("settings-retry").performClick()
@@ -120,7 +120,7 @@ class R5ShotsTest : DemoShots() {
     /** #random has no pins, events, photos, files, to-dos or groups: those rows are left out. */
     @Test fun pullDownWithoutEmptyRows() {
         val chat = ChatState(Demo.RANDOM).apply { lineOpen = true }
-        compose.setContent { BelfryTheme { InDemo { ChannelScreen(Demo.RANDOM, onMenu = {}, chat = chat) } } }
+        compose.setContent { BelfryTheme { InDemo { ChannelScreen(Demo.RANDOM, onBack = {}, chat = chat) } } }
         compose.waitForIdle()
         for (tag in listOf("pd-pinned", "pd-photos", "pd-files", "pd-todos", "pd-groups")) {
             assertTrue(tag, compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty())
@@ -132,7 +132,7 @@ class R5ShotsTest : DemoShots() {
 
     @Test fun pullDownRandomShot() {
         val chat = ChatState(Demo.RANDOM).apply { lineOpen = true }
-        demoShot("pulldown-random") { ChannelScreen(Demo.RANDOM, onMenu = {}, chat = chat) }
+        demoShot("pulldown-random") { ChannelScreen(Demo.RANDOM, onBack = {}, chat = chat) }
     }
 
     /** Links in a message: the whole address, never the sentence's dot. */
@@ -142,6 +142,6 @@ class R5ShotsTest : DemoShots() {
                 "Read https://belfry.opensourcevillage.org/website. (or https://a.org/b_c_d?x=1#top), a bare host example.org stays text.",
             Demo.KITCHEN,
         )
-        demoShot("links-message") { ChannelScreen(Demo.KITCHEN, onMenu = {}) }
+        demoShot("links-message") { ChannelScreen(Demo.KITCHEN, onBack = {}) }
     }
 }

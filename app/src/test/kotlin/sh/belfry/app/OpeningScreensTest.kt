@@ -52,8 +52,8 @@ class OpeningScreensTest : DemoShots() {
         settle()
         assertTrue("archived", world.group(Demo.POD_OPEN)!!.archived)
         val screens: List<Pair<String, @Composable () -> Unit>> = listOf(
-            "a channel" to { ChannelScreen(Demo.GENERAL, onMenu = {}) },
-            "a channel with to-dos" to { ChannelScreen(Demo.GARDEN, onMenu = {}) },
+            "a channel" to { ChannelScreen(Demo.GENERAL, onBack = {}) },
+            "a channel with to-dos" to { ChannelScreen(Demo.GARDEN, onBack = {}) },
             "a closed group" to { ChannelScreen(Demo.POD_CLOSED, onBack = {}) },
             "an archived group" to { ChannelScreen(Demo.POD_OPEN, onBack = {}) },
             "a private group" to { ChannelScreen(Demo.POD_PRIVATE, onBack = {}) },

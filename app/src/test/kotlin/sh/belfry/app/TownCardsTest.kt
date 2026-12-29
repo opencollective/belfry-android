@@ -52,7 +52,7 @@ class TownCardsTest : DemoShots() {
         demoShot("cards-townsquare", act = {
             waitTag("topic-card")
             compose.mainClock.advanceTimeBy(3_500)
-        }) { ChannelScreen(Demo.GENERAL, onMenu = {}, focusMessage = topicPost().id) }
+        }) { ChannelScreen(Demo.GENERAL, onBack = {}, focusMessage = topicPost().id) }
         // the topic's card: New topic · #hashtag · its description · Steward: … · N following · Open
         compose.onNodeWithText("NEW TOPIC", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("#bike-repair", useUnmergedTree = true).assertExists()
@@ -70,7 +70,7 @@ class TownCardsTest : DemoShots() {
 
     /** The server's "⬡ New group" post: the group's card as the chat's own, by the person who claimed the card. */
     @Test fun newGroupPostIsTheClaimers() {
-        compose.setContent { BelfryTheme { InDemo { ChannelScreen(Demo.GENERAL, onMenu = {}, focusMessage = groupPost().id) } } }
+        compose.setContent { BelfryTheme { InDemo { ChannelScreen(Demo.GENERAL, onBack = {}, focusMessage = groupPost().id) } } }
         waitText("Sourdough starters")
         // onb-town-group (SPEC 19.89): "created the group Sourdough starters", NEW GROUP, Steward: Sam Carter · N people
         assertTrue(compose.onAllNodesWithText("created the group Sourdough starters", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
@@ -85,7 +85,7 @@ class TownCardsTest : DemoShots() {
 
     /** The first line in the group: an activity line in our words; it opens the person's profile. */
     @Test fun firstLineInTheGroup() {
-        demoShot("cards-group-first-line") { ChannelScreen(Demo.POD_CARD, onMenu = {}) }
+        demoShot("cards-group-first-line") { ChannelScreen(Demo.POD_CARD, onBack = {}) }
         compose.onNodeWithText("Sam Carter created the group from card K7Q2MX", useUnmergedTree = true).assertExists()
         assertEquals(1, compose.onAllNodesWithTag("card-started", useUnmergedTree = true).fetchSemanticsNodes().size)
         compose.onNodeWithTag("card-started").performClick()
@@ -93,7 +93,7 @@ class TownCardsTest : DemoShots() {
     }
 
     @Test fun firstLineInTheTopic() {
-        demoShot("cards-topic-first-line") { ChannelScreen(Demo.TOPIC_CARD, onMenu = {}) }
+        demoShot("cards-topic-first-line") { ChannelScreen(Demo.TOPIC_CARD, onBack = {}) }
         compose.onNodeWithText("Lena Fischer created the topic from card T9PC4H", useUnmergedTree = true).assertExists()
     }
 

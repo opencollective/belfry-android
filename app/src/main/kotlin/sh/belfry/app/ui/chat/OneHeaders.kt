@@ -45,11 +45,12 @@ import sh.belfry.core.push.PushLevel
 
 private fun count(n: Int, one: String, many: String = one + "s") = "$n ${if (n == 1) one else many}"
 
-/** A channel's or group's second line (UI-127): people, agents, open to-dos; on a channel that takes e-mails its open ones first. */
+/** A channel's or group's second line (UI-127): a globe when it is public (MOD-7, CH-100), people, agents, open to-dos; on a channel that takes e-mails its open ones first. */
 fun channelRowItems(world: World, groupId: String, now: Long): List<RowItem> {
     val g = world.group(groupId) ?: return emptyList()
     val n = world.channelCounts(groupId, now)
     val out = ArrayList<RowItem>()
+    if (n.isPublic) out.add(RowItem("public", BelfryIcons.Globe, "", "Public"))
     if (world.isInbox(g)) {
         val threads = world.mailShown(groupId).filter { it.state.status == CardStatus.OPEN }
         val mine = threads.count { it.state.assignee == world.me }

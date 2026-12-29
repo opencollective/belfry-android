@@ -13,7 +13,7 @@ import sh.belfry.core.engine.Demo
 /** one-shape/townsquare-join (canvas v183, SPEC 19.59): someone joins the belfry, a line in Townsquare. Demo: Rosa and Maya's agent Pip. */
 class BelfryJoinShotsTest : DemoShots() {
     @Test fun townsquareLines() {
-        demoShot("townsquare-join") { ChannelScreen(Demo.GENERAL, onMenu = {}) }
+        demoShot("townsquare-join") { ChannelScreen(Demo.GENERAL, onBack = {}) }
         compose.onNodeWithText("Rosa Lindgren joined Riverside Commons", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Pip, Maya Okafor’s agent, joined Riverside Commons", useUnmergedTree = true).assertExists()
         assertEquals(2, compose.onAllNodesWithTag("belfry-join", useUnmergedTree = true).fetchSemanticsNodes().size)

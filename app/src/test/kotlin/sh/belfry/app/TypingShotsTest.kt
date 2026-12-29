@@ -57,7 +57,7 @@ class TypingShotsTest : DemoShots() {
     /** messages/typing-channel: over the feed's bottom, above the composer. */
     @Test fun channel() {
         session.showTyping(TypingPlace.channel(Demo.GENERAL), Demo.lena.pubkey)
-        demoShot("typing-channel") { ChannelScreen(Demo.GENERAL, onMenu = {}) }
+        demoShot("typing-channel") { ChannelScreen(Demo.GENERAL, onBack = {}) }
         compose.onNodeWithTag("typing-line").assertExists()
         // the header says who, in place of its counts (board messages/writing-channel)
         compose.onNode(hasTestTag("row-item-lead") and hasContentDescription("Lena Fischer is writing…"), useUnmergedTree = true).assertExists()
@@ -85,7 +85,7 @@ class TypingShotsTest : DemoShots() {
     /** Someone typing in another place shows nothing here. */
     @Test fun otherPlacesStayQuiet() {
         session.showTyping(TypingPlace.thread(Demo.GENERAL, "someroot"), Demo.lena.pubkey)
-        demoShot("typing-channel-none") { ChannelScreen(Demo.GENERAL, onMenu = {}) }
+        demoShot("typing-channel-none") { ChannelScreen(Demo.GENERAL, onBack = {}) }
         compose.onNodeWithTag("typing-line").assertDoesNotExist()
     }
 

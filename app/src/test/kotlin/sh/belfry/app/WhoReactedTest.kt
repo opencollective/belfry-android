@@ -60,7 +60,7 @@ class WhoReactedTest : DemoShots() {
             assertEquals("See who reacted", chip.fetchSemanticsNode().config.getOrNull(SemanticsActions.OnLongClick)?.label)
             chip.performTouchInput { longClick() }
             compose.waitForIdle()
-        }) { ChannelScreen(Demo.GENERAL, onMenu = {}) }
+        }) { ChannelScreen(Demo.GENERAL, onBack = {}) }
         compose.onNodeWithTag("who-reacted").assertExists()
         compose.onNodeWithTag("who-single").assertExists()
         inSheet("🌻 · 1").assertExists()

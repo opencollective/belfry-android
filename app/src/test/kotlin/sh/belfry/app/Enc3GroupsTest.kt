@@ -43,7 +43,7 @@ class Enc3GroupsTest : DemoShots() {
     @Test fun theLockInTheHeaderOpensWhoCanReadThisForTheGroup() {
         Enc3GroupsFixture.install(session)
         Enc3GroupsFixture.talk(session)
-        show { ChannelScreen(g, onMenu = {}) }
+        show { ChannelScreen(g, onBack = {}) }
         compose.onNodeWithContentDescription(GroupEncText.LOCK).performClick()
         compose.waitForIdle(); compose.onNodeWithTag("lock-sheet-who").performClick()
         waitForText("Only the devices of these 4 people can read Surprise party.")
@@ -57,7 +57,7 @@ class Enc3GroupsTest : DemoShots() {
 
     @Test fun cantCheckSaysSoAndShowsNoOthers() {
         Enc3GroupsFixture.install(session, cant = true)
-        show { ChannelScreen(g, onMenu = {}) }
+        show { ChannelScreen(g, onBack = {}) }
         compose.onNodeWithContentDescription(GroupEncText.LOCK).performClick()
         compose.waitForIdle(); compose.onNodeWithTag("lock-sheet-who").performClick()
         waitForText(GroupEncText.CANT_CHECK)
@@ -67,7 +67,7 @@ class Enc3GroupsTest : DemoShots() {
 
     @Test fun noLockInAGroupThatIsNotPrivate() {
         Enc3GroupsFixture.install(session)
-        show { ChannelScreen(Demo.GENERAL, onMenu = {}) }
+        show { ChannelScreen(Demo.GENERAL, onBack = {}) }
         assertEquals(0, count("enc3-group-lock"))
     }
 
@@ -96,7 +96,7 @@ class Enc3GroupsTest : DemoShots() {
     @Test fun aGuestMembersSessionHasNoComposerInAPrivateGroup() {
         Enc3GroupsFixture.install(session)
         session.demoGuestMember(g)
-        show { ChannelScreen(g, onMenu = {}) }
+        show { ChannelScreen(g, onBack = {}) }
         waitForText(GroupEncText.GUEST)
         assertEquals(1, count("enc3-group-guest"))
     }
@@ -106,7 +106,7 @@ class Enc3GroupsTest : DemoShots() {
         Enc3GroupsFixture.talk(session)
         Enc3GroupsFixture.member(session, add = true, who = Demo.aroha.pubkey, minutes = 10)
         Enc3GroupsFixture.member(session, add = false, who = Demo.kofi.pubkey, minutes = 25)
-        show { ChannelScreen(g, onMenu = {}) }
+        show { ChannelScreen(g, onBack = {}) }
         waitForText("Aroha Ngata joined")
         waitForText("They see messages from now on.")
         waitForText("Maya removed Kofi Mensah")
@@ -119,7 +119,7 @@ class Enc3GroupsTest : DemoShots() {
     @Test fun aKeyChangeWithoutAJoinIsCanReadFromHere() {
         Enc3GroupsFixture.install(session, changes = listOf(KeyChange("k".repeat(64), DemoShots.NOW - 3 * 3600 + 900, listOf(Demo.aroha.pubkey), emptyList(), 0)))
         Enc3GroupsFixture.talk(session)
-        show { ChannelScreen(g, onMenu = {}) }
+        show { ChannelScreen(g, onBack = {}) }
         waitForText("Aroha Ngata can read from here")
     }
 
@@ -127,7 +127,7 @@ class Enc3GroupsTest : DemoShots() {
         Enc3GroupsFixture.install(session)
         Enc3GroupsFixture.talk(session)
         Enc3GroupsFixture.removedMe(session)
-        show { ChannelScreen(g, onMenu = {}) }
+        show { ChannelScreen(g, onBack = {}) }
         waitForText("Maya removed you from Surprise party")
         assertEquals(1, count("enc3-group-removed-bar"))
     }
@@ -135,7 +135,7 @@ class Enc3GroupsTest : DemoShots() {
     @Test fun aHeldMessageSaysWhyWithTryAgainNeverSent() {
         Enc3GroupsFixture.install(session)
         Enc3GroupsFixture.held(session, "See you at six", "held: enc3:GROUP_UNKNOWN")
-        show { ChannelScreen(g, onMenu = {}) }
+        show { ChannelScreen(g, onBack = {}) }
         waitForText("Not sent: couldn’t check who can read this group")
         compose.onNodeWithTag("enc3-group-try").performClick()
         compose.waitUntil(5_000) { session.store.outbox().single { it.localId == "local-held" }.error == null }
@@ -144,7 +144,7 @@ class Enc3GroupsTest : DemoShots() {
     @Test fun tooManyDevicesIsRefusedWithWordsAndDelete() {
         Enc3GroupsFixture.install(session)
         Enc3GroupsFixture.held(session, "General assembly on Sunday", "invalid: enc3:TOO_MANY")
-        show { ChannelScreen(g, onMenu = {}) }
+        show { ChannelScreen(g, onBack = {}) }
         waitForText(GroupEncText.TOO_BIG)
         compose.onNodeWithText(GroupEncText.TELL_STEWARD).assertExists()
         compose.onNodeWithTag("enc3-group-try").performClick()
@@ -154,7 +154,7 @@ class Enc3GroupsTest : DemoShots() {
     @Test fun anEmailIntoThePrivateGroupSaysByEmail() {
         Enc3GroupsFixture.install(session)
         Enc3GroupsFixture.mail(session)
-        show { ChannelScreen(g, onMenu = {}) }
+        show { ChannelScreen(g, onBack = {}) }
         waitForText(GroupEncText.BY_EMAIL)
     }
 
@@ -168,7 +168,7 @@ class Enc3GroupsTest : DemoShots() {
     @Test fun theGroupsKeyIsNoPersonInWhoCanReadThis() {
         Enc3GroupsFixture.install(session)
         Enc3GroupsFixture.mail(session)
-        show { ChannelScreen(g, onMenu = {}) }
+        show { ChannelScreen(g, onBack = {}) }
         compose.onNodeWithContentDescription(GroupEncText.LOCK).performClick()
         compose.waitForIdle(); compose.onNodeWithTag("lock-sheet-who").performClick()
         waitForText("Only the devices of these 4 people can read Surprise party.")
@@ -178,7 +178,7 @@ class Enc3GroupsTest : DemoShots() {
     @Test fun messagesWaitingHereSayOpeningAndCantBeReadWithAsk() {
         Enc3GroupsFixture.install(session, waiting = 2 to 1)
         Enc3GroupsFixture.talk(session)
-        show { ChannelScreen(g, onMenu = {}) }
+        show { ChannelScreen(g, onBack = {}) }
         waitForText("Opening 2 encrypted messages…")
         waitForText("1 message can’t be read on this device")
         compose.onNodeWithTag("enc3-group-ask").performClick()

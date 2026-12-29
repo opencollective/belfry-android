@@ -99,26 +99,26 @@ class ShellShotsTest : DemoShots() {
     @Test fun noAccess() = demoShot("no-access") { NoAccessScreen() }
 
     /** The end of #general: the latest messages, the queued and the refused one. */
-    @Test fun feedEnd() = demoShot("feed") { ChannelScreen(general, onMenu = {}) }
+    @Test fun feedEnd() = demoShot("feed") { ChannelScreen(general, onBack = {}) }
 
     /** Further up, opened on a message (as a search result does). */
     @Test fun feedFocus() {
         val rows = world.feedRows(general)
         val target = rows[minOf(9, rows.size - 1)].item.key
-        demoShot("feed-earlier") { ChannelScreen(general, onMenu = {}, focusMessage = target) }
+        demoShot("feed-earlier") { ChannelScreen(general, onBack = {}, focusMessage = target) }
     }
 
     @Test fun otherChannels() {
-        demoShot("feed-garden") { ChannelScreen(Demo.GARDEN, onMenu = {}) }
+        demoShot("feed-garden") { ChannelScreen(Demo.GARDEN, onBack = {}) }
         // the shared inbox: e-mail cards
     }
 
-    @Test fun inbox() = demoShot("feed-inbox") { ChannelScreen(Demo.HELLO, onMenu = {}) }
+    @Test fun inbox() = demoShot("feed-inbox") { ChannelScreen(Demo.HELLO, onBack = {}) }
 
     @Test fun inlineThread() {
         val root = world.threadsOf(general).maxByOrNull { it.value.count }!!.key
         val chat = ChatState(general).apply { openThreads[root] = false }
-        demoShot("thread-inline") { ChannelScreen(general, onMenu = {}, focusMessage = root, chat = chat) }
+        demoShot("thread-inline") { ChannelScreen(general, onBack = {}, focusMessage = root, chat = chat) }
     }
 
     @Test fun threadScreen() {
@@ -129,24 +129,24 @@ class ShellShotsTest : DemoShots() {
     @Test fun messageMenu() {
         val other = world.messages(general).last { it.pubkey != session.me && it.text.isNotEmpty() }
         val chat = ChatState(general).apply { menu(other) }
-        demoScreenShot("message-menu") { ChannelScreen(general, onMenu = {}, chat = chat) }
+        demoScreenShot("message-menu") { ChannelScreen(general, onBack = {}, chat = chat) }
     }
 
     @Test fun messageMenuMine() {
         val mine = myMessage("I can bring the big pot for Thursday.")
         val chat = ChatState(general).apply { menu(mine) }
-        demoScreenShot("message-menu-mine") { ChannelScreen(general, onMenu = {}, chat = chat) }
+        demoScreenShot("message-menu-mine") { ChannelScreen(general, onBack = {}, chat = chat) }
     }
 
     @Test fun deleteConfirm() {
         val mine = myMessage("I can bring the big pot for Thursday.")
         val chat = ChatState(general).apply { deleting = mine }
-        demoScreenShot("message-delete") { ChannelScreen(general, onMenu = {}, chat = chat) }
+        demoScreenShot("message-delete") { ChannelScreen(general, onBack = {}, chat = chat) }
     }
 
     @Test fun mentionPicker() {
         val composer = ComposerState().apply { value = TextFieldValue("Thanks @ma", TextRange(10)) }
-        demoShot("composer-mention") { ChannelScreen(general, onMenu = {}, composer = composer) }
+        demoShot("composer-mention") { ChannelScreen(general, onBack = {}, composer = composer) }
     }
 
     @Test fun composerPhoto() {
@@ -160,7 +160,7 @@ class ShellShotsTest : DemoShots() {
             photos.add(Photos.fromBitmap(bitmap, "garden.jpg"))
             value = TextFieldValue("The beans are up!", TextRange(17))
         }
-        demoShot("composer-photo") { ChannelScreen(general, onMenu = {}, composer = composer) }
+        demoShot("composer-photo") { ChannelScreen(general, onBack = {}, composer = composer) }
     }
 
     @Test fun editMode() {
@@ -168,17 +168,17 @@ class ShellShotsTest : DemoShots() {
         val chat = ChatState(general).apply { editing = mine }
         val (text, picks) = Mentions.unsubstitute(mine.text) { world.realName(it) }
         val composer = ComposerState().apply { set(text, picks) }
-        demoShot("message-edit") { ChannelScreen(general, onMenu = {}, chat = chat, composer = composer) }
+        demoShot("message-edit") { ChannelScreen(general, onBack = {}, chat = chat, composer = composer) }
     }
 
     @Test fun plusSheet() {
         val chat = ChatState(general).apply { plusOpen = true }
-        demoScreenShot("composer-plus") { ChannelScreen(general, onMenu = {}, chat = chat) }
+        demoScreenShot("composer-plus") { ChannelScreen(general, onBack = {}, chat = chat) }
     }
 
     @Test fun emptyChannel() {
         val id = runBlockingCreate()
-        demoShot("feed-empty") { ChannelScreen(id, onMenu = {}) }
+        demoShot("feed-empty") { ChannelScreen(id, onBack = {}) }
     }
 
     private fun runBlockingCreate(): String {

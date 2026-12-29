@@ -28,17 +28,17 @@ class ComposerBoxShotsTest : DemoShots() {
         repeat(200) { if (!world.isPublicChannel(world.group(Demo.HELLO))) { settle(); Thread.sleep(20) } }
     }
 
-    @Test fun empty() = demoShot("box-empty") { ChannelScreen(Demo.GARDEN, onMenu = {}) }
-    @Test fun focus() = demoShot("box-focus", act = { write("Can I borrow it from 10? I'll bring it back by noon and leave it by the shed door, the code still works for me from last time") }) { ChannelScreen(Demo.GARDEN, onMenu = {}) }
-    @Test fun publicLine() { public("hello"); demoShot("box-public", act = { write("Does anyone have a ladder longer than 6 m?") }) { ChannelScreen(Demo.HELLO, onMenu = {}) } }
-    @Test fun publicLong() { public("riverside-commons-front-desk-and-questions"); demoShot("box-public-long", act = { write("Hello") }) { ChannelScreen(Demo.HELLO, onMenu = {}) } }
+    @Test fun empty() = demoShot("box-empty") { ChannelScreen(Demo.GARDEN, onBack = {}) }
+    @Test fun focus() = demoShot("box-focus", act = { write("Can I borrow it from 10? I'll bring it back by noon and leave it by the shed door, the code still works for me from last time") }) { ChannelScreen(Demo.GARDEN, onBack = {}) }
+    @Test fun publicLine() { public("hello"); demoShot("box-public", act = { write("Does anyone have a ladder longer than 6 m?") }) { ChannelScreen(Demo.HELLO, onBack = {}) } }
+    @Test fun publicLong() { public("riverside-commons-front-desk-and-questions"); demoShot("box-public-long", act = { write("Hello") }) { ChannelScreen(Demo.HELLO, onBack = {}) } }
     @Test fun publicSheet() {
         public("hello")
         demoScreenShot("box-public-sheet", act = {
             write("Hello")
             compose.onNodeWithTag("public-info").performClick()
             compose.waitForIdle(); Thread.sleep(300); compose.waitForIdle()
-        }) { ChannelScreen(Demo.HELLO, onMenu = {}) }
+        }) { ChannelScreen(Demo.HELLO, onBack = {}) }
     }
     @Test fun publicThread() {
         public("hello")
@@ -52,12 +52,12 @@ class ComposerBoxShotsTest : DemoShots() {
             Canvas(b).drawColor(Color.rgb(110, green, 80))
             composer.photos.add(Photos.fromBitmap(b, "gutter-$green.jpg"))
         }
-        demoShot("box-attach", act = { write("Pictures of the gutter") }) { ChannelScreen(Demo.GARDEN, onMenu = {}, composer = composer) }
+        demoShot("box-attach", act = { write("Pictures of the gutter") }) { ChannelScreen(Demo.GARDEN, onBack = {}, composer = composer) }
     }
-    @Test fun waiting() = demoShot("waiting-feed") { ChannelScreen(Demo.WEBSITE, onMenu = {}) }
+    @Test fun waiting() = demoShot("waiting-feed") { ChannelScreen(Demo.WEBSITE, onBack = {}) }
     @Test fun waitingOpen() = demoShot("waiting-open") { ThreadScreen(Demo.WEBSITE, world.messages(Demo.WEBSITE).last { world.buttons(it).size == 2 }.id) }
     @Test fun waitingSheet() = demoScreenShot("waiting-sheet", act = {
         compose.onNodeWithTag("buttons-who").performClick()
         compose.waitForIdle(); Thread.sleep(300); compose.waitForIdle()
-    }) { ChannelScreen(Demo.REQUESTS, onMenu = {}) }
+    }) { ChannelScreen(Demo.REQUESTS, onBack = {}) }
 }

@@ -20,7 +20,7 @@ class Enc3GroupsShotsTest : DemoShots() {
     private val g = Enc3GroupsFixture.G
 
     @androidx.compose.runtime.Composable
-    private fun chat() = ChannelScreen(g, onMenu = {})
+    private fun chat() = ChannelScreen(g, onBack = {})
 
     private fun openWho(wait: String) {
         compose.onNodeWithContentDescription(GroupEncText.LOCK).performClick()

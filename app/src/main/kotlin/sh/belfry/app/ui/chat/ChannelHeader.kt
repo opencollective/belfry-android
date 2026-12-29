@@ -63,16 +63,12 @@ fun ArchivedBar(g: Group) {
 
 /** What any route to a deleted group shows: a plain screen with the way back (SPEC 19.30). */
 @Composable
-fun GroupGone(onBack: (() -> Unit)?, onMenu: (() -> Unit)?) {
+fun GroupGone(onBack: (() -> Unit)?) {
     val nav = LocalNav.current
     Column(Modifier.fillMaxSize().background(Belfry.colors.bg).testTag("group-gone")) {
         TopBar(
             "Deleted",
-            navigation = when {
-                onBack != null -> ({ BackButton(onBack) })
-                onMenu != null -> ({ sh.belfry.app.ui.kit.IconAction(sh.belfry.app.ui.kit.BelfryIcons.Menu, "The town", onMenu) })
-                else -> ({ BackButton { nav.back() } })
-            },
+            navigation = { BackButton(onBack ?: { nav.back() }) },
         )
         EmptyState("This group has been deleted", text = "Its messages are no longer on the belfry.", icon = Icons.Outlined.Archive)
     }

@@ -49,7 +49,7 @@ class OneHeaderShotsTest : DemoShots() {
 
     /** #garden folded: the name, one icon row (👥 · 📌 · ✓ · 📅), ☰ on the left and only the bell on the right. */
     @Test fun channelFolded() {
-        demoShot("oneshape-channel") { ChannelScreen(Demo.GARDEN, onMenu = {}) }
+        demoShot("oneshape-channel") { ChannelScreen(Demo.GARDEN, onBack = {}) }
         compose.onNodeWithTag("channel-bell").assertExists()
         compose.onNodeWithTag("row-item-people", useUnmergedTree = true).assertExists()
         assertTrue("no search at the top right", compose.onAllNodesWithTag("one-header").fetchSemanticsNodes().size == 1)
@@ -58,7 +58,7 @@ class OneHeaderShotsTest : DemoShots() {
     /** Pulled down: the description, the pinned message, then the rows; no e-mail address line (SPEC 19.60: it lives in Settings). */
     @Test fun channelPulled() {
         val chat = ChatState(Demo.GARDEN).apply { lineOpen = true }
-        demoShot("oneshape-channel-pulled") { ChannelScreen(Demo.GARDEN, onMenu = {}, chat = chat) }
+        demoShot("oneshape-channel-pulled") { ChannelScreen(Demo.GARDEN, onBack = {}, chat = chat) }
         compose.onNodeWithTag("pull-about-line").assertDoesNotExist()
         compose.onNodeWithTag("pd-search").performScrollTo().assertExists()
     }
@@ -66,7 +66,7 @@ class OneHeaderShotsTest : DemoShots() {
     /** A tap on the title pulls it down, the handle folds it. */
     @Test fun titleTapPulls() {
         val chat = ChatState(Demo.GARDEN)
-        compose.setContent { sh.belfry.app.ui.theme.BelfryTheme { InDemo { ChannelScreen(Demo.GARDEN, onMenu = {}, chat = chat) } } }
+        compose.setContent { sh.belfry.app.ui.theme.BelfryTheme { InDemo { ChannelScreen(Demo.GARDEN, onBack = {}, chat = chat) } } }
         compose.onNodeWithTag("one-header-title").performClick()
         compose.waitUntil(5_000) { chat.lineOpen }
         compose.onNodeWithTag("pull-handle").performClick()
@@ -75,14 +75,14 @@ class OneHeaderShotsTest : DemoShots() {
 
     /** #hello takes e-mails: led in blue by ✉ N open (and 👤 on you once one is mine). */
     @Test fun inboxChannel() {
-        demoShot("oneshape-inbox") { ChannelScreen(Demo.HELLO, onMenu = {}) }
+        demoShot("oneshape-inbox") { ChannelScreen(Demo.HELLO, onBack = {}) }
         compose.onNodeWithTag("row-item-lead", useUnmergedTree = true).assertExists()
     }
 
     /** Its pull-down: an "E-mails" row on top of the usual rows. */
     @Test fun inboxPulled() {
         val chat = ChatState(Demo.HELLO).apply { lineOpen = true }
-        demoShot("oneshape-inbox-pulled") { ChannelScreen(Demo.HELLO, onMenu = {}, chat = chat) }
+        demoShot("oneshape-inbox-pulled") { ChannelScreen(Demo.HELLO, onBack = {}, chat = chat) }
         compose.onNodeWithTag("pd-emails").performClick()
         assertEquals(Routes.channelPlace(Demo.HELLO, ChannelPlaceKey.EMAILS), nav.went.last())
     }
@@ -134,7 +134,7 @@ class OneHeaderShotsTest : DemoShots() {
     /** #garden's activity, every line folded: icon, "<first name> <verb>: <item>", time, ⌄. */
     @Test fun previewsCollapsed() {
         setOpen(Demo.GARDEN, open = false)
-        demoShot("oneshape-previews") { ChannelScreen(Demo.GARDEN, onMenu = {}) }
+        demoShot("oneshape-previews") { ChannelScreen(Demo.GARDEN, onBack = {}) }
         assertTrue(compose.onAllNodesWithTag("preview-line").fetchSemanticsNodes().isNotEmpty())
         assertEquals(0, compose.onAllNodesWithTag("preview-card").fetchSemanticsNodes().size)
     }
@@ -142,7 +142,7 @@ class OneHeaderShotsTest : DemoShots() {
     /** The same lines unfolded: the to-do with its tick, who has it and its due date; the event with Going / Maybe. */
     @Test fun previewsExpanded() {
         setOpen(Demo.GARDEN, open = true)
-        demoShot("oneshape-previews-open") { ChannelScreen(Demo.GARDEN, onMenu = {}) }
+        demoShot("oneshape-previews-open") { ChannelScreen(Demo.GARDEN, onBack = {}) }
         assertTrue(compose.onAllNodesWithTag("preview-card").fetchSemanticsNodes().isNotEmpty())
     }
 
@@ -154,5 +154,5 @@ class OneHeaderShotsTest : DemoShots() {
     }
 
     /** #general: a proposal's card becomes "opened a proposal", votes are lines; the vote I haven't cast starts open. */
-    @Test fun previewsGeneral() = demoShot("oneshape-previews-general") { ChannelScreen(Demo.GENERAL, onMenu = {}) }
+    @Test fun previewsGeneral() = demoShot("oneshape-previews-general") { ChannelScreen(Demo.GENERAL, onBack = {}) }
 }

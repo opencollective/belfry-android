@@ -18,19 +18,19 @@ class ActivityRunsShotsTest : DemoShots() {
     /** channels/activity-folded + -react-folded: two runs folded, the second with its lines' reactions added up; a plain line with its own. */
     @Test fun folded() {
         ActivityRunsFixture.add(session)
-        demoShot("activity-folded") { ChannelScreen(ActivityRunsFixture.G, onMenu = {}) }
+        demoShot("activity-folded") { ChannelScreen(ActivityRunsFixture.G, onBack = {}) }
     }
 
     /** channels/activity-expanded: Maya's run open, each to-do under it. */
     @Test fun expanded() {
         ActivityRunsFixture.add(session)
-        demoShot("activity-expanded", act = { compose.onNodeWithText(MAYA).performClick() }) { ChannelScreen(ActivityRunsFixture.G, onMenu = {}) }
+        demoShot("activity-expanded", act = { compose.onNodeWithText(MAYA).performClick() }) { ChannelScreen(ActivityRunsFixture.G, onBack = {}) }
     }
 
     /** channels/activity-react-folded, opened: each line with its own chips. */
     @Test fun reactOpen() {
         ActivityRunsFixture.add(session)
-        demoShot("activity-react-open", act = { compose.onNodeWithText(TOMAS).performClick() }) { ChannelScreen(ActivityRunsFixture.G, onMenu = {}) }
+        demoShot("activity-react-open", act = { compose.onNodeWithText(TOMAS).performClick() }) { ChannelScreen(ActivityRunsFixture.G, onBack = {}) }
     }
 
     /** channels/activity-react-hold: holding a plain line. */
@@ -41,28 +41,28 @@ class ActivityRunsShotsTest : DemoShots() {
             compose.waitForIdle()
             Thread.sleep(300)
             compose.waitForIdle()
-        }) { ChannelScreen(ActivityRunsFixture.G, onMenu = {}) }
+        }) { ChannelScreen(ActivityRunsFixture.G, onBack = {}) }
     }
 
     /** Given to everybody (open: it waits for me) and to a person. */
     @Test fun gave() {
         ActivityRunsFixture.gave(session)
-        demoShot("activity-gave") { ChannelScreen(ActivityRunsFixture.G, onMenu = {}) }
+        demoShot("activity-gave") { ChannelScreen(ActivityRunsFixture.G, onBack = {}) }
     }
 
     @Test fun gaveFolded() {
         ActivityRunsFixture.gave(session)
-        demoShot("activity-gave-folded", act = { compose.onNodeWithText("Maya gave a to-do to everybody").performClick() }) { ChannelScreen(ActivityRunsFixture.G, onMenu = {}) }
+        demoShot("activity-gave-folded", act = { compose.onNodeWithText("Maya gave a to-do to everybody").performClick() }) { ChannelScreen(ActivityRunsFixture.G, onBack = {}) }
     }
 
     /** Five joins folded, then opened. */
     @Test fun joins() {
         ActivityRunsFixture.joined(session)
-        demoShot("activity-joins") { ChannelScreen(ActivityRunsFixture.G, onMenu = {}) }
+        demoShot("activity-joins") { ChannelScreen(ActivityRunsFixture.G, onBack = {}) }
     }
 
     @Test fun joinsOpen() {
         ActivityRunsFixture.joined(session)
-        demoShot("activity-joins-open", act = { compose.onNodeWithText("5 people joined").performClick() }) { ChannelScreen(ActivityRunsFixture.G, onMenu = {}) }
+        demoShot("activity-joins-open", act = { compose.onNodeWithText("5 people joined").performClick() }) { ChannelScreen(ActivityRunsFixture.G, onBack = {}) }
     }
 }

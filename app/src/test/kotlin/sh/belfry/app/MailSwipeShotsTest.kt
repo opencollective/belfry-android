@@ -41,7 +41,7 @@ class MailSwipeShotsTest : DemoShots() {
             repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(-130f * density / 10f, 0f)) }
         }
         compose.waitForIdle()
-    }) { ChannelScreen(hello, onMenu = {}) }
+    }) { ChannelScreen(hello, onBack = {}) }
 
     /** DP > 0 toward the end, < 0 toward the start; the finger stays down. */
     private fun hold(dp: Float) {

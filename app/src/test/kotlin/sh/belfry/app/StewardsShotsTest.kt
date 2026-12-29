@@ -15,7 +15,7 @@ class StewardsShotsTest : DemoShots() {
     @Test fun outside() {
         listInRelayAdmins(Demo.TOOLS, session.me)
         val chat = ChatState(Demo.TOOLS).apply { lineOpen = true }
-        demoShot("steward-outside", act = { waitTag("steward-foot") }) { ChannelScreen(Demo.TOOLS, onMenu = {}, chat = chat) }
+        demoShot("steward-outside", act = { waitTag("steward-foot") }) { ChannelScreen(Demo.TOOLS, onBack = {}, chat = chat) }
     }
 
     @Test fun outsideHold() {

@@ -24,7 +24,7 @@ class SendFailuresTest : DemoShots() {
     private val mark = hasContentDescription("Not sent. Show details") and hasTestTag("send-mark-" + SendFailuresFixture.ID)
 
     private fun show() {
-        compose.setContent { BelfryTheme { InDemo { ChannelScreen(Demo.GENERAL, onMenu = {}) } } }
+        compose.setContent { BelfryTheme { InDemo { ChannelScreen(Demo.GENERAL, onBack = {}) } } }
         compose.waitForIdle()
     }
 

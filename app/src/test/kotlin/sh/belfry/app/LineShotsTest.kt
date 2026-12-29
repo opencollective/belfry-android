@@ -22,37 +22,37 @@ class LineShotsTest : DemoShots() {
     private val general = Demo.GENERAL
 
     /** What needs me first: a vote I have not cast. */
-    @Test fun lineVote() = demoShot("line-vote") { ChannelScreen(general, onMenu = {}) }
+    @Test fun lineVote() = demoShot("line-vote") { ChannelScreen(general, onBack = {}) }
 
     /** A pinned notice; a message with its to-do mark. */
-    @Test fun linePin() = demoShot("line-pin") { ChannelScreen(Demo.GARDEN, onMenu = {}) }
+    @Test fun linePin() = demoShot("line-pin") { ChannelScreen(Demo.GARDEN, onBack = {}) }
 
     /** Nothing special: people active, and the to-dos count. */
-    @Test fun linePeople() = demoShot("line-people") { ChannelScreen(Demo.KITCHEN, onMenu = {}) }
+    @Test fun linePeople() = demoShot("line-people") { ChannelScreen(Demo.KITCHEN, onBack = {}) }
 
     /** A pod I administer with someone asking to join. */
-    @Test fun linePodReview() = demoShot("line-pod-review") { ChannelScreen(Demo.POD_CLOSED, onMenu = {}) }
+    @Test fun linePodReview() = demoShot("line-pod-review") { ChannelScreen(Demo.POD_CLOSED, onBack = {}) }
 
-    @Test fun linePod() = demoShot("line-pod") { ChannelScreen(Demo.POD_OPEN, onMenu = {}) }
+    @Test fun linePod() = demoShot("line-pod") { ChannelScreen(Demo.POD_OPEN, onBack = {}) }
 
     @Test fun lineProposal() {
         val id = world.groups.first { it.isProposal }.id
-        demoShot("line-proposal") { ChannelScreen(id, onMenu = {}) }
+        demoShot("line-proposal") { ChannelScreen(id, onBack = {}) }
     }
 
     @Test fun lineTopic() {
         val chat = ChatState(general).apply { topic = "garden" }
-        demoShot("line-topic") { ChannelScreen(general, onMenu = {}, chat = chat) }
+        demoShot("line-topic") { ChannelScreen(general, onBack = {}, chat = chat) }
     }
 
     @Test fun pullDown() {
         val chat = ChatState(general).apply { lineOpen = true }
-        demoShot("pulldown") { ChannelScreen(general, onMenu = {}, chat = chat) }
+        demoShot("pulldown") { ChannelScreen(general, onBack = {}, chat = chat) }
     }
 
     @Test fun pullDownGarden() {
         val chat = ChatState(Demo.GARDEN).apply { lineOpen = true }
-        demoShot("pulldown-garden") { ChannelScreen(Demo.GARDEN, onMenu = {}, chat = chat) }
+        demoShot("pulldown-garden") { ChannelScreen(Demo.GARDEN, onBack = {}, chat = chat) }
     }
 
     /** A row of the pull-down pushes its screen: the channel's to-dos (with who is working on one now). */
@@ -61,17 +61,17 @@ class LineShotsTest : DemoShots() {
     @Test fun menuWithPinAndTodo() {
         val m = world.messages(Demo.KITCHEN).last { it.pubkey != session.me && it.text.isNotEmpty() }
         val chat = ChatState(Demo.KITCHEN).apply { menu(m) }
-        demoScreenShot("message-menu-pin") { ChannelScreen(Demo.KITCHEN, onMenu = {}, chat = chat) }
+        demoScreenShot("message-menu-pin") { ChannelScreen(Demo.KITCHEN, onBack = {}, chat = chat) }
     }
 
     @Test fun plusWithTodo() {
         val chat = ChatState(general).apply { plusOpen = true }
-        demoScreenShot("composer-plus-todo") { ChannelScreen(general, onMenu = {}, chat = chat) }
+        demoScreenShot("composer-plus-todo") { ChannelScreen(general, onBack = {}, chat = chat) }
     }
 
     @Test fun newTodo() {
         val chat = ChatState(general).apply { newTodo = true }
-        demoScreenShot("todo-new") { ChannelScreen(general, onMenu = {}, chat = chat) }
+        demoScreenShot("todo-new") { ChannelScreen(general, onBack = {}, chat = chat) }
     }
 
     @Test fun seedHasWhatTheLineNeeds() {

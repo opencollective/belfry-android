@@ -14,7 +14,7 @@ class PublicHeaderShotsTest : DemoShots() {
         compose.waitForIdle()
     }
 
-    @Test fun short() = demoShot("header-public", act = { public("hello") }) { ChannelScreen(Demo.HELLO, onMenu = {}) }
-    @Test fun long() = demoShot("header-public-long", act = { public("riverside-commons-front-desk-and-questions") }) { ChannelScreen(Demo.HELLO, onMenu = {}) }
-    @Test fun members() = demoShot("header-members") { ChannelScreen(Demo.HELLO, onMenu = {}) }
+    @Test fun short() = demoShot("header-public", act = { public("hello") }) { ChannelScreen(Demo.HELLO, onBack = {}) }
+    @Test fun long() = demoShot("header-public-long", act = { public("riverside-commons-front-desk-and-questions") }) { ChannelScreen(Demo.HELLO, onBack = {}) }
+    @Test fun members() = demoShot("header-members") { ChannelScreen(Demo.HELLO, onBack = {}) }
 }

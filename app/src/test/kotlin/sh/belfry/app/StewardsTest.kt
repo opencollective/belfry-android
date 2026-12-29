@@ -22,7 +22,7 @@ class StewardsTest : DemoShots() {
 
     private fun pullDown() {
         val chat = ChatState(Demo.TOOLS).apply { lineOpen = true }
-        compose.setContent { BelfryTheme { InDemo { ChannelScreen(Demo.TOOLS, onMenu = {}, chat = chat) } } }
+        compose.setContent { BelfryTheme { InDemo { ChannelScreen(Demo.TOOLS, onBack = {}, chat = chat) } } }
         compose.waitForIdle()
     }
 

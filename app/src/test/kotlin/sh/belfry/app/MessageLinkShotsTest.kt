@@ -10,7 +10,7 @@ class MessageLinkShotsTest : DemoShots() {
     @Test fun unavailable() {
         demoShot("message-link-unavailable", act = {
             compose.mainClock.advanceTimeBy(3_500)
-        }) { ChannelScreen(Demo.GARDEN, onMenu = {}, focusMessage = "ab".repeat(32)) }
+        }) { ChannelScreen(Demo.GARDEN, onBack = {}, focusMessage = "ab".repeat(32)) }
         compose.onNodeWithTag("message-unavailable").assertExists()
     }
 }

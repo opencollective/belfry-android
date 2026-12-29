@@ -15,7 +15,7 @@ import sh.belfry.core.engine.Demo
 /** SPEC 19.44 (canvas channels/link-preview-end + -inline): names inside the text, a box at the end. */
 class RefsShotsTest : DemoShots() {
     @Test fun inTheChannel() {
-        demoShot("refs-channel") { ChannelScreen(Demo.RANDOM, onMenu = {}) }
+        demoShot("refs-channel") { ChannelScreen(Demo.RANDOM, onBack = {}) }
         assertTrue(compose.onAllNodesWithTag("ref-box").fetchSemanticsNodes().isNotEmpty())
     }
 

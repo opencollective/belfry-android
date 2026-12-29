@@ -127,10 +127,7 @@ import sh.belfry.app.ui.kit.Avatar
 fun ChannelScreen(
     groupId: String,
     modifier: Modifier = Modifier,
-    onMenu: (() -> Unit)? = null,
-    /** ☰'s count (Town: the town's unread channels). */
-    menuBadge: Int? = null,
-    /** Pushed over a place (a card, a link): a back arrow instead of ☰. */
+    /** The back arrow, to what it was opened over. */
     onBack: (() -> Unit)? = null,
     /** Inside another screen (an event's Chat tab): no header of its own. */
     embedded: Boolean = false,
@@ -171,7 +168,7 @@ fun ChannelScreen(
     val admin = world.runs(g)
     val now = session.now()
     if (world.isDeletedGroup(groupId)) {
-        GroupGone(onBack, onMenu)
+        GroupGone(onBack)
         return
     }
     // guest mode (SPEC 19.26): reading only; the composer's place says so, with Join
@@ -313,11 +310,7 @@ fun ChannelScreen(
             onPush = { chat.closeLine() },
             pulled = chat.lineOpen,
             pullLabel = if (chat.lineOpen) "Close the channel summary" else "Open the channel summary",
-            navigation = when {
-                onBack != null -> ({ BackButton(onBack) })
-                onMenu != null -> ({ IconAction(BelfryIcons.Menu, "The town", onMenu, badge = menuBadge ?: dms.unreadTotal) })
-                else -> null
-            },
+            navigation = onBack?.let { back -> { BackButton(back) } },
             // nothing at the top right but the bell (search is a row of the pull-down)
             actions = { if (g != null && !guestReading && !world.isLocked(groupId)) ChannelBell(groupId, g.name) },
             titleMark = run {

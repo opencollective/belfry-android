@@ -24,7 +24,7 @@ class TodoLimitShotsTest : DemoShots() {
     @Test fun over() {
         val text = board
         demoScreenShot("todo-limit-over") {
-            ChannelScreen(Demo.GARDEN, onMenu = {})
+            ChannelScreen(Demo.GARDEN, onBack = {})
             BelfrySheet(onDismiss = {}, title = "New to-do") { NewTodoContent(Demo.GARDEN, onDone = {}, initial = text) }
         }
         val over = text.length - 300

@@ -81,7 +81,7 @@ class CardsV2ShotsTest : DemoShots() {
         val group = runBlocking { session.cards.claim(DemoCards.FREE_GROUP, CardKind.GROUP, sourdough) }
         settle()
         demoShot("cards-v2-onb-group-done") {
-            CompositionLocalProvider(LocalCardWelcome provides CardWelcomeState(CardWelcomed(Demo.DOMAIN, group, CardWelcome.STARTED, DemoCards.FREE_GROUP)) {}) { ChannelScreen(group, onMenu = {}) }
+            CompositionLocalProvider(LocalCardWelcome provides CardWelcomeState(CardWelcomed(Demo.DOMAIN, group, CardWelcome.STARTED, DemoCards.FREE_GROUP)) {}) { ChannelScreen(group, onBack = {}) }
         }
     }
 
@@ -89,7 +89,7 @@ class CardsV2ShotsTest : DemoShots() {
         val topic = runBlocking { session.cards.claim(DemoCards.FREE_TOPIC, CardKind.TOPIC, tools) }
         settle()
         demoShot("cards-v2-onb-topic-done") {
-            CompositionLocalProvider(LocalCardWelcome provides CardWelcomeState(CardWelcomed(Demo.DOMAIN, topic, CardWelcome.STARTED, DemoCards.FREE_TOPIC)) {}) { ChannelScreen(topic, onMenu = {}) }
+            CompositionLocalProvider(LocalCardWelcome provides CardWelcomeState(CardWelcomed(Demo.DOMAIN, topic, CardWelcome.STARTED, DemoCards.FREE_TOPIC)) {}) { ChannelScreen(topic, onBack = {}) }
         }
     }
 
@@ -98,7 +98,7 @@ class CardsV2ShotsTest : DemoShots() {
         demoShot("cards-v2-onb-town-group", act = {
             compose.waitUntil(10_000) { compose.onAllNodesWithTag("card-group-card", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
             compose.mainClock.advanceTimeBy(3_500)
-        }) { ChannelScreen(Demo.GENERAL, onMenu = {}, focusMessage = post.id) }
+        }) { ChannelScreen(Demo.GENERAL, onBack = {}, focusMessage = post.id) }
     }
 
     @Test fun townTopic() {
@@ -106,6 +106,6 @@ class CardsV2ShotsTest : DemoShots() {
         demoShot("cards-v2-onb-town-topic", act = {
             compose.waitUntil(10_000) { compose.onAllNodesWithTag("topic-card", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
             compose.mainClock.advanceTimeBy(3_500)
-        }) { ChannelScreen(Demo.GENERAL, onMenu = {}, focusMessage = post.id) }
+        }) { ChannelScreen(Demo.GENERAL, onBack = {}, focusMessage = post.id) }
     }
 }

@@ -229,7 +229,7 @@ class GuestTopicTest : DemoShots() {
     @Test
     fun aChannelsMenuSaysFollowersAndActivityLog() {
         val chat = ChatState(Demo.GARDEN).apply { lineOpen = true }
-        demoShot("channel-menu-followers") { ChannelScreen(Demo.GARDEN, onMenu = {}, chat = chat) }
+        demoShot("channel-menu-followers") { ChannelScreen(Demo.GARDEN, onBack = {}, chat = chat) }
         compose.onNodeWithTag("pd-members").assertExists()
         compose.onNodeWithText("Followers").assertExists()
         compose.onNodeWithText("Activity log").assertExists()
@@ -241,7 +241,7 @@ class GuestTopicTest : DemoShots() {
     @Test
     fun aGroupsMenuKeepsItsPeople() {
         val chat = ChatState(Demo.POD_OPEN).apply { lineOpen = true }
-        compose.setContent { BelfryTheme { InDemo { ChannelScreen(Demo.POD_OPEN, onMenu = {}, chat = chat) } } }
+        compose.setContent { BelfryTheme { InDemo { ChannelScreen(Demo.POD_OPEN, onBack = {}, chat = chat) } } }
         compose.waitForIdle()
         compose.onNodeWithTag("pd-members").assertExists()
         assertTrue(compose.onAllNodesWithText("Followers").fetchSemanticsNodes().isEmpty())
@@ -300,7 +300,7 @@ class GuestTopicTest : DemoShots() {
     /** #requests: the public line says no more than any public channel's. */
     @Test
     fun requestsHasNoProposalLineUnderTheComposer() {
-        demoShot("channel-requests") { ChannelScreen(Demo.REQUESTS, onMenu = {}) }
+        demoShot("channel-requests") { ChannelScreen(Demo.REQUESTS, onBack = {}) }
         assertTrue(compose.onAllNodesWithText("Members can turn a request into a proposal.", substring = true).fetchSemanticsNodes().isEmpty())
     }
 }

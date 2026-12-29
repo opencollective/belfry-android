@@ -58,7 +58,7 @@ class UnverifiedMailTest : DemoShots() {
 
     @Test fun theMenuRowWithItsCount() {
         val chat = ChatState(hello).apply { lineOpen = true }
-        show { ChannelScreen(hello, onMenu = {}, chat = chat) }
+        show { ChannelScreen(hello, onBack = {}, chat = chat) }
         compose.onNodeWithTag("pd-unverified").performScrollTo()
         compose.onNodeWithTag("pd-unverified").assert(hasText(UnverifiedText.TITLE)).assert(hasText("2"))
         compose.onNodeWithTag("pd-unverified").performClick()
@@ -67,7 +67,7 @@ class UnverifiedMailTest : DemoShots() {
 
     @Test fun noRowWhereNothingIsUnverified() {
         val chat = ChatState(Demo.GENERAL).apply { lineOpen = true }
-        show { ChannelScreen(Demo.GENERAL, onMenu = {}, chat = chat) }
+        show { ChannelScreen(Demo.GENERAL, onBack = {}, chat = chat) }
         assertTrue(compose.onAllNodesWithTag("pd-unverified").fetchSemanticsNodes().isEmpty())
     }
 

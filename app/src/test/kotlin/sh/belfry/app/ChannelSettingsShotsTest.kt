@@ -26,7 +26,7 @@ class ChannelSettingsShotsTest : DemoShots() {
     /** channels/pull-down: the description, the pinned message, the rows; no e-mail address line. */
     @Test fun pullDownWithoutTheAddress() {
         val chat = ChatState(Demo.GENERAL).apply { lineOpen = true }
-        demoShot("settings-pull-down") { ChannelScreen(Demo.GENERAL, onMenu = {}, chat = chat) }
+        demoShot("settings-pull-down") { ChannelScreen(Demo.GENERAL, onBack = {}, chat = chat) }
         compose.onNodeWithTag("pull-about-line").assertDoesNotExist()
         assertTrue(compose.onAllNodesWithText("E-mails to", substring = true).fetchSemanticsNodes().isEmpty())
     }
