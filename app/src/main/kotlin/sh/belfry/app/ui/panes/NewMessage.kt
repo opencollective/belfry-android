@@ -2,6 +2,7 @@ package sh.belfry.app.ui.panes
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -265,7 +266,7 @@ private fun PickRow(p: Pick, a: OpenAccount?, on: Boolean, tag: String = "new-pe
                 Text((p.line ?: p.community) + if (p.guest) " · guest" else "", fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Box(Modifier.size(24.dp).clip(CircleShape).background(if (on) c.accent else c.surface2), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(24.dp).clip(CircleShape).background(if (on) c.accent else c.bg).border(1.5.dp, if (on) c.accent else c.faint, CircleShape), contentAlignment = Alignment.Center) {
             if (on) Icon(BelfryIcons.Check, contentDescription = null, tint = c.onAccent, modifier = Modifier.size(15.dp))
         }
     }

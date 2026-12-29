@@ -31,9 +31,6 @@ class ConvTodosShotsTest : DemoShots() {
     @Test fun pulled() {
         seed()
         demoShot("conv-menu", act = { compose.onNodeWithTag("bar-menu").performClick() }) { ConversationScreen(conv) }
-        demoShot("conv-todos-list") { sh.belfry.app.ui.people.ConvPlaceScreen(conv, "todos") }
-        demoShot("conv-photos") { sh.belfry.app.ui.people.ConvPlaceScreen(conv, "photos") }
-        demoShot("conv-files") { sh.belfry.app.ui.people.ConvPlaceScreen(conv, "files") }
     }
 
     @Test fun plusMenu() {
@@ -46,4 +43,7 @@ class ConvTodosShotsTest : DemoShots() {
             compose.onNodeWithTag("dm-plus-todo").performClick()
         }) { ConversationScreen(conv) }
     }
+    @Test fun conv_todos_list() { seed(); demoShot("conv-todos-list") { sh.belfry.app.ui.people.ConvPlaceScreen(conv, "todos") } }
+    @Test fun conv_photos() { seed(); demoShot("conv-photos") { sh.belfry.app.ui.people.ConvPlaceScreen(conv, "photos") } }
+    @Test fun conv_files() { seed(); demoShot("conv-files") { sh.belfry.app.ui.people.ConvPlaceScreen(conv, "files") } }
 }

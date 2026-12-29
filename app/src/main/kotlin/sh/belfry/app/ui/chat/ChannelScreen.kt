@@ -306,6 +306,7 @@ fun ChannelScreen(
             navigation = onBack?.let { back -> { BackButton(back) } },
             // nothing at the top right but the bell (search is a row of the pull-down)
             arrow = g != null,
+            leading = if (g?.isPod == true) ({ sh.belfry.app.ui.kit.PodShape(6, size = 20.dp, color = c.text) }) else null,
             titleMark = run {
                 val failed = g != null && world.failedSettings(groupId).isNotEmpty()
                 // SPEC 19.88: a private group's lock (encrypted/group) opens Who can read this
