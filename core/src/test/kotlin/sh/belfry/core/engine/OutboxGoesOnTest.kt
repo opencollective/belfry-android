@@ -16,9 +16,10 @@ class OutboxGoesOnTest : PrivateGroupSessions() {
         g.refuseEvent = { if (it.content == "one") store.full = true; null }
         s.postMessage(gid, "one")
         s.postMessage(gid, "two")
-        until("both reached the relay") { said().toSet() == setOf("one", "two") }
+        until("one reached the relay") { said() == listOf("one") }
         delay(3_000)
-        assertEquals(2, store.outbox().count { it.kind == 9 }, "kept until the phone can note that they went")
+        assertEquals(listOf("one", "two"), store.outbox().filter { it.kind == 9 }.map { it.content }, "kept until the phone can note that it went")
+        assertEquals(Session.NOT_KEPT, store.outbox().first { it.content == "one" }.error)
         store.full = false
         until("noted") { store.outbox().isEmpty() }
         s.postMessage(gid, "three")
