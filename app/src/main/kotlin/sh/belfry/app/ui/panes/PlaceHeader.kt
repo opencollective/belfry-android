@@ -159,7 +159,7 @@ private fun CommunityWords(a: OpenAccount?, all: List<OpenAccount>, on: Boolean)
 private fun twins(a: OpenAccount, all: List<OpenAccount>) = all.count { it.community == a.community } > 1
 
 /** Something to do that belongs to one community ("New message"). */
-class Doing(val what: String, val act: (OpenAccount) -> Unit)
+class Doing(val what: String, /** Only these communities (account ids); null: any. */ val only: Set<String>? = null, val act: (OpenAccount) -> Unit)
 
 /**
  * Something new always belongs to one community, and the app says which before anything is written (UI-117). One chosen, or only
@@ -171,7 +171,7 @@ fun rememberDoing(from: List<OpenAccount>, last: String?, onUsed: (String) -> Un
     asking?.let { d ->
         BelfrySheet(onDismiss = { asking = null }, title = PanesText.which(d.what), modifier = Modifier.testTag("which-community")) {
             ActionGroup {
-                for (a in from.sortedBy { if (it.id == last) 0 else 1 }) ActionRow(
+                for (a in from.filter { d.only == null || it.id in d.only }.sortedBy { if (it.id == last) 0 else 1 }) ActionRow(
                     a.community, onClick = { asking = null; onUsed(a.id); d.act(a) }, sub = if (twins(a, from)) a.world.myAddress else null,
                     leading = { CommunityMark(a, 24.dp) }, modifier = Modifier.testTag("in-community-" + a.id),
                 )

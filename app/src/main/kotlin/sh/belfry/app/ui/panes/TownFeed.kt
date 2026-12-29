@@ -82,18 +82,25 @@ private class Said(val a: OpenAccount, val x: TownSaid) { val key = a.id + "/" +
 /**
  * Town (docs/panes.md): what is said in every channel of the town as one conversation, the newest at the bottom. One community:
  * the channels are its chips and the field under it writes in the Town square, or in the channel chosen. All communities: every
- * town at once, each message saying its channel and community, and writing asks which first.
+ * town at once, each message saying its channel and community, and writing asks which first; its chips are the
+ * channels' names, one for a name whoever has it (Xavier, 29 Dec 2026: "Townsquare should show the list of channels / tags
+ * horizontally at the top for easy filtering.").
  */
 @Composable
 fun TownPlace(chosen: Chosen, doing: (Doing) -> Unit, again: Int = 0, header: @Composable (channel: String?) -> Unit) {
     val one = chosen.one
-    // the channel chosen, of this community only
+    // the channel chosen, of this community only; of several, its name
     var picked by rememberSaveable(one?.id) { mutableStateOf<String?>(null) }
     val channels = remember(one?.world) { one?.world?.townFeedChannels().orEmpty() }
     val on = channels.firstOrNull { it.id == picked }
     Column(Modifier.fillMaxSize().background(Belfry.colors.bg).testTag("town")) {
         header(on?.id)
-        ChannelChips(one, channels, on?.id, onPick = { picked = if (it == picked) null else it }, onAll = { (one ?: chosen.shown.firstOrNull())?.nav?.go(Routes.ALL_CHANNELS) })
+        // Town in the bar tapped again: everything, at its newest message ([ToNewest])
+        val opened = remember { again }
+        LaunchedEffect(again) { if (again != opened) picked = null }
+        val chips = chipsOf(chosen)
+        val name = if (one == null) picked?.takeIf { p -> chips.any { it.id == p } } else null
+        ChannelChips(chips, on?.id ?: name, onPick = { picked = if (it == picked) null else it }, onAll = { (one ?: chosen.shown.firstOrNull())?.nav?.go(Routes.ALL_CHANNELS) })
         if (one != null) InAccount(one) {
             val writeIn = on ?: remember(one.world, channels) { one.world.townWriteIn(channels) }
             if (on != null) key(on.id) { ChannelScreen(on.id, modifier = Modifier.weight(1f), embedded = true) }
@@ -107,10 +114,20 @@ fun TownPlace(chosen: Chosen, doing: (Doing) -> Unit, again: Int = 0, header: @C
                 } else Box(Modifier.weight(1f)) { feed() }
             }
         } else {
-            val list = rememberLazyListState()
-            ToNewest(list, again)
-            Box(Modifier.weight(1f)) { MixedFeed(chosen.shown, list) }
-            if (chosen.shown.any { !it.guest }) WriteWhere { doing(Doing("New message") { a -> a.nav.openChannel("general") }) }
+            key(name) {
+                val list = rememberLazyListState()
+                ToNewest(list, again)
+                Box(Modifier.weight(1f)) { MixedFeed(chosen.shown, list, name) }
+            }
+            if (chosen.shown.any { !it.guest }) {
+                // under a name: only who has that channel, at once when it is one
+                val there = if (name == null) emptyList() else chosen.shown.filter { !it.guest }.mapNotNull { a -> a.world.townFeedChannels().firstOrNull { channelWord(it) == name }?.let { a to it.id } }
+                WriteWhere(name) {
+                    val single = there.singleOrNull()
+                    if (single != null) single.first.nav.openChannel(single.second)
+                    else doing(Doing("New message", if (name == null) null else there.map { it.first.id }.toSet()) { a -> a.nav.openChannel(there.firstOrNull { it.first.id == a.id }?.second ?: "general") })
+                }
+            }
         }
     }
 }
@@ -124,20 +141,37 @@ private fun ToNewest(list: LazyListState, again: Int) {
 
 /** With several towns on screen there is no field: a message always belongs to one, so this asks which, then opens its Town square. */
 @Composable
-private fun WriteWhere(onClick: () -> Unit) {
+private fun WriteWhere(name: String?, onClick: () -> Unit) {
     val c = Belfry.colors
     Box(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).clip(RoundedCornerShape(24.dp)).border(1.dp, c.line, RoundedCornerShape(24.dp))
             .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 18.dp, vertical = 13.dp).testTag("town-write"),
-    ) { Text("Message a Town square", fontSize = 16.sp, color = c.muted) }
+    ) { Text(if (name == null) "Message a Town square" else "Message $name", fontSize = 16.sp, color = c.muted) }
+}
+
+/** A channel's chip; of several communities one for a name. [news]: something unread there, in one of them. */
+private class TownChip(val id: String, val label: String, val news: Boolean)
+
+/** One community: every channel, in its order. Several: the names of the channels something was said in, community after community. */
+@Composable
+private fun chipsOf(chosen: Chosen): List<TownChip> {
+    val out = LinkedHashMap<String, TownChip>()
+    for (a in chosen.shown) key(a.id) {
+        val read by a.session.readState.collectAsState()
+        val now = a.session.now()
+        val here = remember(a.world, read, chosen.mixed) {
+            a.world.townFeedChannels().filter { !chosen.mixed || a.world.messages(it.id).isNotEmpty() }
+                .map { TownChip(if (chosen.mixed) channelWord(it) else it.id, channelWord(it), Unread.channel(a.world, read, it.id, now) > 0) }
+        }
+        for (x in here) out[x.id] = TownChip(x.id, x.label, x.news || out[x.id]?.news == true)
+    }
+    return out.values.toList()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ChannelChips(a: OpenAccount?, channels: List<Group>, on: String?, onPick: (String?) -> Unit, onAll: () -> Unit) {
+private fun ChannelChips(chips: List<TownChip>, on: String?, onPick: (String?) -> Unit, onAll: () -> Unit) {
     val c = Belfry.colors
-    val now = a?.session?.now() ?: 0L
-    val read = a?.session?.readState?.collectAsState()?.value
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp).testTag("town-chips"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         @Composable
         fun chip(id: String?, label: String, news: Boolean) = FilterChip(
@@ -147,21 +181,19 @@ private fun ChannelChips(a: OpenAccount?, channels: List<Group>, on: String?, on
             colors = FilterChipDefaults.filterChipColors(selectedContainerColor = c.accent, selectedLabelColor = c.onAccent, labelColor = c.text),
             modifier = Modifier.testTag("town-chip-" + (id ?: "all")).semantics { if (news) stateDescription = "Something new" },
         )
-        if (a != null) {
-            chip(null, "All", false)
-            for (g in channels) key(g.id) { chip(g.id, channelWord(g), read != null && Unread.channel(a.world, read, g.id, now) > 0) }
-        }
+        chip(null, "All", false)
+        for (x in chips) key(x.id) { chip(x.id, x.label, x.news) }
         FilterChip(selected = false, onClick = onAll, label = { Text("All channels ›", fontSize = 15.sp) }, modifier = Modifier.testTag("town-all-channels"))
     }
 }
 
 /** The messages, newest at the bottom; older ones come as one scrolls up. A tap opens the thread, a hold the message's menu. */
 @Composable
-private fun MixedFeed(accounts: List<OpenAccount>, list: LazyListState) {
+private fun MixedFeed(accounts: List<OpenAccount>, list: LazyListState, only: String? = null) {
     var many by rememberSaveable { mutableIntStateOf(PAGE) }
     val mixed = accounts.size > 1
-    val said = remember(accounts.map { it.world }, many) {
-        accounts.flatMap { a -> a.world.townFeed(a.world.townFeedChannels(), many).map { Said(a, it) } }.sortedWith(compareBy<Said> { it.x.m.at }.thenBy { it.key }).takeLast(many)
+    val said = remember(accounts.map { it.world }, many, only) {
+        accounts.flatMap { a -> a.world.townFeed(a.world.townFeedChannels().filter { only == null || channelWord(it) == only }, many).map { Said(a, it) } }.sortedWith(compareBy<Said> { it.x.m.at }.thenBy { it.key }).takeLast(many)
     }
     val rows = said.asReversed()
     val chats = remember { HashMap<String, ChatState>() }

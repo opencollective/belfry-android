@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
@@ -283,5 +284,22 @@ class PanesTest : TwoCommunities() {
         compose.onNodeWithContentDescription("Back").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("messages-place").assertExists()
+    }
+
+    /** Xavier, 29 Dec 2026: the channels in a row at the top; a name stands once, and shows every community's messages in it. */
+    @Test
+    fun townOfAllFiltersByAName() {
+        show(Place.TOWN)
+        val garden = "#" + session.world.value.group(sh.belfry.core.engine.Demo.GARDEN)!!.name
+        compose.onAllNodesWithTag("town-chip-$garden").assertCountEquals(1)
+        compose.onNodeWithTag("town-chip-$garden").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Message $garden").assertExists()
+        assertTrue(compose.onAllNodesWithTag("town-said").fetchSemanticsNodes().isNotEmpty())
+        compose.onAllNodes(hasTestTag("town-said") and androidx.compose.ui.test.hasAnyDescendant(hasText("Town square"))).assertCountEquals(0)
+        // Town tapped again: everything
+        compose.onNodeWithTag("place-town").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Message a Town square").assertExists()
     }
 }
