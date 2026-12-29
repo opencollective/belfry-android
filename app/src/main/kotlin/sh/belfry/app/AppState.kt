@@ -1001,10 +1001,6 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
      * [pendingCode] opens screen 2. Throws [OnboardingException] with a fixed message (code
      * `browser`: an older belfry, offer the browser).
      */
-    /** The community of a "Link your phone" link being signed in to (its code screen shows it). */
-    private val _loginCommunity = MutableStateFlow<sh.belfry.core.net.Community?>(null)
-    val loginCommunity: StateFlow<sh.belfry.core.net.Community?> = _loginCommunity
-
     /**
      * "Link your phone" (canvas onboarding/scan-login; vectors/login-links.json): the web's QR or
      * link `https://chat.<domain>/login/<username>`. That account already on the phone: switched
@@ -1022,7 +1018,6 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
                 return@launch
             }
             _message.value = null
-            _loginCommunity.value = try { withContext(Dispatchers.Default) { onboarding.discover(link.domain) } } catch (e: Exception) { null }
             if (_phase.value is Phase.SignedIn || _phase.value is Phase.Closed) _adding.value = Adding.SignIn else if (_phase.value !is Phase.Loading) _phase.value = Phase.SignedOut
             try {
                 requestCode(link.address)

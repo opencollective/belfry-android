@@ -50,19 +50,19 @@ class ShellShotsTest : DemoShots() {
     @Test fun scanNoCamera() = shot("scan-no-camera") { sh.belfry.app.scan.ScanContent(sh.belfry.app.scan.ScanUi.NO_CAMERA, null, {}, {}, {}, {}) {} }
 
     @Test fun signInCode() = shot("signin-code") {
-        CodeContent("m•••@example.org", "maya@yourcommunity.tld", "", {}, false, null, null, 24, null, {}, {})
+        CodeContent("m•••@example.org", "maya@yourcommunity.tld", "", {}, false, null, null, 24, null, {}, {}, community = sh.belfry.core.net.Community.defaults("yourcommunity.tld"))
     }
 
     @Test fun signInCodeTyped() = shot("signin-code-typed") {
-        CodeContent(null, "maya@yourcommunity.tld", "4821", {}, false, null, "A new code is on its way.", 0, null, {}, {})
+        CodeContent(null, "maya@yourcommunity.tld", "4821", {}, false, null, "A new code is on its way.", 0, null, {}, {}, community = sh.belfry.core.net.Community.defaults("yourcommunity.tld"))
     }
 
     @Test fun signInCodeWrong() = shot("signin-code-wrong") {
-        CodeContent("m•••@example.org", "maya@yourcommunity.tld", "", {}, false, "That code is not right. 3 tries left.", null, 0, null, {}, {})
+        CodeContent("m•••@example.org", "maya@yourcommunity.tld", "", {}, false, "That code is not right. 3 tries left.", null, 0, null, {}, {}, community = sh.belfry.core.net.Community.defaults("yourcommunity.tld"))
     }
 
     @Test fun signInCodeVerifying() = shot("signin-code-verifying") {
-        CodeContent("m•••@example.org", "maya@yourcommunity.tld", "482193", {}, true, null, null, 0, null, {}, {})
+        CodeContent("m•••@example.org", "maya@yourcommunity.tld", "482193", {}, true, null, null, 0, null, {}, {}, community = sh.belfry.core.net.Community.defaults("yourcommunity.tld"))
     }
 
     /** Typing or pasting six digits submits by itself; fewer do not. */
@@ -75,7 +75,7 @@ class ShellShotsTest : DemoShots() {
                     val d = NativeSignIn.digits(raw)
                     digits = d
                     if (d.length == 6) sent.add(d)
-                }, false, null, null, 0, null, {}, {})
+                }, false, null, null, 0, null, {}, {}, community = sh.belfry.core.net.Community.defaults("yourcommunity.tld"))
             }
         }
         val field = compose.onNodeWithTag("code-boxes")

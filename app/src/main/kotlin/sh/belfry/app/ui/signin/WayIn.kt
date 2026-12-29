@@ -248,10 +248,7 @@ internal fun WayInCode(to: String, error: String?, onVerify: suspend (String) ->
         }, enabled = !busy.busy, error = error != null, focus = focus)
         ErrorBox(error)
         Spacer(Modifier.height(16.dp))
-        ActionGroup {
-            ActionRow(if (wait > 0) "Send a new code (in $wait s)" else "Send a new code", onClick = { if (wait == 0) busy.run { onResend(); digits = ""; sends++ } }, icon = BelfryIcons.Mail, enabled = wait == 0 && !busy.busy, modifier = Modifier.testTag("wayin-resend"))
-            ActionRow("Use another address", onClick = onOther, icon = BelfryIcons.Back)
-        }
+        CodeLinks(wait, locked = busy.busy, onResend = { onResend(); digits = ""; sends++ }, onOther = onOther, tag = "wayin-resend")
     }
 }
 

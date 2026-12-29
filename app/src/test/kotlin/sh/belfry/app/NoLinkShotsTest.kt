@@ -44,6 +44,6 @@ class NoLinkShotsTest : Shots() {
 
     /** canvas onboarding/scan-login: the code screen of a "Link your phone" QR. */
     @Test fun scanLogin() = shot("scan-login") {
-        sh.belfry.app.ui.signin.CodeContent("s•••@example.org", "sam@belfry.example", "", {}, false, null, null, 30, null, {}, {}, linked = riverside)
+        sh.belfry.app.ui.signin.CodeContent("s•••@example.org", "sam@belfry.example", "", {}, false, null, null, 30, null, {}, {}, community = riverside)
     }
 }

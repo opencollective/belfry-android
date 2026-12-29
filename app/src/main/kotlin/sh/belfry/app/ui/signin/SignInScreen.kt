@@ -137,12 +137,10 @@ internal fun CodeScreen(state: AppState, pending: PendingCode) {
             state.verifyCode(code)
         }
     }
-    // "Link your phone" (canvas onboarding/scan-login): the community, "Log in as …", the line to confirm
-    val login by state.loginCommunity.collectAsState()
     CodeContent(
         to = pending.to,
         address = pending.address,
-        linked = login?.takeIf { pending.address.lowercase().endsWith("@" + it.domain) },
+        community = pending.community,
         digits = digits,
         onDigits = { raw ->
             val d = NativeSignIn.digits(raw)
@@ -230,37 +228,31 @@ fun CodeContent(
     onRetry: (() -> Unit)?,
     onResend: suspend () -> Unit,
     onBack: () -> Unit,
-    /** Opened from a "Link your phone" QR or link: its community's logo and name head the screen. */
-    linked: sh.belfry.core.net.Community? = null,
+    /** Whose code it is: its mark and name head the screen. */
+    community: sh.belfry.core.net.Community,
 ) {
     val c = Belfry.colors
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { try { focus.requestFocus() } catch (e: Exception) { } }
     SignedOutPage {
-        if (linked != null) {
-            val logo = linked.brandLogo?.takeIf { it.startsWith("https://") }
-            if (logo != null && sh.belfry.app.ui.kit.LocalNetworkImages.current) {
-                coil.compose.AsyncImage(model = logo, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.size(64.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)))
-            } else BelfryMark(56)
-            Spacer(Modifier.height(12.dp))
-            Text(linked.name, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, color = c.text, modifier = Modifier.testTag("login-community"))
-            Spacer(Modifier.height(4.dp))
-            Text("Log in as $address", fontSize = 16.sp, color = c.text, modifier = Modifier.testTag("login-as"))
-            Spacer(Modifier.height(16.dp))
-            // highlighted: the mailed code is the proof that it is them
-            Text(
-                "Please confirm the 6-digit code sent to your e-mail" + (to?.let { " ($it)" } ?: "") + ".",
-                fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, color = c.text,
-                modifier = Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(c.surface).border(1.dp, c.text, androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).padding(12.dp).testTag("login-confirm"),
-            )
-        } else {
-        Logo()
-        Spacer(Modifier.height(40.dp))
-        Text("Enter the code", fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, color = c.text)
-        Spacer(Modifier.height(8.dp))
-        // ONB-103: the belfry never says whose mailbox, nor whether the name exists; an older one still sends its mask
-        Text((if (to != null) "We sent a 6-digit code to $to to sign in as $address." else "We sent a 6-digit code by e-mail to the address ${address.substringBefore('@')} uses here.") + " It works for 10 minutes.", fontSize = 15.sp, color = c.muted)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FoundMark(community, 48)
+            Column(Modifier.padding(start = 12.dp)) {
+                Text(community.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.text, modifier = Modifier.testTag("login-community"))
+                Text(community.domain, fontSize = 13.sp, color = c.muted)
+            }
         }
+        Spacer(Modifier.height(36.dp))
+        Text("Check your e-mail", fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, color = c.text)
+        Spacer(Modifier.height(10.dp))
+        // ONB-103: the belfry never says whose mailbox, nor whether the name exists; an older one still sends its mask
+        Text(androidx.compose.ui.text.buildAnnotatedString {
+            val strong = androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.SemiBold)
+            append("We sent a 6-digit code ")
+            if (to != null) { append("to "); pushStyle(strong); append(to); pop(); append(" to sign in as "); pushStyle(strong); append(address); pop(); append(".") }
+            else { pushStyle(strong); append("by e-mail"); pop(); append(" to the address "); pushStyle(strong); append(address.substringBefore('@')); pop(); append(" uses here.") }
+            append(" It can take a minute.")
+        }, fontSize = 16.sp, lineHeight = 22.sp, color = c.text, modifier = Modifier.testTag("login-as"))
         Spacer(Modifier.height(24.dp))
         CodeBoxes(digits, onDigits, enabled = !verifying, error = error != null, focus = focus)
         Spacer(Modifier.height(12.dp))
@@ -277,14 +269,19 @@ fun CodeContent(
             Spacer(Modifier.height(12.dp))
             BusyButton("Try again", onClick = { onRetry() }, modifier = Modifier.fillMaxWidth())
         }
-        Spacer(Modifier.height(28.dp))
-        ActionGroup {
-            BusyRow(
-                if (resendIn > 0) "Send a new code (in $resendIn s)" else "Send a new code",
-                onClick = onResend, icon = BelfryIcons.Mail, enabled = resendIn <= 0 && !verifying,
-            )
-            ActionRow("Use another address", onClick = onBack, icon = BelfryIcons.Back, enabled = !verifying)
-        }
+        Spacer(Modifier.height(24.dp))
+        Text("If you don’t see it, look in your spam folder.", fontSize = 15.sp, lineHeight = 21.sp, color = c.muted)
+        Spacer(Modifier.height(24.dp))
+        CodeLinks(resendIn, locked = verifying, onResend = onResend, onOther = onBack)
+    }
+}
+
+/** Under a code's boxes: a new one (after 30 s), or another address. */
+@Composable
+internal fun CodeLinks(resendIn: Int, locked: Boolean, onResend: suspend () -> Unit, onOther: () -> Unit, tag: String = "code-resend") {
+    ActionGroup {
+        BusyRow(if (resendIn > 0) "Send a new code (in $resendIn s)" else "Send a new code", onClick = onResend, icon = BelfryIcons.Mail, enabled = resendIn <= 0 && !locked, modifier = Modifier.testTag(tag))
+        ActionRow("Use another address", onClick = onOther, icon = BelfryIcons.Back, enabled = !locked)
     }
 }
 

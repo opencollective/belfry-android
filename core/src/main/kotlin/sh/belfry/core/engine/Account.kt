@@ -286,7 +286,7 @@ class Onboarding(
 
     /** A native sign-in waiting for its code (kept in the vault: reading the e-mail may kill the app). */
     val pendingCode: PendingCode?
-        get() = nativeFlow()?.takeIf { it.sentAt > 0 && clock() - it.sentAt < CODE_SECONDS }?.let { PendingCode(it.address.toString(), it.to) }
+        get() = nativeFlow()?.takeIf { it.sentAt > 0 && clock() - it.sentAt < CODE_SECONDS }?.let { PendingCode(it.address.toString(), it.to, it.community) }
 
     private fun nativeFlow(): NativeFlow? = vault.get(V_NATIVE)?.let(NativeFlow::fromJsonString)
 
@@ -318,7 +318,7 @@ class Onboarding(
             throw e.toOnboarding()
         }
         vault.set(V_NATIVE, NativeFlow(community, a, secret, sent.to, clock()).toJsonString())
-        PendingCode(a.toString(), sent.to)
+        PendingCode(a.toString(), sent.to, community)
     }
 
     /** "Send a new code": the first request again, signed by the same key. */
@@ -1133,7 +1133,7 @@ internal data class KeptCardClaim(val community: Community, val id: String, val 
 }
 
 /** What screen 2 of the native sign-in shows: the address typed and, when the belfry gave a well-formed one, the masked e-mail. */
-data class PendingCode(val address: String, val to: String?)
+data class PendingCode(val address: String, val to: String?, val community: Community)
 
 /** The native sign-in in progress, in the [Vault]: this device's session key and, once the code was right, the session to connect to. */
 internal data class NativeFlow(
