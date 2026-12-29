@@ -138,8 +138,8 @@ class PanesTest : TwoCommunities() {
     @Test
     fun everyPlaceShowsBoth() {
         show(Place.HOME)
-        for (p in listOf("home", "calendar", "contacts", "messages", "town")) {
-            compose.onNodeWithTag("place-$p").performClick()
+        for (p in listOf("place-home", "place-calendar", "place-groups", "place-messages", "messages-contacts", "place-town")) {
+            compose.onNodeWithTag(p).performClick()
             compose.waitForIdle()
             compose.onNodeWithText(PanesText.ALL).assertExists()
         }
@@ -156,7 +156,7 @@ class PanesTest : TwoCommunities() {
     @Test
     fun aTabsNumberIsTheSumOfItsCommunities() {
         show(Place.HOME)
-        for (p in listOf("home", "contacts", "messages")) {
+        for (p in listOf("home", "messages")) {
             compose.onNodeWithTag("place-$p").performClick()
             compose.waitForIdle()
             val tab = tabNumber(p)
