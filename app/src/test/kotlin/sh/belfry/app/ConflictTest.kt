@@ -66,6 +66,16 @@ class ConflictTest : DemoShots() {
         assertEquals(1, world.outboxItems.count { it.kind == 0 })
     }
 
+    /** The other one says the same by now: a tap on the ! sends mine again, and the ! goes. */
+    @Test fun nothingClashesAnyMore() {
+        started(); clash(session, "Samira", "Samira")
+        compose.setContent { BelfryTheme { InDemo { MePlace() } } }
+        compose.onNodeWithTag("conflict-mark").performClick()
+        waitOrSay("the ! gone", { "outbox ${world.outboxItems.map { it.status to it.error }}" }) {
+            world.outboxItems.none { it.kind == 0 } && compose.onAllNodesWithTag("conflict-mark").fetchSemanticsNodes().isEmpty()
+        }
+    }
+
     @Test fun aChannelsSettings() {
         channelClash(session)
         compose.setContent { BelfryTheme { InDemo { ChannelScreen(Demo.GARDEN) } } }

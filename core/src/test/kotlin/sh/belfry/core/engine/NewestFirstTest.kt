@@ -201,6 +201,18 @@ class NewestFirstTest : PrivateGroupSessions() {
         assertEquals(with(full, "name" to "Samira", "display_name" to "Samira", "about" to "Honey", "nip05" to "samuel@example.org"), Rebase.fields(out(0).last().content))
     }
 
+    /** Asked, and then the other one went back to what was there: nothing clashes any more, and tried again mine is saved. */
+    @Test fun theOtherOneWentBack() = runBlocking<Unit> {
+        val s = afterMyWrite { mine -> theirs(0, with(mine.content, "name" to "Samuel", "display_name" to "Samuel").toString(), at = mine.createdAt + 1) }
+        s.saveProfile("Samira", "I keep the bees")
+        asked()
+        val last = m.stored.single { it.kind == 0 }
+        m.stored.remove(last); m.stored.add(theirs(0, full, at = last.createdAt + 1))
+        s.retry(mine().localId)
+        until("out", 60_000) { out(0).size == 2 && store.outbox().none { it.kind == 0 } && s.world.value.conflicts().isEmpty() }
+        assertEquals(with(full, "name" to "Samira", "display_name" to "Samira"), Rebase.fields(out(0).last().content))
+    }
+
     /** The same when the answer to the second read comes only later. */
     @Test fun askedAfterAWait() = runBlocking<Unit> {
         val s = afterMyWrite { mine -> m.closeReqs = true; theirs(0, with(mine.content, "name" to "Samuel", "display_name" to "Samuel").toString(), at = mine.createdAt + 1) }

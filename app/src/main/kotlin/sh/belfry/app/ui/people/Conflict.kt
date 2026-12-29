@@ -75,8 +75,11 @@ fun BoxScope.ConflictDot() = SendMarkGlyph(SendMark.FAILED, Belfry.colors.muted,
 fun ConflictSheet(id: String, onClose: () -> Unit) {
     val world = LocalWorld.current
     val session = LocalSession.current
-    val c = remember(world, id) { world.outboxItems.firstOrNull { it.localId == id }?.takeIf { o -> world.conflicts(o.tags.firstOrNull { it.size >= 2 && it[0] == "h" }?.get(1)).any { it.localId == id } }?.let { world.conflictOf(it) } }
-    LaunchedEffect(c == null) { if (c == null) onClose() }
+    // (still refused: an answer just given takes it out of these)
+    val item = remember(world, id) { world.outboxItems.firstOrNull { it.localId == id }?.takeIf { o -> world.conflicts(o.tags.firstOrNull { it.size >= 2 && it[0] == "h" }?.get(1)).any { it.localId == id } } }
+    val c = remember(world, item) { item?.let { world.conflictOf(it) } }
+    // nothing clashes any more (the other one went back, or says the same): it goes by itself, read again at the relay
+    LaunchedEffect(c == null) { if (c == null) { if (item != null) session.retry(id); onClose() } }
     if (c == null) return
     BelfrySheet(onDismiss = onClose, title = ConflictText.title(c, world), modifier = Modifier.testTag("conflict-sheet")) {
         ConflictBody(c, onTheirs = { session.discard(id); onClose() }, onMine = { session.saveAnyway(id); onClose() })
