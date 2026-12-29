@@ -112,7 +112,7 @@ fun AddCommunity(state: AppState, first: Boolean, start: ChosenCommunity? = null
     var again by remember { mutableIntStateOf(0) }
     var wants by remember { mutableStateOf(false) } // Go before the answer isn't lost: on once it is found
     var long by remember { mutableStateOf(false) } // still asked, longer than usual
-    val isLink = typed.trim().startsWith("https://")
+    val isLink = remember(typed) { knownLink(typed) }
     var scanning by rememberSaveable { mutableStateOf(false) }
     val message by state.message.collectAsState()
 
@@ -289,6 +289,9 @@ internal fun FoundMark(c: Community, size: Int) {
         Text(c.name.trim().take(1).uppercase(), fontSize = (size * 0.45f).sp, fontWeight = FontWeight.Bold, color = androidx.compose.ui.graphics.Color(0xFF1A231D))
     }
 }
+
+/** An invitation, a login or a card link; "https://yourcommunity.org" is an address. */
+internal fun knownLink(text: String): Boolean = text.trim().let { it.startsWith("https://") && (InviteScan.read(it) != null || LoginLink.parse(it) != null || InviteScan.card(it) != null) }
 
 /** A link typed or pasted in the address field: an invitation, a login or a card link goes where a scanned one goes. */
 private fun openTypedLink(state: AppState, text: String): Boolean {

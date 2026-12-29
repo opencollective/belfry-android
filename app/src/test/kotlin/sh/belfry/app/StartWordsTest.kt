@@ -46,6 +46,7 @@ class StartWordsTest : DemoShots() {
     @Test fun whatIsAnAddress() {
         assertEquals("riverside.example" to "", addressIn(" https://Riverside.example/ "))
         assertEquals("riverside.example" to "sam", addressIn("Sam@riverside.example"))
+        assertEquals(false, sh.belfry.app.ui.signin.knownLink("https://riverside.example/"))
         assertNull(addressIn("sam"))
         assertNull(addressIn(""))
     }
