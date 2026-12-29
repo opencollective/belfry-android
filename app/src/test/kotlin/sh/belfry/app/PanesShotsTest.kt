@@ -40,6 +40,11 @@ class PanesShotsTest : TwoCommunities() {
     }
     @Test fun privacy() = shot("panes-privacy") { InDemo { sh.belfry.app.ui.people.PrivacyScreen(testApp = true) } }
     @Test fun calendar() = place("panes-calendar", Place.CALENDAR)
+    @Test fun calendarOne() = place("panes-calendar-one", Place.CALENDAR, one = true)
+    private fun going() = world.calendar.let { l -> l.firstOrNull { it.groupId.isNotEmpty() && !it.remote && it.rsvps[world.me] == sh.belfry.core.model.Rsvp.ACCEPTED } ?: l.first { it.groupId.isNotEmpty() } }
+    @Test fun eventMenu() = shot("panes-event-menu", { compose.onNodeWithTag("event-more").performClick() }) { InDemo { sh.belfry.app.ui.cards.EventScreen(going().coord) } }
+    @Test fun event() = shot("panes-event") { InDemo { sh.belfry.app.ui.cards.EventScreen(going().coord) } }
+    @Test fun writing() = shot("panes-writing", { compose.onNodeWithTag("composer-field").performTextInput("Who brings the long ladder on Saturday?") }) { InDemo { sh.belfry.app.ui.chat.ChannelScreen(sh.belfry.core.engine.Demo.GARDEN, onBack = {}) } }
     @Test fun contacts() = place("panes-contacts", Place.CONTACTS)
     @Test fun messages() = place("panes-messages", Place.MESSAGES)
     @Test fun messagesOne() = place("panes-messages-one", Place.MESSAGES, one = true)
