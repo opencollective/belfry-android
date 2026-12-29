@@ -56,6 +56,69 @@ class MemberListsTest : PrivateGroupSessions() {
         assertTrue(g.published.none { it.kind == 28572 })
     }
 
+    private val held = java.util.concurrent.CountDownLatch(1)
+    @kotlin.test.AfterTest fun letGo() = held.countDown()
+    /** Carol is taken out, and the phone is slow to keep that. */
+    private suspend fun takenOutSlowly() {
+        val e = list(1, now(), account, bob)
+        val there = java.util.concurrent.atomic.AtomicBoolean()
+        store.onAdd = { l -> if (l.any { it.id == e.id }) { there.set(true); held.await(30, java.util.concurrent.TimeUnit.SECONDS) } }
+        g.inject(e)
+        until("it is being kept") { there.get() }
+    }
+    private suspend fun withOneOut(): Session = started(private = true).also { s ->
+        s.postMessage(gid, "one")
+        until("one is out") { messages().size == 1 && store.outbox().none { it.kind == 9 } }
+    }
+    private val without = setOf(phone.pubkey, bobPhone.pubkey)
+
+    @Test fun oneOnItsWay() = runBlocking<Unit> {
+        val s = withOneOut()
+        takenOutSlowly()
+        s.postMessage(gid, "two")
+        s.typed(TypingPlace(group = gid), "Hel")
+        delay(1_500)
+        assertEquals(1, messages().size)
+        assertTrue(g.published.none { it.kind == 28572 })
+        held.countDown()
+        until("two is out") { messages().size == 2 && store.outbox().none { it.kind == 9 } }
+        assertEquals(without, phonesOf(s, messages().last()))
+    }
+
+    @Test fun oneOnItsWayWhileTheSignerSigns() = runBlocking<Unit> {
+        val s = withOneOut()
+        val done = java.util.concurrent.atomic.AtomicBoolean()
+        onSign = { t -> if (t.kind == Enc.MSG && done.compareAndSet(false, true)) takenOutSlowly() }
+        s.postMessage(gid, "two")
+        until("the signer was asked") { done.get() }
+        delay(1_500)
+        assertEquals(1, messages().size)
+        held.countDown()
+        until("two is out") { messages().size == 2 && store.outbox().none { it.kind == 9 } }
+        assertEquals(without, phonesOf(s, messages().last()))
+    }
+
+    @Test fun oneThePhoneCouldNotKeep() = runBlocking<Unit> {
+        val s = withOneOut()
+        delay(1_000)
+        until("nothing else is on its way") { store.outbox().isEmpty() }
+        val before = g.stored.last { it.kind == 39002 && it.tag("d") == gid }
+        val e = list(1, now(), account, bob)
+        store.full = true
+        g.inject(e)
+        until("refused") { store.refused.any { it.id == e.id } }
+        delay(200)
+        g.stored.removeAll { it.kind == 39002 && it.tag("d") == gid }; g.stored.add(before) // (it says the one before again)
+        store.full = false
+        s.postMessage(gid, "two")
+        until("it was tried") { (store.outbox().singleOrNull { it.kind == 9 }?.tries ?: 0) >= 1 }
+        delay(500)
+        assertEquals(1, messages().size)
+        g.inject(e)
+        until("two is out") { messages().size == 2 && store.outbox().none { it.kind == 9 } }
+        assertEquals(without, phonesOf(s, messages().last()))
+    }
+
     /** Who is shown as a member: the relay's own answer, also after the app started again without a connection. */
     @Test fun whoIsShown() = runBlocking<Unit> {
         val s = started(private = false)

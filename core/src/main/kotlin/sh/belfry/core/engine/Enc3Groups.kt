@@ -41,8 +41,10 @@ interface Enc3GroupPorts {
     fun asking(): Long = 0
     /** The relay's own copies, as the answer to question ASKED: into the log. */
     fun answered(events: List<Event>, asked: Long) = addEvents(events)
-    /** Two member lists of H have the same second, and the relay hasn't said since which one it holds. */
+    /** Two member lists of H have the same second and the relay hasn't said since which one it holds; or one came in that isn't kept (yet). */
     fun membersOpen(h: String): Boolean = false
+    /** Waits a moment for a member list of H that is just being kept. */
+    suspend fun membersKept(h: String) {}
     /** Every envelope (8571) of H kept on this phone, looked at or not. */
     fun keptEnvelopes(h: String): List<Event> = emptyList()
     /** The hosts' group of application thread THREAD, from the belfry's record kept here; null = not known here. */
@@ -339,6 +341,17 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
      * counts, newest or not; none by the relay → held.
      */
     suspend fun ready(h: String, pageMs: Long = 3_000): EncWrite {
+        repeat(3) {
+            ports.membersKept(h)
+            val list = ports.relayMembersNow(h)
+            val w = readyOnce(h, pageMs)
+            // (their device lists may have taken a while: the member list moved meanwhile, once more)
+            if (w !is EncWrite.V3 || (!ports.membersOpen(h) && (list == null || ports.relayMembersNow(h) == list))) return w
+        }
+        return EncWrite.Hold(HoldReason.GROUP_UNKNOWN)
+    }
+
+    private suspend fun readyOnce(h: String, pageMs: Long): EncWrite {
         val relay = ports.relayKey()?.takeIf { Enc.isKey(it) } ?: return EncWrite.Hold(HoldReason.GROUP_UNKNOWN)
         val conn = ports.connection() ?: return EncWrite.Hold(HoldReason.GROUP_UNKNOWN)
         // (two lists of one second: asked again, and nothing is made or sent on either before the relay said which it holds)
@@ -346,7 +359,8 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
             val asked = ports.asking()
             val got = ports.query(Filters.of(kinds = listOf(39002), tags = mapOf("d" to listOf(h))), pageMs) ?: return EncWrite.Hold(HoldReason.GROUP_UNKNOWN)
             val lists = got.events.filter { it.kind == 39002 && Enc.one(it, "d") == h && it.pubkey == relay && Enc.valid(it) }
-            if (lists.isNotEmpty()) if (got.complete) ports.answered(lists, asked) else ports.addEvents(lists)
+            if (lists.isNotEmpty()) try { if (got.complete) ports.answered(lists, asked) else ports.addEvents(lists) }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { return EncWrite.Hold(HoldReason.GROUP_UNKNOWN) } // the phone can't keep it
             val newest = lists.maxWithOrNull(compareBy<Event> { it.createdAt }.thenByDescending { it.id })
             val members = newest?.let { n -> n.createdAt to Enc.values(n, "p").filter { Enc.isKey(it) }.toSet() }
             synchronized(lock) {
@@ -459,6 +473,7 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
      */
     fun seal(h: String, tpl: EventTemplate, plan: EncPlan.Group, mentions: List<String> = emptyList(), newKey: Boolean = tpl.kind != Enc.RECEIPT_KIND): GroupSealed = synchronized(lock) {
         if (threadKeyed(h)) throw EncException("this group's messages go under its thread's key")
+        if (ports.membersOpen(h)) throw EncException(LISTS_MOVE)
         val rumor = Enc.withId(Event("", e3.me, tpl.createdAt, tpl.kind, tpl.tags, tpl.content, ""))
         if (sh.belfry.core.enc.EncJson.rumorJson(rumor).toByteArray(Charsets.UTF_8).size > Enc.MAX_RUMOR) throw EncException("the message is too long to encrypt")
         val conv = Enc3.groupConv(h)
@@ -592,6 +607,8 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
     }
 
     companion object {
+        /** The group's member list is just changing: nothing is sealed on the one before. */
+        const val LISTS_MOVE = "the group's member list is changing"
         /**
          * An application's or hosts' group never holds anything said in clear: such an event (signed, not an 8571 / 8572, outside §16.9's
          * clear list) doesn't count, whatever the belfry's format as known here, with or without a key.

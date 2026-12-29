@@ -429,7 +429,8 @@ class Session(
             override fun addEvents(events: List<Event>) = addToLog(events)
             override fun asking(): Long = relayCopies.asking()
             override fun answered(events: List<Event>, asked: Long) = addToLog(events, asked)
-            override fun membersOpen(h: String): Boolean = groupsRelayKey?.let { relayCopies.membersOpen(h, it) } == true
+            override fun membersOpen(h: String): Boolean = groupsRelayKey?.let { relayCopies.membersOpen(h, it) || listsComing.open(h, it) } == true
+            override suspend fun membersKept(h: String) { groupsRelayKey?.let { listsComing.wait(h, it, GroupsHere.WAIT_MS) } }
             override fun privateMeta(h: String): Boolean = _world.value.group(h)?.isPrivate == true
             override fun members(h: String): Set<String>? = _world.value.group(h)?.members
             override fun relayKey(): String? = groupsRelayKey
@@ -1116,6 +1117,7 @@ class Session(
     /** The ids in [log] (under [logLock]): the relays skip these before checking a signature. */
     private val logIds = HashSet<String>()
     /** Which of the relay's own copies counts where two have the same second. */
+    private val listsComing = ListsComing({ l -> synchronized(logLock) { l.map { it.id }.filterTo(HashSet()) { it in logIds } } }, { requestFlush() })
     private val relayCopies = RelayCopies({ store.get(K_COPIES) }, { store.set(K_COPIES, it) })
     @Volatile private var extraAdmins: Set<String> = emptySet()
     @Volatile private var bridge: String? = null
@@ -1715,14 +1717,14 @@ class Session(
 
     /** ASKED: how they came, for the relay's own copies ([RelayCopies.came]). */
     private fun addToLog(events: List<Event>, asked: Long = RelayCopies.EARLIER) {
-        try { putInLog(events, asked) } catch (e: Exception) { groupsHere.refused(events); throw e }
+        try { putInLog(events, asked) } catch (e: Exception) { groupsHere.refused(events); listsComing.refused(events); throw e }
     }
 
     private fun putInLog(events: List<Event>, asked: Long) {
         if (events.isEmpty()) return
         val fresh = store.addEvents(events)
         // the groups' settings also when the store has them and the log doesn't (yet: another thread is just putting them there)
-        val metas = events.filter { it.kind == 39000 }
+        val metas = events.filter { it.kind == 39000 || it.kind == 39002 }
         val moved = synchronized(logLock) {
             val added = (fresh + metas).filter { logIds.add(it.id) }
             log.addAll(added)
@@ -1730,6 +1732,7 @@ class Session(
             (added.any { it.kind in GROUP_STATE_KINDS } || decided).also { if (it) groupsMoved.incrementAndGet() }
         }
         groupsHere.stored(metas)
+        events.filter { it.kind == 39002 }.let { l -> if (l.isNotEmpty()) listsComing.stored(synchronized(logLock) { l.filter { it.id in logIds } }) }
         if (moved && events.any { it.kind in RelayCopies.KINDS }) askWhichCopy()
         if (fresh.isEmpty()) { if (moved) markDirty(); return }
         syncLog.received(fresh, clock())
@@ -2044,8 +2047,8 @@ class Session(
             r.redialWhenRefused = true // a refused sign-in is tried again after 30 s, 2 min, then every 5 min (never the signer's relay)
             r.onEvent = { _, e -> if (!typingEngine.offer(e)) incoming.trySend(Incoming.Ev(e)) } // typing: live only, never stored
             if (t == Target.GROUPS) {
-                r.onReceipt = { e -> if (e.kind == 39000) groupsHere.arrived(listOf(e)) }
-                r.onInvalid = { e -> if (e.kind == 39000) groupsHere.dropped(e) }
+                r.onReceipt = { e -> if (e.kind == 39000) groupsHere.arrived(listOf(e)) else listsComing.arrived(e) }
+                r.onInvalid = { e -> if (e.kind == 39000) groupsHere.dropped(e) else listsComing.dropped(e) }
             }
             r.known = { id -> synchronized(logLock) { id in logIds } }
             r.onEose = { sub ->
@@ -3195,6 +3198,7 @@ class Session(
         val mentions = Mentions.tags(tpl.content).mapNotNull { it.getOrNull(1) }
         val sealed = try { g.seal(h, tpl, plan, mentions) } catch (e: sh.belfry.core.enc.EncException) {
             if (e.message == Enc3.NOT_KEPT) return SendOutcome.Error(heldError(sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.STORE)))
+            if (e.message == Enc3Groups.LISTS_MOVE) return SendOutcome.Error(heldError(sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.GROUP_UNKNOWN)))
             return SendOutcome.Error("invalid: " + (e.message ?: "the message can't be encrypted"))
         }
         step(SendState.STEP_SIGN)
