@@ -4259,5 +4259,6 @@ of `vectors/rebase.json` (iOS until it follows) only the dates and tags.
 - What isn't merged (the read state, a receipt): "replaced:" = a newer one is there, so it is out, as "duplicate:".
 - While it waits, the screens show it on the newest copy held here (`Session.onNewest`). Pins and settings keep the last copy seen and put
   what was changed since on every newer one that arrives.
-- Changed again while one of mine stands refused (it still shows): the two are one change, from what was there before (`Rebase.joined`).
+- Changed again while one of mine stands refused (it still shows): the two are one change, from what was there before (`Rebase.joined`). A field changed
+  elsewhere in between and then edited here asks once too often; set back to exactly the old value it counts as no change.
 - Forms fill in, as they arrive, the fields nobody touched.

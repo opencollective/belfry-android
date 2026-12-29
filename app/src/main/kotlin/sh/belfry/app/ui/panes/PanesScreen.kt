@@ -1,5 +1,7 @@
 package sh.belfry.app.ui.panes
 
+import sh.belfry.app.ui.people.ConflictDot
+import sh.belfry.core.model.conflicts
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Alignment
 import android.content.Context
@@ -204,6 +206,7 @@ private fun Body(place: ShellState.Place, chosen: Chosen, choices: PlaceChoices,
             val mine = from
             if (mine != null) Box(Modifier.padding(horizontal = 8.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = MeText.TITLE) { mine.nav.go(Routes.meAll(chosen.one?.id?.takeIf { chosen.several })) }.testTag("top-me")) {
                 Avatar(mine.world.face(mine.world.me), size = 34.dp)
+                if (chosen.all.any { it.world.conflicts().isNotEmpty() }) ConflictDot()
             }
         })
     }

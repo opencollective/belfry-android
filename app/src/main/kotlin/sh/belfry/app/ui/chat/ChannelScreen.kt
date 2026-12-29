@@ -1,5 +1,6 @@
 package sh.belfry.app.ui.chat
 
+import sh.belfry.core.model.conflicts
 import sh.belfry.core.model.runs
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.first
@@ -324,12 +325,13 @@ fun ChannelScreen(
             leading = if (g?.isPod == true) ({ sh.belfry.app.ui.kit.PodShape(g.members.size, size = 20.dp, color = c.text) }) else null,
             titleMark = run {
                 val failed = g != null && world.failedSettings(groupId).isNotEmpty()
+                val clash = g != null && !failed && world.conflicts(groupId).isNotEmpty()
                 // SPEC 19.88: a private group's lock (encrypted/group) opens Who can read this
                 val lock = g != null && session.enc3View?.groupPrivate(groupId) == true
-                if (!failed && !lock) null else ({
+                if (!failed && !clash && !lock) null else ({
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (lock) sh.belfry.app.ui.people.GroupLock(groupId)
-                        if (failed) SettingsFailedMark(groupId)
+                        if (failed) SettingsFailedMark(groupId) else if (clash) sh.belfry.app.ui.people.ConflictMark(groupId)
                     }
                 })
             },

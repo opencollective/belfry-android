@@ -1095,6 +1095,9 @@ minSdk 26, JDK 17.
   something was said (`chipsOf`); under a name the field stands only where I may write there. "All channels ›" shows every community on show.
 - **What is replaced whole** (SPEC 19.107, the web's rebase.ts, vectors/save.json): a clash is never merged: nothing is saved and the person is asked. A
   rare case more is refused with its reason, never built for (the lead, 29 Dec 2026).
+  What the person sees (the web's ui/Conflict.tsx): `core/model/Conflict.kt` (`World.conflicts(h)`, `conflictOf`, every word), `ui/people/Conflict.kt`
+  (`ConflictMark` on my picture in Me and by a channel's name, `ConflictDot` on my picture in every place, `ConflictSheet`), a row in Me. Closed without an
+  answer the ! stays. Tests `ConflictTest`, `NewestFirstTest`; pictures `ConflictShotsTest`.
 - A test that waits for a screen after a tap: `waitOrSay` (DemoShots) says what is on the screen when it never comes.
 - **Expenses** (open-belfry/server docs/expenses.md, EXP-…; the web's hand-over of 29 Dec 2026). `core/model/Expenses.kt` = the web's `expenses.ts`
   line by line (vectors/expenses.json, its file as is): change both together. A record is a 2110, an edit a 1010 with the WHOLE new

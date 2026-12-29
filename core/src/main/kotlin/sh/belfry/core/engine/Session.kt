@@ -4870,6 +4870,13 @@ class Session(
         rebuild()
     }
 
+    /** Tests and screenshots only: a change [d] of mine that stands refused, [theirs] saved meanwhile. */
+    fun demoConflict(d: sh.belfry.core.model.Draft, theirs: Event) {
+        if (!localOnly) return
+        store.putOutbox(OutboxItem(newLocalId(), d.target, d.kind, d.content, d.tags, theirs.createdAt + 1, status = OutboxStatus.FAILED, error = CHANGED_MEANWHILE, base = d.base, fills = d.fills, authors = d.authors))
+        demoAddEvents(listOf(theirs))
+    }
+
     /** Tests and screenshots only (SPEC 19.88): events into the demo's log as if they had arrived (opened rumors, a 9000…), the world rebuilt. */
     fun demoAddEvents(events: List<Event>) {
         if (!localOnly) return

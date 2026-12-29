@@ -1,5 +1,8 @@
 package sh.belfry.app.ui.panes
 
+import androidx.compose.foundation.layout.Box
+import sh.belfry.core.model.ConflictText
+import sh.belfry.core.model.conflicts
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -106,7 +109,10 @@ fun MePlace(start: String? = null) {
             Spacer(Modifier.height(24.dp))
             InAccount(shown) {
                 val w = shown.world
-                Avatar(w.face(w.me), size = 76.dp)
+                Box {
+                    Avatar(w.face(w.me), size = 76.dp)
+                    sh.belfry.app.ui.people.ConflictMark(modifier = Modifier.align(Alignment.TopEnd))
+                }
                 Spacer(Modifier.height(14.dp))
                 Text(shown.name().ifEmpty { "You" }, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = c.text, textAlign = TextAlign.Center)
                 val about = w.plainLine(w.aboutOf(w.me)) // (its Markdown is for the profile)
@@ -125,6 +131,17 @@ fun MePlace(start: String? = null) {
                 )
             }
             Spacer(Modifier.height(20.dp))
+            // a change of mine that waits for my choice, and in which community (a tap: its ! on my picture there says both)
+            val clashes = all.filter { it.world.conflicts().isNotEmpty() }
+            if (clashes.isNotEmpty()) {
+                var opened by remember { mutableStateOf<String?>(null) }
+                ActionGroup {
+                    for (a in clashes) ActionRow(ConflictText.ROW, onClick = { opened = a.id }, sub = ConflictText.row(a.community), leading = { CommunityMark(a, 34.dp) },
+                        trailing = { sh.belfry.app.ui.chat.SendMarkGlyph(sh.belfry.core.outbox.SendMark.FAILED, c.muted, big = true) }, modifier = Modifier.testTag("me-clash-" + a.id))
+                }
+                clashes.firstOrNull { it.id == opened }?.let { a -> InAccount(a) { a.world.conflicts().firstOrNull()?.let { o -> sh.belfry.app.ui.people.ConflictSheet(o.localId) { opened = null } } } }
+                Spacer(Modifier.height(20.dp))
+            }
             if (here != null) ActionGroup {
                 ActionRow("Devices", onClick = { here.nav.go(Routes.DEVICES) }, chevron = true, modifier = Modifier.testTag("me-devices"))
                 ActionRow("Settings", onClick = { here.nav.go(Routes.ME) }, sub = "Notifications, privacy and more in ${here.community}", chevron = true, modifier = Modifier.testTag("me-settings"))

@@ -6,6 +6,8 @@ import sh.belfry.core.model.OneShape
 import sh.belfry.core.model.PostKind
 import sh.belfry.core.model.Actions
 import sh.belfry.core.model.World
+import sh.belfry.core.model.conflictOf
+import sh.belfry.core.model.conflicts
 import sh.belfry.core.model.webSettings
 import sh.belfry.core.nostr.EventTemplate
 import sh.belfry.core.nostr.LocalSigner
@@ -173,6 +175,7 @@ class NewestFirstTest : PrivateGroupSessions() {
         asked()
         assertEquals(1, out(0).size, "nothing more is sent")
         assertEquals("Samira", s.world.value.profiles[account.pubkey]?.name, "mine still shows")
+        until("both versions") { s.world.value.let { w -> w.conflicts().singleOrNull()?.let(w::conflictOf) }?.let { it.keys == listOf("name") && it.by == null && it.theirs.s("name") == "Samuel" && it.mine.s("name") == "Samira" } == true }
         s.discard(mine().localId)
         until("theirs is here") { s.world.value.profiles[account.pubkey]?.name == "Samuel" }
         assertEquals(1, out(0).size)
@@ -192,8 +195,9 @@ class NewestFirstTest : PrivateGroupSessions() {
         s.saveProfile("Samira", "Honey")
         asked()
         assertEquals(1, out(0).size)
+        until("it is said") { s.world.value.conflicts().size == 1 }
         s.saveAnyway(mine().localId)
-        until("out", 60_000) { out(0).size == 2 && store.outbox().none { it.kind == 0 } }
+        until("out", 60_000) { out(0).size == 2 && s.world.value.conflicts().isEmpty() && store.outbox().none { it.kind == 0 } }
         assertEquals(with(full, "name" to "Samira", "display_name" to "Samira", "about" to "Honey", "nip05" to "samuel@example.org"), Rebase.fields(out(0).last().content))
     }
 

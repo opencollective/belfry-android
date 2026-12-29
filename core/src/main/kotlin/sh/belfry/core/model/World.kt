@@ -1246,7 +1246,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
     }
 
     fun failedSettings(groupId: String): List<OutboxItem> = outboxItems.filter { o ->
-        o.status == sh.belfry.core.outbox.OutboxStatus.FAILED && o.signed == null &&
+        o.status == sh.belfry.core.outbox.OutboxStatus.FAILED && o.signed == null && o.error != sh.belfry.core.engine.Session.CHANGED_MEANWHILE && // (asked: [conflicts])
             o.tags.any { it.size >= 2 && it[0] == "h" && it[1] == groupId } &&
             (o.kind == 9002 || o.isCall || (o.kind == 30078 && o.tags.any { it.size >= 2 && it[0] == "d" && (it[1] == INBOX_D || it[1].startsWith("$INBOX_D:") || it[1].startsWith(WEB_D)) }))
     }
