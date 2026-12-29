@@ -37,6 +37,12 @@ interface Enc3GroupPorts {
     fun relayMembers(h: String): Pair<Long, Set<String>>? = null
     /** The same from the log as it is NOW, for a write (never the last snapshot the screens drew). */
     fun relayMembersNow(h: String): Pair<Long, Set<String>>? = relayMembers(h)
+    /** Before a question for the relay's own copies goes out; [answered] says it again with what came. */
+    fun asking(): Long = 0
+    /** The relay's own copies, as the answer to question ASKED: into the log. */
+    fun answered(events: List<Event>, asked: Long) = addEvents(events)
+    /** Two member lists of H have the same second, and the relay hasn't said since which one it holds. */
+    fun membersOpen(h: String): Boolean = false
     /** Every envelope (8571) of H kept on this phone, looked at or not. */
     fun keptEnvelopes(h: String): List<Event> = emptyList()
     /** The hosts' group of application thread THREAD, from the belfry's record kept here; null = not known here. */
@@ -296,7 +302,7 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
             val hs = msgs.values.mapNotNull { hOf(it) }.filter { sh.belfry.core.model.AppGroups.isAppGroup(it) }.toSet()
             // a thread opens through its hosts' group: their members count for it too
             val all = hs + if (hs.isEmpty()) emptySet() else envs.keys.map { it.substringBeforeLast('/') }.filter { sh.belfry.core.model.AppGroups.isHosts(it) }
-            all.count { h -> val at = ports.relayMembers(h)?.first; (h !in appMembers || appMembers[h] != at).also { appMembers[h] = at } } > 0
+            all.count { h -> val at = ports.relayMembers(h)?.hashCode()?.toLong(); (h !in appMembers || appMembers[h] != at).also { appMembers[h] = at } } > 0
         }
         if (moved) later()
     }
@@ -335,10 +341,12 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
     suspend fun ready(h: String, pageMs: Long = 3_000): EncWrite {
         val relay = ports.relayKey()?.takeIf { Enc.isKey(it) } ?: return EncWrite.Hold(HoldReason.GROUP_UNKNOWN)
         val conn = ports.connection() ?: return EncWrite.Hold(HoldReason.GROUP_UNKNOWN)
-        if (synchronized(lock) { membersOn[h] } != (conn to relay)) {
+        // (two lists of one second: asked again, and nothing is made or sent on either before the relay said which it holds)
+        if (synchronized(lock) { membersOn[h] } != (conn to relay) || ports.membersOpen(h)) {
+            val asked = ports.asking()
             val got = ports.query(Filters.of(kinds = listOf(39002), tags = mapOf("d" to listOf(h))), pageMs) ?: return EncWrite.Hold(HoldReason.GROUP_UNKNOWN)
             val lists = got.events.filter { it.kind == 39002 && Enc.one(it, "d") == h && it.pubkey == relay && Enc.valid(it) }
-            if (lists.isNotEmpty()) ports.addEvents(lists)
+            if (lists.isNotEmpty()) if (got.complete) ports.answered(lists, asked) else ports.addEvents(lists)
             val newest = lists.maxWithOrNull(compareBy<Event> { it.createdAt }.thenByDescending { it.id })
             val members = newest?.let { n -> n.createdAt to Enc.values(n, "p").filter { Enc.isKey(it) }.toSet() }
             synchronized(lock) {
@@ -348,9 +356,10 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
             }
         }
         // the read's list, or a newer one by the relay that came live since (a removal counts at once)
+        if (ports.membersOpen(h)) return EncWrite.Hold(HoldReason.GROUP_UNKNOWN)
         val read = synchronized(lock) { fetched[h] } ?: return EncWrite.Hold(HoldReason.GROUP_UNKNOWN)
         val live = ports.relayMembersNow(h)
-        val m = if (live != null && live.first > read.first) live.second else read.second
+        val m = if (live != null && live.first >= read.first) live.second else read.second
         if (e3.me !in m) return EncWrite.Hold(HoldReason.GROUP_UNKNOWN)
         return e3.groupReady(m, ports::isGuest)
     }
@@ -361,10 +370,10 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
      * ruling), never a new key and never one whose envelopes aren't out yet. Null: no typing event.
      */
     fun typingKey(h: String): ConvKey? {
-        if (threadKeyed(h)) return null
+        if (threadKeyed(h) || ports.membersOpen(h)) return null
         val read = synchronized(lock) { fetched[h] }
         val live = ports.relayMembers(h)
-        val members = (if (live != null && (read == null || live.first > read.first)) live.second else read?.second) ?: return null
+        val members = (if (live != null && (read == null || live.first >= read.first)) live.second else read?.second) ?: return null
         val set = e3.typingGroupSet(members, ports::isGuest) ?: return null
         val k = EncKeys.pickKey(e3.held(), Enc3.groupConv(h), set, e3.nowS())?.let { e3.key(it.pub) } ?: return null
         return if (k.envPending || k.conv != Enc3.groupConv(h)) null else k
@@ -422,15 +431,16 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
         val out = LinkedHashMap<String, sh.belfry.core.enc.InGroup>()
         for (some in groups.chunked(50)) {
             val relay = ports.relayKey()?.takeIf { Enc.isKey(it) }
+            val asked = ports.asking()
             val got = if (relay == null || ports.connection() == null) null else ports.query(Filters.of(kinds = listOf(39000, 39002), tags = mapOf("d" to some)), pageMs)
             val said = got?.events.orEmpty().filter { (it.kind == 39000 || it.kind == 39002) && it.pubkey == relay && Enc.valid(it) }
-            if (said.isNotEmpty()) ports.addEvents(said)
+            if (said.isNotEmpty()) if (got?.complete == true) ports.answered(said, asked) else ports.addEvents(said)
             val lists = said.filter { it.kind == 39002 }
             val there = said.filter { it.kind == 39000 }.mapNotNull { Enc.one(it, "d") }.toSet()
             for (h in some) {
                 val read = lists.filter { Enc.one(it, "d") == h }.maxWithOrNull(compareBy<Event> { it.createdAt }.thenByDescending { it.id })?.let { it.createdAt to Enc.values(it, "p").toSet() }
-                val live = ports.relayMembersNow(h)?.takeIf { l -> read != null && l.first > read.first }
-                out[h] = sh.belfry.core.enc.InGroup.of(got?.complete == true, h in there, (live ?: read)?.second, e3.me)
+                val live = ports.relayMembersNow(h)?.takeIf { l -> read != null && l.first >= read.first }
+                out[h] = sh.belfry.core.enc.InGroup.of(got?.complete == true && !ports.membersOpen(h), h in there, (live ?: read)?.second, e3.me)
             }
         }
         return out

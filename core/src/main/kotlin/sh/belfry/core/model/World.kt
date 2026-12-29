@@ -83,7 +83,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         if (delta.added.isEmpty()) prev.all
         else ArrayList<Event>(prev.all.size + delta.added.size).apply { addAll(prev.all); addAll(delta.added) }
     } else {
-        newestCopies(relaySigned(if (pendingItems.isEmpty()) events else events + pendingItems.filterNot(::hidden).map { it.asEvent(ctx.me) }, ctx.groupsRelayKey))
+        newestCopies(relaySigned(if (pendingItems.isEmpty()) events else events + pendingItems.filterNot(::hidden).map { it.asEvent(ctx.me) }, ctx.groupsRelayKey), ctx.relayCopies)
     }
 
     /**
@@ -2039,7 +2039,8 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
             return events.filter { it.kind !in 39000..39003 || it.pubkey == key }
         }
 
-        internal fun newestCopies(events: List<Event>): List<Event> {
+        /** COUNTS: of the relay's own copies with the same second, the one that counts ([sh.belfry.core.engine.RelayCopies]), by [replaceKey]. */
+        internal fun newestCopies(events: List<Event>, counts: Map<String, String> = emptyMap()): List<Event> {
             var newest: HashMap<String, Event>? = null
             var lost: HashSet<String>? = null
             for (e in events) {
@@ -2050,7 +2051,9 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
                 if (cur.id == e.id) continue
                 // two 39000s of one second: the relay may have kept either, so the one that says private counts
                 val says = if (e.kind == 39000 && e.createdAt == cur.createdAt) saysPrivate(e).compareTo(saysPrivate(cur)) else 0
-                val eWins = e.createdAt > cur.createdAt || (e.createdAt == cur.createdAt && (says > 0 || (says == 0 && e.id < cur.id)))
+                val told = if (e.createdAt == cur.createdAt) counts[key] else null
+                val eWins = e.createdAt > cur.createdAt || (e.createdAt == cur.createdAt &&
+                    (if (told == e.id || told == cur.id) told == e.id else says > 0 || (says == 0 && e.id < cur.id)))
                 val loser = if (eWins) cur else e
                 if (eWins) map[key] = e
                 (lost ?: HashSet<String>().also { lost = it }).add(loser.id)
@@ -2059,7 +2062,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
             return events.filter { it.id !in gone }
         }
 
-        private fun saysPrivate(e: Event): Boolean = e.tags.any { it.firstOrNull() == "private" }
+        internal fun saysPrivate(e: Event): Boolean = e.tags.any { it.firstOrNull() == "private" }
 
         private val KEEP_VERSIONS = setOf(31922, 31923, 30023, 31925)
 

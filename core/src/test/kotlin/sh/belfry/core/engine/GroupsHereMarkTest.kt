@@ -28,7 +28,7 @@ class GroupsHereMarkTest {
     /** The live subscription as last asked, and whether it was answered. */
     @Volatile private var live: String? = "1"
     @Volatile private var stands = true
-    private val here: GroupsHere = GroupsHere(scope, { relay }, { l -> log.addAll(l); stored(l) }, {}, asking = { live }, standing = { live.takeIf { stands } }, kept = { log.toList() })
+    private val here: GroupsHere = GroupsHere(scope, { relay }, { l, _ -> log.addAll(l); stored(l) }, {}, asking = { live }, standing = { live.takeIf { stands } }, kept = { log.toList() })
     private fun stored(l: List<Event>) = here.stored(l)
     private fun meta(at: Long, vararg says: String) = key.signNow(EventTemplate(39000, "", listOf(listOf("d", "a"), listOf("name", "A")) + says.map { listOf(it) }, at))
     private suspend fun look() = here.has("a", key.pubkey)

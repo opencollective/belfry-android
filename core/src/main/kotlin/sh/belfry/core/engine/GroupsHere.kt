@@ -26,7 +26,7 @@ internal class GroupsHere(
     private val scope: CoroutineScope,
     private val relay: () -> Relay?,
     /** Into the log, before a group counts as read; throws when the phone can't keep it. Either way it says so here ([stored], [refused]). */
-    private val keep: (List<Event>) -> Unit,
+    private val keep: (List<Event>, Long) -> Unit,
     /** Something was read that a write waited for. */
     private val go: () -> Unit,
     /** The live subscription for every group's settings, as it was last asked; null: none ([Relay.asking]). */
@@ -40,6 +40,8 @@ internal class GroupsHere(
     /** Made or changed from here just now: the relay may not have its settings yet. */
     private val justMade: (String) -> Boolean = { false },
     private val nowMs: () -> Long = { Relay.nowMs() },
+    /** The question's place in the order of what came and was asked ([RelayCopies.asking]). */
+    private val number: () -> Long = { RelayCopies.EARLIER },
 ) {
     /** READ: here. WAIT: not known yet, asked again. ABSENT: a complete answer about this very group was without it. */
     enum class Look { READ, WAIT, ABSENT }
@@ -149,9 +151,10 @@ internal class GroupsHere(
     /** Asks F: the groups in a complete answer, signed in, on connection AT, once they are kept and count as read; null: no such answer. */
     private suspend fun answer(r: Relay, at: Int, f: JsonObject, whole: Boolean = false): Set<String>? {
         val (n, beside) = synchronized(lock) { ++order to asking() }
+        val question = number()
         val got = r.queryAuthed(listOf(f), READ_MS, tries = 1)?.takeIf { r.socketsMade == at } ?: return null
         arrived(got)
-        keep(got)
+        keep(got, question)
         note(at, got, Mark(beside, n), whole)
         return got.mapNotNullTo(HashSet()) { it.tag("d") }
     }

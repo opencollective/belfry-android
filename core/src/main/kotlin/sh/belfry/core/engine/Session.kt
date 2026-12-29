@@ -427,6 +427,9 @@ class Session(
                 return Paging.all { f -> r.queryKnown(listOf(f), pageMs) }(filter).takeIf { it.complete || it.events.isNotEmpty() }
             }
             override fun addEvents(events: List<Event>) = addToLog(events)
+            override fun asking(): Long = relayCopies.asking()
+            override fun answered(events: List<Event>, asked: Long) = addToLog(events, asked)
+            override fun membersOpen(h: String): Boolean = groupsRelayKey?.let { relayCopies.membersOpen(h, it) } == true
             override fun privateMeta(h: String): Boolean = _world.value.group(h)?.isPrivate == true
             override fun members(h: String): Set<String>? = _world.value.group(h)?.members
             override fun relayKey(): String? = groupsRelayKey
@@ -844,9 +847,9 @@ class Session(
     }
 
     /** Which groups' settings were read, and are kept up to date by the live subscription ([filters]: every 39000, whatever its group). */
-    internal val groupsHere = GroupsHere(scope, { groupsRelay.takeIf { !stopped } }, { addToLog(it) }, { requestFlush() },
+    internal val groupsHere = GroupsHere(scope, { groupsRelay.takeIf { !stopped } }, { l, asked -> addToLog(l, asked) }, { requestFlush() },
         asking = { groupsRelay?.asking(SUB) }, standing = { groupsRelay?.standing(SUB) }, kept = { synchronized(logLock) { log.filter { it.kind == 39000 } } },
-        waiting = { store.outbox().filter { it.target == Target.GROUPS && it.status == OutboxStatus.QUEUED }.mapNotNullTo(LinkedHashSet()) { Outbox.groupOf(it) } }, justMade = { groupJustMade(it) })
+        waiting = { store.outbox().filter { it.target == Target.GROUPS && it.status == OutboxStatus.QUEUED }.mapNotNullTo(LinkedHashSet()) { Outbox.groupOf(it) } }, justMade = { groupJustMade(it) }, number = { relayCopies.asking() })
     /** When a group's making or change (9007, 9002) went out from here. */
     private val groupSentAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
     /** Its making or change still waits here, or went less than two minutes ago: the relay may not have its settings yet. */
@@ -1112,6 +1115,8 @@ class Session(
     private val log = ArrayList<Event>()
     /** The ids in [log] (under [logLock]): the relays skip these before checking a signature. */
     private val logIds = HashSet<String>()
+    /** Which of the relay's own copies counts where two have the same second. */
+    private val relayCopies = RelayCopies({ store.get(K_COPIES) }, { store.set(K_COPIES, it) })
     @Volatile private var extraAdmins: Set<String> = emptySet()
     @Volatile private var bridge: String? = null
     @Volatile private var groupsKey: String? = null
@@ -1391,6 +1396,7 @@ class Session(
         val all = store.allEvents()
         log.addAll(all)
         all.mapTo(logIds) { it.id }
+        relayCopies.load(all)
         extraAdmins = parseJsonOrNull(store.get(K_ADMINS) ?: "").arr()?.mapNotNull { it.str() }?.filter(Hex::isKey)?.toSet() ?: emptySet()
         bridge = store.get(K_BRIDGE)?.takeIf(Hex::isKey)
         groupsKey = store.get(K_GROUPS_KEY)?.takeIf(Hex::isKey)
@@ -1442,7 +1448,7 @@ class Session(
         groupsRelay = community.groupsRelay, agents = community.agents, agentNames = community.agentNames, agentsRun = community.agentsRun, kinds = HashMap(kinds),
         groupsAbsent = groupsAbsent, placeNames = placeNames, belfryKey = community.belfryPubkey,
         mailAddresses = HashMap(mailAddresses), mailOff = HashSet(mailOff), groupsRelayKey = groupsRelayKey,
-        ownDomains = community.ownDomains, shownDomain = community.shownDomain, appGroups = appGroups,
+        ownDomains = community.ownDomains, shownDomain = community.shownDomain, appGroups = appGroups, relayCopies = relayCopies.winners(),
     )
 
     // ---- EV-94: the names of application threads and hosts' groups --------------------------------
@@ -1707,11 +1713,12 @@ class Session(
     /** The current time (Unix seconds) as this session sees it; pass it to `World` functions that take `now`. */
     fun now(): Long = clock()
 
-    private fun addToLog(events: List<Event>) {
-        try { putInLog(events) } catch (e: Exception) { groupsHere.refused(events); throw e }
+    /** ASKED: how they came, for the relay's own copies ([RelayCopies.came]). */
+    private fun addToLog(events: List<Event>, asked: Long = RelayCopies.EARLIER) {
+        try { putInLog(events, asked) } catch (e: Exception) { groupsHere.refused(events); throw e }
     }
 
-    private fun putInLog(events: List<Event>) {
+    private fun putInLog(events: List<Event>, asked: Long) {
         if (events.isEmpty()) return
         val fresh = store.addEvents(events)
         // the groups' settings also when the store has them and the log doesn't (yet: another thread is just putting them there)
@@ -1719,9 +1726,11 @@ class Session(
         val moved = synchronized(logLock) {
             val added = (fresh + metas).filter { logIds.add(it.id) }
             log.addAll(added)
-            added.any { it.kind in GROUP_STATE_KINDS }.also { if (it) groupsMoved.incrementAndGet() }
+            val decided = relayCopies.came(events.filter { it.id in logIds }, asked)
+            (added.any { it.kind in GROUP_STATE_KINDS } || decided).also { if (it) groupsMoved.incrementAndGet() }
         }
         groupsHere.stored(metas)
+        if (moved && events.any { it.kind in RelayCopies.KINDS }) askWhichCopy()
         if (fresh.isEmpty()) { if (moved) markDirty(); return }
         syncLog.received(fresh, clock())
         liveDiag.received(fresh)
@@ -1752,6 +1761,35 @@ class Session(
         if (fresh.any { it.kind == 1059 || it.kind == 4 || it.kind == sh.belfry.core.enc.Enc.MSG }) launchSafely { dm.process(); resubscribeIfSealedGrew(); encPartners() }
     }
 
+    /** What the relay was asked to decide on, on which connection: once each ([Enc3Groups.ready] asks again itself). */
+    private val copiesAsked = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, Set<String>>>()
+    private val copiesAsking = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Two copies of one second: the relay is asked which one it holds. */
+    private fun askWhichCopy() {
+        val key = groupsRelayKey ?: return
+        val r = groupsRelay ?: return
+        if (localOnly || relayCopies.undecided(key).isEmpty() || !copiesAsking.compareAndSet(false, true)) return
+        launchSafely {
+            try {
+                while (r.isAuthenticated) {
+                    delay(COPIES_MS) // (what comes in the same moment is asked for together)
+                    val on = r.socketsMade
+                    val now = relayCopies.undecided(key).filter { (h, ids) -> copiesAsked[h] != on to ids }
+                    if (now.isEmpty()) break
+                    for (some in now.entries.chunked(100)) {
+                        val asked = relayCopies.asking()
+                        val got = r.queryAuthed(listOf(Filters.of(kinds = RelayCopies.KINDS.toList(), tags = mapOf("d" to some.map { it.key }))), PAGE_MS, tries = 1) ?: return@launchSafely
+                        addToLog(got, asked)
+                        for ((h, ids) in some) copiesAsked[h] = on to ids
+                    }
+                }
+            } finally { copiesAsking.set(false) }
+            // (one that came in just as this ended)
+            if (r.isAuthenticated && relayCopies.undecided(key).any { (h, ids) -> copiesAsked[h] != r.socketsMade to ids }) askWhichCopy()
+        }
+    }
+
     /** Background work that stop() cancels (the review's 9: a task asleep must not write after sign-out). */
     private fun launchSafely(block: suspend () -> Unit) {
         if (stopped) return
@@ -1772,7 +1810,7 @@ class Session(
             while (batch.size < 1000) batch.add(incoming.tryReceive().getOrNull() ?: break)
             // the phone may refuse a write (its storage is full): nothing of it is held in memory either, no mark moves over it, and it
             // is asked for again; the app goes on taking in what comes
-            try { addToLog(batch.filterIsInstance<Incoming.Ev>().map { it.e }) }
+            try { addToLog(batch.filterIsInstance<Incoming.Ev>().map { it.e }, RelayCopies.LIVE) }
             catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { notKept = true }
             val groupsEose = batch.filterIsInstance<Incoming.Eose>().filter { it.target == Target.GROUPS }
             if (groupsEose.isNotEmpty()) onGroupsEose(groupsEose.any { it.authed })
@@ -2036,6 +2074,7 @@ class Session(
             r.onAuthenticated = {
                 behindHold = 0L // (a new connection: what broke off may go on now)
                 if (t == Target.GROUPS && encWriteFormat() != 1) groupsHere.ask()
+                if (t == Target.GROUPS) askWhichCopy()
                 // sealed: first device / request again when AUTH lands late (64a07fa); chains before the flush
                 if (t == Target.MAIN) sealed?.trace("auth (session)")
                 if (t == Target.MAIN && sealed != null) launchSafely { sealedStart(); requestFlush() } else requestFlush()
@@ -4841,6 +4880,7 @@ class Session(
 
     companion object {
         const val SUB_RECEIPTS = "receipts"
+        private const val COPIES_MS = 300L
         /** The receipts subscription is looked at again at most this often. */
         const val RECEIPT_WATCH_MS = 1_000L
         /** Today's kinds on the groups relay (the web chat's KINDS_GROUPS). */
@@ -4882,6 +4922,8 @@ class Session(
         /** SPEC 19.88: private groups whose 8571 / 8572 were read from their start once. */
         const val K_ENC_GROUPS_SEEN = "enc-groups-seen"
         /** The closed and private groups I was in at the last look ([groupsJoined]). */
+        /** What [RelayCopies] decided. */
+        const val K_COPIES = "relay-copies"
         const val K_GROUPS_IN = "groups-in"
         const val K_ADMINS = "extra-admins"
         const val K_ABSENT = "groups-absent"

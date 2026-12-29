@@ -192,6 +192,10 @@ Every write is saved locally **before** anything goes on the network, and shows 
   in a 9007 / 9002 counts at once, and over a `public` of the same second. Once the newest 39000
   says `private`, only a later 39000 undoes it, never a 9002 / 9007 (sent, waiting or refused; its
   name still shows). For the rest, within a second the 39000 comes after the 9007 / 9002.
+- Two 39000-39003 of the relay's key, same kind, `d` and second (`RelayCopies`): the relay keeps the one it made last, whatever its id. Its
+  answer to a question sent after both were here decides, also with one held already; kept over a restart. Until then the last that came
+  live is shown, before one from an answer (of two answers, the one asked later). A 39000 with `private` always counts. While two member
+  lists wait for that, a private group's messages, keys and packs wait (asked first), typing is dropped.
 - Attachments (Blossom BUD-02): `PUT <blossom>/upload` with the bytes, `Content-Type`, and
   `Authorization: Nostr base64(kind 24242 {content:"Upload <name>", tags:[["t","upload"],
   ["x",sha256hex],["expiration",now+600]]})`. Then add
