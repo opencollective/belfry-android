@@ -212,7 +212,8 @@ private fun Body(place: ShellState.Place, chosen: Chosen, choices: PlaceChoices,
         ShellState.Place.MESSAGES -> MessagesPlace(chosen, groupsHere = !wide, header = { alone, chip ->
             header(alone) {
                 if (chip == MessagesChip.GROUPS) IconAction(BelfryIcons.Plus, "New group", { doing(Doing("New group") { it.nav.go(Routes.createPod("general")) }) }, Modifier.testTag("messages-new"))
-                else IconAction(BelfryIcons.Plus, "New message", { doing(Doing("New message") { it.nav.go(Routes.NEW_CONVERSATION) }) }, Modifier.testTag("messages-new"))
+                // of every community: who is picked says which (boards multi/new-message)
+                else if (anyMember) IconAction(BelfryIcons.Plus, "New message", { (chosen.one ?: homeOf(chosen.all))?.nav?.go(Routes.NEW_CONVERSATION) }, Modifier.testTag("messages-new"))
             }
         })
         ShellState.Place.GROUPS -> GroupsAllPlace(chosen) {

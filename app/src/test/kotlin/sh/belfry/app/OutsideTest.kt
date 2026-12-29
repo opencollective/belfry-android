@@ -15,7 +15,7 @@ import org.junit.Test
 import sh.belfry.app.ui.people.ConversationScreen
 import sh.belfry.app.ui.people.MessageRequestsScreen
 import sh.belfry.app.ui.people.MessagesScreen
-import sh.belfry.app.ui.people.NewConversationScreen
+import sh.belfry.app.ui.panes.NewMessageScreen
 import sh.belfry.app.ui.people.PrivacyScreen
 import sh.belfry.app.ui.theme.BelfryTheme
 import sh.belfry.core.dm.Outside
@@ -138,7 +138,7 @@ class OutsideTest : DemoShots() {
     /** New message: an address the belfry knows shows as "On Nostr" with its address. */
     @Test fun newMessageFindsOnNostr() {
         session.demoOutsideOn()
-        show { NewConversationScreen() }
+        show { NewMessageScreen() }
         compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("new-to"))).performTextInput("noor@harbor.example")
         compose.waitUntil(5_000) { runCatching { compose.onNodeWithTag("new-outside").assertExists(); true }.getOrDefault(false) }
         compose.onNodeWithText("On Nostr · noor@harbor.example", useUnmergedTree = true).assertExists()

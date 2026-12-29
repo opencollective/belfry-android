@@ -91,6 +91,7 @@ import sh.belfry.core.model.Expenses
 import sh.belfry.core.model.FormDrafts
 import sh.belfry.core.model.expenseDay
 import sh.belfry.core.model.expenseWho
+import sh.belfry.core.model.isAgent
 import sh.belfry.core.model.paidBack
 import java.time.LocalDate
 
@@ -149,6 +150,9 @@ fun QuickExpense(
     val draft = rememberFormDraft(FormDrafts.expense(p.id)) { kept -> f = f.restored(kept).ofType(type, faces).let { if (title.isEmpty()) it else it.copy(title = title) } }
     draft.Keep(*f.fields())
     LaunchedEffect(type) { if (f.type != type) f = f.ofType(type, faces) }
+    // agents are never in it, also when one is known as an agent only later (EXP-51)
+    val agents = (f.people + f.payer + f.to).filter { it != world.me && world.isAgent(it) }
+    LaunchedEffect(agents) { if (agents.isNotEmpty()) f = f.copy(people = f.people - agents.toSet(), payer = if (f.payer in agents) world.me else f.payer, to = if (f.to in agents) "" else f.to) }
     var open by remember { mutableStateOf("") }
     fun toggle(x: String) { open = if (open == x) "" else x }
     val photos = remember { mutableStateListOf<PickedPhoto>() }

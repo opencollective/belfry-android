@@ -14,7 +14,6 @@ import sh.belfry.app.ui.people.ConversationScreen
 import sh.belfry.app.ui.people.MySettingsScreen
 import sh.belfry.app.ui.people.MembersScreen
 import sh.belfry.app.ui.people.MessagesScreen
-import sh.belfry.app.ui.people.NewConversationScreen
 import sh.belfry.app.ui.people.NotificationsScreen
 import sh.belfry.app.ui.people.PushLevelRows
 import sh.belfry.app.push.PushState
@@ -92,7 +91,7 @@ class PeopleShotsTest : DemoShots() {
 
     @Test fun messages() = demoShot("messages") { MessagesScreen() }
 
-    @Test fun newConversation() = demoShot("new-conversation") { NewConversationScreen() }
+    @Test fun newConversation() = demoShot("new-conversation") { sh.belfry.app.ui.panes.NewMessageScreen() }
 
     @Test fun conversation() = demoShot("conversation") { ConversationScreen("n:" + Demo.maya.pubkey) }
 

@@ -36,7 +36,6 @@ fun NavGraphBuilder.peopleRoutes() {
     screen(Routes.CONV_TODO_MOVE) { entry -> ConvTodoMoveScreen(entry.arg("conv"), entry.arg("id")) }
     screen(Routes.CONV_PLACE) { entry -> ConvPlaceScreen(entry.arg("conv"), entry.arg("key")) }
     screen(Routes.CONV_TODO_GIVE) { entry -> ConvTodoGiveScreen(entry.arg("conv"), entry.arg("id")) }
-    screen(Routes.NEW_CONVERSATION) { NewConversationScreen() }
     screen(Routes.MESSAGE_REQUESTS) { MessageRequestsScreen() }
     screen(Routes.DM_THREAD) { entry -> DmThreadScreen(entry.arg("conv"), entry.arg("root")) }
     screen(Routes.ENCRYPTION) { entry -> EncryptionScreen(entry.arg("conv")) }

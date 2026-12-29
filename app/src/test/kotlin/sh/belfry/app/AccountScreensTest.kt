@@ -120,13 +120,13 @@ class AccountScreensTest : DemoShots() {
                 SessionScope(session, front) {
                     NavHost(controller, startDestination = Routes.HOME) {
                         composable(Routes.HOME) { Text("home") }
-                        screen(Routes.NEW_CONVERSATION) { sh.belfry.app.ui.people.NewConversationScreen() }
+                        screen(Routes.PRIVACY) { sh.belfry.app.ui.people.PrivacyScreen() }
                         screen(Routes.CONVERSATION) { e -> sh.belfry.app.ui.people.ConversationScreen(e.arg("conv")) }
                     }
                 }
             }
         }
-        go { front.inAccount(other.accountId).go(Routes.NEW_CONVERSATION) }
+        go { front.inAccount(other.accountId).go(Routes.PRIVACY) }
         compose.onNodeWithText("Hilltop Makers", substring = true).assertExists()
         go { front.back() }
         go { front.inAccount(other.accountId).go(Routes.conversation(conv)) }
@@ -134,7 +134,7 @@ class AccountScreensTest : DemoShots() {
         // one community only: no header says it
         go { front.back() }
         go { open = listOf(session) }
-        go { front.go(Routes.NEW_CONVERSATION) }
+        go { front.go(Routes.PRIVACY) }
         compose.onAllNodesWithText(session.community.name).assertCountEquals(0)
     }
 

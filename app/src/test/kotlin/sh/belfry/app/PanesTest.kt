@@ -79,24 +79,33 @@ class PanesTest : TwoCommunities() {
         assertEquals(other.accountId, went.last().first)
     }
 
+    /** Who is picked says the community: New message never asks for one first. */
     @Test
-    fun somethingNewAsksWhichCommunityFirst() {
+    fun newMessageIsOfEveryCommunity() {
         show()
         compose.onNodeWithTag("messages-new").performClick()
-        compose.onNodeWithText("New message in which community?").assertExists()
+        compose.onAllNodesWithTag("which-community").assertCountEquals(0)
+        assertEquals(Routes.NEW_CONVERSATION, went.last().second)
+    }
+
+    @Test
+    fun whatBelongsToOneCommunityAsksWhichFirst() {
+        show(Place.HOME)
+        compose.onNodeWithTag("today-search").performClick()
+        compose.onNodeWithText("Search in which community?").assertExists()
         compose.onNodeWithTag("in-community-" + other.accountId).performClick()
         compose.waitForIdle()
-        assertEquals(other.accountId to Routes.NEW_CONVERSATION, went.last())
+        assertEquals(other.accountId to Routes.search(), went.last())
         assertEquals("offered first next time", other.accountId, choices.last)
     }
 
     @Test
     fun oneChosenIsNotAskedAgain() {
-        choices[Place.MESSAGES] = other.accountId
-        show()
-        compose.onNodeWithTag("messages-new").performClick()
+        choices[Place.HOME] = other.accountId
+        show(Place.HOME)
+        compose.onNodeWithTag("today-search").performClick()
         compose.onAllNodesWithTag("which-community").assertCountEquals(0)
-        assertEquals(other.accountId to Routes.NEW_CONVERSATION, went.last())
+        assertEquals(other.accountId to Routes.search(), went.last())
     }
 
     @Test

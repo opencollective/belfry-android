@@ -22,6 +22,7 @@ fun NavGraphBuilder.shellRoutes(shell: ShellState) {
     composable(sh.belfry.app.ui.nav.AccountRoutes.pattern(Routes.ME_ALL), listOf(Routes.optional("one"), Routes.optional(sh.belfry.app.ui.nav.AccountRoutes.ACCOUNT))) { entry -> sh.belfry.app.ui.panes.MePlace(entry.optArg("one")) }
     composable(sh.belfry.app.ui.nav.AccountRoutes.pattern(Routes.APP_SETTINGS), listOf(Routes.optional(sh.belfry.app.ui.nav.AccountRoutes.ACCOUNT))) { sh.belfry.app.ui.panes.AppSettingsScreen() }
     composable(sh.belfry.app.ui.nav.AccountRoutes.pattern(Routes.ALL_DEVICES), listOf(Routes.optional(sh.belfry.app.ui.nav.AccountRoutes.ACCOUNT))) { sh.belfry.app.ui.panes.AllDevicesScreen() }
+    composable(sh.belfry.app.ui.nav.AccountRoutes.pattern(Routes.NEW_CONVERSATION), listOf(Routes.optional(sh.belfry.app.ui.nav.AccountRoutes.ACCOUNT))) { sh.belfry.app.ui.panes.NewMessageScreen() }
     screen(Routes.MENTIONS) { MentionsScreen() }
     screen(Routes.ADD_CHANNEL) { AddChannelScreen() }
     screen(Routes.LINK_DEVICE) { LinkDeviceScreen() }
