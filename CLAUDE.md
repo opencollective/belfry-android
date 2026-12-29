@@ -1086,6 +1086,14 @@ minSdk 26, JDK 17.
   conversation's (`ConvMenu`) and its screens (`Routes.convPlace`: todos, photos, files, settings). No "Invite people" there: it is the ＋ on Members.
 - **New message** is of every community (`ui/panes/NewMessage.kt`, rules `core/model/NewMessage.kt`): who is picked says which. An address is asked of ONE
   community only, the one it names when that is mine, else the one I write from (PRIV-56). Several people of one community = a group there.
+- **The bar** (`placesFor(guest, wide)`): Today · Calendar · Messages · Groups · Town; a wide window's menu has Contacts too, as the web (a phone opens it from
+  Messages). The own tab tapped again = `ShellState.again` (Town: everything, at its newest message).
+- **Two panes** from 840 dp (`BESIDE_DP`, AppNav.kt): the lists left (`LISTS_DP`), what they open beside them (`ShellState.beside`), `NothingOpen` until then.
+- **The first screen** (`ui/signin/`): `Globe.kt` is a port of the web's globe.ts; `FindStep`'s Continue comes only once a community has answered, and
+  `knownLink` takes only links the app knows (a community's plain address is no invitation).
+- **Town** (`ui/panes/TownFeed.kt`): one conversation of all channels. Of several communities the chips are NAMES, one for a name whoever has it, only where
+  something was said (`chipsOf`); under a name the field stands only where I may write there. "All channels ›" shows every community on show.
+- A test that waits for a screen after a tap: `waitOrSay` (DemoShots) says what is on the screen when it never comes.
 - **Expenses** (open-belfry/server docs/expenses.md, EXP-…; the web's hand-over of 29 Dec 2026). `core/model/Expenses.kt` = the web's `expenses.ts`
   line by line (vectors/expenses.json, its file as is): change both together. A record is a 2110, an edit a 1010 with the WHOLE new
   version, a comment a 2103 with `k` 2110; never a kind 5 / 9005. `ExpensePlace` = one account, a channel or group or a private

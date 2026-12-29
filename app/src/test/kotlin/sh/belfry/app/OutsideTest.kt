@@ -74,7 +74,9 @@ class OutsideTest : DemoShots() {
         compose.onNodeWithTag("outside-accept").performClick()
         compose.waitUntil(5_000) { session.dms.value.requests.isEmpty() }
         // the screen redraws from the snapshot a moment later: wait for the bar itself (a flake on run 49366105999)
-        compose.waitUntil(5_000) { compose.onAllNodesWithTag("outside-request-bar").fetchSemanticsNodes().isEmpty() }
+        waitOrSay("the bar gone", { "requests ${session.dms.value.requests.map { it.conv }}, decided ${session.outsidePeople.value[noor]?.s}" }) {
+            compose.onAllNodesWithTag("outside-request-bar").fetchSemanticsNodes().isEmpty()
+        }
         compose.onNodeWithTag("outside-request-bar").assertDoesNotExist()
         assertTrue(session.dms.value.threads.any { it.conv == conv })
         assertEquals(Outside.State.ACCEPTED, session.outsidePeople.value[noor]?.s)

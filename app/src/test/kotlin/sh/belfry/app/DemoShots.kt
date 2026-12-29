@@ -1,5 +1,6 @@
 package sh.belfry.app
 
+import androidx.compose.ui.test.printToString
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import kotlinx.coroutines.CoroutineScope
@@ -99,6 +100,15 @@ abstract class DemoShots : Shots() {
         session.demoAddEvents(listOf(sh.belfry.core.engine.Demo.relay.signNow(sh.belfry.core.nostr.EventTemplate(39001, "",
             listOf(listOf("d", id)) + admins.map { listOf("p", it, "admin") }, session.now()))))
         compose.waitForIdle()
+    }
+
+    /** Waits for [cond]; when it never comes, the failure says [holds] (what the session has) and what is on the screen (the test report keeps it). */
+    fun waitOrSay(what: String, holds: () -> String = { "" }, cond: () -> Boolean) {
+        try { compose.waitUntil(5_000, cond) } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
+            val roots = compose.onAllNodes(androidx.compose.ui.test.isRoot(), useUnmergedTree = true)
+            val screen = roots.fetchSemanticsNodes().indices.joinToString("\n") { i -> "WINDOW $i\n" + roots[i].printToString(60) }
+            throw AssertionError("never came: $what\nHOLDS ${holds()}\n$screen", e)
+        }
     }
 
     fun settle() = runBlocking {

@@ -76,7 +76,7 @@ class Enc3ScreensTest : DemoShots() {
         compose.waitForIdle()
         compose.onNodeWithTag("cm-who").performClick()
         // (a sheet, as the others here: in a window of its own; a lost tap would still fail)
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Only your devices can read your notes.").fetchSemanticsNodes().isNotEmpty() }
+        waitOrSay("Who can read this") { compose.onAllNodesWithText("Only your devices can read your notes.").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Only your devices can read your notes.").assertExists()
     }
 
