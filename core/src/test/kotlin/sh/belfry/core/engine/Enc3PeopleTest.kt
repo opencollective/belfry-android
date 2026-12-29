@@ -245,6 +245,39 @@ class Enc3PeopleTest {
         assertEquals(preview, got.preview)
     }
 
+    /** docs/expenses.md §3: both people's accounts agree; only who is in a new one is told; one dated ahead of its 8572 is dropped. */
+    @Test fun anExpenseTravelsLikeAMessageAndIsNone() = runBlocking<Unit> {
+        val (a, b) = devices(listOf(aliceList, bobList))
+        val both = listOf(alice.pubkey, bob.pubkey)
+        fun part(k: String, n: Long) = sh.belfry.core.model.Expenses.Part(k, n)
+        fun dinner(n: Long) = sh.belfry.core.model.Expenses.Draft(sh.belfry.core.model.Expenses.Type.EXPENSE, "Dinner", n, "eur", "2026-12-29", listOf(part(alice.pubkey, n)), sh.belfry.core.model.Expenses.splitEqually(n, both, alice.pubkey)!!, sh.belfry.core.model.Expenses.Split.EQUAL)
+        suspend fun send(kind: Int, content: String, tags: List<Tag>): List<Event> { a.dm.sendConvTodo(conv(bob), kind, sh.belfry.core.model.ConvTodos.tags(both, tags), content); return a.publish() }
+        fun List<Event>.bobsIsSilent() = single { it.kind == Enc.MSG && it.tag("p") == bob.pubkey }.hasTag("silent", "1")
+
+        val on = send(30078, "", listOf(listOf("d", "belfry:expenses"), listOf("expenses", "everyone", "eur")))
+        assertTrue(on.bobsIsSilent(), "the switch tells nobody")
+        val made = send(2110, "Dinner", sh.belfry.core.model.Expenses.versionTags(dinner(4000)))
+        assertFalse(made.bobsIsSilent(), "Bob is in it: told")
+        assertTrue(made.none { it.content.contains("Dinner") || it.tags.flatten().any { t -> t.contains("4000") } }, "nothing of it outside")
+        b.receive(on + made)
+        val x = b.snapshot().expenses[conv(alice)]!!.records.single()
+        assertEquals(mapOf(alice.pubkey to 2000L, bob.pubkey to -2000L), sh.belfry.core.model.Expenses.balances(listOf(x))["eur"])
+        assertEquals(true, b.snapshot().expenses[conv(alice)]!!.setting?.on)
+        // changed in the same second: dated after what it changes
+        val edit = send(1010, "Dinner", listOf(listOf("e", x.id), listOf("k", "2110")) + sh.belfry.core.model.Expenses.versionTags(dinner(6000)))
+        assertTrue(edit.bobsIsSilent())
+        b.receive(edit + send(2103, "Thanks!", listOf(listOf("e", x.id), listOf("k", "2110"))))
+        for (d in listOf(a, b)) d.snapshot().let { s ->
+            val r = s.expenses.values.single().records.single()
+            assertEquals(6000, r.now.amount)
+            assertEquals("Thanks!", r.comments.single().text)
+            assertTrue(s.convTodos.isEmpty() && s.personalTodos.isEmpty() && s.items.isEmpty(), "never a to-do nor a message")
+        }
+        nowMs += 3_600_000
+        b.receive(send(2110, "Ahead", sh.belfry.core.model.Expenses.versionTags(dinner(100))))
+        assertEquals(1, b.snapshot().expenses.values.single().records.size)
+    }
+
     @Test fun aKeyIsReusedUntilAListChangesOrItIs30DaysOld() = runBlocking<Unit> {
         val (a, _) = devices(listOf(aliceList, bobList))
         a.dm.send(conv(bob), "one")

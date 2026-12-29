@@ -363,7 +363,7 @@ fun ChannelSettingsForm(g: Group, onClose: () -> Unit, askPublicAtOnce: Boolean 
     var saveError by remember { mutableStateOf<String?>(null) }
     val busy = rememberBusy()
     val kind = if (g.isPod) "group" else "channel"
-    val money = remember(g.id) { sh.belfry.core.model.ExpenseWords.settingNow(g) }
+    val money = remember(g.id) { sh.belfry.core.model.ExpenseWords.settingNow(g.expenses) }
     var newMoney by remember(g.id) { mutableStateOf(money) }
 
     BelfryTextField(name, { name = it }, label = "Name", enabled = !busy.busy)
@@ -504,7 +504,7 @@ fun ChannelSettingsForm(g: Group, onClose: () -> Unit, askPublicAtOnce: Boolean 
     }
     if (g.type == ChannelType.CHANNEL) MailForwardRow(g.id)
     }
-    sh.belfry.app.ui.expenses.ExpenseSettingRows(g, newMoney, { newMoney = it }, enabled = !busy.busy)
+    sh.belfry.app.ui.expenses.ExpenseSettingRows(sh.belfry.core.model.ExpensePlace.of(world, g), newMoney, { newMoney = it }, enabled = !busy.busy)
     if (pin != null) {
         Spacer(Modifier.height(14.dp))
         pin()

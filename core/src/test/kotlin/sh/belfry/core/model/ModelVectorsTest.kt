@@ -198,7 +198,7 @@ class ModelVectorsTest {
                             assertEquals(x["last"].sOrNull(), item.last.id, name)
                         }
                         is FeedItem.Preview -> throw AssertionError("$name: World.feed never holds previews")
-                        is FeedItem.Money, is FeedItem.MoneyLine -> throw AssertionError("$name: no expenses in these vectors")
+                        is FeedItem.Money, is FeedItem.MoneyLine, is FeedItem.MoneySwitch -> throw AssertionError("$name: no expenses in these vectors")
                         is FeedItem.EncLine -> throw AssertionError("$name: World.feed never holds format-3 lines")
                         is FeedItem.Joins -> throw AssertionError("$name: World.feed never holds folded joins")
                         is FeedItem.Run -> throw AssertionError("$name: World.feed never holds folded runs")

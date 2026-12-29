@@ -194,14 +194,18 @@ fun ConversationScreen(conv: String) {
         val byId = lineTodos.associateBy { it.id }
         sh.belfry.core.model.ConvTodoText.feed(lineTodos).mapNotNull { l -> byId[l.todo]?.let { ConvTodoFeed(l, it) } }
     }
-    val rows: List<Any> = remember(inline, seal, until, firstEnc, format3, v1Shared, todos, todoLines) {
+    // expenses (docs/expenses.md §3): cards and lines in the feed, the account behind the header's receipt
+    val purse = if (todoPeople == null) null else sh.belfry.app.ui.expenses.expensePlace(conv)
+    var recordingExpense by remember(conv) { mutableStateOf<sh.belfry.core.model.Expenses.Type?>(null) }
+    val moneyLines = remember(dms.expenses[conv]) { dms.expenses[conv]?.let { sh.belfry.core.model.ExpensePlace.feed(it.records, it.switches) }.orEmpty() }
+    val rows: List<Any> = remember(inline, seal, until, firstEnc, format3, v1Shared, todos, todoLines, moneyLines) {
         val bubbles = DmGroups.collapse(inline.filter { it.at < until })
-        val shown = if (todos.isEmpty() && todoLines.isEmpty()) bubbles
+        val shown = if (todos.isEmpty() && todoLines.isEmpty() && moneyLines.isEmpty()) bubbles
         else (bubbles.map { r -> (if (r is DmGroup) r.at else (r as Dm).at) to r } + todos.filter { it.at < until }.map { it.at to it } +
-            todoLines.filter { it.line.at < until }.map { it.line.at to it }).sortedBy { it.first }.map { it.second }
+            todoLines.filter { it.line.at < until }.map { it.line.at to it } + moneyLines.filter { it.at < until }.map { it.at to it }).sortedBy { it.first }.map { it.second }
         // format 3: version 1's device lines never show (other people's devices are a count in Who can read this)
         val merged = if (seal == null || seal.notices.isEmpty() || format3) shown
-        else (shown.map { r -> (when (r) { is DmGroup -> r.at; is sh.belfry.core.model.PersonalTodo -> r.at; is ConvTodoFeed -> r.line.at; else -> (r as Dm).at }) to r } + seal.notices.filter { it.at < until && (peers.size > 1 || it.who == world.me) }.map { it.at to it }).sortedBy { it.first }.map { it.second }
+        else (shown.map { r -> (when (r) { is DmGroup -> r.at; is sh.belfry.core.model.PersonalTodo -> r.at; is ConvTodoFeed -> r.line.at; is sh.belfry.core.model.FeedItem -> r.at; else -> (r as Dm).at }) to r } + seal.notices.filter { it.at < until && (peers.size > 1 || it.who == world.me) }.map { it.at to it }).sortedBy { it.first }.map { it.second }
         // history someone shared with this device (canvas v86): a "Shared by" line above each block
         val out = ArrayList<Any>()
         var open: SharedBlock? = null
@@ -222,6 +226,7 @@ fun ConversationScreen(conv: String) {
         is SharedBlock -> r.from
         is sh.belfry.core.model.PersonalTodo -> r.at
         is ConvTodoFeed -> r.line.at
+        is sh.belfry.core.model.FeedItem -> r.at
         else -> null
     }
     var notEncryptedOpen by remember(conv) { mutableStateOf(false) }
@@ -282,6 +287,7 @@ fun ConversationScreen(conv: String) {
             else if (enc3Lock) ({ Enc3Lock { if (whoOpen) whoOpen = false else e2eOpen = true } })
             else if (!format3 && (seal != null || (!newMail && (sealState.earlierLocked || sealState.waitingKeys)))) ({ SealLock { nav.go(Routes.encryption(conv)) } }) else null,
             actions = {
+                if (purse?.any == true) IconAction(sh.belfry.app.ui.kit.MoreIcons.receipt(purse.unit), if (purse.counted.isEmpty()) "Expenses" else "Expenses: ${purse.counted.size}", { nav.go(Routes.expenses(conv)) }, Modifier.testTag("conv-expenses"))
                 if (mail && !newMail) IconAction(BelfryIcons.Plus, "New e-mail to $who", { nav.go(Routes.conversation("m:$address")) })
             },
         )
@@ -317,6 +323,7 @@ fun ConversationScreen(conv: String) {
                         NotBefore -> "not-before"
                         is sh.belfry.core.model.PersonalTodo -> "todo:" + r.id
                         is ConvTodoFeed -> "conv-todo:" + r.line.todo + ":" + r.line.kind + ":" + r.line.at
+                        is sh.belfry.core.model.FeedItem -> r.key
                         else -> "locked"
                     }
                 }) { i, r ->
@@ -354,6 +361,7 @@ fun ConversationScreen(conv: String) {
                                 onOpen = { nav.go(Routes.convTodo(conv, r.todo.id)) }, tag = "conv-todo-line-" + l.todo.take(8) + "-" + l.kind.name.lowercase(),
                             )
                         }
+                        is sh.belfry.core.model.FeedItem -> purse?.let { sh.belfry.app.ui.expenses.ConvExpense(it, r) }
                         else -> LockedBlock(sealState) { nav.go(Routes.UNLOCK_STEPS) }
                     }
                 }
@@ -413,6 +421,8 @@ fun ConversationScreen(conv: String) {
             )
         } else if (outside && dms.isRequest(conv)) {
             OutsideRequestBar(conv, list.lastOrNull()?.at ?: session.now())
+        } else if (recordingExpense != null && purse?.mayAdd == true) {
+            sh.belfry.app.ui.expenses.QuickExpense(purse, recordingExpense!!, onType = { recordingExpense = it }, onClose = { recordingExpense = null }, onDone = { recordingExpense = null }, onPlus = { plusOpen = true }, modifier = Modifier.navigationBarsPadding())
         } else Composer( // link previews (SPEC 19.87): built here, the picture encrypted like the conversation's files, inside the rumor
             composer,
             placeholder = if (mail && !newMail && seal != null) "Reply by e-mail" else if (mail) "Write an e-mail" else if (toSelf) sh.belfry.core.model.Notes.PLACEHOLDER else "Message",
@@ -446,7 +456,8 @@ fun ConversationScreen(conv: String) {
         if (lockOpen) {
             if (outside) OutsideLockSheet { lockOpen = false } else MailLockSheet { lockOpen = false }
         }
-        if (plusOpen) DmPlusSheet(conv, composer, onClose = { plusOpen = false }, onRecord = { recording = true }, onTodo = if (todosHere) ({ newTodoOpen = true }) else null)
+        if (plusOpen) DmPlusSheet(conv, composer, onClose = { plusOpen = false }, onRecord = { recording = true }, onTodo = if (todosHere) ({ newTodoOpen = true }) else null,
+            onExpense = if (todosHere && purse?.mayAdd == true) ({ recordingExpense = it }) else null, onExpenses = if (todosHere && purse?.setting?.on != true && session.community.expenses && session.guest.value == null) ({ nav.go(Routes.expenses(conv)) }) else null)
         if (newTodoOpen && todoPeople != null) NewConvTodoSheet(conv, todoPeople, newTodoFor) { newTodoOpen = false; newTodoFor = null }
         if (recording) DmRecorderSheet(conv) { recording = false }
         if (e2eOpen && agentsHere != null) AgentLockSheet(agentsHere, many = peers.count { it != world.me } > 1, onClose = { e2eOpen = false }, onWho = { e2eOpen = false; whoOpen = true })

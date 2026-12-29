@@ -903,10 +903,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
             for (t in mt.shown) if (t.id !in mailDeletes) items.add(FeedItem.MailThread(t)) // CH-96: never an unverified sender's; nor one being deleted
             for (j in guestJoins(groupId)) items.add(FeedItem.Join(j))
             for (j in belfryJoins(groupId)) items.add(FeedItem.BelfryJoined(j))
-            for (x in expenses(groupId)) {
-                items.add(if (x.now.removed) FeedItem.MoneyLine(x, null, x.versions.first()) else FeedItem.Money(x))
-                x.versions.zipWithNext { a, b -> if (Expenses.changed(a, b).isNotEmpty()) items.add(FeedItem.MoneyLine(x, a, b)) }
-            }
+            items.addAll(ExpensePlace.feed(expenses(groupId)))
             // an event's chat: each person's latest answer, where they gave it (one shape)
             calEventFor(groupId)?.let { e -> for ((pk, ev) in e.rsvpEvents) e.rsvps[pk]?.let { items.add(FeedItem.Answer(pk, it, ev.createdAt)) } }
             val byIdIdx = HashMap<String, Int>(list.size * 2)

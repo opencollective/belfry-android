@@ -28,7 +28,8 @@ object EncMessages {
 
     /** §30 / §30b: a to-do's copies are silent, but the one to the person an assignment gives it to (ConvTodos.silentCopy). */
     private fun silentTodo(rumor: Event, a: String): Boolean =
-        rumor.kind in sh.belfry.core.model.ConvTodos.KINDS && sh.belfry.core.model.ConvTodos.silentCopy(rumor, a)
+        if (sh.belfry.core.model.Expenses.ofConv(rumor)) sh.belfry.core.model.Expenses.copyIsSilent(rumor, a) // docs/expenses.md §3
+        else rumor.kind in sh.belfry.core.model.ConvTodos.KINDS && sh.belfry.core.model.ConvTodos.silentCopy(rumor, a)
 
     /** §6 group: one 8572 by the sender's account (unsigned: the signer signs it), tags h, d = K, and p per mention (§17.14). */
     fun groupMessage(device: ByteArray, rumor: Event, K: String, group: String, f: Fixed? = null, mentions: List<String> = emptyList()): EventTemplate {

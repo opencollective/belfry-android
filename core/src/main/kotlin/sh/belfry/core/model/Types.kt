@@ -318,6 +318,10 @@ sealed interface FeedItem {
         override val at get() = v.at
         override val key get() = "expv:" + v.id
     }
+    /** A private conversation's expenses turned on or off, or their currency changed (docs/expenses.md §5). [words]: "turned on expenses". */
+    data class MoneySwitch(val id: String, val who: String, override val at: Long, val words: String, val unit: String) : FeedItem {
+        override val key get() = "exps:" + id
+    }
     /** In an event's chat: someone's answer to the event, at its time ("Lina Moreau is going"; one shape). */
     data class Answer(val pubkey: String, val status: Rsvp, override val at: Long) : FeedItem {
         override val key get() = "rsvp:" + pubkey

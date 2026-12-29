@@ -66,14 +66,14 @@ object ConvTodoFiles {
      * local id; each file from this device: `https://blob.local/<blob>`, plain). Null for any other outbox item.
      */
     fun pendingRumor(o: sh.belfry.core.outbox.OutboxItem, me: String): Pair<String, sh.belfry.core.nostr.Event>? {
-        if (o.signed != null || (o.kind != ConvTodos.TODO && o.kind != ConvTodos.COMMENT)) return null
+        if (o.signed != null || (o.kind != ConvTodos.TODO && o.kind != ConvTodos.COMMENT && o.kind != Expenses.RECORD && o.kind != Expenses.EDIT)) return null
         val conv = o.tags.firstOrNull { it.size >= 2 && it[0] == "_conv" }?.get(1) ?: return null
         val people = ConvTodos.people(conv, me) ?: return null
         val files = o.attachments.map { a ->
             listOfNotNull("imeta", "url " + sh.belfry.core.engine.Session.LOCAL_BLOB + a.blobKey, "m " + a.mime, "size ${a.size}",
                 if (a.width != null && a.height != null) "dim ${a.width}x${a.height}" else null, "alt " + a.name)
         }
-        val more = o.tags.filter { it.size >= 2 && (it[0] == "e" || it[0] == "due") }
+        val more = o.tags.filter { it.size >= 2 && !it[0].startsWith("_") }
         val tags = ConvTodos.tags(people, more + files)
         return conv to sh.belfry.core.nostr.Event(o.localId, me, o.createdAt, o.kind, tags, o.content, "")
     }

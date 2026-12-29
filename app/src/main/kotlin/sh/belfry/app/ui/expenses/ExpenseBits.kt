@@ -60,30 +60,26 @@ import sh.belfry.app.ui.kit.SectionTitle
 import sh.belfry.app.ui.kit.Segmented
 import sh.belfry.app.ui.kit.SwitchRow
 import sh.belfry.app.ui.kit.shownLine
+import sh.belfry.app.ui.nav.LocalDms
 import sh.belfry.app.ui.nav.LocalNav
 import sh.belfry.app.ui.nav.LocalSession
 import sh.belfry.app.ui.nav.LocalWorld
 import sh.belfry.app.ui.nav.Routes
 import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.model.ExpenseForm
+import sh.belfry.core.model.ExpensePlace
 import sh.belfry.core.model.ExpenseWords
 import sh.belfry.core.model.Expenses
 import sh.belfry.core.model.FeedItem
-import sh.belfry.core.model.Group
 import sh.belfry.core.model.Reads
-import sh.belfry.core.model.World
 import sh.belfry.core.model.reads
-import sh.belfry.core.model.expenseCardLine
 import sh.belfry.core.model.expenseDay
-import sh.belfry.core.model.expenseFaces
 import sh.belfry.core.model.expenseName
 import sh.belfry.core.model.expensePart
-import sh.belfry.core.model.expensePeople
+import sh.belfry.core.model.cardLine
+import sh.belfry.core.model.expensePlace
+import sh.belfry.core.model.who
 import sh.belfry.core.model.expenseWho
-import sh.belfry.core.model.expenseWhoIn
-import sh.belfry.core.model.isInExpenses
-import sh.belfry.core.model.mayChangeExpense
-import sh.belfry.core.model.maySetExpenses
 
 /* The small parts of expenses (docs/expenses.md §7; boards expenses/quick-*, account, record): the web's ExpenseBits / ExpenseSettings. */
 
@@ -98,31 +94,39 @@ internal fun ExpenseMark(v: Expenses.Version, modifier: Modifier = Modifier) {
     }
 }
 
-/** Not out yet, or refused: null once it is out. */
-internal fun World.expenseWaits(id: String): String? =
-    pending(id)?.let { if (it.status == sh.belfry.core.outbox.OutboxStatus.FAILED) "Not sent" else "Waiting to be sent" }
+/** The account of ID: a channel or group, or a private conversation (`n:…`). */
+@Composable
+internal fun expensePlace(id: String): ExpensePlace? {
+    val world = LocalWorld.current
+    val dms = LocalDms.current
+    if (!ExpensePlace.isConv(id)) return remember(world, id) { world.expensePlace(id) }
+    val names = sh.belfry.core.model.ConvTodos.people(id, world.me).orEmpty().filter { it != world.me }.joinToString(", ") { world.displayName(it) }
+    return remember(world, dms, id, names) { ExpensePlace.of(world, id, names, dms.expenses[id]) }
+}
+
+@Composable
+fun InPlace(id: String, content: @Composable (ExpensePlace) -> Unit) { expensePlace(id)?.let { content(it) } }
 
 /** A record in the conversation (board quick/recorded): what it was, who paid and for whom, my part of it, and Edit. */
 @Composable
-fun ExpenseCard(groupId: String, x: Expenses.Expense) {
+fun ExpenseCard(p: ExpensePlace, x: Expenses.Expense) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val nav = LocalNav.current
-    val g = world.group(groupId) ?: return
     val v = x.now
     var editing by remember(x.id) { mutableStateOf(false) }
     val made = world.dayOf(x.at)
     val shape = RoundedCornerShape(14.dp)
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(shape).border(1.dp, c.line, shape).testTag("expense-card")) {
         Row(
-            Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Open it") { nav.go(Routes.expense(groupId, x.id)) }.padding(12.dp),
+            Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Open it") { nav.go(Routes.expense(p.id, x.id)) }.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ExpenseMark(v)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(shownLine(world.expenseName(v)), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
-                    world.expenseCardLine(g, x) + " · " + if (v.date == made.toString()) ChatFormat.time(world, x.at) else expenseDay(v.date, made),
+                    p.cardLine(x) + " · " + if (v.date == made.toString()) ChatFormat.time(world, x.at) else expenseDay(v.date, made),
                     fontSize = 13.sp, lineHeight = 17.sp, color = c.muted,
                 )
             }
@@ -131,20 +135,32 @@ fun ExpenseCard(groupId: String, x: Expenses.Expense) {
         Hairline(Modifier.padding(horizontal = 12.dp))
         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             val each = if (v.split == Expenses.Split.EQUAL && v.shares.map { it.amount }.distinct().size == 1) ExpenseWords.money(v.shares[0].amount, v.unit) + " each · " else ""
-            Text(each + world.expensePart(v).text + (world.expenseWaits(x.now.id)?.let { " · $it" } ?: ""), fontSize = 14.sp, color = c.muted, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
-            if (world.mayChangeExpense(g, x)) Text(
+            Text(each + world.expensePart(v).text + (p.waits(x.now.id)?.let { " · $it" } ?: ""), fontSize = 14.sp, color = c.muted, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+            if (p.mayChange(x)) Text(
                 "Edit", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.text,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { editing = true }.padding(horizontal = 16.dp, vertical = 12.dp).testTag("expense-edit"),
             )
         }
     }
-    if (editing) ExpenseSheet(g, x) { editing = false }
+    if (editing) ExpenseSheet(p, x) { editing = false }
+}
+
+/** What of expenses stands in a private conversation. */
+@Composable
+internal fun ConvExpense(p: ExpensePlace, r: FeedItem) {
+    val world = LocalWorld.current
+    val nav = LocalNav.current
+    when (r) {
+        is FeedItem.Money -> ExpenseCard(p, r.x)
+        is FeedItem.MoneyLine -> ExpenseLine(p, r)
+        is FeedItem.MoneySwitch -> QuietLine(r.unit, world.expenseWho(r.who) + " " + r.words, r.at) { nav.go(Routes.expenses(p.id)) }
+        else -> Unit
+    }
 }
 
 /** A change of one in the conversation: "Ana changed Dinner: €42.00 → €45.00"; a tap opens the record. */
 @Composable
-fun ExpenseLine(groupId: String, l: FeedItem.MoneyLine) {
-    val c = Belfry.colors
+fun ExpenseLine(p: ExpensePlace, l: FeedItem.MoneyLine) {
     val world = LocalWorld.current
     val nav = LocalNav.current
     val v = l.v
@@ -162,13 +178,19 @@ fun ExpenseLine(groupId: String, l: FeedItem.MoneyLine) {
             else -> "changed $what of $name"
         }
     }
+    QuietLine(v.unit, world.expenseWho(v.by) + " " + words + (p.waits(v.id)?.let { " · $it" } ?: ""), v.at) { nav.go(Routes.expense(p.id, l.x.id)) }
+}
+
+@Composable
+private fun QuietLine(unit: String, words: String, at: Long, onOpen: () -> Unit) {
+    val c = Belfry.colors
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Open it") { nav.go(Routes.expense(groupId, l.x.id)) }.heightIn(min = 40.dp).padding(horizontal = 16.dp, vertical = 6.dp).testTag("expense-line"),
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Open it", onClick = onOpen).heightIn(min = 40.dp).padding(horizontal = 16.dp, vertical = 6.dp).testTag("expense-line"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(MoreIcons.receipt(v.unit), contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
-        Text(world.expenseWho(v.by) + " " + words + (world.expenseWaits(v.id)?.let { " · $it" } ?: ""), fontSize = 14.sp, color = c.text, modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
-        Text(ChatFormat.time(world, v.at), fontSize = 12.sp, color = c.faint)
+        Icon(MoreIcons.receipt(unit), contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
+        Text(words, fontSize = 14.sp, color = c.text, modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
+        Text(ChatFormat.time(LocalWorld.current, at), fontSize = 12.sp, color = c.faint)
     }
 }
 
@@ -178,16 +200,15 @@ fun ExpenseLine(groupId: String, l: FeedItem.MoneyLine) {
  */
 @Composable
 internal fun PeopleLine(
-    g: Group, picked: List<String>, onPick: (String) -> Unit, modifier: Modifier = Modifier,
+    p: ExpensePlace, picked: List<String>, onPick: (String) -> Unit, modifier: Modifier = Modifier,
     one: Boolean = false, without: String? = null, leftToo: Boolean = false, only: List<String>? = null, onAll: (() -> Unit)? = null,
 ) {
     val c = Belfry.colors
     val world = LocalWorld.current
-    val here = world.expenseFaces(g)
     var finding by remember { mutableStateOf(false) }
     val opened = remember { picked.filter { it.isNotEmpty() } } // (as it was opened: nobody jumps away under the finger)
-    val owing = if (leftToo) Expenses.balances(world.expenses(g.id).filter { !it.now.removed }).values.flatMap { it.keys }.filter { !world.isInExpenses(g, it) } else emptyList()
-    val l = (only ?: (opened.filter { it !in here.faces } + here.faces + picked.filter { it.isNotEmpty() } + owing).distinct()).filter { it != without }
+    val owing = if (leftToo) Expenses.balances(p.counted).values.flatMap { it.keys }.filter { !p.isHere(it) } else emptyList()
+    val l = (only ?: (opened.filter { it !in p.faces } + p.faces + picked.filter { it.isNotEmpty() } + owing).distinct()).filter { it != without }
     Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("expense-people"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (k in l) {
             val on = k in picked
@@ -197,14 +218,14 @@ internal fun PeopleLine(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Avatar(world.face(k), size = 30.dp)
-                Text(world.expenseWhoIn(g, k), fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = c.text, modifier = Modifier.padding(start = 8.dp))
+                Text(p.who(k), fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = c.text, modifier = Modifier.padding(start = 8.dp))
                 if (on) Icon(BelfryIcons.Check, contentDescription = null, tint = c.text, modifier = Modifier.padding(start = 6.dp).size(16.dp))
             }
         }
         if (onAll != null) Pill("Everyone", onAll)
-        if (here.more && only == null) Pill("Find") { finding = true }
+        if (p.large && only == null) Pill("Find") { finding = true }
     }
-    if (finding) FindPerson(g, without, onPick = { finding = false; if (one || it !in picked) onPick(it) }) { finding = false }
+    if (finding) FindPerson(p, without, onPick = { finding = false; if (one || it !in picked) onPick(it) }) { finding = false }
 }
 
 @Composable
@@ -216,10 +237,10 @@ internal fun Pill(text: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun FindPerson(g: Group, without: String?, onPick: (String) -> Unit, onClose: () -> Unit) {
+private fun FindPerson(p: ExpensePlace, without: String?, onPick: (String) -> Unit, onClose: () -> Unit) {
     val world = LocalWorld.current
     var q by remember { mutableStateOf("") }
-    val people = remember(world, g.id) { world.expensePeople(g) }
+    val people = p.everybody
     BelfrySheet(onDismiss = onClose, title = "Find") {
         BelfryTextField(q, { q = it }, placeholder = "Search", autoFocus = true)
         Spacer(Modifier.height(12.dp))
@@ -232,7 +253,7 @@ private fun FindPerson(g: Group, without: String?, onPick: (String) -> Unit, onC
 
 /** How it is split, and a row for each person: their parts or their amount, and what it comes to. */
 @Composable
-internal fun SplitRows(g: Group, f: ExpenseForm, unit: String, set: (ExpenseForm) -> Unit) {
+internal fun SplitRows(p: ExpensePlace, f: ExpenseForm, unit: String, set: (ExpenseForm) -> Unit) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val shares = f.work(unit).shares
@@ -241,7 +262,7 @@ internal fun SplitRows(g: Group, f: ExpenseForm, unit: String, set: (ExpenseForm
         Segmented(all.map(ExpenseWords::split), all.indexOf(f.split), { set(f.splitBy(all[it], unit)) }, Modifier.testTag("expense-split"))
         for (k in f.people) Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
             Avatar(world.face(k), size = 30.dp)
-            val name = world.expenseWhoIn(g, k)
+            val name = p.who(k)
             Text(name, fontSize = 16.sp, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
             if (f.split == Expenses.Split.PARTS) {
                 val w = f.weights[k] ?: 1
@@ -303,11 +324,12 @@ internal fun expenseHint(f: ExpenseForm, unit: String, asks: Boolean): String? {
 
 /** A channel's or group's settings: expenses on or off, the currency, who can read them, who can add (§5). Saved with the rest. */
 @Composable
-fun ExpenseSettingRows(g: Group, value: Expenses.Setting, onChange: (Expenses.Setting) -> Unit, enabled: Boolean) {
+fun ExpenseSettingRows(p: ExpensePlace, value: Expenses.Setting, onChange: (Expenses.Setting) -> Unit, enabled: Boolean) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val session = LocalSession.current
-    if (!world.maySetExpenses(g, session.community.expenses)) return
+    if (!p.maySet(session.community.expenses)) return
+    val g = p.group
     var picking by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().testTag("expense-settings")) {
         SectionTitle("Expenses")
@@ -320,16 +342,18 @@ fun ExpenseSettingRows(g: Group, value: Expenses.Setting, onChange: (Expenses.Se
         }
         if (value.on) {
             Text(
-                if (g.isPrivate) when (world.reads(g.members)) {
+                if (g == null || g.isPrivate) when (world.reads(g?.members ?: p.everyone)) {
                     is Reads.Belfry -> "Your belfry can read these amounts."
                     Reads.Unknown -> "Not known yet if your belfry can read these amounts. This device finds out once it reaches the belfry."
-                    else -> "Only the people in ${g.name} can read these amounts."
+                    else -> if (g != null) "Only the people in ${g.name} can read these amounts." else if (p.everyone.size == 2) "Only you and ${p.name} can read these amounts." else "Only the ${p.everyone.size} people here can read these amounts."
                 } else "Every member of ${world.ctx.communityName.ifEmpty { "this belfry" }} can read these amounts.",
                 fontSize = 13.sp, lineHeight = 18.sp, color = c.muted, modifier = Modifier.padding(top = 8.dp),
             )
+            if (g != null) {
             SectionTitle("Who can add expenses")
             Segmented(listOf("Stewards", "Everyone"), if (value.who == "everyone") 1 else 0, { onChange(value.copy(who = if (it == 1) "everyone" else "stewards")) }, Modifier.testTag("expenses-who"), enabled = enabled)
             Text("Whoever can add can also change and remove any record. Every change stays in its history.", fontSize = 13.sp, lineHeight = 18.sp, color = c.muted, modifier = Modifier.padding(top = 8.dp))
+            }
         }
     }
     if (picking) CurrencySheet(value.unit, onPick = { onChange(value.copy(unit = it)); picking = false }) { picking = false }

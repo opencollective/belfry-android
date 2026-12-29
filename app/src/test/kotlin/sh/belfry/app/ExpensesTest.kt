@@ -102,4 +102,18 @@ class ExpensesTest : DemoShots() {
         compose.waitForIdle()
         shows("It no longer counts")
     }
+
+    /** A private conversation: turned on from its ＋, recorded there, its card and the account. */
+    @Test fun inAPrivateConversation() {
+        val conv = "n:" + Demo.lena.pubkey
+        runBlocking { session.setExpenses(conv, "everyone", "eur") }
+        until { session.dms.value.expenses[conv]?.setting?.on == true }
+        runBlocking { session.addExpense(conv, Expenses.Draft(Expenses.Type.EXPENSE, "Paint", 3000, "eur", "2026-11-10", listOf(Expenses.Part(Demo.lena.pubkey, 3000)), Expenses.splitEqually(3000, listOf(session.me, Demo.lena.pubkey), Demo.lena.pubkey)!!, Expenses.Split.EQUAL)) }
+        until { session.dms.value.expenses[conv]?.records?.size == 1 }
+        compose.setContent { BelfryTheme { InDemo { sh.belfry.app.ui.people.ConversationScreen(conv) } } }
+        compose.onNodeWithTag("expense-card").assertExists()
+        shows("you owe €15.00")
+        compose.onNodeWithTag("conv-expenses").performClick()
+        assertEquals(Routes.expenses(conv), nav.went.last())
+    }
 }

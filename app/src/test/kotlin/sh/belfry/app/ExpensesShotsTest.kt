@@ -13,6 +13,7 @@ import sh.belfry.core.engine.Demo
 import sh.belfry.core.engine.addExpense
 import sh.belfry.core.engine.setExpenses
 import sh.belfry.core.model.Expenses
+import sh.belfry.core.model.expensePlace
 
 /** Pictures of expenses against the web's 14 to 23 and 26 (by hand, `-f shots='*ExpensesShots*'`). */
 class ExpensesShotsTest : DemoShots() {
@@ -38,9 +39,9 @@ class ExpensesShotsTest : DemoShots() {
     @Test fun card() { on(); demoShot("expenses-card") { ChannelScreen(pod) } }
     @Test fun account() { on(); demoShot("expenses-account") { ExpensesScreen(pod) } }
     @Test fun record() { on(); demoShot("expenses-record") { ExpenseScreen(pod, world.expenses(pod).first { it.author == session.me && it.now.amount == 4200L }.id) } }
-    @Test fun edit() { on(); demoScreenShot("expenses-edit") { ExpenseSheet(world.group(pod)!!, world.expenses(pod).first { it.now.amount == 4200L }) {} } }
-    @Test fun editSplit() { on(); demoScreenShot("expenses-edit-split", act = { tap("expense-row-whom") }) { ExpenseSheet(world.group(pod)!!, world.expenses(pod).first { it.now.amount == 4200L }) {} } }
+    @Test fun edit() { on(); demoScreenShot("expenses-edit") { ExpenseSheet(world.expensePlace(pod)!!, world.expenses(pod).first { it.now.amount == 4200L }) {} } }
+    @Test fun editSplit() { on(); demoScreenShot("expenses-edit-split", act = { tap("expense-row-whom") }) { ExpenseSheet(world.expensePlace(pod)!!, world.expenses(pod).first { it.now.amount == 4200L }) {} } }
     @Test fun settings() { on(false); demoShot("expenses-settings") {
-        androidx.compose.foundation.layout.Column { sh.belfry.app.ui.expenses.ExpenseSettingRows(world.group(pod)!!, Expenses.Setting(true, "everyone", "eur"), {}, enabled = true) }
+        androidx.compose.foundation.layout.Column { sh.belfry.app.ui.expenses.ExpenseSettingRows(world.expensePlace(pod)!!, Expenses.Setting(true, "everyone", "eur"), {}, enabled = true) }
     } }
 }

@@ -86,16 +86,13 @@ import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.engine.addExpense
 import sh.belfry.core.engine.changeExpense
 import sh.belfry.core.model.ExpenseForm
+import sh.belfry.core.model.ExpensePlace
+import sh.belfry.core.model.who
 import sh.belfry.core.model.ExpenseWords
 import sh.belfry.core.model.Expenses
 import sh.belfry.core.model.FormDrafts
-import sh.belfry.core.model.Group
 import sh.belfry.core.model.expenseDay
-import sh.belfry.core.model.expenseFaces
 import sh.belfry.core.model.expenseWho
-import sh.belfry.core.model.expenseWhoIn
-import sh.belfry.core.model.mayAddExpense
-import sh.belfry.core.model.mayBecomeExpense
 import sh.belfry.core.model.paidBack
 import java.time.LocalDate
 
@@ -140,18 +137,18 @@ private fun Thumbs(photos: SnapshotStateList<PickedPhoto>, modifier: Modifier = 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QuickExpense(
-    g: Group, type: Expenses.Type, onType: (Expenses.Type) -> Unit, onClose: () -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier, onPlus: (() -> Unit)? = null,
+    p: ExpensePlace, type: Expenses.Type, onType: (Expenses.Type) -> Unit, onClose: () -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier, onPlus: (() -> Unit)? = null,
 ) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val session = LocalSession.current
-    val unit = g.expenses?.unit ?: "eur"
-    val here = world.expenseFaces(g)
+    val unit = p.setting?.unit ?: p.unit
+    val faces = p.faces
     val today = world.dayOf(session.now()).toString()
-    var f by remember(g.id) { mutableStateOf(ExpenseForm.fresh(world, g, type, today)) }
-    val draft = rememberFormDraft(FormDrafts.expense(g.id)) { kept -> f = f.restored(kept).ofType(type, here) }
+    var f by remember(p.id) { mutableStateOf(ExpenseForm.fresh(p, type, today)) }
+    val draft = rememberFormDraft(FormDrafts.expense(p.id)) { kept -> f = f.restored(kept).ofType(type, faces) }
     draft.Keep(*f.fields())
-    LaunchedEffect(type) { if (f.type != type) f = f.ofType(type, here) }
+    LaunchedEffect(type) { if (f.type != type) f = f.ofType(type, faces) }
     var open by remember { mutableStateOf("") }
     fun toggle(x: String) { open = if (open == x) "" else x }
     val photos = remember { mutableStateListOf<PickedPhoto>() }
@@ -163,13 +160,13 @@ fun QuickExpense(
     BackHandler { if (open.isNotEmpty()) open = "" else onClose() }
 
     val work = f.work(unit)
-    val asks = f.asks(here.more)
-    val everyone = !here.more && f.people.toSet() == here.faces.toSet()
-    fun low(k: String) = if (k == world.me) "you" else world.expenseWhoIn(g, k)
+    val asks = f.asks(p.large)
+    val everyone = !p.large && f.people.toSet() == faces.toSet()
+    fun low(k: String) = if (k == world.me) "you" else p.who(k)
     val whom = when {
         asks -> "whom?"
         f.transfer -> low(f.to)
-        everyone -> if (here.faces.size == 2) "both" else "everyone"
+        everyone -> if (faces.size == 2) "both" else "everyone"
         f.people.size == 1 -> low(f.people[0])
         else -> "${f.people.size} people"
     }
@@ -185,7 +182,7 @@ fun QuickExpense(
         val d = if (asks) null else f.draft(world, unit)
         if (d != null) busy.run({ error = plain(it) }) {
             error = null
-            session.addExpense(g.id, d, photos.map { it.attachment })
+            session.addExpense(p.id, d, photos.map { it.attachment })
             draft.clear()
             onDone()
         }
@@ -196,7 +193,7 @@ fun QuickExpense(
         Column(Modifier.fillMaxWidth().clip(shape).border(1.dp, c.text, shape).heightIn(max = 460.dp).verticalScroll(rememberScrollState()).padding(8.dp).testTag("quick-expense")) {
             if (photos.isNotEmpty()) Thumbs(photos, Modifier.padding(start = 4.dp, bottom = 4.dp))
             FlowRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.Center) {
-                Who(world.expenseWhoIn(g, f.payer), open == "payer", "quick-payer", (if (income) "Received by " else "Paid by ") + world.expenseWhoIn(g, f.payer) + ": change") { toggle("payer") }
+                Who(p.who(f.payer), open == "payer", "quick-payer", (if (income) "Received by " else "Paid by ") + p.who(f.payer) + ": change") { toggle("payer") }
                 Word(if (income) "received" else "paid")
                 AmountInput(f.amount, { f = f.copy(amount = it) }, unit, 20.sp, field = Modifier.focusRequester(amountFocus).testTag("quick-amount"), enabled = !busy.busy)
                 Word(if (f.transfer) "to" else "for")
@@ -214,10 +211,10 @@ fun QuickExpense(
                 }
             }
             when (open) {
-                "payer" -> PeopleLine(g, listOf(f.payer), { k -> f = f.copy(payer = k, to = if (f.to == k) "" else f.to); open = "" }, Modifier.padding(vertical = 6.dp), one = true, leftToo = f.transfer)
-                "whom" -> if (f.transfer) PeopleLine(g, listOf(f.to), { f = f.copy(to = it); open = "" }, Modifier.padding(vertical = 6.dp), one = true, without = f.payer, leftToo = true)
-                else PeopleLine(g, f.people, { f = f.toggled(it) }, Modifier.padding(vertical = 6.dp), onAll = if (here.more || everyone) null else ({ f = f.copy(people = here.faces) }))
-                "split" -> if (!f.transfer) SplitRows(g, f, unit) { f = it }
+                "payer" -> PeopleLine(p, listOf(f.payer), { k -> f = f.copy(payer = k, to = if (f.to == k) "" else f.to); open = "" }, Modifier.padding(vertical = 6.dp), one = true, leftToo = f.transfer)
+                "whom" -> if (f.transfer) PeopleLine(p, listOf(f.to), { f = f.copy(to = it); open = "" }, Modifier.padding(vertical = 6.dp), one = true, without = f.payer, leftToo = true)
+                else PeopleLine(p, f.people, { f = f.toggled(it) }, Modifier.padding(vertical = 6.dp), onAll = if (p.large || everyone) null else ({ f = f.copy(people = faces) }))
+                "split" -> if (!f.transfer) SplitRows(p, f, unit) { f = it }
             }
             BasicTextField(
                 f.title, { if (it.length <= TITLE) f = f.copy(title = it) }, enabled = !busy.busy, maxLines = 4, cursorBrush = SolidColor(c.text),
@@ -234,7 +231,7 @@ fun QuickExpense(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(ExpenseWords.kind(f.type), fontSize = 15.sp, color = c.text)
-                        Text(" in ${g.name}", fontSize = 15.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text((if (p.group == null) " with " else " in ") + p.name, fontSize = 15.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     DropdownMenu(types, onDismissRequest = { types = false }, containerColor = c.bg) {
                         for (t in Expenses.Type.entries) DropdownMenuItem(text = { Text(ExpenseWords.kind(t), color = c.text) }, onClick = { types = false; open = ""; onType(t) }, modifier = Modifier.testTag("quick-type-${t.key}"))
@@ -274,13 +271,13 @@ private fun Round(icon: ImageVector, label: String, on: Boolean = true, onClick:
 
 /** Edit expense (boards quick/change, -change-parts): title and amount on top, a closed row for each other thing, Save under them. */
 @Composable
-fun ExpenseSheet(g: Group, edit: Expenses.Expense, onClose: () -> Unit) {
+fun ExpenseSheet(p: ExpensePlace, edit: Expenses.Expense, onClose: () -> Unit) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val session = LocalSession.current
     // the version it was opened on: somebody else's change meanwhile is said, never written over unseen
     var base by remember(edit.id) { mutableStateOf(edit.now) }
-    val now = world.expenses(g.id).firstOrNull { it.id == edit.id }?.now
+    val now = p.record(edit.id)?.now
     val theirs = now?.takeIf { it.id != base.id && it.by != world.me }
     val unit = base.unit
     var f by remember(edit.id) { mutableStateOf(ExpenseForm.of(edit.now)) }
@@ -294,9 +291,9 @@ fun ExpenseSheet(g: Group, edit: Expenses.Expense, onClose: () -> Unit) {
     // several people paid (another app's record): their parts stay as they are while the amount does
     val several = base.payers.takeIf { it.size > 1 && !f.transfer && f.payer == it[0].who }
     // my own repayment where only stewards add: it stays one between the same two people (§5)
-    val own = !world.mayAddExpense(g)
+    val own = !p.mayAdd
     val two = if (own) listOf(edit.now.payers[0].who, edit.now.shares[0].who) else null
-    val here = world.expenseFaces(g)
+    val faces = p.faces
     val today = world.dayOf(session.now())
     val draft = f.draft(world, unit, several, keep)
     val payersFit = several == null || several.sumOf { it.amount } == f.work(unit).amount
@@ -337,19 +334,19 @@ fun ExpenseSheet(g: Group, edit: Expenses.Expense, onClose: () -> Unit) {
             }
             if (open == key) Box(Modifier.fillMaxWidth().padding(bottom = 12.dp)) { body() }
         }
-        fun name(k: String) = if (k.isEmpty()) "Nobody yet" else world.expenseWhoIn(g, k)
+        fun name(k: String) = if (k.isEmpty()) "Nobody yet" else p.who(k)
         Line("payer", if (f.transfer) "From" else if (f.type == Expenses.Type.INCOME) "Received by" else "Paid by", several?.joinToString(", ") { name(it.who) } ?: name(f.payer), if (several == null) listOf(f.payer) else emptyList()) {
-            PeopleLine(g, several?.map { it.who } ?: listOf(f.payer), { k -> f = f.copy(payer = k, to = if (f.to != k) f.to else if (own) f.payer else ""); open = "" }, one = true, only = two, leftToo = f.transfer)
+            PeopleLine(p, several?.map { it.who } ?: listOf(f.payer), { k -> f = f.copy(payer = k, to = if (f.to != k) f.to else if (own) f.payer else ""); open = "" }, one = true, only = two, leftToo = f.transfer)
         }
         if (f.transfer) Line("to", "To", name(f.to), listOf(f.to).filter { it.isNotEmpty() }) {
-            PeopleLine(g, listOf(f.to), { f = f.copy(to = it); open = "" }, one = true, only = two, without = f.payer, leftToo = true)
+            PeopleLine(p, listOf(f.to), { f = f.copy(to = it); open = "" }, one = true, only = two, without = f.payer, leftToo = true)
         } else {
-            val everyone = !here.more && f.people.toSet() == here.faces.toSet()
+            val everyone = !p.large && f.people.toSet() == faces.toSet()
             val words = (if (everyone) "Everyone" else if (f.people.size == 1) name(f.people[0]) else "${f.people.size} people") + if (f.split == Expenses.Split.EQUAL) "" else ", " + ExpenseWords.split(f.split).lowercase()
             Line("whom", if (f.type == Expenses.Type.INCOME) "Belongs to" else "For", words, f.people) {
                 Column {
-                    PeopleLine(g, f.people, { f = f.toggled(it) }, Modifier.padding(bottom = 10.dp), onAll = if (here.more || everyone) null else ({ f = f.copy(people = here.faces) }))
-                    SplitRows(g, f, unit) { f = it }
+                    PeopleLine(p, f.people, { f = f.toggled(it) }, Modifier.padding(bottom = 10.dp), onAll = if (p.large || everyone) null else ({ f = f.copy(people = faces) }))
+                    SplitRows(p, f, unit) { f = it }
                 }
             }
         }
@@ -371,7 +368,7 @@ fun ExpenseSheet(g: Group, edit: Expenses.Expense, onClose: () -> Unit) {
             }
         }
         if (!own) Line("kind", "Kind", ExpenseWords.kind(f.type)) {
-            Segmented(Expenses.Type.entries.map(ExpenseWords::kind), f.type.ordinal, { f = f.ofType(Expenses.Type.entries[it], here) })
+            Segmented(Expenses.Type.entries.map(ExpenseWords::kind), f.type.ordinal, { f = f.ofType(Expenses.Type.entries[it], faces) })
         }
         Hairline()
         Spacer(Modifier.height(12.dp))
@@ -379,11 +376,11 @@ fun ExpenseSheet(g: Group, edit: Expenses.Expense, onClose: () -> Unit) {
         BusyButton(
             "Save", {
                 error = null
-                val x = session.world.value.expenses(g.id).firstOrNull { it.id == edit.id } ?: edit
+                val x = p.record(edit.id) ?: edit
                 // a transaction that had no words keeps none while it is between the same two
                 val d = draft!!.let { if (f.title.isBlank() && base.title.isBlank() && it.payers.map(Expenses.Part::who) == base.payers.map { p -> p.who } && it.shares.map(Expenses.Part::who) == base.shares.map { p -> p.who }) it.copy(title = "") else it }
-                if (!session.world.value.mayBecomeExpense(g, x, d)) throw sh.belfry.core.engine.ActionException("steward", "Only a steward can change it into that.")
-                if (d.title != x.now.title || Expenses.versionTags(d) != Expenses.versionTags(Expenses.draftOf(x.now)) || photos.isNotEmpty()) session.changeExpense(g.id, x, d, photos.map { it.attachment })
+                if (!p.mayBecome(x, d)) throw sh.belfry.core.engine.ActionException("steward", "Only a steward can change it into that.")
+                if (d.title != x.now.title || Expenses.versionTags(d) != Expenses.versionTags(Expenses.draftOf(x.now)) || photos.isNotEmpty()) session.changeExpense(p.id, x, d, photos.map { it.attachment })
                 onClose()
             },
             modifier = Modifier.fillMaxWidth().testTag("expense-save"), enabled = draft != null && theirs == null, busy = busy, onError = { error = plain(it) },

@@ -10,13 +10,9 @@ import okhttp3.OkHttpClient
 import sh.belfry.core.model.Actions
 import sh.belfry.core.model.Expenses
 import sh.belfry.core.model.FeedItem
-import sh.belfry.core.model.expenseNotBySteward
 import sh.belfry.core.model.groupMeta
 import sh.belfry.core.model.expensePart
-import sh.belfry.core.model.mayAddExpense
-import sh.belfry.core.model.mayChangeExpense
-import sh.belfry.core.model.maySetExpenses
-import sh.belfry.core.model.maySettleExpense
+import sh.belfry.core.model.expensePlace
 import sh.belfry.core.nostr.EventTemplate
 import sh.belfry.core.nostr.LocalSigner
 import sh.belfry.core.store.MemoryStore
@@ -56,12 +52,12 @@ class ExpensesHereTest {
         fun w() = s.world.value
         fun g() = w().group(pod)!!
         assertNull(g().expenses)
-        assertFalse(w().mayAddExpense(g()))
-        assertTrue(w().maySetExpenses(g(), offered = true))
-        assertFalse(w().maySetExpenses(g(), offered = false))
+        assertFalse(w().expensePlace(pod)!!.mayAdd)
+        assertTrue(w().expensePlace(pod)!!.maySet(true))
+        assertFalse(w().expensePlace(pod)!!.maySet(false))
         s.setExpenses(pod, "everyone", "eur")
         waitFor("on") { g().expenses?.on == true }
-        assertTrue(w().mayAddExpense(g()))
+        assertTrue(w().expensePlace(pod)!!.mayAdd)
         out(s)
 
         s.addExpense(pod, dinner(s))
@@ -133,11 +129,11 @@ class ExpensesHereTest {
         val back = Expenses.Draft(Expenses.Type.TRANSFER, "Back", 500, "eur", "2027-01-15", listOf(Expenses.Part(lena.pubkey, 500)), listOf(Expenses.Part(s.me, 500)), Expenses.Split.AMOUNTS)
         s.demoAddEvents(listOf(add(theirs), add(back)))
         val w = s.world.value
-        val g = w.group(pod)!!
+        val p = w.expensePlace(pod)!!
         val (a, b) = w.expenses(pod).partition { it.now.title == "Lena's" }
-        assertTrue(w.expenseNotBySteward(g, a.single()))
-        assertFalse(w.expenseNotBySteward(g, b.single()))
-        assertTrue(w.mayChangeExpense(g, a.single()))
-        assertTrue(w.maySettleExpense(g, Expenses.Payment(lena.pubkey, s.me, 1)))
+        assertTrue(p.notBySteward(a.single()))
+        assertFalse(p.notBySteward(b.single()))
+        assertTrue(p.mayChange(a.single()))
+        assertTrue(p.maySettle(Expenses.Payment(lena.pubkey, s.me, 1)))
     }
 }

@@ -424,6 +424,8 @@ class DmSnapshot(
     val convTodos: Map<String, List<sh.belfry.core.model.ConvTodo>> = emptyMap(),
     /** Those moved away from their conversation (CH-109): read-only, in no list or count. */
     val movedTodos: Map<String, List<sh.belfry.core.model.ConvTodo>> = emptyMap(),
+    /** Expenses of people conversations (docs/expenses.md §3), by conversation. Never messages. */
+    val expenses: Map<String, sh.belfry.core.model.ConvExpenses> = emptyMap(),
     /** Messages written before this phone was signed out that are being sent now. */
     val resendingCount: Int = 0,
     /** §25: from when on this phone can't tell yet whether a conversation has a key (its keys not read whole, or messages it can't open); null: it can. */
@@ -869,6 +871,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     /** Outbox items (local ids) whose rumor is made: their pending rows are gone. */
     /** CH-115: to-do rumors made here and still being delivered (their steps show dimmed). Lock held. */
     private val sendingTodos = HashSet<String>()
+    /** Expenses of people conversations, their versions, comments and switches (docs/expenses.md §3), as they came. */
+    private val moneyRumors = LinkedHashMap<String, Event>()
     private val replacedTodoItems: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
     /** Whether the outbox may hold a pending to-do with files (true at start: one may be left from before); read only then. */
     @Volatile private var pendingTodosMaybe = true
@@ -977,6 +981,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         }
         parseJsonOrNull(store.get(K_SEALED_RUMORS) ?: "").arr()?.forEach { el -> el.obj()?.let { Event.fromJson(it) }?.let { sealedRumors[it.id] = it } }
         parseJsonOrNull(store.get(K_TODOS) ?: "").arr()?.forEach { el -> el.obj()?.let { Event.fromJson(it) }?.let { todoRumors[it.id] = it } }
+        parseJsonOrNull(store.get(K_MONEY) ?: "").arr()?.forEach { el -> el.obj()?.let { Event.fromJson(it) }?.let { moneyRumors[it.id] = it } }
         parseJsonOrNull(store.get(K_LOCKED) ?: "").obj()?.forEach { (id, v) -> v.long()?.let { locked[id] = it } }
         capLocked()
         parseJsonOrNull(store.get(K_KEPT3) ?: "").arr()?.forEach { el -> el.obj()?.let { Event.fromJson(it) }?.let { kept3[it.id] = it } }
@@ -1010,7 +1015,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                     if (d != null) { items[rid] = d.copy(failed = null, pending = true, heldSince = host.now()); resending.add(rid) }
                 }
                 sh.belfry.core.outbox.Outbox.Waited.ASKS -> if (d != null) items[rid] = d.copy(pending = rid in waitingFiles, failed = EncDeviceText.NOT_SENT)
-                sh.belfry.core.outbox.Outbox.Waited.DROPPED -> { encOut.remove(rid); todoRumors.remove(rid); droppedAtSignIn.add(h!!.rumor) }
+                sh.belfry.core.outbox.Outbox.Waited.DROPPED -> { encOut.remove(rid); todoRumors.remove(rid); moneyRumors.remove(rid); droppedAtSignIn.add(h!!.rumor) }
             }
         }
         // a message marked pending whose wraps are gone from the outbox is out
@@ -1046,6 +1051,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 val lockedIds = locked.keys.toList()
                 if (lockedIds != lockedWritten) { putIfChanged(K_LOCKED, buildJsonObject { for ((id, t) in locked) put(id, JsonPrimitive(t)) }.toString()); lockedWritten = lockedIds }
                 putIfChanged(K_SEALED_RUMORS, JsonArray(sealedRumors.values.map { it.toJson() }).toString())
+                putIfChanged(K_MONEY, JsonArray(moneyRumors.values.filter { it.id !in unqueued }.map { it.toJson() }).toString())
                 putIfChanged(K_TODOS, JsonArray(todoRumors.values.filter { it.id !in unqueued }.map { it.toJson() }).toString())
                 val kept3Ids = kept3.keys.toList()
                 if (kept3Ids != kept3Written) { putIfChanged(K_KEPT3, JsonArray(kept3.values.map { it.toJson() }).toString()); kept3Written = kept3Ids }
@@ -1076,6 +1082,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 personalTodos = sh.belfry.core.model.PersonalTodos.of(todoRumors.values, host.me),
                 convTodos = todosNow.mapValues { (_, l) -> l.filter { it.moved == null } }.filterValues { it.isNotEmpty() },
                 movedTodos = todosNow.mapValues { (_, l) -> l.filter { it.moved != null } }.filterValues { it.isNotEmpty() },
+                expenses = moneyNow(),
                 // said once it is through: nothing left to look at again
                 back = if (back.isEmpty() || store.get(K_PLAIN_AGAIN) == null || backlog.any { it.kind != Enc.MSG && it.id in again && failedOpen[it.id]?.nextMs != Long.MAX_VALUE }) emptyList() else back.mapNotNull { items[it] },
                 doubtFrom = if (host.enc3 == null || host.format3Since() == null) null else if (!host.keysWhole()) Long.MIN_VALUE else host.enc3?.cannotTellFrom(kept3.values.toList()),
@@ -1222,7 +1229,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 val second = synchronized(lock) { e.id in again }
                 // looked at again: here already, or written on this phone and discarded since: nothing more to do
                 val had = second && (synchronized(lock) { got.rumor.id in items } || (got.rumor.pubkey == host.me && got.device == e3.device.pubkey))
-                if (!had) try { takeEnc3Rumor(got.rumor, got.device) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { }
+                if (!had) try { takeEnc3Rumor(got.rumor, got.device, e.createdAt) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { }
                 synchronized(lock) {
                     if (second && !had) items[got.rumor.id]?.let { items[got.rumor.id] = it.copy(late = true) }
                     again.remove(e.id)
@@ -1243,7 +1250,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         }
     }
 
-    private suspend fun takeEnc3Rumor(rumor: Event, device: String? = null) {
+    private suspend fun takeEnc3Rumor(rumor: Event, device: String? = null, outer: Long) {
+        if (takeMoney(rumor, outer)) return
         if (takeTodo(rumor, format3 = true)) return
         if (rumor.kind == Enc.RECEIPT_KIND) { receiptRumor(rumor, device = device); return }
         if (rumor.kind == 7 || rumor.kind == 5) { synchronized(lock) { reactionRumor(rumor) }; return }
@@ -1461,6 +1469,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
      * (`PersonalTodos.keeps`), else dropped. True: it was of those kinds (never a message either way).
      */
     private fun takeTodo(rumor: Event, format3: Boolean = false): Boolean {
+        if (sh.belfry.core.model.Expenses.ofConv(rumor)) return true // (read from format 3 only: [takeMoney])
         if (rumor.kind !in sh.belfry.core.model.PersonalTodos.KINDS) return false
         if (keepsTodo(rumor, format3)) synchronized(lock) { todoRumors[rumor.id] = rumor }
         return true
@@ -1478,6 +1487,31 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         return sh.belfry.core.model.ConvTodos.dropWhy(rumor, people) == null
     }
 
+    /**
+     * An expense of a people conversation, a version of one, a comment on one or the switch (docs/expenses.md §3), from an 8572 dated
+     * OUTER: kept with its conversation, judged when read. Dated ahead it would win over every later edit: dropped. True: it was one.
+     */
+    private fun takeMoney(rumor: Event, outer: Long): Boolean {
+        if (!sh.belfry.core.model.Expenses.ofConv(rumor)) return false
+        val ok = rumor.tag("h") == null && rumor.createdAt <= outer + sh.belfry.core.model.Expenses.AHEAD_MAX && sh.belfry.core.model.ConvTodos.people(todoConv(rumor), host.me) != null
+        if (ok) synchronized(lock) { moneyRumors[rumor.id] = rumor }
+        return true
+    }
+
+    /** The accounts of the conversations (lock held), what waits in the outbox with photos included. */
+    private fun moneyNow(): Map<String, sh.belfry.core.model.ConvExpenses> {
+        val box = if (!pendingTodosMaybe) emptyList() else try { host.outbox() } catch (e: Exception) { emptyList() }
+        val pending = box.filter { it.localId !in replacedTodoItems }.mapNotNull { sh.belfry.core.model.ConvTodoFiles.pendingRumor(it, host.me) }.filter { sh.belfry.core.model.Expenses.ofConv(it.second) }
+        val waiting = sendingTodos + pending.map { it.second.id }
+        return (moneyRumors.values.map { todoConv(it) to it } + pending).groupBy({ it.first }, { it.second }).mapNotNull { (conv, rs) ->
+            val people = sh.belfry.core.model.ConvTodos.people(conv, host.me) ?: return@mapNotNull null
+            val seen = rs.map { sh.belfry.core.model.Expenses.Seen(it) }
+            val switches = rs.filter { it.kind == sh.belfry.core.model.Expenses.SETTING }.sortedWith(compareBy<Event> { it.createdAt }.thenByDescending { it.id })
+                .mapNotNull { e -> sh.belfry.core.model.Expenses.settingOf(listOf(sh.belfry.core.model.Expenses.Seen(e)), people)?.let { e to it } }
+            conv to sh.belfry.core.model.ConvExpenses(sh.belfry.core.model.Expenses.of(seen, people), switches.lastOrNull()?.second, switches, rs.mapNotNullTo(HashSet()) { r -> r.id.takeIf { it in waiting } })
+        }.toMap()
+    }
+
     private fun todoConv(rumor: Event): String = MailThreads.nostrConv(rumor.pubkey, rumor.tagValues("p"), host.me)
 
     /** The kept conversation to-dos, by conversation (lock held). */
@@ -1486,10 +1520,11 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         // CH-111 / UI-72: a to-do or comment with files shows at once, from its outbox item (its local id, the files from
         // this device), until the rumor made at its turn replaces it
         val box = if (!pendingTodosMaybe) emptyList() else try { host.outbox() } catch (e: Exception) { null }
-        val pending = box.orEmpty().mapNotNull { o ->
+        val waiting = box.orEmpty().mapNotNull { o ->
             if (o.localId in replacedTodoItems) null else sh.belfry.core.model.ConvTodoFiles.pendingRumor(o, me)
         }
-        if (box != null) pendingTodosMaybe = pending.isNotEmpty() // not readable yet (being made): asked again next time
+        val pending = waiting.filter { !sh.belfry.core.model.Expenses.ofConv(it.second) } // (an expense's: [moneyNow])
+        if (box != null) pendingTodosMaybe = waiting.isNotEmpty() // not readable yet (being made): asked again next time
         val pendingIds = pending.mapTo(HashSet()) { it.second.id }
         val by = (todoRumors.values.filter { !sh.belfry.core.model.PersonalTodos.keeps(it, me) }.map { todoConv(it) to it } + pending)
             .groupBy({ it.first }, { it.second })
@@ -1528,6 +1563,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                     else -> null
                 }
             } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { null }
+            if (r != null && e.kind == Enc.MSG && sh.belfry.core.model.Expenses.ofConv(r)) { if (synchronized(lock) { r.id !in moneyRumors } && takeMoney(r, e.createdAt)) got++; continue }
             if (r == null || r.kind !in sh.belfry.core.model.PersonalTodos.KINDS || !keepsTodo(r, format3 = e.kind == Enc.MSG)) continue
             synchronized(lock) { if (todoRumors.put(r.id, r) == null) got++ }
         }
@@ -1603,11 +1639,16 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     suspend fun sendConvTodo(conv: String, kind: Int, tags: List<List<String>>, content: String, replaces: String? = null): String {
         val me = host.me
         sh.belfry.core.model.ConvTodos.people(conv, me) ?: throw DmException("To-dos are for conversations with other people.")
-        val rumor = GiftWrap.rumor(kind, me, tags, content, nextAt())
+        // a new version is dated after the one it changes: in the same second it could lose (docs/expenses.md §2)
+        val money = synchronized(lock) { moneyNow()[conv] }
+        val after = if (kind == sh.belfry.core.model.Expenses.SETTING) money?.switches?.lastOrNull()?.first?.createdAt
+            else tags.firstOrNull { it[0] == "e" }?.takeIf { kind == sh.belfry.core.model.Expenses.EDIT }?.let { t -> money?.records?.firstOrNull { it.id == t.getOrNull(1) }?.now?.at }
+        val rumor = GiftWrap.rumor(kind, me, tags, content, nextAt(after?.plus(1) ?: 0))
+        val rumors = if (sh.belfry.core.model.Expenses.ofConv(rumor)) moneyRumors else todoRumors
         if (!host.localOnly && host.encWrite(conv) !is sh.belfry.core.enc.EncWrite.V3 && host.encWrite(conv) !is sh.belfry.core.enc.EncWrite.Hold)
             throw DmException(TODOS_NEED_ENC)
         writing(rumor.id)
-        synchronized(lock) { todoRumors[rumor.id] = rumor; sendingTodos.add(rumor.id) }
+        synchronized(lock) { rumors[rumor.id] = rumor; sendingTodos.add(rumor.id) }
         replaces?.let { replacedTodoItems.add(it) }
         publish()
         try {
@@ -1615,7 +1656,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             // out at once (the demo, the old way): no copy waits; else onSent ends it with its last copy, a held one stays dim
             if (out && host.outbox().none { it.dm == rumor.id }) synchronized(lock) { sendingTodos.remove(rumor.id) }
         } catch (e: Exception) {
-            synchronized(lock) { todoRumors.remove(rumor.id); sendingTodos.remove(rumor.id) }
+            synchronized(lock) { rumors.remove(rumor.id); sendingTodos.remove(rumor.id) }
             replaces?.let { replacedTodoItems.remove(it) }
             publish()
             throw if (e is DmException) e else DmException(if (e is SignerTimeout) "Your signer did not answer. Check your connection and try again." else "The to-do could not be saved. Try again.")
@@ -2242,7 +2283,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
 
     @Volatile private var lastAt = 0L
     /** A rumor's created_at: now, and strictly after the last one sent here (files of a group keep their order). */
-    private fun nextAt(): Long = synchronized(lock) { maxOf(lastAt + 1, host.now()).also { lastAt = it } }
+    private fun nextAt(notBefore: Long = 0): Long = synchronized(lock) { maxOf(lastAt + 1, notBefore, host.now()).also { lastAt = it } }
 
     /**
      * Sends FILES in CONV (a Nostr conversation), then CAPTION (a kind 14) after them, all in one
@@ -2863,6 +2904,9 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         const val K_SEALED_RUMORS = "dm-sealed-rumors"
         /** Personal to-dos' rumors (CH-102). */
         const val K_TODOS = "dm-personal-todos"
+        const val K_MONEY = "dm-expenses"
+        /** Builds before expenses dropped them and marked their copies seen. */
+        const val K_MONEY_REREAD = "dm-expenses-reread"
         /** Set once the Notes copies an older build dropped (marked seen) were read again for personal to-dos. */
         const val K_TODOS_REREAD = "dm-personal-todos-reread"
         /** CH-103: the once re-read again, now also for conversation to-dos (format 3 only). */

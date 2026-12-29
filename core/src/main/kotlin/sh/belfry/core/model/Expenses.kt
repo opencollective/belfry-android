@@ -71,6 +71,9 @@ object Expenses {
     /** A record, a version of one, or a comment on one. */
     fun concerns(e: Event): Boolean = isRecord(e) || (e.kind == COMMENT && one(e, "k") == RECORD.toString())
 
+    /** Of a private conversation's account: the same, or its switch (30078). */
+    fun ofConv(e: Event): Boolean = concerns(e) || (e.kind == SETTING && one(e, "d") == SETTING_D)
+
     /** A real calendar day, YYYY-MM-DD. */
     fun isDay(s: String?): Boolean {
         val m = DAY.matchEntire(s ?: return false) ?: return false

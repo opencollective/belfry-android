@@ -61,7 +61,7 @@ class ExpenseWordsTest {
         assertTrue(form.copy(people = listOf(a)).asks(large = true))
         assertTrue(!form.copy(people = listOf(a)).asks(large = false))
         assertTrue(form.copy(people = emptyList()).asks(large = false))
-        val t = form.ofType(Expenses.Type.TRANSFER, ExpenseFaces(listOf(a, b), false))
+        val t = form.ofType(Expenses.Type.TRANSFER, listOf(a, b))
         assertEquals(b, t.to)
         assertTrue(!t.asks(false) && t.copy(to = a).asks(false))
     }

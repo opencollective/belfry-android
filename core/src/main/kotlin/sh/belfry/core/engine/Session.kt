@@ -1057,11 +1057,11 @@ class Session(
     private suspend fun rereadNotesOnce() {
         // CH-103 asked once more (a new flag): conversation to-dos sent before that build were dropped and seen too; so were
         // their edits (CH-106) until this one
-        if (localOnly || store.get(sh.belfry.core.dm.DirectMessages.K_TODO_EDITS_REREAD) != null) return
+        if (localOnly || store.get(sh.belfry.core.dm.DirectMessages.K_MONEY_REREAD) != null) return
         val r = mainRelay ?: return
         val got = Paging.all { f -> r.queryKnown(listOf(f), 8_000) }(Filters.of(kinds = listOf(sh.belfry.core.enc.Enc.MSG, 1059), tags = mapOf("p" to listOf(me))))
         dm.rereadForTodos(got.events.filter { it.tag("h") == null })
-        if (got.complete) { store.set(sh.belfry.core.dm.DirectMessages.K_TODOS_REREAD, "1"); store.set(sh.belfry.core.dm.DirectMessages.K_CONV_TODOS_REREAD, "1"); store.set(sh.belfry.core.dm.DirectMessages.K_TODO_EDITS_REREAD, "1") }
+        if (got.complete) { store.set(sh.belfry.core.dm.DirectMessages.K_MONEY_REREAD, "1"); store.set(sh.belfry.core.dm.DirectMessages.K_TODOS_REREAD, "1"); store.set(sh.belfry.core.dm.DirectMessages.K_CONV_TODOS_REREAD, "1"); store.set(sh.belfry.core.dm.DirectMessages.K_TODO_EDITS_REREAD, "1") }
     }
 
     /** Starts (or retries, after a late AUTH) the sealed side; then the upkeep. Never throws. */
@@ -4060,7 +4060,9 @@ class Session(
             }
             imetas.add(sh.belfry.core.model.ConvTodoFiles.imeta(url, a.mime, a.size, sealed.x, sealed.ox, sealed.key, sealed.nonce, a.width, a.height, a.name))
         }
-        val (k, tags, c) = if (item.kind == sh.belfry.core.model.ConvTodos.TODO)
+        val (k, tags, c) = if (sh.belfry.core.model.Expenses.concerns(Event("", "", 0, item.kind, item.tags, "")))
+            Triple(item.kind, sh.belfry.core.model.ConvTodos.tags(people, item.tags.filter { !it[0].startsWith("_") } + imetas), item.content)
+        else if (item.kind == sh.belfry.core.model.ConvTodos.TODO)
             sh.belfry.core.model.ConvTodos.create(people, item.content, t("due")?.toLongOrNull(), imetas)
         else sh.belfry.core.model.ConvTodos.comment(people, t("e") ?: return SendOutcome.Error("invalid: no to-do"), item.content, imetas)
         val id = try { dm.sendConvTodo(conv, k, tags, c, replaces = item.localId) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
@@ -4083,6 +4085,15 @@ class Session(
         val id = dmCall { dm.sendConvTodo(conv, k, t, c) }
         if (to != null) assignConvTodo(conv, id, to)
         return id
+    }
+
+    internal suspend fun outboxItem(localId: String): OutboxItem? = withContext(Dispatchers.IO) { store.getOutbox(localId) }
+
+    /** An expense of CONV, a version of one, a comment on one, or its switch (docs/expenses.md §3): TAGS without the `p`s. */
+    internal suspend fun sendConvMoney(conv: String, kind: Int, text: String, tags: List<List<String>>, files: List<NewAttachment>) {
+        if (files.isNotEmpty()) { queueConvTodoFiles(conv, kind, text, tags, files); return }
+        guard()
+        dmCall { dm.sendConvTodo(conv, kind, sh.belfry.core.model.ConvTodos.tags(convPeople(conv), tags), text.trim()) }
     }
 
     /** Gives to-do ID of CONV to TO (me: a claim), or takes it off its assignee FROM (TO null: an unassign). */

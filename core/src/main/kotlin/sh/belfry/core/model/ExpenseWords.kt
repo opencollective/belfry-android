@@ -88,7 +88,7 @@ object ExpenseWords {
     }
 
     /** What a place's settings show, before they are saved. */
-    fun settingNow(g: Group): Expenses.Setting = g.expenses.let { Expenses.Setting(it?.on == true, if (it?.on == true) it.who else "stewards", it?.unit ?: deviceCurrency()) }
+    fun settingNow(s: Expenses.Setting?): Expenses.Setting = s.let { Expenses.Setting(it?.on == true, if (it?.on == true) it.who else "stewards", it?.unit ?: deviceCurrency()) }
     fun same(a: Expenses.Setting, b: Expenses.Setting): Boolean = a.on == b.on && (!a.on || (a.who == b.who && a.unit == b.unit))
 }
 
@@ -98,8 +98,7 @@ object ExpenseWords {
 fun World.expenseWho(k: String): String = if (k == me) "You" else sh.belfry.core.typing.Typing.firstName(displayName(k))
 private fun World.lower(k: String) = if (k == me) "you" else expenseWho(k)
 /** The same, "(left)" beside somebody who isn't in the place any more (EXP-21). */
-fun World.expenseWhoIn(g: Group, k: String): String = expenseWho(k) + if (isInExpenses(g, k)) "" else " (left)"
-fun World.expenseUnit(groupId: String): String = group(groupId)?.expenses?.unit ?: expenses(groupId).firstOrNull()?.now?.unit ?: "eur"
+fun ExpensePlace.who(k: String): String = world.expenseWho(k) + if (isHere(k)) "" else " (left)"
 
 /** What a record is called: its title without the emoji; none: who paid whom, or its kind (§1). */
 fun World.expenseName(v: Expenses.Version): String =
@@ -113,18 +112,17 @@ fun World.expensePaid(v: Expenses.Version): String = when (v.type) {
     Expenses.Type.EXPENSE -> names(v.payers.map { it.who }) + " paid"
 }
 /** Who a record was for: "everyone", "both", "Ana", "3 people". */
-fun World.expenseFor(g: Group, v: Expenses.Version): String {
+fun ExpensePlace.forWhom(v: Expenses.Version): String {
     val l = v.shares.map { it.who }
-    val here = expenseFaces(g)
-    if (!here.more && l.toSet() == here.faces.toSet()) return if (l.size == 2) "both" else "everyone"
-    return if (l.size == 1) lower(l[0]) else "${l.size} people"
+    if (!large && l.toSet() == faces.toSet()) return if (l.size == 2) "both" else "everyone"
+    return if (l.size == 1) world.lower(l[0]) else "${l.size} people"
 }
 /** A card's second line, without its time: "You paid for everyone", "Ana paid for 3 people · added by Ben". */
-fun World.expenseCardLine(g: Group, x: Expenses.Expense): String {
+fun ExpensePlace.cardLine(x: Expenses.Expense): String {
     val v = x.now
-    val paid = if (v.payers.size > 1) "${v.payers.size} people" else expenseWho(v.payers[0].who)
-    val words = if (v.type == Expenses.Type.TRANSFER) ExpenseWords.kind(v.type) else "$paid ${if (v.type == Expenses.Type.INCOME) "received it" else "paid"} for ${expenseFor(g, v)}"
-    return words + if (v.payers.any { it.who == x.author }) "" else " · added by ${lower(x.author)}"
+    val paid = if (v.payers.size > 1) "${v.payers.size} people" else world.expenseWho(v.payers[0].who)
+    val words = if (v.type == Expenses.Type.TRANSFER) ExpenseWords.kind(v.type) else "$paid ${if (v.type == Expenses.Type.INCOME) "received it" else "paid"} for ${forWhom(v)}"
+    return words + if (v.payers.any { it.who == x.author }) "" else " · added by ${world.lower(x.author)}"
 }
 
 /** What it means for me: "you owe €14.16", "you lent €12.00", "you get €15.00", "not you". [owed]: null = neither. */
@@ -144,10 +142,6 @@ fun World.paidBack(from: String, to: String): String {
     val a = realName(from); val b = realName(to)
     return if (from == to || a.isBlank() || b.isBlank()) "" else sh.belfry.core.typing.Typing.firstName(a).let { "$it paid ${sh.belfry.core.typing.Typing.firstName(b)} back" }
 }
-
-/** The faces to tap: me, then who writes here most lately; [more]: there are others, Find has them. */
-data class ExpenseFaces(val faces: List<String>, val more: Boolean)
-fun World.expenseFaces(g: Group): ExpenseFaces = expensePeople(g).let { ExpenseFaces(it.take(12), it.size > 12 || (!g.isPod && !g.closed && !g.isEvent && !g.isProposal)) }
 
 // ---- what is being typed ----
 
@@ -182,8 +176,8 @@ data class ExpenseForm(
     fun splitBy(s: Expenses.Split, unit: String): ExpenseForm =
         copy(split = s, amounts = if (s == Expenses.Split.AMOUNTS && split != s) work(unit).shares?.associate { it.who to ExpenseWords.plain(it.amount, unit) } ?: amounts else amounts)
     /** Another kind: of two people, a transaction is to the other one. */
-    fun ofType(t: Expenses.Type, here: ExpenseFaces): ExpenseForm =
-        copy(type = t, to = if (t == Expenses.Type.TRANSFER && to.isEmpty() && here.faces.size == 2) here.faces.firstOrNull { it != payer }.orEmpty() else to)
+    fun ofType(t: Expenses.Type, faces: List<String>): ExpenseForm =
+        copy(type = t, to = if (t == Expenses.Type.TRANSFER && to.isEmpty() && faces.size == 2) faces.firstOrNull { it != payer }.orEmpty() else to)
 
     /** Kept on this device while it isn't sent ([FormDrafts]). The people's own parts aren't (a known limit: they start afresh). */
     fun fields(): Array<Pair<String, String>> = arrayOf("type" to type.key, "payer" to payer, "people" to people.joinToString(" "), "date" to date, "title" to title, "amount" to amount, "to" to to)
@@ -195,8 +189,8 @@ data class ExpenseForm(
 
     companion object {
         /** First record it: I paid, for everyone. A large place never means "everyone" by itself: it asks. */
-        fun fresh(w: World, g: Group, type: Expenses.Type, today: String): ExpenseForm =
-            w.expenseFaces(g).let { ExpenseForm(type, w.me, if (it.more) listOf(w.me) else it.faces, today).ofType(type, it) }
+        fun fresh(p: ExpensePlace, type: Expenses.Type, today: String): ExpenseForm =
+            ExpenseForm(type, p.world.me, if (p.large) listOf(p.world.me) else p.faces, today).ofType(type, p.faces)
 
         fun of(v: Expenses.Version): ExpenseForm = ExpenseForm(
             v.type, v.payers[0].who, v.shares.map { it.who }, v.date, v.title, ExpenseWords.plain(v.amount, v.unit), if (v.type == Expenses.Type.TRANSFER) v.shares[0].who else "",

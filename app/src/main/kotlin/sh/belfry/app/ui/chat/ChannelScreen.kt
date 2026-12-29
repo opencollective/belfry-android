@@ -107,8 +107,7 @@ import sh.belfry.app.ui.people.SaveAccountBar
 import sh.belfry.app.ui.people.GuestBar
 import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.model.FeedItem
-import sh.belfry.core.model.expenseUnit
-import sh.belfry.core.model.mayAddExpense
+import sh.belfry.core.model.expensePlace
 import sh.belfry.core.model.FeedRow
 import sh.belfry.core.model.feedRowsWithPreviews
 import sh.belfry.core.model.Mentions
@@ -452,8 +451,9 @@ fun ChannelScreen(
         // Navigation v2: a channel not in my menu is a preview (nav2/channel-preview)
         if (!readOnly && !embedded) sh.belfry.app.ui.shell.PreviewBar(groupId)
         if (!readOnly && kinds.isEmpty() && (chat.topic != Topics.ANNOUNCE || admin)) {
-            val money = chat.expense?.takeIf { g != null && world.mayAddExpense(g) }
-            if (money != null) sh.belfry.app.ui.expenses.QuickExpense(g!!, money, onType = { chat.expense = it }, onPlus = { chat.plusOpen = true }, onClose = { chat.expense = null }, onDone = { chat.expense = null; onSent() }, modifier = Modifier.navigationBarsPadding())
+            val purse = if (chat.expense == null) null else world.expensePlace(groupId)?.takeIf { it.mayAdd }
+            val money = chat.expense
+            if (money != null && purse != null) sh.belfry.app.ui.expenses.QuickExpense(purse, money, onType = { chat.expense = it }, onPlus = { chat.plusOpen = true }, onClose = { chat.expense = null }, onDone = { chat.expense = null; onSent() }, modifier = Modifier.navigationBarsPadding())
             else {
             if (editing != null) EditingBar(onCancel = { chat.editing = null; composer.clear() })
             Composer(
@@ -567,8 +567,9 @@ private fun FeedRowView(groupId: String, row: FeedRow, chat: ChatState, thread: 
                 if (j is FeedItem.Join) GuestJoinRow(j.j) else if (j is FeedItem.BelfryJoined) BelfryJoinRow(j.j)
             }
             is FeedItem.Answer -> sh.belfry.app.ui.cards.AnswerLine(item)
-            is FeedItem.Money -> sh.belfry.app.ui.expenses.ExpenseCard(groupId, item.x)
-            is FeedItem.MoneyLine -> sh.belfry.app.ui.expenses.ExpenseLine(groupId, item)
+            is FeedItem.Money -> sh.belfry.app.ui.expenses.InPlace(groupId) { sh.belfry.app.ui.expenses.ExpenseCard(it, item.x) }
+            is FeedItem.MoneySwitch -> Unit // (a private conversation's)
+            is FeedItem.MoneyLine -> sh.belfry.app.ui.expenses.InPlace(groupId) { sh.belfry.app.ui.expenses.ExpenseLine(it, item) }
             is FeedItem.EncLine -> sh.belfry.app.ui.people.GroupLineRow(groupId, item.line)
             is FeedItem.Activity -> {
                 val key = item.key
@@ -676,9 +677,9 @@ fun PlusSheetContent(groupId: String, admin: Boolean, composer: ComposerState, o
         if (onTodo != null) {
             ActionRow("To-do", onClick = { onClose(); onTodo() }, icon = MoreIcons.Todo, sub = "Something to get done, on the ${if (group) "group" else "channel"}'s list", modifier = Modifier.testTag("plus-todo"))
         }
-        val here = world.group(groupId)
-        if (onExpense != null && here != null && world.mayAddExpense(here)) {
-            ActionRow("Expense", onClick = { onClose(); onExpense(sh.belfry.core.model.Expenses.Type.EXPENSE) }, icon = MoreIcons.receipt(world.expenseUnit(groupId)), sub = "Who paid, and who it was for", modifier = Modifier.testTag("plus-expense"))
+        val here = if (onExpense == null) null else world.expensePlace(groupId)
+        if (onExpense != null && here?.mayAdd == true) {
+            ActionRow("Expense", onClick = { onClose(); onExpense(sh.belfry.core.model.Expenses.Type.EXPENSE) }, icon = MoreIcons.receipt(here.unit), sub = "Who paid, and who it was for", modifier = Modifier.testTag("plus-expense"))
             ActionRow("Transaction", onClick = { onClose(); onExpense(sh.belfry.core.model.Expenses.Type.TRANSFER) }, icon = MoreIcons.Swap, sub = "Somebody paid somebody back", modifier = Modifier.testTag("plus-transaction"))
         }
         if (!group) ActionRow("Proposal", onClick = { onClose(); go(Routes.createProposal(groupId)) }, icon = BelfryIcons.Proposal, sub = if (noExtras) no else "A text to discuss and vote on", enabled = !noExtras, modifier = Modifier.testTag("plus-proposal"))
