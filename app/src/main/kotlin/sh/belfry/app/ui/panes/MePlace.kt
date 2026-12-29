@@ -108,7 +108,7 @@ fun MePlace(start: String? = null) {
                 Avatar(w.face(w.me), size = 76.dp)
                 Spacer(Modifier.height(14.dp))
                 Text(shown.name().ifEmpty { "You" }, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = c.text, textAlign = TextAlign.Center)
-                val about = w.aboutOf(w.me)
+                val about = w.plainLine(w.aboutOf(w.me)) // (its Markdown is for the profile)
                 if (about.isNotEmpty()) Text(about, fontSize = 16.sp, color = c.text, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
                 Spacer(Modifier.height(12.dp))
                 BusyButton("Edit", onClick = { shown.nav.go(Routes.editProfile()) }, small = true, kind = ButtonKind.Ghost, modifier = Modifier.testTag("me-edit"))
@@ -173,7 +173,7 @@ private fun lostWith(a: OpenAccount): String? {
     val context = LocalContext.current
     var recordings by remember(a.id) { mutableStateOf(0) }
     LaunchedEffect(a.id) { recordings = withContext(Dispatchers.IO) { try { sh.belfry.app.rec.Recorder.notPosted(context, a.id) } catch (e: Exception) { 0 } } }
-    return LeavingText.lost(a.status.queued + a.status.failed, recordings)
+    return LeavingText.lost(a.status.queued + a.status.failed, recordings)?.replace("Sign out anyway?", "Log out anyway?")
 }
 
 /** Out of A alone; this device alone reads its encrypted messages: that is asked first, and what isn't sent yet is still said after it. */
@@ -206,7 +206,7 @@ private fun LogOutOfAll(all: List<OpenAccount>, onDone: () -> Unit) {
     val accounts = LocalAccounts.current
     val lines = ArrayList<String>()
     for (a in all) androidx.compose.runtime.key(a.id) {
-        lostWith(a)?.let { lines.add("${a.community}: $it") }
+        lostWith(a)?.let { lines.add("${a.community}: " + it.removeSuffix(" Log out anyway?")) }
         val enc3 by a.session.enc3Device.collectAsState()
         val seal by a.session.encryption.state.collectAsState()
         if (!a.guest && (if (enc3.on) enc3.onlyDevice else seal.onlyDevice)) lines.add("${a.community}: this is your only device that can read your encrypted messages.")

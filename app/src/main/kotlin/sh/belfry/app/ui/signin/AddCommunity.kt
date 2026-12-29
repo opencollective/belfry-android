@@ -268,7 +268,7 @@ internal fun FoundMark(c: Community, size: Int) {
     val shape = RoundedCornerShape((size / 5).dp)
     if (logo != null && LocalNetworkImages.current) { AsyncImage(model = logo, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(size.dp).clip(shape)); return }
     Box(Modifier.size(size.dp).clip(shape).background(sh.belfry.app.ui.panes.CommunityLetter.colour(c.domain)), contentAlignment = Alignment.Center) {
-        Text(c.name.trim().take(1).uppercase(), fontSize = (size * 0.45f).sp, fontWeight = FontWeight.Bold, color = androidx.compose.ui.graphics.Color.White)
+        Text(c.name.trim().take(1).uppercase(), fontSize = (size * 0.45f).sp, fontWeight = FontWeight.Bold, color = androidx.compose.ui.graphics.Color(0xFF1A231D))
     }
 }
 
