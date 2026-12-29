@@ -21,7 +21,7 @@ class MemberListsTest : PrivateGroupSessions() {
     private suspend fun two(held: Array<LocalSigner>, other: Array<LocalSigner>): Event {
         val at = now()
         val b = list(0, at, *other)
-        val a = (1..200).firstNotNullOf { i -> list(i, at, *held).takeIf { it.id > b.id } }
+        val a = generateSequence(1) { it + 1 }.firstNotNullOf { i -> list(i, at, *held).takeIf { it.id > b.id } }
         g.closeReqs = true
         arrives(a); arrives(b)
         g.stored.removeAll { it.kind == 39002 && it.tag("d") == gid }; g.stored.add(a)

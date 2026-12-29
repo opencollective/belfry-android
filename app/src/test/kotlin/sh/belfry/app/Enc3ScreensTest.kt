@@ -75,7 +75,8 @@ class Enc3ScreensTest : DemoShots() {
         compose.onNodeWithText("Encrypted for your 3 devices", useUnmergedTree = true).performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("cm-who").performClick()
-        compose.waitForIdle()
+        // (a sheet, as the others here: in a window of its own; a lost tap would still fail)
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Only your devices can read your notes.").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Only your devices can read your notes.").assertExists()
     }
 
