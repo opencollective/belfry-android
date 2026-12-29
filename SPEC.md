@@ -183,6 +183,11 @@ Every write is saved locally **before** anything goes on the network, and shows 
   answers). No answer: it waits. A complete answer by name without the group: "Not sent" with Try
   again, but a group whose 9007 / 9002 waits here or went less than 2 minutes ago is asked for
   again. Not where the format is 1.
+  The read lasts while the live subscription asked for beside it (every 39000, no `#d`) stands,
+  answered with EOSE. While none does (ended by the relay, or just asked again), a read serves only
+  the send that asked for it. Nothing counts for a group while a 39000 of it came in that isn't
+  kept yet (from its receipt on) or that the phone couldn't keep, and an answer older than the
+  newest one kept counts for nothing. The same for typing, and for the look right before it goes.
 - Attachments (Blossom BUD-02): `PUT <blossom>/upload` with the bytes, `Content-Type`, and
   `Authorization: Nostr base64(kind 24242 {content:"Upload <name>", tags:[["t","upload"],
   ["x",sha256hex],["expiration",now+600]]})`. Then add

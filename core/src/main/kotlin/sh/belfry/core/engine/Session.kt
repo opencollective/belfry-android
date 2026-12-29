@@ -830,16 +830,22 @@ class Session(
         if (w !is sh.belfry.core.enc.EncWrite.Clear && w !is sh.belfry.core.enc.EncWrite.V1) return w
         if (EncRules.clearInGroup(Event("", me, 0, kind, tags, ""), community.groupsKey ?: groupsKey)) return w
         // it would go readable: only on settings read on this connection, whoever writes, a member or a guest; then decided on those
-        when (groupHere(groupId)) {
-            GroupsHere.Look.READ -> {}
-            GroupsHere.Look.WAIT -> return sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.GROUP_NOT_READ)
-            GroupsHere.Look.ABSENT -> return sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.GROUP_ABSENT)
+        repeat(3) {
+            when (groupHere(groupId)) {
+                GroupsHere.Look.READ -> {}
+                GroupsHere.Look.WAIT -> return sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.GROUP_NOT_READ)
+                GroupsHere.Look.ABSENT -> return sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.GROUP_ABSENT)
+            }
+            val now = groupWrite(groupId, kind, tags)
+            if (now !is sh.belfry.core.enc.EncWrite.Clear && now !is sh.belfry.core.enc.EncWrite.V1) return now
+            if (groupSettled(groupId)) return now // (newer settings came in while this was decided: once more)
         }
-        return groupWrite(groupId, kind, tags)
+        return sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.GROUP_NOT_READ)
     }
 
-    /** Which groups' settings were read on this connection. */
+    /** Which groups' settings were read, and are kept up to date by the live subscription ([filters]: every 39000, whatever its group). */
     internal val groupsHere = GroupsHere(scope, { groupsRelay.takeIf { !stopped } }, { addToLog(it) }, { requestFlush() },
+        asking = { groupsRelay?.asking(SUB) }, standing = { groupsRelay?.standing(SUB) }, kept = { synchronized(logLock) { log.filter { it.kind == 39000 } } },
         waiting = { store.outbox().filter { it.target == Target.GROUPS && it.status == OutboxStatus.QUEUED }.mapNotNullTo(LinkedHashSet()) { Outbox.groupOf(it) } }, justMade = { groupJustMade(it) })
     /** When a group's making or change (9007, 9002) went out from here. */
     private val groupSentAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
@@ -852,6 +858,8 @@ class Session(
     }
     /** (Where nothing is ever encrypted, format 1, a group's settings change nothing about how it is written.) */
     private suspend fun groupHere(groupId: String): GroupsHere.Look = if (localOnly || encWriteFormat() == 1) GroupsHere.Look.READ else groupsHere.has(groupId, groupsRelayKey)
+    /** No settings of the group came in that aren't kept yet. */
+    private fun groupSettled(groupId: String): Boolean = localOnly || encWriteFormat() == 1 || !groupsHere.coming(groupId, groupsRelayKey)
     /** How long the settings of all groups took to read on this connection (null: not read yet). */
     internal val groupsReadMs: Long? get() = groupsHere.lastReadMs
 
@@ -1291,8 +1299,7 @@ class Session(
     internal val mainRelayStats: String get() = mainRelay?.let { "drops ${it.dropCounts.toList()}, sockets ${it.socketsMade}, up ${it.isUp}" } ?: "none"
 
     private sealed interface Incoming {
-        /** ON: the groups relay's connection it came on, for a group's settings. */
-        class Ev(val e: Event, val on: Int? = null) : Incoming
+        class Ev(val e: Event) : Incoming
         /** [authed]: the relay had accepted our NIP-42 (or asks for none) when it said EOSE. */
         /** MANY: so many events that the relay may have cut its answer at its own limit. */
         class Eose(val target: Target, val authed: Boolean = true, val many: Boolean = false) : Incoming
@@ -1319,7 +1326,7 @@ class Session(
     private var wiped = false
 
     private val typingEngine = SessionTyping(scope, signer.pubkey, signer, clock, { if (localOnly) clock().toDouble() else System.currentTimeMillis() / 1000.0 }, { relay(it) }, { _world.value }, { !reading && !localOnly && !stopped }, { c -> if (c.startsWith("g:")) privateNow(c.removePrefix("g:")) else sealed?.sealedSince?.containsKey(c) == true || encryptedHere(c) },
-        encDm = { c -> encryptedHere(c) }, enc3 = { enc3 }, enc3Groups = { enc3Groups }, upToDate = { groupsNow() }, groupRead = { groupHere(it) == GroupsHere.Look.READ })
+        encDm = { c -> encryptedHere(c) }, enc3 = { enc3 }, enc3Groups = { enc3Groups }, upToDate = { groupsNow() }, groupRead = { groupHere(it) == GroupsHere.Look.READ }, groupSettled = { groupSettled(it) })
 
     /** Who is typing where (docs/typing.md; SPEC 19.51): for the line above the composer and the DM list. */
     val typing: StateFlow<sh.belfry.core.typing.TypingState> get() = typingEngine.state
@@ -1701,13 +1708,20 @@ class Session(
     fun now(): Long = clock()
 
     private fun addToLog(events: List<Event>) {
+        try { putInLog(events) } catch (e: Exception) { groupsHere.refused(events); throw e }
+    }
+
+    private fun putInLog(events: List<Event>) {
         if (events.isEmpty()) return
         val fresh = store.addEvents(events)
-        if (fresh.isEmpty()) return
+        if (fresh.isEmpty()) { groupsSettled(events); return }
         syncLog.received(fresh, clock())
         liveDiag.received(fresh)
-        synchronized(logLock) { log.addAll(fresh); fresh.mapTo(logIds) { it.id } }
-        if (fresh.any { it.kind in GROUP_STATE_KINDS }) groupsMoved.incrementAndGet()
+        synchronized(logLock) {
+            log.addAll(fresh); fresh.mapTo(logIds) { it.id }
+            if (fresh.any { it.kind in GROUP_STATE_KINDS }) groupsMoved.incrementAndGet()
+        }
+        groupsSettled(events)
         dm.offer(fresh)
         readSync.offer(fresh)
         pinSync.offer(fresh)
@@ -1735,6 +1749,12 @@ class Session(
         if (fresh.any { it.kind == 1059 || it.kind == 4 || it.kind == sh.belfry.core.enc.Enc.MSG }) launchSafely { dm.process(); resubscribeIfSealedGrew(); encPartners() }
     }
 
+    /** The groups' settings among EVENTS that are in the log now no longer keep a write waiting (one another thread is still putting there does). */
+    private fun groupsSettled(events: List<Event>) {
+        val metas = events.filter { it.kind == 39000 }
+        if (metas.isNotEmpty()) groupsHere.stored(synchronized(logLock) { metas.filter { it.id in logIds } })
+    }
+
     /** Background work that stop() cancels (the review's 9: a task asleep must not write after sign-out). */
     private fun launchSafely(block: suspend () -> Unit) {
         if (stopped) return
@@ -1755,10 +1775,7 @@ class Session(
             while (batch.size < 1000) batch.add(incoming.tryReceive().getOrNull() ?: break)
             // the phone may refuse a write (its storage is full): nothing of it is held in memory either, no mark moves over it, and it
             // is asked for again; the app goes on taking in what comes
-            try {
-                addToLog(batch.filterIsInstance<Incoming.Ev>().map { it.e })
-                for (x in batch) if (x is Incoming.Ev && x.on != null) groupsHere.note(x.on, listOf(x.e))
-            }
+            try { addToLog(batch.filterIsInstance<Incoming.Ev>().map { it.e }) }
             catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { notKept = true }
             val groupsEose = batch.filterIsInstance<Incoming.Eose>().filter { it.target == Target.GROUPS }
             if (groupsEose.isNotEmpty()) onGroupsEose(groupsEose.any { it.authed })
@@ -1990,7 +2007,11 @@ class Session(
             r.authSigner = signer
             r.signInExpected = r.url.startsWith("wss://") // the belfry's own relays always ask (a test's plain ws:// one is believed once it did)
             r.redialWhenRefused = true // a refused sign-in is tried again after 30 s, 2 min, then every 5 min (never the signer's relay)
-            r.onEvent = { _, e -> if (!typingEngine.offer(e)) incoming.trySend(Incoming.Ev(e, if (t == Target.GROUPS && e.kind == 39000 && r.isAuthenticated) r.socketsMade else null)) } // typing: live only, never stored
+            r.onEvent = { _, e -> if (!typingEngine.offer(e)) incoming.trySend(Incoming.Ev(e)) } // typing: live only, never stored
+            if (t == Target.GROUPS) {
+                r.onReceipt = { e -> if (e.kind == 39000) groupsHere.arrived(listOf(e)) }
+                r.onInvalid = { e -> if (e.kind == 39000) groupsHere.dropped(e) }
+            }
             r.known = { id -> synchronized(logLock) { id in logIds } }
             r.onEose = { sub ->
                 if (isLiveSub(sub)) {

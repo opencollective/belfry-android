@@ -62,7 +62,15 @@ class FlakyVault(private val mem: MemoryVault = MemoryVault()) : Vault by mem {
 /** A store that can refuse events, as a phone whose storage is full. */
 class FlakyStore(private val mem: MemoryStore = MemoryStore()) : sh.belfry.core.store.Store by mem {
     @Volatile var full = false
-    override fun addEvents(events: List<Event>): List<Event> { if (full && events.isNotEmpty()) throw IOException("the storage is full"); return mem.addEvents(events) }
+    /** What it refused while [full]. */
+    val refused = CopyOnWriteArrayList<Event>()
+    /** Before events are kept (a slow phone). */
+    @Volatile var onAdd: ((List<Event>) -> Unit)? = null
+    override fun addEvents(events: List<Event>): List<Event> {
+        onAdd?.invoke(events)
+        if (full && events.isNotEmpty()) { refused.addAll(events); throw IOException("the storage is full") }
+        return mem.addEvents(events)
+    }
 }
 
 /** A whole session on fake relays, for private groups: me, Bob and Carol, one phone each. */

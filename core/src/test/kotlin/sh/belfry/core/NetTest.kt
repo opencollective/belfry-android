@@ -100,6 +100,8 @@ class FakeRelay(
     val reqTexts = CopyOnWriteArrayList<String>()
     /** CLOSE every REQ even after AUTH (a relay that refuses the query): a CLOSED is no answer. */
     @Volatile var closeReqs = false
+    /** The same for these subscriptions only (their ids on the wire). */
+    @Volatile var closeSubs: ((String) -> Boolean)? = null
     /** What [closeReqs] says. */
     @Volatile var closeReason = "error: not now"
     /** At most this many events per filter, the newest (rnostr's max_limit). */
@@ -181,6 +183,11 @@ class FakeRelay(
     /** Stores E as if published and sends it live to the matching subscriptions (strict mode). */
     fun inject(e: Event) { stored.add(e); broadcast(e) }
 
+    /** The relay ends the open subscriptions NAME (as the client calls them); the sockets stay. */
+    fun end(name: String, reason: String = "error: not now") {
+        for ((ws, subs) in subsBy) for (sub in subs.keys.toList()) if (sub.substringBeforeLast('~') == name) { subs.remove(sub); send(ws, "CLOSED", sub, reason) }
+    }
+
     private fun broadcast(e: Event) {
         if (!strict) return
         for ((ws, subs) in subsBy) if (authed(ws)) for ((sub, fs) in subs) if (fs.any { matches(e, it) }) send(ws, "EVENT", sub, e)
@@ -198,7 +205,7 @@ class FakeRelay(
                 val sub = arr[1].str()!!
                 reqs.add(sub.substringBeforeLast('~')) // (asked again: a new id on the wire)
                 reqTexts.add(text)
-                if (closeReqs) { send(webSocket, "CLOSED", sub, closeReason); return }
+                if (closeReqs || closeSubs?.invoke(sub) == true) { send(webSocket, "CLOSED", sub, closeReason); return }
                 val filters = arr.drop(2).mapNotNull { it as? JsonObject }
                 subsBy.getOrPut(webSocket) { java.util.concurrent.ConcurrentHashMap() }[sub] = filters
                 if (requireAuth && authBy[webSocket] == null) {

@@ -61,6 +61,8 @@ internal class SessionTyping(
     private val upToDate: () -> Unit = {},
     /** A group's settings were read on the connection its events leave on now ([GroupsHere]). */
     private val groupRead: suspend (String) -> Boolean = { true },
+    /** None of a group's settings came in that aren't kept yet. */
+    private val groupSettled: (String) -> Boolean = { true },
 ) {
     private val board = TypingBoard(me)
     private val sender = TypingSender()
@@ -272,7 +274,7 @@ internal class SessionTyping(
                     }
                 }
                 // the signer took its time, and the world drawn last may be behind the log: nothing in clear where it is private by now
-                for (ev in events) r.publish(ev, timeoutMs = PUBLISH_MS, gate = { if (place.group?.let { groupRead(it) } == false) throw RelayException("held: not read yet"); upToDate(); if (way(place) != Way.CLEAR) throw RelayException("held: private now") })
+                for (ev in events) r.publish(ev, timeoutMs = PUBLISH_MS, gate = { if (place.group?.let { groupRead(it) } == false) throw RelayException("held: not read yet"); upToDate(); if (way(place) != Way.CLEAR) throw RelayException("held: private now"); if (place.group?.let { groupSettled(it) } == false) throw RelayException("held: not read yet") })
             } catch (x: RelayException) {
                 if (x.reason.startsWith("rate-limited")) pausedUntil[target] = clock() + Typing.PAUSE_S
             } catch (x: kotlinx.coroutines.CancellationException) {
