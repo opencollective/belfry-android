@@ -81,10 +81,10 @@ internal fun GroupJoin.icon(): ImageVector = when (this) {
  * (never colour alone: e-ink). The New group form and the group's Settings (SPEC 19.59).
  */
 @Composable
-fun GroupJoinChoices(selected: GroupJoin, onSelect: (GroupJoin) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+fun GroupJoinChoices(selected: GroupJoin, onSelect: (GroupJoin) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, choices: List<GroupJoin> = GroupJoin.entries) {
     val c = Belfry.colors
     ActionGroup(modifier.testTag("group-join")) {
-        GroupJoin.entries.forEachIndexed { i, j ->
+        choices.forEachIndexed { i, j ->
             if (i > 0) Hairline()
             ActionRow(
                 j.label, onClick = { onSelect(j) }, icon = j.icon(), sub = j.sub, enabled = enabled,

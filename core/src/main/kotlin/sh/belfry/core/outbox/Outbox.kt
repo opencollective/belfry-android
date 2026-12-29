@@ -8,7 +8,7 @@ import java.util.regex.Pattern
 // relays and writes the result to the store.
 
 enum class ErrorClass(val key: String) {
-    /** The relay has it already: counts as sent. */
+    /** The relay has it already (`duplicate:`), or a newer one of what is replaced whole (rnostr: `replaced: have newer event`): counts as sent. */
     DUPLICATE("duplicate"),
     /** Refused for good: kept as failed with its reason, does not block later items. */
     FAILED("failed"),
@@ -45,7 +45,7 @@ object Outbox {
 
     /** ITEM and NOW (seconds): given, the community relay's whitelist refusal is a retry for its 10 minutes. */
     fun classify(message: String, item: OutboxItem? = null, now: Long = 0): ErrorClass = when {
-        message.startsWith("duplicate:") -> ErrorClass.DUPLICATE
+        message.startsWith("duplicate:") || message.startsWith("replaced:") -> ErrorClass.DUPLICATE
         item != null && notListedYet(message, item, now) -> ErrorClass.RETRY
         PERMANENT_PREFIX.matcher(message).find() || PERMANENT_WORDS.matcher(message).find() || refusedUpload(message) -> ErrorClass.FAILED
         else -> ErrorClass.RETRY
@@ -130,6 +130,18 @@ object Outbox {
     fun groupOf(item: OutboxItem): String? = item.tags.firstOrNull { it.size >= 2 && it[0] == "h" }?.get(1)
 
     /**
+     * Up to 0.29.6 the first member in a belfry without a channel opened #general, also when the relay only didn't show them the
+     * channels yet. True for those two events ([sh.belfry.core.model.Actions.createGeneral]); a steward's own change to #general says more (open / closed).
+     */
+    fun opensGeneral(item: OutboxItem): Boolean {
+        if (item.target != Target.GROUPS || groupOf(item) != "general") return false
+        if (item.kind == 9007) return true
+        fun tag(k: String) = item.tags.firstOrNull { it.size > 1 && it[0] == k }?.get(1)
+        return item.kind == 9002 && item.tags.all { it.firstOrNull() in setOf("h", "name", "about", "client") } &&
+            tag("name") == "general" && tag("about").orEmpty().let { it.startsWith("Everything about ") && it.endsWith(". Say hi 👋") }
+    }
+
+    /**
      * ITEM sets up a group: its settings (closed, private), people and roles. With a group whose own making (9007) still
      * waits, or waited with it, ALL of them go, in order, at any age: nobody else can have changed a group that isn't there
      * yet, and one made private would else arrive open.
@@ -209,6 +221,35 @@ object Outbox {
         return "k:${item.kind}" + (d?.let { ":$it" } ?: "")
     }
 
+    // The copies of a direct message (vectors/outbox.json "copies"; one rule for the three apps, the lead, 2026-12-28).
+
+    /** A NIP-17 copy: its date is a random one of the last two days, so it says nothing about its turn. */
+    fun isWrapped(kind: Int): Boolean = kind == 1059 || kind == 21059
+
+    /** Where ITEM stands in line (seconds): a wrapped copy by when it was queued (one of an older build, without that: by its date, before the new ones), the rest by date. */
+    fun goesAt(item: OutboxItem): Long = if (isWrapped(item.kind) && item.queuedAt > 0) item.queuedAt / 1000 else item.createdAt
+
+    /** The line: [goesAt], in the same second a format-3 key before its messages, then as queued. */
+    val byLine: Comparator<OutboxItem> = compareBy<OutboxItem> { goesAt(it) }.thenBy { kindOrder(it.kind) }.thenBy { it.seq }
+
+    private fun kindOrder(kind: Int): Int = when (kind) {
+        sh.belfry.core.enc.Enc.KEY -> 0
+        sh.belfry.core.enc.Enc.MSG -> 1
+        sh.belfry.core.enc.Enc.PACK -> 2
+        sh.belfry.core.enc.Enc.ANSWER -> 3
+        else -> 1
+    }
+
+    /** What is queued for one message, my own (ME) wrapped copies moved to the end; everything else stays in its order. */
+    fun ownLast(events: List<Event>, me: String): List<Event> {
+        val (mine, others) = events.partition { isWrapped(it.kind) && it.tag("p") == me }
+        return others + mine
+    }
+
+    private val lastSeq = java.util.concurrent.atomic.AtomicLong()
+    /** Always more than the last, also after a restart (it starts from the clock). */
+    fun nextSeq(): Long = lastSeq.updateAndGet { maxOf(it + 1, System.currentTimeMillis()) }
+
     /** After this many transient failures an item holds back only its own lane, never its whole relay. */
     const val STALLS_RELAY_UNTIL = 3
 
@@ -220,7 +261,7 @@ object Outbox {
 
     /**
      * One flush pass over [items]. [send] signs (unless pre-signed), uploads and publishes one
-     * item and says how it went. Items are walked by created_at; failed ones are skipped. After a
+     * item and says how it went. Items are walked in line ([byLine]); failed ones are skipped. After a
      * retryable error (SPEC 5, 19.50):
      * - the item's lane ([lane]) waits for the rest of the pass (order kept within it);
      * - a signer that did not answer holds back every item that still needs signing;
@@ -254,14 +295,7 @@ object Outbox {
             val i = box.indexOfFirst { it.localId == next.localId }
             if (i >= 0) box[i] = next
         }
-        fun kindOrder(kind: Int): Int = when (kind) {
-            sh.belfry.core.enc.Enc.KEY -> 0
-            sh.belfry.core.enc.Enc.MSG -> 1
-            sh.belfry.core.enc.Enc.PACK -> 2
-            sh.belfry.core.enc.Enc.ANSWER -> 3
-            else -> 1
-        }
-        for (given in items.sortedWith(compareBy<OutboxItem> { it.createdAt }.thenBy { kindOrder(it.kind) })) {
+        for (given in items.sortedWith(byLine)) {
             val item = if (current == null) given else current(given.localId) ?: run {
                 box.removeAll { it.localId == given.localId } // gone: nothing to try, nothing to write back
                 null

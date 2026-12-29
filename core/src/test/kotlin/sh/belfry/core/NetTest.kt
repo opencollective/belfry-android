@@ -102,10 +102,14 @@ class FakeRelay(
     val reqTexts = CopyOnWriteArrayList<String>()
     /** CLOSE every REQ even after AUTH (a relay that refuses the query): a CLOSED is no answer. */
     @Volatile var closeReqs = false
+    /** The same for these subscriptions only (their ids on the wire). */
+    @Volatile var closeSubs: ((String) -> Boolean)? = null
     /** What [closeReqs] says. */
     @Volatile var closeReason = "error: not now"
     /** At most this many events per filter, the newest (rnostr's max_limit). */
     @Volatile var cut = Int.MAX_VALUE
+    /** After each answered REQ. */
+    @Volatile var onAnswered: ((List<JsonObject>) -> Unit)? = null
     /** Every answer comes this late. */
     @Volatile var slowMs = 0L
     /** How many sign-ins get no answer at all (their sockets go on answering everything else). */
@@ -171,6 +175,7 @@ class FakeRelay(
                 else filters.flatMap { f -> stored.filter { pick(it) && matches(it, f) }.sortedByDescending { it.createdAt }.take(cut) }.distinctBy { it.id }
             for (e in out) send(ws, "EVENT", sub, e)
             send(ws, "EOSE", sub)
+            onAnswered?.invoke(filters)
         }
         if (slowMs <= 0) give() else Thread { Thread.sleep(slowMs); try { give() } catch (e: Exception) { /* closed */ } }.start()
     }
@@ -179,6 +184,11 @@ class FakeRelay(
 
     /** Stores E as if published and sends it live to the matching subscriptions (strict mode). */
     fun inject(e: Event) { stored.add(e); broadcast(e) }
+
+    /** The relay ends the open subscriptions NAME (as the client calls them); the sockets stay. */
+    fun end(name: String, reason: String = "error: not now") {
+        for ((ws, subs) in subsBy) for (sub in subs.keys.toList()) if (sub.substringBeforeLast('~') == name) { subs.remove(sub); send(ws, "CLOSED", sub, reason) }
+    }
 
     private fun broadcast(e: Event) {
         if (!strict) return
@@ -197,7 +207,7 @@ class FakeRelay(
                 val sub = arr[1].str()!!
                 reqs.add(sub.substringBeforeLast('~')) // (asked again: a new id on the wire)
                 reqTexts.add(text)
-                if (closeReqs) { send(webSocket, "CLOSED", sub, closeReason); return }
+                if (closeReqs || closeSubs?.invoke(sub) == true) { send(webSocket, "CLOSED", sub, closeReason); return }
                 val filters = arr.drop(2).mapNotNull { it as? JsonObject }
                 subsBy.getOrPut(webSocket) { java.util.concurrent.ConcurrentHashMap() }[sub] = filters
                 if (requireAuth && authBy[webSocket] == null) {

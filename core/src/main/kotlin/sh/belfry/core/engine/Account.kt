@@ -386,7 +386,12 @@ class Onboarding(
     /** A request waiting at this belfry (only its domain is kept): shown again on open. */
     var pendingApplication: String?
         get() = vault.get(V_APPLY_PENDING)?.takeIf { Community.isDomain(it) }
-        set(v) { if (v == null) vault.remove(V_APPLY_PENDING) else vault.set(V_APPLY_PENDING, v) }
+        set(v) { vault.remove(V_APPLY_ASIDE); if (v == null) vault.remove(V_APPLY_PENDING) else vault.set(V_APPLY_PENDING, v) }
+
+    /** Its screen was left with Back while another account is open: a start doesn't show it over the app again. */
+    var pendingAside: Boolean
+        get() = vault.get(V_APPLY_ASIDE) != null
+        set(v) { if (v) vault.set(V_APPLY_ASIDE, "1") else vault.remove(V_APPLY_ASIDE) }
 
     fun wayIn(community: Community): sh.belfry.core.net.WayInApi =
         sh.belfry.core.net.WayInApi(community, http, applicantSecret(community.domain), clock)
@@ -1087,6 +1092,7 @@ class Onboarding(
         const val V_NATIVE = "native-signin"
         const val V_APPLICANT = "applicant"
         const val V_APPLY_PENDING = "apply-pending"
+        const val V_APPLY_ASIDE = "apply-pending-aside"
         /** Printed cards: the card being dealt with, what was typed for it, and a claim whose code was right (SPEC 19.73). */
         const val V_CARD = "pending-card"
         const val V_CARD_FORM = "card-form"

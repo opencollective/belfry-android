@@ -52,9 +52,6 @@ class ChannelLogTest {
         assertEquals("🎉 reacted", words(7, h(listOf("e", "m1")), "🎉"))
         assertEquals("👍 reacted", words(7, h(listOf("e", "m1")), "+"))
         assertEquals("👍 reacted", words(7, h(listOf("e", "m1")), ":a-long-custom-emoji:"))
-        assertEquals("🗑 took back a reaction", words(5, h(listOf("e", "r1"), listOf("k", "7"))))
-        assertEquals("🗑 deleted something", words(5, h(listOf("e", "m1"))))
-        assertEquals("🗑 deleted something", words(9005, h(listOf("e", "m1"))))
         assertEquals("☑️ made a to-do", words(2100, h(), "Book the room"))
         assertEquals("☑️ took a to-do", words(2101, h(listOf("e", "t1"), listOf("action", "claim"))))
         assertEquals("✅ marked a to-do done", words(2101, h(listOf("e", "t1"), listOf("action", "done"))))
@@ -127,6 +124,116 @@ class ChannelLogTest {
         assertEquals(w.displayName(admin), w.logWho(g, admin))
         assertEquals(2, w.channelLog(g, limit = 2).size)
         assertTrue(w.channelLog("nowhere").isEmpty())
+    }
+
+    /** The belfry's docs/moderation.md, "The Activity log": who deleted whose message. */
+    @Test
+    fun aDeletionSaysWhoAndWhose() {
+        val key = "9".repeat(64); val ana = "1".repeat(64); val sam = "2".repeat(64); val nobody = "3".repeat(64)
+        fun named(pk: String, name: String) = ev(pk, now - 9000, 0, emptyList(), "{\"name\":\"$name\"}")
+        val target = "e".repeat(64)
+        fun said(signer: String, vararg tags: List<String>, held: Event? = null, community: String = "Example"): String? {
+            val x = ev(signer, now, 9005, h(listOf("e", held?.id ?: target)) + tags)
+            val w = World(listOfNotNull(named(ana, "Ana"), named(sam, "Sam"), held, x), emptyList(),
+                WorldContext(me = member, domain = "example.org", communityName = community, groupsKey = key, zone = ZoneOffset.UTC))
+            return w.channelLog(g).singleOrNull { it.ev.kind == 9005 }?.let { w.logWho(g, it.ev) + " " + it.text }
+        }
+        fun by(pk: String) = listOf("by", pk)
+        fun p(pk: String) = listOf("p", pk)
+        fun k(n: Int) = listOf("k", "$n")
+        val thread = listOf("thread", "1")
+        assertEquals("Sam deleted a message by Ana", said(key, by(sam), p(ana), k(9)))
+        assertEquals("Sam deleted a to-do by Ana", said(key, by(sam), p(ana), k(2100)))
+        assertEquals("Sam deleted a thread by Ana", said(key, by(sam), p(ana), k(9), thread))
+        assertEquals("Ana deleted their message", said(key, by(ana), p(ana), k(9)))
+        assertEquals("Ana deleted their to-do", said(key, by(ana), p(ana), k(2100)))
+        assertEquals("You deleted your message", said(key, by(member), p(member), k(9)))
+        assertEquals("You deleted a message by Ana", said(key, by(member), p(ana), k(9)))
+        assertEquals("Sam deleted your message", said(key, by(sam), p(member), k(9)))
+        assertEquals("Sam deleted your to-do", said(key, by(sam), p(member), k(2100)))
+        assertEquals("Sam deleted your thread", said(key, by(sam), p(member), k(9), thread))
+        // by its kind
+        assertEquals("Sam deleted a message by Ana", said(key, by(sam), p(ana), k(1111)))
+        assertEquals("Sam deleted a comment by Ana", said(key, by(sam), p(ana), k(2103)))
+        assertEquals("Sam deleted a reaction by Ana", said(key, by(sam), p(ana), k(7)))
+        assertEquals("Sam deleted an edit by Ana", said(key, by(sam), p(ana), k(1010)))
+        assertEquals("Sam deleted a note by Ana", said(key, by(sam), p(ana), k(30023)))
+        assertEquals("Sam deleted something", said(key, by(sam), p(ana), k(31923)), "no word for a calendar event")
+        // what the groups key posted: an e-mail, unless the event held here is not one
+        assertEquals("Sam deleted an e-mail", said(key, by(sam), p(key), k(9)))
+        val mail = ev(key, now - 900, 9, h(listOf("client", "belfry-mail"), listOf("mail-from", "x@example.org")), "Dear all")
+        assertEquals("Sam deleted an e-mail", said(key, by(sam), p(key), k(9), held = mail))
+        val own = ev(key, now - 900, 9, h(), "Welcome")
+        assertEquals("Sam deleted a message by Example", said(key, by(sam), p(key), k(9), held = own))
+        assertEquals("Sam deleted a message by the belfry", said(key, by(sam), p(key), k(9), held = own, community = ""))
+        assertEquals("Sam deleted a thread", said(key, by(sam), p(key), k(9), thread))
+        // no line: a part of a larger deletion; the belfry's own housekeeping
+        assertNull(said(key, by(sam), p(ana), k(9), listOf("part", target)))
+        assertNull(said(key, p(ana), k(9)))
+        assertNull(said(key, by("not a key"), p(ana), k(9)))
+        // by anybody else: its signer, whatever its `by` says
+        assertEquals("Ana deleted a message by Sam", said(ana, by(sam), p(sam), k(9)))
+        assertEquals("Ana deleted a message", said(ana))
+        // never a key for a name
+        assertEquals("Sam deleted a message by somebody", said(key, by(sam), p(nobody), k(9)))
+        assertEquals("Somebody deleted a message by Ana", said(key, by(nobody), p(ana), k(9)))
+    }
+
+    /** An author's own kind 5 reads as a 9005 whose `by` is its `p`. */
+    @Test
+    fun anAuthorsOwnDeletion() {
+        fun said(signer: String, vararg tags: List<String>, held: Event? = null): String? {
+            val x = ev(signer, now, 5, h(listOf("e", held?.id ?: "e".repeat(64))) + tags)
+            val w = world(listOfNotNull(ev(admin, now - 9000, 0, emptyList(), "{\"name\":\"Ana\"}"), held, x))
+            return w.channelLog(g).singleOrNull { it.ev.kind == 5 }?.let { w.logWho(g, it.ev) + " " + it.text }
+        }
+        assertEquals("Ana deleted their message", said(admin))
+        assertEquals("You deleted your message", said(member))
+        assertEquals("Ana deleted their to-do", said(admin, listOf("k", "2100")))
+        assertEquals("Ana took back a reaction", said(admin, listOf("k", "7")))
+        assertEquals("You took back a reaction", said(member, listOf("k", "7")))
+        // without a `k`: what the event held here is
+        assertEquals("Ana deleted their message", said(admin, held = ev(admin, now - 9, 1111, h(), "Yes")))
+        assertEquals("Ana deleted their comment", said(admin, held = ev(admin, now - 9, 2103, h(listOf("e", "t1")), "Yes")))
+        assertEquals("Ana took back a reaction", said(admin, held = ev(admin, now - 9, 7, h(listOf("e", "m1")), "🎉")))
+        assertEquals("Ana deleted something", said(admin, listOf("a", "30078:$admin:drop:tok")), "a file link is no message")
+        assertNull(said(admin, held = ev(member, now - 9, 9, h(), "Hello")), "another person's: nothing was deleted")
+    }
+
+    /** MSG-24: the log says who deleted something, never what it said. */
+    @Test
+    fun whatWasDeletedKeepsItsLineWithoutItsWords() {
+        val list = listOf("t", World.listIdFor(g))
+        val msg = ev(member, now - 900, 9, h(), "Secret soup")
+        val edit = ev(member, now - 890, 1010, h(listOf("e", msg.id)), "Secret stew")
+        val mail = ev(admin, now - 880, 9, h(listOf("mail-from", "x@example.org"), listOf("subject", "Secret offer")), "Dear all")
+        val reply = ev(member, now - 870, 1111, h(listOf("E", mail.id), listOf("e", mail.id)), "Secret answer")
+        val todo = ev(member, now - 860, 2100, h(list, listOf("imeta", "url https://x/secret.pdf", "m application/pdf")), "Secret errand https://x/secret.pdf")
+        val said = ev(admin, now - 850, 2103, h(list, listOf("e", todo.id)), "Secret comment")
+        val done = ev(admin, now - 840, 2101, h(list, listOf("e", todo.id), listOf("action", "done")))
+        val event = ev(member, now - 830, 31923, h(listOf("d", "2026-abc123"), listOf("title", "Secret party")))
+        val all = listOf(msg, edit, mail, reply, todo, said, done, event)
+        fun del(pk: String, kind: Int, vararg of: Event) = ev(pk, now, kind, h() + of.map { listOf("e", it.id) })
+        fun log(vararg more: Event) = world(all + more).channelLog(g).filter { it.ev.kind != 5 && it.ev.kind != 9005 }
+        fun silent(vararg more: Event) = log(*more).filter { it.gone }.map { it.ev.id }.toSet()
+
+        assertEquals(emptySet(), silent())
+        assertEquals("Secret errand https://x/secret.pdf", log().single { it.ev.id == todo.id }.detail)
+        // somebody else's kind 5 hides nothing; the author's hides the message and its edit
+        assertEquals(emptySet(), silent(del(admin, 5, msg, todo)))
+        assertEquals(setOf(msg.id, edit.id), silent(del(member, 5, msg)))
+        assertEquals(setOf(event.id), silent(ev(member, now, 5, h(listOf("a", "31923:$member:2026-abc123")))), "by its address")
+        // a to-do: its title, its files, its comments, its steps; also by its author's own delete
+        val aTodo = setOf(todo.id, said.id, done.id)
+        assertEquals(aTodo, silent(del(member, 5, todo)))
+        val own = ev(member, now, 2101, h(list, listOf("e", todo.id), listOf("action", "delete")))
+        assertEquals(aTodo + own.id, silent(own))
+        assertEquals(emptySet(), silent(ev(admin, now, 2101, h(list, listOf("e", todo.id), listOf("action", "delete")))), "not its author")
+        // a steward's 9005 counts for all: every line is there, none says a word nor leads anywhere
+        val left = log(del(relay, 9005, msg, mail, reply, todo, event))
+        assertEquals(all.map { it.id }.toSet(), left.map { it.ev.id }.toSet())
+        assertTrue(left.all { it.gone && it.detail == null && it.go == null && "Secret" !in it.text })
+        assertEquals(setOf("posted a message", "edited a message", "an e-mail came in", "replied in a thread", "made a to-do", "commented on a to-do", "marked a to-do done", "set the event"), left.map { it.text }.toSet())
     }
 
     @Test

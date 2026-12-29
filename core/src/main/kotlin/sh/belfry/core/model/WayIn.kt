@@ -113,10 +113,23 @@ object WayIn {
         return Outcome(Screen.SIGNED_IN, nip05 = address(body.str("nip05"), domain), signed = Signed(bunker, pubkey))
     }
 
+    /** What `POST /apply/status {"peek": true}` says; null = no answer of the belfry's. */
+    enum class Peek { WAITING, IN, DECLINED, NONE }
+
+    fun peek(status: Int, body: JsonObject?): Peek? = if (status !in 200..299 || body.str("error") != null) null else when (body.str("state")) {
+        "pending" -> Peek.WAITING
+        "approved" -> Peek.IN // `ready` false: fetched already, the ordinary question then leads to the log-in
+        "declined" -> Peek.DECLINED
+        "none" -> Peek.NONE
+        else -> null
+    }
+
     fun next(call: String, status: Int, body: JsonObject?, domain: String): Outcome {
         val error = body.str("error")
         if (error == null && (status == 404 || status == 405)) return Outcome(Screen.OLDER)
         if (status == 202 && body.bool("sent") == true) return Outcome(Screen.CODE)
+        // not the belfry's own answer (a Wi-Fi's log-in page): nothing is decided by it
+        if (call == "apply/status" && status in 200..299 && body == null) return Outcome(Screen.STAY, TRY_AGAIN)
         if (status in 200..299 && error == null) {
             if (call == "welcome") {
                 return if (body.str("username") != null || body.str("nip05") != null) Outcome(Screen.SIGNED_IN, nip05 = address(body.str("nip05"), domain)) else Outcome(Screen.STAY, TRY_AGAIN)

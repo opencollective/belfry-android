@@ -508,7 +508,8 @@ class ParityTest {
         val g = "pod-seeds-1234"
         val apply = ev(OTHER, 9021, 300, listOf(listOf("h", g)), "please")
         val evs = listOf(
-            meta(g, "Seeds"), ev(ANA, 9007, 90, listOf(listOf("h", g))),
+            meta(g, "Seeds").let { it.copy(tags = it.tags + listOf(listOf("closed"), listOf("prompt", "Why?"), listOf("vouches", "2"))) }, // (the relay's copy says what the 9002 said)
+            ev(ANA, 9007, 90, listOf(listOf("h", g))),
             ev(ANA, 9002, 91, listOf(listOf("h", g), listOf("name", "Seeds"), listOf("about", ""), listOf("closed"), listOf("prompt", "Why?"), listOf("vouches", "2"))),
             ev(ANA, 9000, 100, listOf(listOf("h", g), listOf("p", ME))),
             apply,

@@ -32,6 +32,57 @@ class KeepTagsTest {
     private fun event(tags: List<Tag> = rich, words: String = "We plant beans.\n") = world(listOf(chat(), ev(t0 + 1, 31923, words, tags))).calendar.single()
     private val said = setOf("client", "notify", "changed")
     private fun form(e: CalEvent) = Meetings.formOf(e, "Asia/Tokyo")
+    /** A group's 9002 says again what this app doesn't know, whole and in every edit; the relay's newest copy counts. */
+    @Test
+    fun aGroupsSettingsKeepWhatIsNotKnown() {
+        val unknown = listOf(listOf("expenses", "everyone", "EUR"), listOf("join", "apply", "Which Sunday?"), listOf("history", "share"), listOf("x"), listOf("x", "2", "", "3"))
+        fun group(id: String, vararg more: List<String>) = World(listOf(
+            ev(10, 39002, "", listOf(listOf("d", id), listOf("p", "me"))),
+            ev(10, 39000, "", listOf(listOf("d", id), listOf("name", "Old"), listOf("expenses", "off", "USD"))),
+            ev(20, 39000, "", listOf(listOf("d", id), listOf("-"), listOf("name", "Soup"), listOf("about", "a"), listOf("t", "food")) + more.toList() + unknown),
+            ev(30, 9002, "", listOf(listOf("h", id), listOf("name", "Soup"), listOf("about", "a"), listOf("t", "food")) + more.toList()), // (another phone's, from before)
+        ), emptyList(), WorldContext(me = "me")).group(id)!!
+        for (g in listOf(group("pod-soup", listOf("closed"), listOf("private")), group("pod-soup", listOf("open"), listOf("public")), group("roof", listOf("open")))) {
+            assertEquals(unknown, g.kept)
+            for (d in listOf(Actions.groupMeta(g, name = "Soups"), Actions.archive(g, true), Actions.groupMeta(g, closed = true, prompt = "Why?"), Actions.groupMeta(g, tagsNew = emptyList()))) {
+                assertEquals(unknown, d.tags.filter { it[0] in setOf("expenses", "join", "history", "x") }, d.tags.toString())
+                assertEquals(1, d.tags.count { it[0] == "name" })
+                assertTrue(d.tags.none { it[0] == "-" || it[0] == "d" })
+            }
+        }
+    }
+
+    /** The two edits of an event that write its group's settings too: its name, and a ticket that takes applications. */
+    @Test
+    fun anEventsGroupKeepsThemToo() {
+        val setting = listOf("expenses", "everyone", "EUR")
+        val w = world(listOf(chat(), ev(t0, 39000, "", listOf(listOf("d", g), listOf("name", "Garden day"), listOf("about", ""), listOf("open"), setting)), ev(t0 + 1, 31923, "We plant beans.", rich)))
+        val e = w.calendar.single()
+        val renamed = EventActions.edit(e, form(e).copy(title = "Garden evening"), w.group(g), "wss://g").single { it.kind == 9002 }
+        assertTrue(setting in renamed.tags && listOf("name", "Garden evening") in renamed.tags)
+        val closing = EventActions.saveTicket(e, TicketForm(null, "Speaker", closed = true, prompt = "Why?"), w.tickets(e), w.group(g), "wss://m").single { it.kind == 9002 }
+        assertTrue(setting in closing.tags && listOf("closed") in closing.tags)
+    }
+
+    /** A closed event renamed or given another cover stays closed at the relay; what the relay's newest copy says is what counts. */
+    @Test
+    fun anEventsNameAndCoverSayWhoMayComeIn() {
+        fun draft(vararg says: List<String>, change: (EventForm) -> EventForm): List<Tag> {
+            val w = world(listOf(chat(), ev(t0, 9002, "", listOf(listOf("h", g), listOf("name", "Garden day"), listOf("closed"))), ev(t0, 39002, "", listOf(listOf("d", g), listOf("p", alice))),
+                ev(t0 + 5, 39000, "", listOf(listOf("d", g), listOf("name", "Garden day"), listOf("about", "")) + says), ev(t0 + 1, 31923, "We plant beans.", rich)))
+            val e = w.calendar.single()
+            return EventActions.edit(e, change(form(e)), w.group(g), "wss://g").single { it.kind == 9002 }.tags
+        }
+        for (change in listOf<(EventForm) -> EventForm>({ it.copy(title = "Garden evening") }, { it.copy(cover = "https://f.example/2.jpg") })) {
+            fun access(vararg says: List<String>) = draft(*says, change = change).filter { it[0] in setOf("open", "closed", "public", "private", "prompt") }
+            assertEquals(listOf(listOf("closed")), access(listOf("closed")))
+            assertEquals(listOf(listOf("closed"), listOf("prompt", "Why?")), access(listOf("closed"), listOf("prompt", "Why?")))
+            assertEquals(listOf(listOf("closed"), listOf("private")), access(listOf("closed"), listOf("private")))
+            assertEquals(listOf(listOf("open")), access(listOf("open")))
+            assertEquals(listOf(listOf("open")), access(), "the relay's copy says neither: it is open there, whatever was said before")
+        }
+    }
+
     private fun save(e: CalEvent, f: (EventForm) -> EventForm) = EventActions.edit(e, f(form(e)), null, "wss://g").first { it.kind == 31923 || it.kind == 31922 }
 
     @Test

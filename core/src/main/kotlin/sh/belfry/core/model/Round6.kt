@@ -191,6 +191,15 @@ fun World.proposalVersions(p: Proposal): List<ProposalVersion> {
  * POSTS null = anything. Null when nothing changes.
  */
 fun Actions.webSettings(g: Group, world: World, now: Long, public: Boolean, posts: String?, accepts: Set<PostKind>? = null): Draft? {
+    val d = webChange(g, world, now, public, posts, accepts) ?: return null
+    // who reads it is a change only when it was chosen; what stands there because the phone saw none gives way (UI-74)
+    val chosen = world.isPublicChannel(g) != public
+    val had = world.webContent(g)
+    val filled = listOf("on", "visibility", "slug").filter { it !in had && (it == "slug" || !chosen) }
+    return d.copy(base = had.toString(), fills = filled, authors = world.webAuthors(g))
+}
+
+private fun Actions.webChange(g: Group, world: World, now: Long, public: Boolean, posts: String?, accepts: Set<PostKind>?): Draft? {
     val vis = setVisibility(g, public, world, now)
     // SPEC 19.60: Posts as the kinds it takes (`accepts` + the old `posts` for older apps)
     if (accepts != null) {

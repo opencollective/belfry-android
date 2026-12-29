@@ -101,16 +101,20 @@ class GroupJoinTest {
         val rename = Actions.groupMeta(g, name = "Soup!")
         assertTrue(listOf("closed") in rename.tags && listOf("private") in rename.tags)
         assertFalse(rename.tags.any { it.firstOrNull() == "prompt" || it.firstOrNull() == "vouches" })
-        // Private → Closed, with a question and vouches
-        val closed = Actions.groupMeta(g, closed = true, isPrivate = false, prompt = "Which Sunday?", vouches = 2)
+        // ENC-114: never public again, whatever is asked; the settings offer nothing else
+        for (d in listOf(Actions.groupMeta(g, closed = true, isPrivate = false, prompt = "Which Sunday?", vouches = 2), Actions.groupMeta(g, closed = false, isPrivate = false), Actions.archive(g, true))) {
+            assertTrue(listOf("closed") in d.tags && listOf("private") in d.tags)
+            assertFalse(d.tags.any { it.firstOrNull() in setOf("open", "public", "prompt", "vouches") })
+        }
+        assertEquals(listOf(GroupJoin.PRIVATE), GroupJoin.choices(g))
+        assertEquals("A private group stays private", sh.belfry.core.outbox.SyncWords.reason("invalid: http 409 always_private"))
+        // Open → Closed with a question and vouches, → Private
+        val o = world(general + pod("pod-o-03", me, GroupJoin.OPEN, listOf(me))).group("pod-o-03")!!
+        assertEquals(GroupJoin.entries.toList(), GroupJoin.choices(o))
+        val closed = Actions.groupMeta(o, closed = true, isPrivate = false, prompt = "Which Sunday?", vouches = 2)
         assertTrue(listOf("public") in closed.tags && listOf("closed") in closed.tags)
         assertTrue(listOf("prompt", "Which Sunday?") in closed.tags && listOf("vouches", "2") in closed.tags)
-        // → Open
-        val open = Actions.groupMeta(g, closed = false, isPrivate = false)
-        assertTrue(listOf("open") in open.tags && listOf("public") in open.tags)
-        // read back: a later 9002 saying public makes it Closed
-        val after = world(general + pod("pod-p-01", me, GroupJoin.PRIVATE, listOf(me)) + ev(me, closed.kind, 500, closed.tags))
-        assertEquals(GroupJoin.CLOSED, GroupJoin.of(after.group("pod-p-01")!!))
+        assertTrue(listOf("private") in Actions.groupMeta(o, closed = true, isPrivate = true).tags)
         // a Closed group with no question yet: none written
         val c = world(general + pod("pod-c-02", me, GroupJoin.CLOSED, listOf(me))).group("pod-c-02")!!
         assertFalse(Actions.groupMeta(c, name = "Soup").tags.any { it.firstOrNull() == "prompt" })

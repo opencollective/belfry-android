@@ -117,6 +117,7 @@ class SendSwapTest {
             val store = Killed(mem, text, logFirst)
             val first = session(store)
             first.start()
+            first.send(sh.belfry.core.model.Actions.createGeneral("example.org"))
             until("general exists") { g.published.any { it.kind == 9002 } && mem.outbox().isEmpty() }
             first.postMessage("general", text)
             until("killed") { store.dead }

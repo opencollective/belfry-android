@@ -790,10 +790,10 @@ class MembersService internal constructor(private val s: Session) {
             put("channel", kotlinx.serialization.json.JsonPrimitive(g.id))
             if (name != null) put("name", kotlinx.serialization.json.JsonPrimitive(name))
             if (about != null) put("about", kotlinx.serialization.json.JsonPrimitive(about))
-            if (closed != null) put("closed", kotlinx.serialization.json.JsonPrimitive(closed))
+            if (closed != null && (closed || !g.isPrivate)) put("closed", kotlinx.serialization.json.JsonPrimitive(closed))
             if (prompt != null) put("prompt", kotlinx.serialization.json.JsonPrimitive(prompt))
             // SPEC 19.59: `private` next to `closed`
-            if (isPrivate != null) put("private", kotlinx.serialization.json.JsonPrimitive(isPrivate))
+            if (isPrivate != null && (isPrivate || !g.isPrivate)) put("private", kotlinx.serialization.json.JsonPrimitive(isPrivate))
             // CH-123: a group's hashtags
             if (tags != null) put("tags", kotlinx.serialization.json.JsonArray(sh.belfry.core.model.GroupTags.clean(tags).map { kotlinx.serialization.json.JsonPrimitive(it) }))
         }

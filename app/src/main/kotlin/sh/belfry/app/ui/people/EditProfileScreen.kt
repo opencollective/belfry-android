@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -69,8 +70,8 @@ fun EditProfileScreen(onClose: () -> Unit) {
     val context = LocalContext.current
     val me = world.me
     val domain = session.community.shownDomain
-    val p0 = remember { world.profiles[me] }
-    val x0 = remember { world.extras[me] }
+    val p0 = world.profiles[me]
+    val x0 = world.extras[me]
     val nip05 = p0?.nip05 ?: ""
     val own = session.community.isOwnAddress(nip05)
     val user0 = if (own) nip05.substringBeforeLast('@').lowercase() else ""
@@ -84,6 +85,18 @@ fun EditProfileScreen(onClose: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var picError by remember { mutableStateOf<String?>(null) }
     val picBusy = rememberBusy()
+
+    // my profile may arrive while this is open (a new phone): it fills in what nobody touched
+    var filled by remember { mutableStateOf(ProfileShown(name, user0, about, tags.toList(), share, place)) }
+    val now = ProfileShown(p0?.name ?: "", user0, world.aboutOf(me), x0?.tags ?: emptyList(), x0?.share ?: Share.CITY, x0?.place)
+    LaunchedEffect(now) {
+        if (name == filled.name) name = now.name
+        if (user == filled.user) user = now.user
+        if (about == filled.about) about = now.about
+        if (tags.toList() == filled.tags) { tags.clear(); tags.addAll(now.tags) }
+        if (share == filled.share && place == filled.place) { share = now.share; place = now.place }
+        filled = now
+    }
 
     BackHandler { onClose() }
 
@@ -157,6 +170,9 @@ fun EditProfileScreen(onClose: () -> Unit) {
         )
     }
 }
+
+/** What the form was filled in with. */
+private data class ProfileShown(val name: String, val user: String, val about: String, val tags: List<String>, val share: Share, val place: Place?)
 
 /** A username claim the belfry refused (UI-73), in its fixed words; nothing while it waits or once it is taken. */
 @Composable

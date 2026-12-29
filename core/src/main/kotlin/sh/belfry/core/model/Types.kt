@@ -47,6 +47,8 @@ data class WorldContext(
      * Known: 39000–39003 by any other author are ignored. Null: today's reading, and [World.groupMetaTrusted] is false.
      */
     val groupsRelayKey: String? = null,
+    /** Where the relay's own copies (39000–39003) have the same second: which one counts, by [World.replaceKey]. */
+    val relayCopies: Map<String, String> = emptyMap(),
     /** belfry.json `domains`: every name of this belfry ([domain] among them); empty = [domain] only. */
     val ownDomains: Set<String> = emptySet(),
     /** belfry.json `domains.primary`: the name addresses are shown with; "" = [domain]. */
@@ -106,6 +108,8 @@ data class Group(
     val ownStewards: Set<String> = emptySet(),
     /** CH-123: its hashtags, the `t` tags of its current metadata (9002 / 39000), lower case, at most 10. */
     val tags: List<String> = emptyList(),
+    /** What the relay's copy of its metadata (39000) holds that this app doesn't model, whole: every 9002 says it again ([KeepTags.ofGroup]). */
+    val kept: List<sh.belfry.core.nostr.Tag> = emptyList(),
 ) {
     val isEvent get() = type == ChannelType.EVENT
     /** Where it lives, null when not known (CH-124, EV-97; iOS knownParent). */

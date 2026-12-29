@@ -29,6 +29,12 @@ enum class GroupJoin(val key: String, val label: String, val sub: String) {
     fun access(): PodAccess = PodAccess(closed = closed, isPrivate = isPrivate)
 
     companion object {
+        /** ENC-114: the belfry refuses it too (409 always_private). */
+        const val STAYS = "A private group stays private"
+
+        /** What G's settings offer. */
+        fun choices(g: Group): List<GroupJoin> = if (g.isPrivate) listOf(PRIVATE) else entries
+
         fun of(g: Group): GroupJoin = when { g.isPrivate -> PRIVATE; g.closed -> CLOSED; else -> OPEN }
 
         /** Is a group with these members hidden from ME? A Private one I'm not in (member, admin or a guest let in). */

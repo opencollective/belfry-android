@@ -103,6 +103,8 @@ class Enc3PeopleTest {
         override fun resubscribe() {}
         override fun later(block: suspend () -> Unit) { later += block }
         override fun nowMs(): Long = nowMs
+        val kept = ArrayList<Event>()
+        override fun keptEnvelopes(): List<Event> = kept
         fun runLater() = runBlocking { while (later.isNotEmpty()) later.removeAt(0)() }
     }
 
@@ -269,6 +271,26 @@ class Enc3PeopleTest {
         a.dm.send(conv(bob), "four")
         assertNotEquals(k2, a.queued.first { it.kind == Enc.MSG }.encKey)
         assertTrue(a.queued.any { it.kind == Enc.KEY })
+    }
+
+    /** My laptop's key came and nobody looked at it yet (just arrived; or only kept): my phone writes under it, no second key beside it (§5: only my own devices' keys). */
+    @Test fun myOtherDevicesKeyThatCameAndWasNotLookedAtIsUsed() = runBlocking<Unit> {
+        for (how in listOf("arrived", "only kept")) {
+            relay.clear()
+            val laptop = LocalSigner.random()
+            val lists = listOf(list(alice.pubkey, 1, null, listOf(alicePhone.pubkey, laptop.pubkey)), bobList)
+            val (a, _) = devices(lists)
+            a.ports.runLater()
+            val l = Device(alice, laptop).also { it.e3.offer(lists) }
+            l.dm.send(conv(bob), "from the laptop")
+            val K = l.queued.first { it.kind == Enc.MSG }.encKey!!
+            val env = l.publish().filter { it.kind == Enc.KEY }
+            if (how == "arrived") a.e3.offer(env) else a.ports.kept += env
+            assertEquals(null, a.e3.key(K), how) // (its judging waits its turn)
+            a.dm.send(conv(bob), "from the phone")
+            assertEquals(listOf(Enc.MSG, Enc.MSG), kinds(a.queued.map { it.signed!! }), "$how: no envelopes of a second key")
+            assertEquals(K, a.queued.first().encKey, how)
+        }
     }
 
     @Test fun envelopesNotConfirmedGoFirstAndAreMadeAgain() = runBlocking<Unit> {

@@ -263,6 +263,47 @@ class TextMailOutboxTest {
         }
     }
 
+    /** vectors/outbox.json "copies": a direct message's wrapped copies, how they are queued and the order they leave. */
+    @Test
+    fun outboxCopies() = runBlocking {
+        val v = Vectors.load("outbox.json")["copies"].obj()!!
+        val me = v.s("me")!!
+        val key = sh.belfry.core.nostr.LocalSigner.random()
+        fun wrap(to: String, at: Long) = key.signNow(sh.belfry.core.nostr.EventTemplate(1059, "x", listOf(listOf("p", to)), at))
+        assertEquals(3, v.list("queue").size)
+        for (q in v.list("queue")) assertEquals(q.strs("queued"), Outbox.ownLast(q.strs("made").map { wrap(it, 1) }, me).map { it.tag("p") }, q.s("name"))
+        // here a file is ONE item until it is uploaded; its message's copies are made only then: no copy ever stands beside a waiting upload
+        val (files, lines) = v.list("lines").partition { l -> l.list("items").any { it.s("upload") != null } }
+        assertEquals(2, files.size)
+        assertEquals(8, lines.size)
+        for (l in lines) {
+            var items = l.list("items").map {
+                val w = wrap(it.s("to")!!, it["created_at"].long()!!)
+                OutboxItem(it.s("id")!!, Target.MAIN, 1059, w.content, w.tags, w.createdAt, signed = w, dm = it.s("message"), queuedAt = it["queued_at"].long() ?: 0, seq = it["seq"].long() ?: 0)
+            }
+            for (p in l.list("passes")) {
+                val refused = p.strs("refused"); val silent = p.strs("no_answer")
+                val r = Outbox.run(items) {
+                    when (it.localId) {
+                        in refused -> SendOutcome.Error("rate-limited: slow down")
+                        in silent -> SendOutcome.Error("timeout: the relay did not answer")
+                        else -> SendOutcome.Ok()
+                    }
+                }
+                val e = p["expect"].obj()!!
+                assertEquals(e.strs("attempted"), r.attempted, l.s("name"))
+                assertEquals(e.strs("sent"), r.sent.map { it.item.localId }, l.s("name"))
+                assertEquals(e.strs("remaining"), r.items.sortedWith(Outbox.byLine).map { it.localId }, l.s("name"))
+                items = r.items
+            }
+        }
+        val w = wrap(me, 5)
+        val kept = OutboxItem("k", Target.MAIN, 1059, w.content, w.tags, 5, signed = w, dm = "m", queuedAt = 7_000, seq = 3)
+        assertEquals(kept, OutboxItem.fromJson(kept.toJson()), "its place in line is kept with it")
+        val n = List(3) { Outbox.nextSeq() }
+        assertEquals(n.sorted().distinct(), n)
+    }
+
     // the shared rule (2026-12-08, iOS and web had it too): the pass reads each item again at its turn
     @Test
     fun aPassTakesEachItemAsStoredAtItsTurn() = runBlocking {

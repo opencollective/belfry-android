@@ -164,7 +164,7 @@ fun Actions.groupMeta(
     prompt: String? = null,
     vouches: Int? = null,
     archived: Boolean? = null,
-    /** SPEC 19.59: Private (closed + private) or not; null keeps what G is. */
+    /** SPEC 19.59: Private (closed + private) or not; null keeps what G is. One that is private stays it, whatever is said here. */
     isPrivate: Boolean? = null,
     /** CH-123: its hashtags; null keeps G's (every 9002 carries them: the relay replaces the whole metadata). */
     tagsNew: List<String>? = null,
@@ -173,7 +173,7 @@ fun Actions.groupMeta(
     val tags = arrayListOf(listOf("h", g.id), listOf("name", PlaceNames.wire(g.id, raw)), listOf("about", about ?: g.about))
     val pic = picture ?: g.picture ?: ""
     if (pic.isNotEmpty()) tags.add(listOf("picture", pic))
-    val priv = isPrivate ?: g.isPrivate
+    val priv = g.isPrivate || isPrivate == true // ENC-114: a private group never becomes public again
     val isClosed = (closed ?: g.closed) || priv
     tags.add(listOf(if (isClosed) "closed" else "open"))
     // a group says public or private on every 9002 (the relay replaces the whole metadata: SPEC 19.59)
@@ -185,6 +185,7 @@ fun Actions.groupMeta(
     if (isClosed && !priv && v > 0) tags.add(listOf("vouches", v.coerceIn(1, 5).toString()))
     if (archived != null) tags.add(listOf("archived", if (archived) "1" else "0")) else if (g.archived) tags.add(listOf("archived", "1"))
     if (!AppGroups.isAppGroup(g.id)) for (t in GroupTags.clean(tagsNew ?: g.tags)) tags.add(listOf("t", t))
+    tags.addAll(g.kept) // what this app doesn't know stays as it is
     return Draft(sh.belfry.core.outbox.Target.GROUPS, 9002, tags = tags)
 }
 

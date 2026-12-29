@@ -62,7 +62,21 @@ class FlakyVault(private val mem: MemoryVault = MemoryVault()) : Vault by mem {
 /** A store that can refuse events, as a phone whose storage is full. */
 class FlakyStore(private val mem: MemoryStore = MemoryStore()) : sh.belfry.core.store.Store by mem {
     @Volatile var full = false
-    override fun addEvents(events: List<Event>): List<Event> { if (full && events.isNotEmpty()) throw IOException("the storage is full"); return mem.addEvents(events) }
+    /** The outbox and the settings can't be written either. */
+    @Volatile var fullBox = false
+    private fun box() { if (fullBox) throw IOException("the storage is full") }
+    override fun putOutbox(item: sh.belfry.core.outbox.OutboxItem) { box(); mem.putOutbox(item) }
+    override fun dropOutbox(localId: String) { box(); mem.dropOutbox(localId) }
+    override fun set(key: String, value: String) { box(); mem.set(key, value) }
+    /** What it refused while [full]. */
+    val refused = CopyOnWriteArrayList<Event>()
+    /** Before events are kept (a slow phone). */
+    @Volatile var onAdd: ((List<Event>) -> Unit)? = null
+    override fun addEvents(events: List<Event>): List<Event> {
+        onAdd?.invoke(events)
+        if (full && events.isNotEmpty()) { refused.addAll(events); throw IOException("the storage is full") }
+        return mem.addEvents(events)
+    }
 }
 
 /** A whole session on fake relays, for private groups: me, Bob and Carol, one phone each. */
@@ -79,12 +93,14 @@ abstract class PrivateGroupSessions {
     @Volatile protected var onUpload: (() -> Unit)? = null
     /** What the belfry's register says (`/whois`); null: it doesn't answer. */
     @Volatile protected var roles: Map<String, String>? = null
+    @Volatile protected var onWhois: (() -> Unit)? = null
     protected val whoisAsked = java.util.concurrent.atomic.AtomicInteger()
     private val api = MockWebServer().also { srv ->
         srv.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 roles?.takeIf { request.path == "/api/whois" }?.let { said ->
                     whoisAsked.addAndGet(1)
+                    onWhois?.invoke() // (this answer is what the register said before it)
                     return MockResponse().setBody(said.entries.joinToString(",", """{"people":{""", "}}") { (k, v) -> "\"$k\":\"$v\"" }).setHeader("Content-Type", "application/json")
                 }
                 if (request.path != "/upload") return MockResponse().setResponseCode(404).setBody("{}")
@@ -105,17 +121,22 @@ abstract class PrivateGroupSessions {
     protected val phone = LocalSigner.random()
     protected val bobPhone = LocalSigner.random()
     protected val carolPhone = LocalSigner.random()
-    protected val gid = "pod-garden-00"
+    protected open val gid = "pod-garden-00"
+    /** What a private group's metadata says of it. */
+    protected open val privateSays = listOf(listOf("private"), listOf("closed"))
     protected val t0 = System.currentTimeMillis() / 1000 - 600
     protected val store = FlakyStore()
     protected val sessions = ArrayList<Session>()
 
     /** What happens while the signer is asked (null: nothing). */
     @Volatile protected var onSign: (suspend (EventTemplate) -> Unit)? = null
+    /** The signer doesn't answer when something is to be opened. */
+    @Volatile protected var signerSilent = false
     protected val asked = CopyOnWriteArrayList<Int>()
     /** The last answer to "how does a write go now" (for a failure's words). */
     @Volatile protected var decided: EncWrite? = null
     private val signer = object : Signer by account {
+        override suspend fun nip44Decrypt(peer: String, payload: String): String { if (signerSilent) throw sh.belfry.core.nostr.SignerTimeout(); return account.nip44Decrypt(peer, payload) }
         override suspend fun sign(template: EventTemplate): Event { asked.add(template.kind); onSign?.invoke(template); return account.sign(template) }
     }
 
@@ -130,11 +151,11 @@ abstract class PrivateGroupSessions {
 
     protected suspend fun until(what: String, ms: Long = 20_000, cond: suspend () -> Boolean) {
         if (withTimeoutOrNull(ms) { while (!cond()) delay(20); true } != true)
-            fail("timed out waiting for: $what; outbox ${store.outbox().map { "${it.kind} ${it.error}" }}; groups relay got ${g.published.map { it.kind }}; decided $decided; ${sessions.lastOrNull()?.enc3?.storeWords()}; here ${sessions.map { it.enc3?.here() }}; main asked ${m.reqTexts.filter { "857" in it }.takeLast(3)}")
+            fail("timed out waiting for: $what; outbox ${store.outbox().map { "${it.kind} ${it.error}" }}; groups relay got ${g.published.map { it.kind }}; community relay got ${m.published.map { it.kind }}; private messages ${sessions.lastOrNull()?.dms?.value?.items?.map { "${it.kind} held ${it.heldSince != null} ${it.heldWhy} failed ${it.failed}" }}; decided $decided; ${sessions.lastOrNull()?.enc3?.storeWords()}; here ${sessions.map { it.enc3?.here() }}; main asked ${m.reqTexts.filter { "857" in it }.takeLast(3)}")
     }
 
     protected fun meta(private: Boolean, at: Long): Event = relayKey.signNow(EventTemplate(39000, "",
-        listOf(listOf("d", gid), listOf("name", "Garden")) + if (private) listOf(listOf("private"), listOf("closed")) else listOf(listOf("public"), listOf("open")), at))
+        listOf(listOf("d", gid), listOf("name", "Garden")) + if (private) privateSays else listOf(listOf("public"), listOf("open")), at))
 
     protected fun members(at: Long, vararg who: LocalSigner): Event =
         relayKey.signNow(EventTemplate(39002, "", listOf(listOf("d", gid)) + who.map { listOf("p", it.pubkey) }, at))
@@ -142,25 +163,35 @@ abstract class PrivateGroupSessions {
     private fun list(who: LocalSigner, device: LocalSigner): Event =
         Enc.signWith(belfrySecret, Enc.LIST, t0, listOf(listOf("p", who.pubkey), listOf("n", "1"), listOf("device", device.pubkey)), "")
 
-    protected fun session(private: Boolean): Session {
+    protected fun session(private: Boolean, guest: GuestInfo? = null, format: String = EncFormatState.DOC_3): Session {
         val state = listOf(meta(private, t0), members(t0, account, bob, carol))
         store.addEvents(state)
         g.stored.addAll(state)
         m.stored.addAll(listOf(list(account, phone), list(bob, bobPhone), list(carol, carolPhone)))
-        return phoneStarts()
+        return phoneStarts(guest = guest, format = format)
     }
 
     /** The app on this phone, opened on what is kept there (not connected yet). DEAD: no relay can be reached. */
-    protected fun phoneStarts(dead: Boolean = false, guest: GuestInfo? = null): Session {
+    protected fun phoneStarts(dead: Boolean = false, guest: GuestInfo? = null, formatKnown: Boolean = true, format: String = EncFormatState.DOC_3): Session {
         val c = Community.defaults("example.org").copy(groupsRelay = if (dead) "ws://localhost:9" else g.url, mainRelay = if (dead) "ws://localhost:9" else m.url, belfryPubkey = Enc.pub(belfrySecret),
             apiBase = api.url("/api").toString().trimEnd('/'), blossom = api.url("/").toString().trimEnd('/'))
-        val s = Session(c, store, signer, http, scope, false, { System.currentTimeMillis() / 1000 }, guest, ZoneOffset.UTC, testDevice = phone, vault = vault).formatKnownForTests(EncFormatState.DOC_3)
+        val s = Session(c, store, signer, http, scope, false, { System.currentTimeMillis() / 1000 }, guest, ZoneOffset.UTC, testDevice = phone, vault = vault).also { if (formatKnown) it.formatKnownForTests(format) }
         s.relayInfoRead = { RelayInfo.Read.Key(relayKey.pubkey) }
         sessions.add(s)
         return s
     }
 
-    protected suspend fun started(private: Boolean): Session = session(private).also { s ->
+    /** Another device of mine, with KEPT as its storage (not connected yet). */
+    protected fun otherDevice(kept: sh.belfry.core.store.Store): Session {
+        val c = Community.defaults("example.org").copy(groupsRelay = g.url, mainRelay = m.url, belfryPubkey = Enc.pub(belfrySecret),
+            apiBase = api.url("/api").toString().trimEnd('/'), blossom = api.url("/").toString().trimEnd('/'))
+        val s = Session(c, kept, signer, http, scope, false, { System.currentTimeMillis() / 1000 }, null, ZoneOffset.UTC, testDevice = LocalSigner.random(), vault = MemoryVault()).also { it.formatKnownForTests(EncFormatState.DOC_3) }
+        s.relayInfoRead = { RelayInfo.Read.Key(relayKey.pubkey) }
+        sessions.add(s)
+        return s
+    }
+
+    protected suspend fun started(private: Boolean, guest: GuestInfo? = null): Session = session(private, guest).also { s ->
         s.start()
         until("the group as the relay's key says it") { s.world.value.groupMetaTrusted && s.world.value.group(gid)?.isPrivate == private }
         until("both relays") { s.status.value.online && m.authedAs != null && g.authedAs != null }

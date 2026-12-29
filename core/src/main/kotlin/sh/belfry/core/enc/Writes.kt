@@ -25,6 +25,10 @@ enum class HoldReason {
     TOO_MANY,
     /** The group isn't known here yet, or its members could not be checked. */
     GROUP_UNKNOWN,
+    /** The group's settings were not read yet on the connection a readable event would leave on. */
+    GROUP_NOT_READ,
+    /** The groups relay answered that it has no such group (for me). */
+    GROUP_ABSENT,
     /** This phone's key storage can't be read or written: a key that isn't kept never encrypts anything. */
     STORE,
 }

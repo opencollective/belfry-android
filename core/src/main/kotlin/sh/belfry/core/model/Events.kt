@@ -726,8 +726,15 @@ object EventActions {
         val out = arrayListOf(Draft(Target.MAIN, kind, words, tags))
         if (g != null && (g.name != n.title.jsTrim() || (!n.cover.isNullOrEmpty() && g.picture != n.cover)))
             out.add(Draft(Target.GROUPS, 9002, tags = listOf(listOf("h", e.groupId), listOf("name", n.title.jsTrim()), listOf("about", g.about)) +
-                (if (!n.cover.isNullOrEmpty()) listOf(listOf("picture", n.cover)) else emptyList()) + g.tags.map { listOf("t", it) })) // CH-123: every 9002 keeps the t tags
+                (if (!n.cover.isNullOrEmpty()) listOf(listOf("picture", n.cover)) else emptyList()) + access(g) + g.tags.map { listOf("t", it) } + g.kept)) // CH-123: every 9002 keeps the t tags
         return out
+    }
+
+    /** Who may come into an event's group, as it is: said in every 9002, for the relay takes one without `closed` for an open group and lets anyone in (the lead, 28 Dec 2026). */
+    private fun access(g: Group): List<Tag> = when {
+        g.isPrivate -> GroupJoin.tags(true, true)
+        !g.closed -> listOf(listOf("open"))
+        else -> listOf(listOf("closed")) + (if (g.prompt.isNullOrBlank()) emptyList() else listOf(listOf("prompt", g.prompt))) + if (g.vouches > 0) listOf(listOf("vouches", g.vouches.toString())) else emptyList()
     }
 
     /** Cancel (with a line to the guests) or reopen: a label in the group and a new version. */
@@ -766,8 +773,8 @@ object EventActions {
             now.copy(content = if (now.content == before.content) cur.content else now.content, tags = KeepTags.of(cur.tags, before.tags, now.tags, many = setOf("a", "t"), together = listOf(listOf("price", "price_at", "vat"))))
         })
         val closing = form.closed || existing.any { it.closed && !it.implicit && it.id != form.id }
-        if (g != null && g.closed != closing)
-            out.add(Draft(Target.GROUPS, 9002, tags = listOf(listOf("h", e.groupId), listOf("name", g.name), listOf("about", g.about), listOf(if (closing) "closed" else "open")) + g.tags.map { listOf("t", it) })) // CH-123
+        if (g != null && !g.isPrivate && g.closed != closing) // (a private group is always closed)
+            out.add(Draft(Target.GROUPS, 9002, tags = listOf(listOf("h", e.groupId), listOf("name", g.name), listOf("about", g.about), listOf(if (closing) "closed" else "open")) + (if (g.picture.isNullOrEmpty()) emptyList() else listOf(listOf("picture", g.picture))) + g.tags.map { listOf("t", it) } + g.kept)) // CH-123
         return out
     }
 

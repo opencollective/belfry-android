@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit
  * applicant key for that belfry (it becomes the session's client key once signed in). Each answer
  * goes through [WayIn.next]; no connection = a STAY with fixed words.
  */
-class WayInApi(private val community: Community, private val http: OkHttpClient, private val secretHex: String, private val clock: () -> Long = ::unixNow) {
+class WayInApi(private val community: Community, private val http: OkHttpClient, private val secretHex: String, private val clock: () -> Long = ::unixNow, private val timeoutMs: Long = 20_000) {
     private val base = community.apiBase
 
     suspend fun loginStart(email: String) = call("login/start", buildJsonObject { put("email", JsonPrimitive(email.trim())) })
@@ -40,6 +40,13 @@ class WayInApi(private val community: Community, private val http: OkHttpClient,
     suspend fun applyVerify(email: String, code: String) = call("apply/verify", buildJsonObject {
         put("email", JsonPrimitive(email.trim())); put("code", JsonPrimitive(code)); DeviceModel.into(this)
     })
+    /** Only the state: no session is made or used up. Never asked of a belfry that doesn't say it knows it: that one would hand the session out. */
+    suspend fun applyPeek(): WayIn.Peek? {
+        if (!community.applyPeek) return null
+        val (status, obj) = try { post("apply/status", buildJsonObject { put("peek", JsonPrimitive(true)) }, secretHex) } catch (e: IOException) { return null }
+        return WayIn.peek(status, obj)
+    }
+
     suspend fun applyStatus() = call("apply/status", buildJsonObject { DeviceModel.into(this) })
 
     /**
@@ -84,7 +91,7 @@ class WayInApi(private val community: Community, private val http: OkHttpClient,
         val signer = LocalSigner(key)
         val auth = Nip98.authorization(signer.signNow(Nip98.template(url, "POST", text, NativeSignIn.stamp(clock()))))
         val req = Request.Builder().url(url).header("Authorization", auth).header("Accept", "application/json").post(text.toRequestBody(JSON)).build()
-        val quick = http.newBuilder().callTimeout(20, TimeUnit.SECONDS).build()
+        val quick = http.newBuilder().callTimeout(timeoutMs, TimeUnit.MILLISECONDS).build()
         val (status, answer) = quick.fetch(req)
         return status to (parseJsonOrNull(answer) as? JsonObject)
     }

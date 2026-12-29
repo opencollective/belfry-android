@@ -251,6 +251,48 @@ class AppStateTest {
         assertTrue(onboarding.accounts.accounts.isEmpty())
     }
 
+    /** Became a member, or a relay moved: the account opens anew, and only once its old session has ended (what that one writes would be lost). */
+    @Test
+    fun theSameAccountOpensAnewAfterItsOldSessionEnded() = runBlocking<Unit>(main) {
+        threeAccounts()
+        var old: sh.belfry.core.engine.Session? = null
+        val ended = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
+        var refuse = 0
+        val written = java.util.concurrent.CopyOnWriteArrayList<String?>()
+        val slot = AccountList.fromJsonString(vault.get(Onboarding.V_ACCOUNTS)!!)!!.currentAccount!!.slot
+        val watched = object : sh.belfry.core.engine.Vault by vault {
+            override fun get(name: String): String? {
+                val o = old
+                if (o != null && name == Slots.key(Onboarding.V_SESSION, slot)) {
+                    ended += o.isStopped
+                    // the screen is still the old session's: what is written there now is refused, its text kept as the draft
+                    written += runCatching { runBlocking { o.sendDm("n:" + key(9), "between the two") } }.exceptionOrNull()?.message
+                    written += runCatching { runBlocking { o.postMessage("general", "between the two") } }.exceptionOrNull()?.message
+                    o.saveDraft("dm:x", "between the two")
+                    Thread.sleep(100)
+                    if (refuse-- > 0) return null
+                }
+                return vault.get(name)
+            }
+            override fun has(name: String): Boolean = vault.get(name) != null
+        }
+        val state = AppState(Onboarding(watched, stores, http, scope, { 1_800_000_000L }, ZoneOffset.UTC), scope)
+        try {
+            state.boot()
+            until("open") { state.session.value != null }
+            old = state.session.value
+            refuse = 4 // and the phone's storage hiccups twice (asked twice each time)
+            old!!.onBecameMember!!(null)
+            until("opened anew") { state.session.value.let { it != null && it !== old } }
+            assertTrue(ended.isNotEmpty() && ended.all { it })
+            assertEquals(old!!.accountId, state.session.value!!.accountId)
+            val next = state.session.value!!
+            assertTrue(written.toString(), written.size >= 10 && written.all { it == sh.belfry.core.engine.Session.CLOSING_TEXT })
+            assertTrue("shown nowhere as waiting", next.dms.value.items.none { it.text == "between the two" } && next.store.outbox().none { it.content == "between the two" })
+            assertEquals("back in the box", "between the two", next.draft("dm:x")?.text)
+        } finally { state.session.value?.stop() }
+    }
+
     /** SPEC 19.71: a guest told "This event is for members" signs in over the app; the event opens in the new session. */
     @Test
     fun aGuestsWayInKeepsTheEvent() = runBlocking<Unit>(main) {
@@ -273,6 +315,96 @@ class AppStateTest {
         state.demo()
         assertNull(state.adding.value)
         assertEquals(sh.belfry.core.net.EventLink(domain, "members-supper"), state.eventLink.value)
+    }
+
+    /** A request sent to a second community: its screen is back after the app was closed; left with Back, only the row under the accounts. */
+    @Test
+    fun aRequestElsewhereComesBackOverTheOpenAccount() = runBlocking<Unit>(main) {
+        threeAccounts()
+        onboarding.pendingApplication = "riverside.example"
+        val key = onboarding.applicantSecret("riverside.example")
+        val states = ArrayList<AppState>()
+        fun start() = AppState(Onboarding(vault, stores, http, scope, { 1_800_000_000L }, ZoneOffset.UTC, discovery = { Community.defaults(it) }), scope).also { states += it; it.boot() }
+        try {
+            val first = start()
+            until("its screen") { first.adding.value == Adding.WayIn(Community.defaults("riverside.example"), apply = false, pending = true) }
+            assertEquals(id(2, "two.example"), first.session.value?.accountId)
+            first.leavePending()
+            assertNull(first.adding.value)
+            until("kept") { onboarding.pendingAside }
+            assertEquals("the request still waits", "riverside.example", first.pendingAt.value?.domain)
+
+            val second = start()
+            until("the row") { second.pendingAt.value?.domain == "riverside.example" }
+            kotlinx.coroutines.delay(300)
+            assertNull("not over the app again", second.adding.value)
+            second.openPending()
+            until("from the row") { (second.adding.value as? Adding.WayIn)?.pending == true }
+            assertEquals("asked with the same key", key, onboarding.applicantSecret("riverside.example"))
+            // decided: nothing is left of it
+            second.setPendingApplication(null)
+            assertNull(second.pendingAt.value)
+            assertFalse(onboarding.pendingAside)
+        } finally { states.forEach { it.session.value?.stop() } }
+    }
+
+    /** After Back the app asks with `peek` only, and only a belfry that says it knows it; the answer is told in the row and a notice, no screen comes up. */
+    @Test
+    fun afterBackTheAnswerIsPeekedAt() = runBlocking<Unit>(main) {
+        threeAccounts()
+        onboarding.pendingApplication = "riverside.example"
+        onboarding.pendingAside = true
+        val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
+        var answer = """{"state":"pending"}"""
+        val net = OkHttpClient.Builder().addInterceptor(Interceptor { chain ->
+            val req = chain.request()
+            if (!req.url.encodedPath.endsWith("/apply/status")) throw IOException("no network in tests")
+            asked += okio.Buffer().also { req.body!!.writeTo(it) }.readUtf8()
+            okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("test").body(okhttp3.ResponseBody.create(null, answer)).build()
+        }).build()
+        fun app(peek: Boolean) = AppState(Onboarding(vault, stores, net, scope, { 1_800_000_000L }, ZoneOffset.UTC, discovery = { Community.defaults(it).copy(name = "Riverside", applyPeek = peek) }), scope).also { it.peekMs = 100 }
+
+        val old = app(peek = false)
+        old.boot()
+        until("the row") { old.pendingAt.value != null }
+        kotlinx.coroutines.delay(500)
+        assertTrue("an older belfry would hand the session out: never asked", asked.isEmpty())
+        old.session.value?.stop()
+
+        val state = app(peek = true)
+        try {
+            state.boot()
+            until("asked again and again") { asked.size >= 3 }
+            assertEquals(sh.belfry.core.model.WayIn.Peek.WAITING, state.pendingAt.value?.answer)
+            state.background()
+            kotlinx.coroutines.delay(300)
+            val n = asked.size
+            kotlinx.coroutines.delay(400)
+            assertEquals("not while the app is away", n, asked.size)
+            answer = """{"state":"approved","ready":true}"""
+            state.wake()
+            until("told in the row") { state.pendingAt.value?.answer == sh.belfry.core.model.WayIn.Peek.IN }
+            assertEquals("You're in: Riverside. Open it from your accounts.", state.notice.value)
+            assertNull("no screen by itself", state.adding.value)
+            val m = asked.size
+            kotlinx.coroutines.delay(400)
+            assertEquals("answered: not asked again", m, asked.size)
+            assertTrue("only ever a peek", asked.all { it == """{"peek":true}""" })
+            state.openPending()
+            until("opened by the tap") { (state.adding.value as? Adding.WayIn)?.pending == true }
+        } finally { state.session.value?.stop() }
+    }
+
+    /** No connection at the start: the row is there, and tapping it says why it can't open. */
+    @Test
+    fun aRequestElsewhereWithNoConnectionKeepsItsRow() = runBlocking<Unit>(main) {
+        threeAccounts()
+        onboarding.pendingApplication = "riverside.example"
+        state.boot()
+        until("the row") { state.pendingAt.value?.domain == "riverside.example" }
+        state.openPending()
+        until("said") { state.notice.value == AppState.FIND_FAILED }
+        assertNull(state.adding.value)
     }
 
     @Test

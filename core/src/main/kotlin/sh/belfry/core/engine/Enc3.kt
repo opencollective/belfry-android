@@ -51,6 +51,8 @@ interface Enc3Ports {
     fun runningMs(): Long = nowMs()
     /** [block] in MS from now; the periodic look ([Enc3.tick]) does the same work, so a fake may leave it out. */
     fun after(ms: Long, block: suspend () -> Unit) {}
+    /** Every envelope (8571) kept on this phone, looked at or not. */
+    fun keptEnvelopes(): List<Event> = emptyList()
 }
 
 /** Is this device on its account's current list (docs/encrypted.md §3, §17.4)? */
@@ -630,6 +632,9 @@ class Enc3(
     }
 
     /** Sign-out: the keys go with the session; a late write is refused. */
+    /** The session ended: what was still to be kept is kept now, then nothing more. */
+    fun close() { synchronized(saving) { if (unsaved && storeRead) persist(); keyStore?.close() } }
+
     fun wipe() {
         keyStore?.wipe()
         synchronized(keys) { keys.clear(); aside.clear(); byAlias.clear(); convs.clear(); notes.clear() }
@@ -976,6 +981,12 @@ class Enc3(
         var ck: ConvKey? = EncKeys.pickKey(held(), conv, plan.lists, now)?.let { this.key(it.pub) }
         // receipts.md §3: a receipt never makes a key (NEW_KEY false): no key yet = no receipt
         if (ck == null && !newKey) throw sh.belfry.core.enc.EncException(NO_KEY_FOR_RECEIPT)
+        if (ck == null) {
+            // before a second key is made beside one of my other devices': what arrived or is kept and wasn't looked at yet, judged as
+            // what comes live is (the log holds only events whose signature was checked; its seal and lists in [takeEnvelopes])
+            offerEnvelopes(ports.keptEnvelopes())
+            if (takeEnvelopes()) { ports.later { onKeys?.invoke() }; ck = EncKeys.pickKey(held(), conv, plan.lists, now)?.let { this.key(it.pub) } }
+        }
         if (ck == null) {
             val kp = EncKeys.newKey()
             val kr = EncKeys.keyRumor(device.pubkey, kp.secret, plan.per.map { KeyPerson(it.account, it.list) }, now)

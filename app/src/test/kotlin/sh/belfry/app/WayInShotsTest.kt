@@ -34,6 +34,9 @@ class WayInShotsTest : Shots() {
     @Test fun pending() = shot("wayin-pending") {
         WayInPending(riverside, mapOf("name" to "Lina Moreau", "username" to "lina", "email" to "lina.moreau@example.org", "motivation" to "I run a repair café in Ghent."))
     }
+    @Test fun pendingOverAnAccount() = shot("wayin-pending-over") {
+        WayInPending(riverside, mapOf("name" to "Lina Moreau", "username" to "lina", "email" to "lina.moreau@example.org"), onBack = {})
+    }
     /** Stage 2 (docs/join-requests.md §4): the thread under the request, the members' replies and a reply box. */
     @Test fun pendingThread() = shot("wayin-pending-thread") {
         WayInPending(riverside, mapOf("name" to "Lina Moreau", "username" to "lina", "email" to "lina.moreau@example.org", "motivation" to "I run a repair café in Ghent."),

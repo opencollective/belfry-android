@@ -29,10 +29,9 @@ class PinSyncTest {
         val published = ArrayList<Event>()
         val sync = PinSync(store, signer.pubkey, { now }, scope, object : PinSync.Host {
             override fun shared() = shared
-            override suspend fun encryptToSelf(text: String) = signer.nip44Encrypt(signer.pubkey, text)
             override suspend fun decryptFromSelf(payload: String) = signer.nip44Decrypt(signer.pubkey, payload)
-            override suspend fun publish(content: String, minCreatedAt: Long) {
-                val e = signer.sign(EventTemplate(PinSync.KIND, content, listOf(listOf("d", OneShape.PINS_D)), maxOf(minCreatedAt, now)))
+            override suspend fun publish(content: String, minCreatedAt: Long, base: String) {
+                val e = signer.sign(EventTemplate(PinSync.KIND, signer.nip44Encrypt(signer.pubkey, content), listOf(listOf("d", OneShape.PINS_D)), maxOf(minCreatedAt, now)))
                 synchronized(relay) { relay.add(e) }
                 synchronized(published) { published.add(e) }
             }
@@ -74,9 +73,8 @@ class PinSyncTest {
             // a restart keeps them (the store)
             val again = PinSync(phone.store, signer.pubkey, { now }, phone.scope, object : PinSync.Host {
                 override fun shared() = false
-                override suspend fun encryptToSelf(text: String) = text
                 override suspend fun decryptFromSelf(payload: String) = payload
-                override suspend fun publish(content: String, minCreatedAt: Long) {}
+                override suspend fun publish(content: String, minCreatedAt: Long, base: String) {}
             })
             assertEquals(listOf("garden", "kitchen"), again.state.value.c)
         } finally { phone.stop(); tablet.stop() }
@@ -112,6 +110,21 @@ class PinSyncTest {
             assertEquals(listOf("hello"), phone.sync.state.value.c)
             assertNotEquals(0L, phone.sync.state.value.at)
         } finally { phone.stop(); tablet.stop() }
+    }
+
+    /** Pinned here before the relay's copy came, which is older: both stay, and what goes out says what it was changed from. */
+    @Test
+    fun aPinMadeBeforeTheCopyCame() = runBlocking {
+        val theirs = signer.sign(EventTemplate(PinSync.KIND, signer.nip44Encrypt(signer.pubkey, OneShape.pinsContent(listOf("garden", "kitchen"))), listOf(listOf("d", OneShape.PINS_D)), now - 100))
+        val phone = Device()
+        try {
+            phone.sync.toggle("hello")
+            phone.sync.offer(listOf(theirs))
+            until("all three") { phone.sync.state.value.c == listOf("garden", "kitchen", "hello") }
+            phone.sync.relayAnswered()
+            until("published") { phone.published.isNotEmpty() }
+            assertEquals(listOf("garden", "kitchen", "hello"), PinSync.parse(signer.nip44Decrypt(signer.pubkey, phone.published.last().content)))
+        } finally { phone.stop() }
     }
 
     @Test

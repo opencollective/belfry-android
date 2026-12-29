@@ -102,6 +102,7 @@ class Enc3GroupsTest {
         var privates = setOf(g)
         val guests = HashSet<String>()
         val opened = ArrayList<Event>()
+        val kept = ArrayList<Event>()
         val e3 = Enc3(device, account.pubkey, object : Enc3Ports {
             override fun belfryKey(): String? = belfry
             override fun groupsKey(): String? = groupsKey
@@ -123,6 +124,7 @@ class Enc3GroupsTest {
             override fun privateMeta(h: String): Boolean = h in privates
             override fun members(h: String): Set<String>? = memberSet
             override fun relayKey(): String? = relayKnown
+            override fun keptEnvelopes(h: String): List<Event> = kept
             override fun isGuest(account: String): Boolean = account in guests
             override fun opened(rumors: List<Event>) { opened += rumors }
             override fun later(block: suspend () -> Unit) { later += block }
@@ -210,6 +212,21 @@ class Enc3GroupsTest {
         assertFalse(held.mine)
         assertEquals(held.claimed, held.lists, "its entries add up: adoptable")
         assertEquals(s.rumor.id, b.gr.rumorFor(msg.id), "a push's outer id leads to the message")
+    }
+
+    /** Alice's key for the group came and nobody looked at it yet (just arrived; or only kept): Bob writes under it. */
+    @Test fun aGroupKeyThatCameAndWasNotLookedAtIsUsed() {
+        for (how in listOf("arrived", "only kept")) {
+            main.clear(); groups.clear(); later.clear()
+            val (a, b) = setUp()
+            val (s, out) = a.send("hello")
+            val env = out.filter { it.kind == Enc.KEY }
+            if (how == "arrived") b.gr.offer(env) else b.kept += env
+            assertEquals(null, b.e3.key(s.key), how)
+            val (back, sent) = b.send("hello back")
+            assertEquals(s.key, back.key, how)
+            assertEquals(listOf(Enc.MSG), sent.map { it.kind }, "$how: no envelope of a second key")
+        }
     }
 
     @Test fun aPrivateGroupsReceiptNeverMakesAKeyAndItsOne8572IsSilentAndMarked() {

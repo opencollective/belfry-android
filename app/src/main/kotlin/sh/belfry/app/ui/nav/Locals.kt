@@ -68,6 +68,9 @@ class AccountsUi(
     val applyTo: suspend (sh.belfry.core.net.Community, email: String, why: String, agreed: List<String>) -> Unit = { _, _, _, _ -> },
     /** A guest told an event is for members (SPEC 19.71): this belfry's e-mail log-in, or its application; EVENT opens once in. */
     val wayIn: (event: String?, apply: Boolean) -> Unit = { _, _ -> },
+    /** The belfry where a request of mine waits, with its answer once known, and its screen. */
+    val pendingAt: sh.belfry.app.PendingRequest? = null,
+    val openPending: () -> Unit = {},
 )
 
 val LocalAccounts = staticCompositionLocalOf { AccountsUi() }

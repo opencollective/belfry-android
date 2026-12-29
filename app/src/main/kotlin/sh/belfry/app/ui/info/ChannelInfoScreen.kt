@@ -350,7 +350,8 @@ fun ChannelSettingsForm(g: Group, onClose: () -> Unit, askPublicAtOnce: Boolean 
     var prompt by remember(g.id) { mutableStateOf(g.prompt ?: "") }
     var vouches by remember(g.id) { mutableStateOf(g.vouches) }
     // a group: who can join, the same three choices as New group (SPEC 19.59)
-    var join by remember(g.id) { mutableStateOf(GroupJoin.of(g)) }
+    var joinPicked by remember(g.id) { mutableStateOf(GroupJoin.of(g)) }
+    val join = if (g.isPrivate) GroupJoin.PRIVATE else joinPicked // also when it became private while this is open
     var openMail by remember(g.id) { mutableStateOf(wasInbox) }
     // touched = sent on Save even when it ends where it started (the start may have been read stale)
     var mailTouched by remember(g.id) { mutableStateOf(false) }
@@ -387,7 +388,8 @@ fun ChannelSettingsForm(g: Group, onClose: () -> Unit, askPublicAtOnce: Boolean 
         Spacer(Modifier.height(14.dp))
         Hint("Who can join")
         Spacer(Modifier.height(6.dp))
-        GroupJoinChoices(join, { join = it }, enabled = !busy.busy, modifier = Modifier.testTag("settings-access"))
+        GroupJoinChoices(join, { joinPicked = it }, enabled = !busy.busy, modifier = Modifier.testTag("settings-access"), choices = GroupJoin.choices(g))
+        if (join == GroupJoin.PRIVATE) Hint(GroupJoin.STAYS + ".", Modifier.padding(top = 6.dp).testTag("stays-private"))
         // groups/settings-closed: the request question and who accepts, for Closed only
         if (join == GroupJoin.CLOSED) {
             Spacer(Modifier.height(14.dp))
@@ -525,14 +527,17 @@ fun ChannelSettingsForm(g: Group, onClose: () -> Unit, askPublicAtOnce: Boolean 
             // the address first: a refusal (taken, reserved…) keeps the form open with its words
             if (reachable != false) address?.save(session)
             turned?.let { if (it != wasOn) session.mailAlias.queueOn(g.id, it) }
+            // what nobody touched stays as it is now (it may have arrived while this was open)
+            val public = if (access != wasAccess) access == ChannelAccess.PUBLIC else world.isPublicChannel(g)
+            val takes = if (accepts != wasAccepts) accepts else world.webPage(g)?.accepts ?: ChannelPosts.ALL
             if (g.type == ChannelType.CHANNEL) {
                 // public / members only first, then closed (going closed from public writes both)
                 // one web-settings event for who reads it and its type of post
-                Actions.webSettings(g, world, session.now(), access == ChannelAccess.PUBLIC, world.webPage(g)?.posts, accepts = accepts)?.let { session.send(it) }
+                Actions.webSettings(g, world, session.now(), public, world.webPage(g)?.posts, accepts = takes)?.let { session.send(it) }
             }
             if (g.isPod) {
                 // its page: members only / public as before 0.8; a Private group's page is members only
-                Actions.webSettings(g, world, session.now(), access == ChannelAccess.PUBLIC && join != GroupJoin.PRIVATE, world.webPage(g)?.posts)?.let { session.send(it) }
+                Actions.webSettings(g, world, session.now(), public && join != GroupJoin.PRIVATE, world.webPage(g)?.posts)?.let { session.send(it) }
                 // a group (SPEC 19.59): Open / Closed (+ its question, who accepts) / Private
                 val joinChanged = join != GroupJoin.of(g)
                 val closedRules = join == GroupJoin.CLOSED && (prompt.trim() != (g.prompt ?: "") || vouches != g.vouches)
@@ -551,7 +556,7 @@ fun ChannelSettingsForm(g: Group, onClose: () -> Unit, askPublicAtOnce: Boolean 
                 }
             } else {
             val closed = access == ChannelAccess.CLOSED
-            val closedChanged = g.type == ChannelType.CHANNEL && closed != g.closed
+            val closedChanged = g.type == ChannelType.CHANNEL && access != wasAccess && closed != g.closed
             if (n != raw || a != g.about || closedChanged) {
                 // one 9002 keeping every other setting (picture, archived: SPEC 19.30)
                 session.members.saveGroupMeta(
@@ -562,7 +567,7 @@ fun ChannelSettingsForm(g: Group, onClose: () -> Unit, askPublicAtOnce: Boolean 
                 )
             }
             }
-            if (mailTouched || openMail != wasInbox) session.send(Actions.setInbox(g.id, openMail))
+            if (mailTouched || openMail != wasInbox) session.send(Actions.setInbox(g.id, openMail, world.webAuthors(g)))
             onClose()
         },
         modifier = Modifier.fillMaxWidth().testTag("settings-save"), enabled = name.isNotBlank(), busy = busy,

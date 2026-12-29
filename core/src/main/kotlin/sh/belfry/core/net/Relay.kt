@@ -138,6 +138,10 @@ class Relay(
 
     @Volatile var onEvent: ((sub: String, event: Event) -> Unit)? = null
     @Volatile var onEose: ((sub: String) -> Unit)? = null
+    /** An event of a subscription came in: before its signature is checked, and before [onEvent]. */
+    @Volatile internal var onReceipt: ((Event) -> Unit)? = null
+    /** That event was not what it says: [onEvent] doesn't come. */
+    @Volatile internal var onInvalid: ((Event) -> Unit)? = null
     /** The relay closed a subscription: (sub, reason). */
     @Volatile var onClosed: ((sub: String, reason: String) -> Unit)? = null
     /** The relay refused our NIP-42 sign-in (reason), or signing it failed. */
@@ -183,6 +187,16 @@ class Relay(
      * one ("live~2"): a late end of the first answer is never taken for the second's (MSG-115).
      */
     private val wire = HashMap<String, String>()
+    /** Ids on the wire the relay answered (EOSE), and those it ended (CLOSED), on this socket. */
+    private val answered = HashSet<String>()
+    private val ended = HashSet<String>()
+
+    /** Subscription SUB as it was last asked on this socket: another word each time it is asked again. Null: not asked, or the relay ended it. */
+    internal fun asking(sub: String): String? = synchronized(lock) { wire[sub]?.takeIf { isOpen && it !in ended }?.let { "$socketsMade/$it" } }
+
+    /** [asking], once the relay answered it whole: from then on it sends what changes. */
+    internal fun standing(sub: String): String? = synchronized(lock) { asking(sub)?.takeIf { wire[sub] in answered } }
+
     private fun base(wireId: String): String = wireId.substringBeforeLast(AGAIN)
 
     /** SUB is asked again: its new id, and the one to close. Under [lock]. */
@@ -191,6 +205,8 @@ class Relay(
         val next = if (old == null) sub else sub + AGAIN + ((old.substringAfterLast(AGAIN, "1").toIntOrNull() ?: 1) + 1)
         wire[sub] = next
         sent.remove(sub)
+        answered.remove(next)
+        ended.remove(next)
         return next to old
     }
 
@@ -388,7 +404,7 @@ class Relay(
                 LinkedHashMap(subs)
             }
             _state.value = RelayState.UP
-            synchronized(lock) { sent.clear(); wire.clear(); all.keys.forEach { wire[it] = it } }
+            synchronized(lock) { sent.clear(); wire.clear(); answered.clear(); ended.clear(); all.keys.forEach { wire[it] = it } }
             for ((id, f) in all) webSocket.send(req(id, f))
             onConnected?.invoke()
         }
@@ -519,21 +535,29 @@ class Relay(
         if (quietFor(sendQuietMs)) { step(STEP_CHECK); probe() }
         if (openSocket() == null) { step(STEP_CONNECT); connect(timeoutMs) }
         step(STEP_WAIT)
-        gate?.invoke()
         try {
-            publishOnce(event, timeoutMs)
+            publishOnce(event, timeoutMs, asked(gate))
         } catch (e: RelayException) {
             if (!e.reason.startsWith("auth-required") || authSigner == null) throw e
             waitForAuth(timeoutMs)
-            gate?.invoke()
-            publishOnce(event, timeoutMs)
+            publishOnce(event, timeoutMs, asked(gate))
         }
     }
 
-    private suspend fun publishOnce(event: Event, timeoutMs: Long) {
+    /** GATE's yes is for the connection it was asked on: asked again when that changed meanwhile. The connection (null: no gate). */
+    private suspend fun asked(gate: (suspend () -> Unit)?): Int? {
+        if (gate == null) return null
+        while (true) {
+            val on = socketsMade
+            gate()
+            if (on == socketsMade) return on
+        }
+    }
+
+    private suspend fun publishOnce(event: Event, timeoutMs: Long, on: Int?) {
         val d = CompletableDeferred<Unit>()
         val ws = synchronized(lock) {
-            val s = if (isOpen) socket else null
+            val s = if (isOpen && (on == null || on == socketsMade)) socket else null
             if (s != null) {
                 pendingOk.remove(event.id)?.completeExceptionally(RelayException("timeout: replaced"))
                 pendingOk[event.id] = d
@@ -620,17 +644,18 @@ class Relay(
      * a REQ sent before NIP-42 AUTH is CLOSED "auth-required" on the belfries' relays, and that is never "nothing
      * there". It waits for AUTH first (a relay that never asks, within [AUTH_WAIT_MS], is read as it is), then takes
      * only an EOSE on the same socket, after AUTH. Tried [tries] times ([retryMs] × n apart). Null: no complete
-     * answer, so nothing is known (the caller asks again later and never takes it for empty).
+     * answer, so nothing is known (the caller asks again later and never takes it for empty). [refused]: the relay said it won't
+     * answer (its reason), signed in or not.
      */
-    suspend fun queryAuthed(filters: List<JsonObject>, timeoutMs: Long = 8_000, tries: Int = 3, retryMs: Long = 2_500): List<Event>? {
+    suspend fun queryAuthed(filters: List<JsonObject>, timeoutMs: Long = 8_000, tries: Int = 3, retryMs: Long = 2_500, refused: ((String) -> Unit)? = null): List<Event>? {
         for (i in 0 until tries) {
             if (i > 0) delay(retryMs * i)
-            readSignedIn(filters, timeoutMs)?.let { return it }
+            readSignedIn(filters, timeoutMs, refused)?.let { return it }
         }
         return null
     }
 
-    private suspend fun readSignedIn(filters: List<JsonObject>, timeoutMs: Long): List<Event>? {
+    private suspend fun readSignedIn(filters: List<JsonObject>, timeoutMs: Long, refused: ((String) -> Unit)? = null): List<Event>? {
         if (openSocket() == null) { try { connect(timeoutMs) } catch (e: RelayException) { return null } }
         val before = synchronized(lock) { socket } ?: return null
         val signedIn = awaitSignIn(minOf(timeoutMs, authWaitMs))
@@ -639,6 +664,7 @@ class Relay(
         if (authSigner != null && !signedIn && (asks || wantsSignIn)) return null
         val box = QueryBox()
         val a = ask(filters, timeoutMs, box) ?: return null
+        box.why?.let { refused?.invoke(it) }
         val same = synchronized(lock) { socket === before }
         if (!a.second || box.closed || !same) return null
         // the relay asked for AUTH after the REQ went out: the answer may hold only its public part
@@ -727,13 +753,14 @@ class Relay(
                 val ev = arr.getOrNull(2)?.let { Event.fromJson(it) } ?: return
                 val q = synchronized(lock) { queries[sub].also { if (it == null && wire[base(sub)] == sub) sent[base(sub)] = (sent[base(sub)] ?: 0) + 1 } }
                 if (q == null && known?.invoke(ev.id) == true) return
-                if (verifySignatures && !ev.isValid()) return
+                if (q == null) onReceipt?.invoke(ev)
+                if (verifySignatures && !ev.isValid()) { if (q == null) onInvalid?.invoke(ev); return }
                 if (q != null) q.add(ev) else onEvent?.invoke(base(sub), ev)
             }
             "EOSE" -> {
                 val sub = arr.getOrNull(1).str() ?: return
                 val q = synchronized(lock) { queries[sub] }
-                if (q != null) q.done.complete(Unit) else if (synchronized(lock) { wire[base(sub)] == sub }) onEose?.invoke(base(sub))
+                if (q != null) q.done.complete(Unit) else if (synchronized(lock) { (wire[base(sub)] == sub).also { if (it) answered.add(sub) } }) onEose?.invoke(base(sub))
             }
             "OK" -> {
                 val id = arr.getOrNull(1).str() ?: return
@@ -777,7 +804,7 @@ class Relay(
                 // it wants a sign-in and hasn't asked for one: its challenge may still come, but not for ever
                 if (authSigner != null && reason.startsWith("auth-required") && synchronized(lock) { !authed && !challenged }) watchSignIn(ws, null)
                 val q = synchronized(lock) { queries[sub] }
-                if (q != null) { q.closed = true; q.done.complete(Unit) } else if (synchronized(lock) { wire[base(sub)] == sub }) onClosed?.invoke(base(sub), reason)
+                if (q != null) { q.why = reason; q.closed = true; q.done.complete(Unit) } else if (synchronized(lock) { (wire[base(sub)] == sub).also { if (it) ended.add(sub) } }) onClosed?.invoke(base(sub), reason)
             }
             "AUTH" -> {
                 val challenge = arr.getOrNull(1).str() ?: return
@@ -808,6 +835,8 @@ class Relay(
         val done = CompletableDeferred<Unit>()
         /** The relay CLOSED it: not an answer (sealed.md §5.1). */
         @Volatile var closed = false
+        /** What it said then. */
+        @Volatile var why: String? = null
         /** NIP-42 was done on this socket when the REQ went out. */
         @Volatile var authedAtSend = false
         @Synchronized fun add(e: Event) { list.add(e) }

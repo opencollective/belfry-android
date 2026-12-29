@@ -138,7 +138,7 @@ class KeysKeptTest : PrivateGroupSessions() {
         next.refreshRelayKey(true)
         assertTrue(next.enc3!!.storeRead)
         assertTrue(next.enc3!!.everEncrypted(Enc3.groupConv(gid)))
-        assertIs<EncWrite.Clear>(next.encWriteGroup(town, 9))
+        assertEquals(EncWrite.Hold(HoldReason.GROUP_NOT_READ), next.encWriteGroup(town, 9), "in clear but for the connection: only its settings are to be read again")
     }
 
     /** Started over, a group whose metadata says public by now but that has encrypted messages is never written in clear. */

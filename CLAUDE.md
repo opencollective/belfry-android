@@ -312,6 +312,21 @@ minSdk 26, JDK 17.
   `WayIn.commentRefusal`). The 5 s poll refreshes the thread. A 503 with a `proof` on `/apply/verify` = `Screen.AGAIN_WITH_PROOF`:
   `WayInFlow` sends the form it kept (`SentForm`) to `/apply/start` with that proof, once; never the code again. Not a queued call
   (applying is not safe twice). Tests `WayInThreadTest` (core), `ApplyThreadTest` (app), picture `WayInShotsTest.pendingThread`.
+  The pending screen goes on by itself (`WayInFlow`): an ask of `/apply/status` is never cut short (the session comes once), a
+  session that couldn't be opened is tried again 5 times, and no answer or somebody else's page changes nothing. Test
+  `PendingApprovalTest` (app). With an account open it comes back over the app at the next start (`AppState.pendingAgain`); left
+  with Back (`Onboarding.pendingAside`) it is a row under the accounts (`AccountsUi.pendingAt`),
+  and the app asks `/apply/status {"peek": true}` at once, every minute and on return (`AppState.peek`), ONLY where belfry.json says
+  `apply_peek`: an older belfry would hand the one session out.
+- The app never opens `#general`: the belfry does (a relay may only not show the channels yet). `Outbox.opensGeneral`: what
+  versions up to 0.29.6 queued for it is dropped at start.
+- §25, where an unencrypted copy leaves (`Session.plainGate`, `GuestFreshTest`): judged at its turn AND right before it goes, after every
+  wait (`publish`'s gate: the connection, the relay's sign-in); it waits while the belfry's format or the signer's answer is missing.
+- Two sessions on one store lose what the old one writes: end the old one first (`AppState.reopenAsMember`), and what moves a message
+  between kept lists goes through `Host.takeOut` (whole, or not at all once closed). `Session.finishWrites()` (nothing new is taken,
+  what is being written ends), then `stop()` (nothing is written any more: `Host.whileOpen`), then the next session is made. A private
+  message, reaction or to-do is kept only once it is queued or held (`DirectMessages.unqueued`).
+- ENC-114: a private group never becomes public again: `Actions.groupMeta` keeps it, `GroupJoin.choices`, 409 `always_private`.
 - Kept lists (UI-72 "Local first"): what the belfry answers to a read a screen draws from is kept in the session's `Store`
   (per account already: no `Slots.key`) and the screen shows it at once, refreshing behind it; a refresh with no answer keeps
   it silently (an error shows only on an empty screen). `core/engine/Kept.kt` holds the keys and writes each list in the

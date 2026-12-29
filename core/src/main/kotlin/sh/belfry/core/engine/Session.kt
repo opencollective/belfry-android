@@ -110,6 +110,7 @@ import sh.belfry.core.outbox.ErrorClass
 import sh.belfry.core.outbox.Outbox
 import sh.belfry.core.outbox.OutboxItem
 import sh.belfry.core.outbox.OutboxStatus
+import sh.belfry.core.outbox.Rebase
 import sh.belfry.core.outbox.SendOutcome
 import sh.belfry.core.outbox.SendProgress
 import sh.belfry.core.outbox.SendState
@@ -357,6 +358,7 @@ class Session(
             override fun resubscribe() { mainRelay?.let { r -> if (r.isUp) subscribeLive(Target.MAIN, r) } }
             override fun later(block: suspend () -> Unit) = launchSafely(block)
             override fun nowMs(): Long = System.currentTimeMillis()
+            override fun keptEnvelopes(): List<Event> = synchronized(logLock) { log.filter { it.kind == sh.belfry.core.enc.Enc.KEY } }
             override fun runningMs(): Long = System.nanoTime() / 1_000_000
             override fun after(ms: Long, block: suspend () -> Unit) = launchSafely { delay(ms); block() }
         }, kept)
@@ -426,11 +428,16 @@ class Session(
                 return Paging.all { f -> r.queryKnown(listOf(f), pageMs) }(filter).takeIf { it.complete || it.events.isNotEmpty() }
             }
             override fun addEvents(events: List<Event>) = addToLog(events)
-            override fun privateMeta(h: String): Boolean = _world.value.group(h)?.let { it.isPod && it.closed && it.isPrivate } == true
+            override fun asking(): Long = relayCopies.asking()
+            override fun answered(events: List<Event>, asked: Long) = addToLog(events, asked)
+            override fun membersOpen(h: String): Boolean = groupsRelayKey?.let { relayCopies.membersOpen(h, it) || listsComing.open(h, it) } == true
+            override suspend fun membersKept(h: String) { groupsRelayKey?.let { listsComing.wait(h, it, GroupsHere.WAIT_MS) } }
+            override fun privateMeta(h: String): Boolean = _world.value.group(h)?.isPrivate == true
             override fun members(h: String): Set<String>? = _world.value.group(h)?.members
             override fun relayKey(): String? = groupsRelayKey
             override fun relayMembers(h: String): Pair<Long, Set<String>>? = _world.value.relayMembers(h)
             override fun relayMembersNow(h: String): Pair<Long, Set<String>>? = groupsNow().relayMembers(h)
+            override fun keptEnvelopes(h: String): List<Event> = synchronized(logLock) { log.filter { it.kind == sh.belfry.core.enc.Enc.KEY && it.sig.isNotEmpty() && it.tag("h") == h } }
             override fun hostsOf(thread: String): String? = appGroups.let { all -> all[thread]?.let { t -> all.entries.firstOrNull { (_, g) -> g.kind == sh.belfry.core.model.AppGroup.Kind.HOSTS && g.d == t.d }?.key } }
             override fun readsApplications(): Boolean = hostApplications
             override fun isApplicant(thread: String): Boolean = appGroups[thread]?.applicant == me
@@ -452,7 +459,7 @@ class Session(
         val w0 = _world.value
         val g = w0.group(groupId)
         // shown private (trusted or not): the screens' gates stay on; the table gets only trusted metadata (SPEC 19.94)
-        val privateMeta = g != null && g.isPod && g.closed && g.isPrivate
+        val privateMeta = g?.isPrivate == true // the word alone: whatever its id looks like, closed or not
         val trusted = w0.groupMetaTrusted
         val ever = enc3?.everEncrypted(Enc3.groupConv(groupId)) == true
         val f = sh.belfry.core.enc.EncWrites.Facts(localOnly, _guest.value != null, encWriteFormat())
@@ -649,8 +656,11 @@ class Session(
         val ever = e?.everEncrypted(conv) == true
         var w = sh.belfry.core.enc.EncWrites.people(conv, encFacts(false), ever, guestIn)
         if (w is sh.belfry.core.enc.EncWrite.Hold && w.reason == sh.belfry.core.enc.HoldReason.FORMAT) w = sh.belfry.core.enc.EncWrites.people(conv, encFacts(true), ever, guestIn)
-        // §25: unencrypted because somebody is taken for a guest, only on the belfry's word of the last minute
+        // §25: unencrypted because somebody is taken for a guest, only on the belfry's word of the last minute. What the relay has to
+        // say first (it can take seconds) is asked before that word, not after it
+        var never: Boolean? = null
         if (w is sh.belfry.core.enc.EncWrite.Clear) {
+            if (e != null && !pastUnknown()) never = e.neverEncrypted(conv)
             val meGuest = _guest.value != null
             if (meGuest) taken.add(me)
             val roles = rolesNow(taken)
@@ -666,7 +676,7 @@ class Session(
         // §17.2 / §25: unencrypted (a guest in it, or over 100 devices) only when it was never encrypted, from a complete
         // read, never from this device's memory alone (a new device has none); else held with the reason
         if (w is sh.belfry.core.enc.EncWrite.Clear && pastUnknown()) w = sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.STORE)
-        if (w is sh.belfry.core.enc.EncWrite.Clear && e != null && !e.neverEncrypted(conv))
+        if (w is sh.belfry.core.enc.EncWrite.Clear && e != null && !(never ?: e.neverEncrypted(conv)))
             w = sh.belfry.core.enc.EncWrite.Hold(if (guestIn) sh.belfry.core.enc.HoldReason.GUEST else sh.belfry.core.enc.HoldReason.TOO_MANY)
         if (w is sh.belfry.core.enc.EncWrite.Hold && w.reason == sh.belfry.core.enc.HoldReason.NO_LIST) listsRetrySoon()
         w
@@ -699,9 +709,13 @@ class Session(
     private suspend fun plainGate(item: OutboxItem): SendOutcome? {
         val rid = item.dm ?: return null
         val wrap = item.signed ?: return null
-        if (localOnly || wrap.kind != 1059 || encFormat.state().format != 3 || sh.belfry.core.sealed.Sealing.isSealed(wrap)) return null
+        if (localOnly || wrap.kind != 1059 || encWriteFormat() == 1 || sh.belfry.core.sealed.Sealing.isSealed(wrap)) return null
         val box = store.outbox().filter { it.dm == rid && it.signed?.kind == 1059 }
-        val p = dm.plainQueued(rid, box) ?: return null
+        // whom a reaction is for is in my own copy, which the signer opens; without it nothing is known, and it waits
+        val p = try { dm.plainQueued(rid, box) } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: SignerTimeout) { return SendOutcome.Error("timeout: the signer did not answer") } catch (e: Exception) { return SendOutcome.Error("waiting: the signer could not open it") } ?: return null
+        // which format the belfry has isn't known (nothing kept that can be read, or a 1 kept from another day): asked, and it waits
+        if (encWriteFormat() == null && encFacts(true).format.let { f -> if (f == 1) return null; f == null }) return SendOutcome.Error("waiting: the belfry's settings weren't read yet")
         if (item.isReceipt) return if (encWriteDm(p.conv).let { it is sh.belfry.core.enc.EncWrite.Clear || it is sh.belfry.core.enc.EncWrite.V1 }) null else SendOutcome.Error("invalid: not sent unencrypted") // gone, in silence
         return when (val w = encWriteDm(p.conv)) {
             is sh.belfry.core.enc.EncWrite.Clear, is sh.belfry.core.enc.EncWrite.V1 -> null
@@ -755,9 +769,27 @@ class Session(
     /** belfry.json was read in this run: its stewards' list is today's, not a copy kept from before. */
     val stewardsRead: Boolean get() = localOnly || formatReadThisRun
 
+    /** One message's events as outbox items: the other people's copies first, mine last ([Outbox.ownLast]), so theirs never wait for mine. */
+    private fun queueItems(list: List<DmHost.Queued>): List<OutboxItem> {
+        val of = list.associateBy { it.event.id }
+        return Outbox.ownLast(list.map { it.event }, me).map { e ->
+            val q = of.getValue(e.id)
+            inLine(OutboxItem(newLocalId(), Target.MAIN, e.kind, e.content, e.tags, e.createdAt, signed = e, dm = q.dm, encKey = q.key))
+        }
+    }
+    /** A wrapped copy gets its place in line: when it is queued, never its own (random) date. */
+    private fun inLine(item: OutboxItem): OutboxItem = if (Outbox.isWrapped(item.kind)) item.copy(queuedAt = clock() * 1000, seq = Outbox.nextSeq()) else item
+
+    private fun afterQueued(items: List<OutboxItem>) {
+        // MSG-105: a note's copy is timed from its writing to the relay's OK (Diagnostics)
+        for (i in items) if (i.encKey != null) dm.snapshot.value.items.firstOrNull { it.rid == i.dm }?.let { d -> if (sh.belfry.core.model.Notes.isNotes(d.conv, me)) liveDiag.noteQueued(i.localId, d.at) }
+        countOutbox()
+        requestFlush()
+    }
+
     /** Queues a people 8572 (format 3) of message DM under key KEY: it goes once the key's envelopes are out. */
     internal suspend fun enqueueEnc(event: Event, dm: String, key: String): String = withContext(Dispatchers.Default) {
-        guard()
+        guardKept()
         val item = OutboxItem(newLocalId(), Target.MAIN, event.kind, event.content, event.tags, event.createdAt, signed = event, dm = dm, encKey = key)
         store.putOutbox(item)
         // MSG-105: a note's copy is timed from its writing to the relay's OK (Diagnostics)
@@ -798,7 +830,45 @@ class Session(
      * guest guard): private = its metadata (a group, closed + private) or a key of it seen here; V3 once its members'
      * lists are checked ([Enc3.groupReady]).
      */
-    suspend fun encWriteGroup(groupId: String, kind: Int, tags: List<Tag> = emptyList()): sh.belfry.core.enc.EncWrite = withContext(Dispatchers.Default) {
+    suspend fun encWriteGroup(groupId: String, kind: Int, tags: List<Tag> = emptyList()): sh.belfry.core.enc.EncWrite {
+        val w = groupWrite(groupId, kind, tags)
+        if (w !is sh.belfry.core.enc.EncWrite.Clear && w !is sh.belfry.core.enc.EncWrite.V1) return w
+        if (EncRules.clearInGroup(Event("", me, 0, kind, tags, ""), community.groupsKey ?: groupsKey)) return w
+        // it would go readable: only on settings read on this connection, whoever writes, a member or a guest; then decided on those
+        repeat(3) {
+            when (groupHere(groupId)) {
+                GroupsHere.Look.READ -> {}
+                GroupsHere.Look.WAIT -> return sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.GROUP_NOT_READ)
+                GroupsHere.Look.ABSENT -> return sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.GROUP_ABSENT)
+            }
+            val now = groupWrite(groupId, kind, tags)
+            if (now !is sh.belfry.core.enc.EncWrite.Clear && now !is sh.belfry.core.enc.EncWrite.V1) return now
+            if (groupSettled(groupId)) return now // (newer settings came in while this was decided: once more)
+        }
+        return sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.GROUP_NOT_READ)
+    }
+
+    /** Which groups' settings were read, and are kept up to date by the live subscription ([filters]: every 39000, whatever its group). */
+    internal val groupsHere = GroupsHere(scope, { groupsRelay.takeIf { !stopped } }, { l, asked -> addToLog(l, asked) }, { requestFlush() },
+        asking = { groupsRelay?.asking(SUB) }, standing = { groupsRelay?.standing(SUB) }, kept = { synchronized(logLock) { log.filter { it.kind == 39000 } } },
+        waiting = { store.outbox().filter { it.target == Target.GROUPS && it.status == OutboxStatus.QUEUED }.mapNotNullTo(LinkedHashSet()) { Outbox.groupOf(it) } }, justMade = { groupJustMade(it) }, number = { relayCopies.asking() })
+    /** When a group's making or change (9007, 9002) went out from here. */
+    private val groupSentAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    /** Its making or change still waits here, or went less than two minutes ago: the relay may not have its settings yet. */
+    private fun groupJustMade(h: String): Boolean {
+        val since = clock() - GroupsHere.JUST_MADE_S
+        if ((groupSentAt[h] ?: 0) > since) return true
+        if (store.outbox().any { it.target == Target.GROUPS && it.status == OutboxStatus.QUEUED && (it.kind == 9007 || it.kind == 9002) && Outbox.groupOf(it) == h }) return true
+        return synchronized(logLock) { log.any { it.createdAt > since && (it.kind == 9007 || it.kind == 9002) && it.pubkey == me && it.tag("h") == h } } // (the app started again meanwhile)
+    }
+    /** (Where nothing is ever encrypted, format 1, a group's settings change nothing about how it is written.) */
+    private suspend fun groupHere(groupId: String): GroupsHere.Look = if (localOnly || encWriteFormat() == 1) GroupsHere.Look.READ else groupsHere.has(groupId, groupsRelayKey)
+    /** No settings of the group came in that aren't kept yet. */
+    private fun groupSettled(groupId: String): Boolean = localOnly || encWriteFormat() == 1 || !groupsHere.coming(groupId, groupsRelayKey)
+    /** How long the settings of all groups took to read on this connection (null: not read yet). */
+    internal val groupsReadMs: Long? get() = groupsHere.lastReadMs
+
+    private suspend fun groupWrite(groupId: String, kind: Int, tags: List<Tag>): sh.belfry.core.enc.EncWrite = withContext(Dispatchers.Default) {
         val e = enc3
         if (e != null && !e.storeRead) e.storeReady() // what was kept is read first: "once encrypted" below comes from it
         val w0 = groupsNow()
@@ -806,7 +876,7 @@ class Session(
         val trusted = w0.groupMetaTrusted || localOnly
         if (!trusted) launchSafely { refreshRelayKey() }
         val g = w0.group(groupId)
-        val privateMeta = g != null && g.isPod && g.closed && g.isPrivate
+        val privateMeta = g?.isPrivate == true // the word alone: whatever its id looks like, closed or not
         val clearKind = EncRules.clearInGroup(Event("", me, 0, kind, tags, ""), community.groupsKey ?: groupsKey)
         if (e != null && !clearKind && !privateMeta && encWriteFormat() == 3 && !e.mayBeClear(Enc3.groupConv(groupId))) enc3Groups?.readWhetherEncrypted(groupId)
         val ever = e?.everEncrypted(Enc3.groupConv(groupId)) == true
@@ -834,7 +904,7 @@ class Session(
 
     /** Queues an event the DEVICE key signs when it is sent (format 3's device events; [OutboxItem.byDevice]). */
     internal suspend fun enqueueByDevice(kind: Int, tags: List<Tag>, content: String): String = withContext(Dispatchers.Default) {
-        guard()
+        guardKept()
         val item = enqueueLock.withLock {
             lastCreatedAt = Outbox.nextCreatedAt(lastCreatedAt, clock())
             OutboxItem(newLocalId(), Target.MAIN, kind, content, tags, lastCreatedAt, byDevice = true).also { store.putOutbox(it) }
@@ -1047,6 +1117,9 @@ class Session(
     private val log = ArrayList<Event>()
     /** The ids in [log] (under [logLock]): the relays skip these before checking a signature. */
     private val logIds = HashSet<String>()
+    /** Which of the relay's own copies counts where two have the same second. */
+    private val listsComing = ListsComing({ l -> synchronized(logLock) { l.map { it.id }.filterTo(HashSet()) { it in logIds } } }, { requestFlush() })
+    private val relayCopies = RelayCopies({ store.get(K_COPIES) }, { store.set(K_COPIES, it) })
     @Volatile private var extraAdmins: Set<String> = emptySet()
     @Volatile private var bridge: String? = null
     @Volatile private var groupsKey: String? = null
@@ -1106,6 +1179,13 @@ class Session(
 
     /** Every write goes through here first: in guest mode it is refused and the Join sheet opens. */
     private fun guard() {
+        if (closes) throw ActionException("closing", CLOSING_TEXT)
+        guardKept()
+    }
+
+    /** Where a write that began already queues what it made: only once the session is closed is it refused ([finishWrites] waits for it). */
+    private fun guardKept() {
+        if (stopped && !localOnly) throw ActionException("closing", CLOSING_TEXT)
         if (!reading) return
         _joinAsked.value = true
         throw ActionException(GuestMode.REFUSED, GuestMode.REFUSED_TEXT)
@@ -1222,6 +1302,8 @@ class Session(
         Target.API -> null
     }
     /** Tests: what the main relay's client saw (drops handled / ignored / before open, sockets made). */
+    /** Tests: a send asks the community relay's socket first, for PROBEMS (a phone whose connection has to come back). */
+    internal fun askSocketFirstForTests(probeMs: Long) { mainRelay?.let { it.sendQuietMs = 0; it.probeMs = probeMs } }
     internal val mainRelayStats: String get() = mainRelay?.let { "drops ${it.dropCounts.toList()}, sockets ${it.socketsMade}, up ${it.isUp}" } ?: "none"
 
     private sealed interface Incoming {
@@ -1239,9 +1321,20 @@ class Session(
     private val jobs = ArrayList<Job?>()
     @Volatile private var started = false
     @Volatile private var stopped = false
+    /** [stop] was called: nothing more is written. */
+    val isStopped: Boolean get() = stopped
+    /** What moves a message from one kept list to another is done whole or not at all when the session closes ([stop]). */
+    private val closing = Any()
+    /** Nothing new is taken any more ([finishWrites]); under [closing], as the count of private messages being written. */
+    @Volatile private var ending = false
+    /** (The demo opens nothing anew: what is tapped as it closes just ends with it.) */
+    private val closes: Boolean get() = ending && !localOnly
+    private var writing = 0
+    /** Signed out: nothing of this account is written any more, not even a draft. */
+    private var wiped = false
 
     private val typingEngine = SessionTyping(scope, signer.pubkey, signer, clock, { if (localOnly) clock().toDouble() else System.currentTimeMillis() / 1000.0 }, { relay(it) }, { _world.value }, { !reading && !localOnly && !stopped }, { c -> if (c.startsWith("g:")) privateNow(c.removePrefix("g:")) else sealed?.sealedSince?.containsKey(c) == true || encryptedHere(c) },
-        encDm = { c -> encryptedHere(c) }, enc3 = { enc3 }, enc3Groups = { enc3Groups }, upToDate = { groupsNow() })
+        encDm = { c -> encryptedHere(c) }, enc3 = { enc3 }, enc3Groups = { enc3Groups }, upToDate = { groupsNow() }, groupRead = { groupHere(it) == GroupsHere.Look.READ }, groupSettled = { groupSettled(it) })
 
     /** Who is typing where (docs/typing.md; SPEC 19.51): for the line above the composer and the DM list. */
     val typing: StateFlow<sh.belfry.core.typing.TypingState> get() = typingEngine.state
@@ -1265,7 +1358,6 @@ class Session(
 
     /** The demo and tests: PUBKEY types in PLACE now (shows for 6 s). */
     fun showTyping(place: sh.belfry.core.typing.TypingPlace, pubkey: String) = typingEngine.show(place, pubkey)
-    @Volatile private var firstChannelTried = false
     private val enqueueLock = Mutex()
     private val flushLock = Mutex()
     @Volatile private var again = false
@@ -1307,6 +1399,7 @@ class Session(
         val all = store.allEvents()
         log.addAll(all)
         all.mapTo(logIds) { it.id }
+        relayCopies.load(all)
         extraAdmins = parseJsonOrNull(store.get(K_ADMINS) ?: "").arr()?.mapNotNull { it.str() }?.filter(Hex::isKey)?.toSet() ?: emptySet()
         bridge = store.get(K_BRIDGE)?.takeIf(Hex::isKey)
         groupsKey = store.get(K_GROUPS_KEY)?.takeIf(Hex::isKey)
@@ -1319,6 +1412,8 @@ class Session(
             all.filter { it.pubkey == me }.maxOfOrNull { it.createdAt } ?: 0,
             store.outbox().filter { it.signed == null }.maxOfOrNull { it.createdAt } ?: 0,
         )
+        // the belfry opens #general itself: what an earlier version queued for it goes, said nowhere
+        if (!localOnly) for (o in store.outbox()) if (Outbox.opensGeneral(o)) store.dropOutbox(o.localId)
         _world = MutableStateFlow(buildWorld())
         if (enc3?.encGroups().orEmpty().isNotEmpty()) _world.value = buildWorld(_world.value) // the groups encrypted before, from the keys kept
         dm = DirectMessages(store, Host())
@@ -1341,7 +1436,7 @@ class Session(
         pinSync = PinSync(store, me, clock, scope, PinHost())
         pinSync.offer(all)
         countOutbox()
-        jobs += scope.launch(Dispatchers.Default) { for (u in dirty) { rebuild(); receiptWatchWanted.trySend(Unit); delay(REBUILD_MS) } }
+        jobs += scope.launch(Dispatchers.Default) { for (u in dirty) { try { rebuild() } catch (e: Exception) { /* the phone refused a write: drawn again with the next change */ }; receiptWatchWanted.trySend(Unit); delay(REBUILD_MS) } }
         jobs += scope.launch(Dispatchers.Default) { for (u in receiptWatchWanted) { try { refreshReceiptWatch() } catch (e: Exception) { }; delay(RECEIPT_WATCH_MS) } }
         jobs += scope.launch(Dispatchers.Default) { intake() }
         jobs += scope.launch(Dispatchers.Default) { for (u in flushWanted) flush() }
@@ -1356,7 +1451,7 @@ class Session(
         groupsRelay = community.groupsRelay, agents = community.agents, agentNames = community.agentNames, agentsRun = community.agentsRun, kinds = HashMap(kinds),
         groupsAbsent = groupsAbsent, placeNames = placeNames, belfryKey = community.belfryPubkey,
         mailAddresses = HashMap(mailAddresses), mailOff = HashSet(mailOff), groupsRelayKey = groupsRelayKey,
-        ownDomains = community.ownDomains, shownDomain = community.shownDomain, appGroups = appGroups,
+        ownDomains = community.ownDomains, shownDomain = community.shownDomain, appGroups = appGroups, relayCopies = relayCopies.winners(),
     )
 
     // ---- EV-94: the names of application threads and hosts' groups --------------------------------
@@ -1448,7 +1543,148 @@ class Session(
         val key = community.groupsKey ?: groupsKey
         val shown = if (localOnly || (!hostApplications && first.isEmpty())) events
             else events.filterNot { (hostApplications && Enc3Groups.saidInClear(it, key)) || (first.isNotEmpty() && g!!.refuses(it, first)) }
-        return World(shown, box, ctx(), prev)
+        return World(shown, onNewest(shown, box), ctx(), prev)
+    }
+
+    /** BOX as it is shown: a waiting change of something replaced whole stands on the newest copy that is HERE, as it will be written. */
+    private fun onNewest(here: List<Event>, box: List<OutboxItem>): List<OutboxItem> {
+        if (box.none { it.base != null && !Rebase.toMe(it) }) return box
+        val made = ArrayList<OutboxItem>()
+        for (o in box.sortedBy { it.createdAt }) {
+            if (o.base == null || Rebase.toMe(o)) { made.add(o); continue }
+            val (before, at) = made.lastOrNull { Rebase.same(it, o) && it.base != null }?.let { it.content to it.createdAt } ?: newestCopy(here, o)?.let { it.content to it.createdAt } ?: (null to 0L)
+            // (dated after what it is put on, as it will be when it goes: else a copy written meanwhile would hide it)
+            made.add(o.copy(content = Rebase.content(o.base, o.content, before, o.fills), createdAt = maxOf(o.createdAt, at + 1)))
+        }
+        return made
+    }
+
+    /** The newest copy in EVENTS of what ITEM replaces, by those whose copies count. */
+    private fun newestCopy(events: List<Event>, item: OutboxItem): Event? {
+        val d = item.tags.firstOrNull { it.size >= 2 && it[0] == "d" }?.get(1)
+        return events.filter { it.kind == item.kind && (it.pubkey == me || it.pubkey in item.authors) && (d == null || it.tag("d") == d) }
+            .maxWithOrNull(compareBy<Event> { it.createdAt }.thenByDescending { it.id })
+    }
+
+    private class NotNow(val said: String) : Exception(said)
+
+    /** What is there now: the newest copy (null: none), its CONTENT opened, and the ids of all the relay gave. */
+    private class There(val copy: Event?, val content: String?, val ids: Set<String>)
+
+    /**
+     * The newest copy of what ITEM replaces, as its relay gives it, read now, signed in and to the end (one that came live proves
+     * nothing: the groups relay also sends round what it didn't keep). "None" is an answer; no answer: [NotNow], it waits in the outbox.
+     * Where the event is ENCRYPTED for a private group the relay can't say which one it is: the copy held here counts.
+     */
+    private suspend fun newestThere(item: OutboxItem, encrypted: Boolean): There {
+        val got = if (encrypted) synchronized(logLock) { ArrayList(log) } else {
+            val r = relay(item.target) ?: throw NotNow("timeout: no relay")
+            val d = item.tags.firstOrNull { it.size >= 2 && it[0] == "d" }?.get(1)
+            val f = Filters.of(kinds = listOf(item.kind), authors = (item.authors + me).distinct(), tags = if (d == null) emptyMap() else mapOf("d" to listOf(d)))
+            var refused: String? = null
+            // (a relay that refuses this account says so, as it would to the write: a member just let in is listed within minutes, SPEC 19.79)
+            r.queryAuthed(listOf(f), GroupsHere.READ_MS, tries = 1) { why -> refused = why.takeIf { it.startsWith("restricted") || it.startsWith("blocked") } }
+                ?.also { addToLog(it) } ?: throw NotNow(refused ?: MINE_NOT_READ)
+        }
+        val there = newestCopy(got, item)
+        return There(there, there?.let { if (Rebase.toMe(item)) signer.nip44Decrypt(me, it.content) else it.content }, if (encrypted) emptySet() else got.mapTo(HashSet()) { it.id })
+    }
+
+    private fun dateAfter(item: OutboxItem, there: There): Long = Rebase.date(item.createdAt, there.copy?.createdAt, clock()) ?: throw NotNow(DATED_AHEAD)
+
+    /** What a whole item is by now, as [sendWhole] left it: written back with it at the end of the pass. */
+    private val wholeNow = java.util.concurrent.ConcurrentHashMap<String, OutboxItem>()
+    private fun asWhole(o: OutboxItem, now: OutboxItem) = o.copy(content = now.content, base = now.base, onto = now.onto, written = now.written, writtenAt = now.writtenAt)
+    private suspend fun keepWhole(item: OutboxItem) {
+        wholeNow[item.localId] = item
+        enqueueLock.withLock { store.getOutbox(item.localId)?.let { store.putOutbox(asWhole(it, item)) } }
+    }
+
+    /**
+     * ITEM, replaced whole and written in the clear ([Rebase]): what it changed is put on the newest copy, sent, and read again. Somebody
+     * may have written between the read and the write: then the relay keeps the newer one, and says "duplicate:" or even OK.
+     * What changed there since the copy this was put on is newer than this change and stands ([Rebase.left]); only what is left of
+     * this one goes on it, [WHOLE_ROUNDS] times, and then it waits. Out: the relay has it, or nothing is left.
+     *
+     * When it isn't known what became of an earlier try (no answer, the app closed): the relay gives that event, it had arrived. It
+     * gives a newer one and something of mine is missing there: never arrived, or undone by somebody? Then nothing goes by itself:
+     * "Not sent", and Try again puts it on what is there. My pins and settings show no such words anywhere: what is left goes on it.
+     */
+    private suspend fun sendWhole(given: OutboxItem, signedNow: MutableMap<String, Event>, still: suspend () -> String?, step: (String) -> Unit): SendOutcome {
+        var item = given
+        var last: Event? = null
+        var accepted = false
+        try {
+            // (an earlier build queued it encrypted)
+            if (item.base == null && Rebase.toMe(item)) item = item.copy(content = signer.nip44Decrypt(me, item.content), base = "{}")
+            for (round in 0..WHOLE_ROUNDS) {
+                step(SendState.STEP_SIGN)
+                val there = newestThere(item, encrypted = false)
+                val before = item.written.takeIf { last == null } // of an earlier try
+                val earlier = there.copy == null || there.copy.createdAt < item.writtenAt
+                if (before != null && before in there.ids) { wholeNow.remove(item.localId); return SendOutcome.Ok(null) }
+                last?.let { ev ->
+                    // (OK, and it isn't readable yet: no newer one is there)
+                    if (there.copy?.id == ev.id || (accepted && earlier)) {
+                        signedNow[item.localId] = ev; noteOutId(item.localId, ev.id); wholeNow.remove(item.localId)
+                        return SendOutcome.Ok(ev)
+                    }
+                }
+                if (before != null && earlier) item = item.copy(onto = null) // it never arrived, and nothing newer did: as the first time
+                item.onto?.let { onto ->
+                    val left = Rebase.left(Rebase.fields(item.base), Rebase.fields(item.content), Rebase.fields(onto), Rebase.fields(there.content))
+                    if (left == null || (there.content != null && Rebase.fields(Rebase.content(item.base, left.toString(), there.content, item.fills)) == Rebase.fields(there.content))) {
+                        wholeNow.remove(item.localId)
+                        return SendOutcome.Ok(null)
+                    }
+                    item = item.copy(content = left.toString(), base = item.base ?: "{}", onto = there.content ?: "{}", written = null)
+                    if (before != null && !Rebase.toMe(item)) { keepWhole(item.copy(onto = null)); return SendOutcome.Error(CHANGED_MEANWHILE) }
+                    keepWhole(item)
+                }
+                if (round == WHOLE_ROUNDS) break
+                val at = dateAfter(item, there)
+                val made = Rebase.content(item.base, item.content, there.content, item.fills).let { if (Rebase.toMe(item)) signer.nip44Encrypt(me, it) else it }
+                val ev = signer.sign(EventTemplate(item.kind, made, relinked(item.tags), at)).also { setStatus { s -> if (s.signerTrouble) s.copy(signerTrouble = false) else s } }
+                item = item.copy(onto = there.content ?: "{}", written = ev.id, writtenAt = ev.createdAt)
+                keepWhole(item) // before it goes: the app may be closed before the answer is read
+                val out = publish(item.target, ev, step, still)
+                if (out is SendOutcome.Error && Outbox.classify(out.message) != ErrorClass.DUPLICATE) {
+                    // refused, or it never left: it isn't there
+                    if (out.message != "connection closed" && out.message != "timeout: the relay did not answer") keepWhole(item.copy(onto = null, written = null))
+                    return out
+                }
+                last = ev
+                accepted = out is SendOutcome.Ok
+            }
+            keepWhole(item)
+            return SendOutcome.Error(NEWER_THERE)
+        } catch (e: NotNow) {
+            return SendOutcome.Error(e.said)
+        } catch (e: SignerTimeout) {
+            setStatus { it.copy(signerTrouble = true) }
+            return SendOutcome.Error("timeout: the signer did not answer")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return SendOutcome.Error(MINE_NOT_READ) // the copy there can't be opened now: never written over
+        }
+    }
+
+    /**
+     * ITEM went out: its fields leave every older change of the same event that waits or was refused, so that Try again brings back
+     * only what nothing newer replaced. One with nothing left is dropped, without a word.
+     */
+    private suspend fun replacedBy(item: OutboxItem) {
+        val base = item.base ?: return
+        val dropped = enqueueLock.withLock {
+            store.outbox().filter { it.localId != item.localId && it.createdAt < item.createdAt && it.base != null && it.signed == null && Rebase.same(it, item) }.filter { old ->
+                val was = Rebase.fields(old.content)
+                val left = Rebase.left(Rebase.fields(old.base), was, Rebase.fields(base), Rebase.fields(item.content), item.fills)
+                if (left == null) store.dropOutbox(old.localId) else if (left != was) store.putOutbox(old.copy(content = left.toString()))
+                left == null
+            }
+        }
+        for (o in dropped) { syncLog.cancelled(o, clock()); trace.forget(o.localId) }
     }
 
     /**
@@ -1480,7 +1716,7 @@ class Session(
 
     /** SPEC 19.88: the private groups I'm in (their 8571 / 8572 are asked on the groups relay by `#h`). */
     private fun myPrivateGroups(w: World): List<String> =
-        if (enc3Groups == null) emptyList() else w.groups.filter { it.isPod && it.closed && it.isPrivate && me in it.members }.map { it.id }.sorted()
+        if (enc3Groups == null) emptyList() else w.groups.filter { it.isPrivate && me in it.members }.map { it.id }.sorted()
 
     @Volatile private var privateSubscribed: List<String> = emptyList()
     private val encSeenLock = Any()
@@ -1520,7 +1756,9 @@ class Session(
         privateSubscribed = now
         enc3Groups?.poke() // messages of a group that just became known as private are judged now
         val r = groupsRelay ?: return
-        if (r.isUp) subscribeLive(Target.GROUPS, r)
+        // also before the relay is up: what is asked then goes out with the connection. Left for later, a world drawn between the start
+        // and the connection would leave these groups out of the live subscription until something else asks again
+        subscribeLive(Target.GROUPS, r)
         val fresh = now - encGroupsSeen().toSet()
         if (fresh.isEmpty()) return
         launchSafely {
@@ -1529,7 +1767,7 @@ class Session(
                 val x = Stream("enc-group:$h", Target.GROUPS, 3600, { encIn(listOf(h)) }) { isEnc(it) && it.tag("h") == h }
                 synchronized(encSeenLock) { encGroupReads[h] = x }
                 var whole = false
-                for (wait in listOf(0L, BEHIND_AGAIN_MS, BEHIND_AGAIN_MS)) {
+                for (wait in listOf(0L, 2_000L, 5_000L, BEHIND_AGAIN_MS, BEHIND_AGAIN_MS)) { // (the first ones: it may not be signed in yet)
                     delay(wait)
                     if (encGroupReads[h] !== x) break // forgotten meanwhile: another read has it
                     if (r.isAuthenticated && readStream(x)) { whole = true; break }
@@ -1619,14 +1857,28 @@ class Session(
     /** The current time (Unix seconds) as this session sees it; pass it to `World` functions that take `now`. */
     fun now(): Long = clock()
 
-    private fun addToLog(events: List<Event>) {
+    /** ASKED: how they came, for the relay's own copies ([RelayCopies.came]). */
+    private fun addToLog(events: List<Event>, asked: Long = RelayCopies.EARLIER) {
+        try { putInLog(events, asked) } catch (e: Exception) { groupsHere.refused(events); listsComing.refused(events); throw e }
+    }
+
+    private fun putInLog(events: List<Event>, asked: Long) {
         if (events.isEmpty()) return
         val fresh = store.addEvents(events)
-        if (fresh.isEmpty()) return
+        // the groups' settings also when the store has them and the log doesn't (yet: another thread is just putting them there)
+        val metas = events.filter { it.kind == 39000 || it.kind == 39002 }
+        val moved = synchronized(logLock) {
+            val added = (fresh + metas).filter { logIds.add(it.id) }
+            log.addAll(added)
+            val decided = relayCopies.came(events.filter { it.id in logIds }, asked)
+            (added.any { it.kind in GROUP_STATE_KINDS } || decided).also { if (it) groupsMoved.incrementAndGet() }
+        }
+        groupsHere.stored(metas)
+        events.filter { it.kind == 39002 }.let { l -> if (l.isNotEmpty()) listsComing.stored(synchronized(logLock) { l.filter { it.id in logIds } }) }
+        if (moved && events.any { it.kind in RelayCopies.KINDS }) askWhichCopy()
+        if (fresh.isEmpty()) { if (moved) markDirty(); return }
         syncLog.received(fresh, clock())
         liveDiag.received(fresh)
-        synchronized(logLock) { log.addAll(fresh); fresh.mapTo(logIds) { it.id } }
-        if (fresh.any { it.kind in GROUP_STATE_KINDS }) groupsMoved.incrementAndGet()
         dm.offer(fresh)
         readSync.offer(fresh)
         pinSync.offer(fresh)
@@ -1654,6 +1906,35 @@ class Session(
         if (fresh.any { it.kind == 1059 || it.kind == 4 || it.kind == sh.belfry.core.enc.Enc.MSG }) launchSafely { dm.process(); resubscribeIfSealedGrew(); encPartners() }
     }
 
+    /** What the relay was asked to decide on, on which connection: once each ([Enc3Groups.ready] asks again itself). */
+    private val copiesAsked = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, Set<String>>>()
+    private val copiesAsking = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Two copies of one second: the relay is asked which one it holds. */
+    private fun askWhichCopy() {
+        val key = groupsRelayKey ?: return
+        val r = groupsRelay ?: return
+        if (localOnly || relayCopies.undecided(key).isEmpty() || !copiesAsking.compareAndSet(false, true)) return
+        launchSafely {
+            try {
+                while (r.isAuthenticated) {
+                    delay(COPIES_MS) // (what comes in the same moment is asked for together)
+                    val on = r.socketsMade
+                    val now = relayCopies.undecided(key).filter { (h, ids) -> copiesAsked[h] != on to ids }
+                    if (now.isEmpty()) break
+                    for (some in now.entries.chunked(100)) {
+                        val asked = relayCopies.asking()
+                        val got = r.queryAuthed(listOf(Filters.of(kinds = RelayCopies.KINDS.toList(), tags = mapOf("d" to some.map { it.key }))), PAGE_MS, tries = 1) ?: return@launchSafely
+                        addToLog(got, asked)
+                        for ((h, ids) in some) copiesAsked[h] = on to ids
+                    }
+                }
+            } finally { copiesAsking.set(false) }
+            // (one that came in just as this ended)
+            if (r.isAuthenticated && relayCopies.undecided(key).any { (h, ids) -> copiesAsked[h] != r.socketsMade to ids }) askWhichCopy()
+        }
+    }
+
     /** Background work that stop() cancels (the review's 9: a task asleep must not write after sign-out). */
     private fun launchSafely(block: suspend () -> Unit) {
         if (stopped) return
@@ -1674,7 +1955,7 @@ class Session(
             while (batch.size < 1000) batch.add(incoming.tryReceive().getOrNull() ?: break)
             // the phone may refuse a write (its storage is full): nothing of it is held in memory either, no mark moves over it, and it
             // is asked for again; the app goes on taking in what comes
-            try { addToLog(batch.filterIsInstance<Incoming.Ev>().map { it.e }) }
+            try { addToLog(batch.filterIsInstance<Incoming.Ev>().map { it.e }, RelayCopies.LIVE) }
             catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { notKept = true }
             val groupsEose = batch.filterIsInstance<Incoming.Eose>().filter { it.target == Target.GROUPS }
             if (groupsEose.isNotEmpty()) onGroupsEose(groupsEose.any { it.authed })
@@ -1794,13 +2075,6 @@ class Session(
             launchSafely { checkPresence() }
             launchSafely { catchUpNewGroups() }
         }
-        // A new belfry's groups relay has no channel yet: the first member in opens #general. Once.
-        // (Not a guest in guest mode: reading leaves no trace.)
-        if (firstChannelTried || reading || (!authed && groupsRelay?.wantsSignIn == true)) return // (unsigned: only what is public, never "no channel")
-        val any = synchronized(logLock) { log.any { it.kind == 39000 } }
-        if (any) return
-        firstChannelTried = true
-        send(Actions.createGeneral(community.name))
     }
 
     /**
@@ -1914,6 +2188,10 @@ class Session(
             r.signInExpected = r.url.startsWith("wss://") // the belfry's own relays always ask (a test's plain ws:// one is believed once it did)
             r.redialWhenRefused = true // a refused sign-in is tried again after 30 s, 2 min, then every 5 min (never the signer's relay)
             r.onEvent = { _, e -> if (!typingEngine.offer(e)) incoming.trySend(Incoming.Ev(e)) } // typing: live only, never stored
+            if (t == Target.GROUPS) {
+                r.onReceipt = { e -> if (e.kind == 39000) groupsHere.arrived(listOf(e)) else listsComing.arrived(e) }
+                r.onInvalid = { e -> if (e.kind == 39000) groupsHere.dropped(e) else listsComing.dropped(e) }
+            }
             r.known = { id -> synchronized(logLock) { id in logIds } }
             r.onEose = { sub ->
                 if (isLiveSub(sub)) {
@@ -1940,6 +2218,8 @@ class Session(
             }
             r.onAuthenticated = {
                 behindHold = 0L // (a new connection: what broke off may go on now)
+                if (t == Target.GROUPS && encWriteFormat() != 1) groupsHere.ask()
+                if (t == Target.GROUPS) askWhichCopy()
                 // sealed: first device / request again when AUTH lands late (64a07fa); chains before the flush
                 if (t == Target.MAIN) sealed?.trace("auth (session)")
                 if (t == Target.MAIN && sealed != null) launchSafely { sealedStart(); requestFlush() } else requestFlush()
@@ -2168,6 +2448,7 @@ class Session(
             append("${e.role}: ${e.relay.state.value.name.lowercase()}" + (if (q > 0) ", quiet ${SendTrace.secs(q)}" else "") + ", " + signInWords(e.relay) + "\n")
         }
         append("online: ${_status.value.online}, foreground: ${connections.foreground}\n")
+        groupsReadMs?.let { append("groups' settings read on this connection in ").append(it).append(" ms\n") }
         if (!localOnly && _guest.value == null) append(enc3?.storeWords() ?: "encryption keys: no place to keep them on this phone").append('\n')
         store.get(sh.belfry.core.dm.DirectMessages.K_BACK_COUNT)?.let { append("private messages hidden by an earlier version that came back: ").append(it).append('\n') }
         if (caughtUp) append("caught up on return: ${SendTrace.secs(Relay.nowMs() - caughtUpAt)} ago\n")
@@ -2251,12 +2532,23 @@ class Session(
 
     /** Closes the connections and stops the background work. The outbox stays in the store. */
     fun stop() {
-        stopped = true
+        synchronized(closing) { ending = true; stopped = true }
+        enc3?.close() // its keys are one record: never written over the next session's
         receipts.stop()
         connections.stop()
         val all = synchronized(jobs) { jobs.toList().also { jobs.clear() } }
         all.forEach { it?.cancel() } // outside the lock: a finished job removes itself
         (signer as? BunkerSigner)?.disconnect()
+    }
+
+    /**
+     * The same account opens anew: from now on nothing new is taken (the text stays in the box, [CLOSING_TEXT]), and what is being
+     * written ends first, so all of it is kept, for at most LIMITMS (a signer that never answers). Then [stop]; only then may the next
+     * session read what is kept. What was still being written then queues nothing: its text is in its box and its draft.
+     */
+    suspend fun finishWrites(limitMs: Long = FINISH_MS) {
+        synchronized(closing) { ending = true }
+        withTimeoutOrNull(limitMs) { while (synchronized(closing) { writing > 0 }) delay(20) }
     }
 
     /** Ends this device's session with the belfry (best effort, 3 s; not when REVOKE is false: the belfry closed it), stops, and wipes everything stored. */
@@ -2267,6 +2559,7 @@ class Session(
                 try { api().revokeSession(signer, b.bunker.remotePubkey) } catch (e: Exception) { /* offline: an admin or the member can end it later */ }
             }
         }
+        synchronized(closing) { wiped = true }
         stop()
         sealedKeys?.wipe() // the letterbox secrets go with the session; a late write is refused
         enc3?.wipe() ?: enc3Keys?.wipe() // format 3's conversation keys too (the format cache is the device's: it stays)
@@ -2537,9 +2830,10 @@ class Session(
 
     /** Keeps (blank text: forgets) the draft of KEY. Returns at once; writes happen in order off the caller's thread. */
     fun saveDraft(key: String, text: String, picked: List<Pair<String, String>> = emptyList(), channels: List<Pair<String, String>> = emptyList()) {
-        if (stopped) return
         val d = if (text.isBlank()) null else ComposerDraft(text, picked.filter { text.contains("@" + it.first) }, channels.filter { text.contains(it.first) }, clock())
-        draftWrites.trySend(ComposerDraft.storeKey(key) to d?.toJsonString())
+        // typed while the account opens anew: the writer has ended, the next session's box reads it from here
+        if (stopped) synchronized(closing) { if (!wiped) try { if (d == null) store.remove(ComposerDraft.storeKey(key)) else store.set(ComposerDraft.storeKey(key), d.toJsonString()) } catch (e: Exception) { } }
+        else draftWrites.trySend(ComposerDraft.storeKey(key) to d?.toJsonString())
     }
 
     /** The fields kept for the form KEY ([FormDrafts]), or null. */
@@ -2591,7 +2885,7 @@ class Session(
         // guest mode: nothing is queued, but a plain message in a topic reached through a card (SPEC 19.77)
         val g = _guest.value
         val guestPost = drafts.size == 1 && drafts[0].let { GuestTopic.mayPost(g?.reading == true, g?.channel, g?.card, it.target, it.kind, it.tags, attachments.map { a -> a.mime }) }
-        if (!guestPost) guard()
+        if (!guestPost) guard() else if (closes) throw ActionException("closing", CLOSING_TEXT)
         // nothing is queued for an archived or deleted group, whatever a screen forgot to hide (SPEC 19.30)
         val locked = _world.value.lockedGroups
         if (drafts.any { GroupLock.refuses(it, locked) }) throw ActionException("archived", ARCHIVED_TEXT)
@@ -2608,6 +2902,7 @@ class Session(
                 val item = OutboxItem(
                     localId = newLocalId(), target = d.target, kind = d.kind, content = d.content,
                     tags = d.tags + listOf(Actions.CLIENT_TAG), createdAt = lastCreatedAt, attachments = atts,
+                    base = d.base, fills = d.fills, authors = d.authors,
                 )
                 store.putOutbox(item)
                 ids.add(item.localId)
@@ -2622,8 +2917,8 @@ class Session(
 
     /** Saves an event that is signed already (a gift wrap) and publishes it when the relay answers. */
     suspend fun enqueueSigned(target: Target, event: Event, dm: String? = null): String = withContext(Dispatchers.Default) {
-        guard()
-        val item = OutboxItem(newLocalId(), target, event.kind, event.content, event.tags, event.createdAt, signed = event, dm = dm)
+        guardKept()
+        val item = inLine(OutboxItem(newLocalId(), target, event.kind, event.content, event.tags, event.createdAt, signed = event, dm = dm))
         store.putOutbox(item)
         countOutbox()
         requestFlush()
@@ -2737,7 +3032,22 @@ class Session(
     suspend fun flush() {
         again = true
         // asked while another run is ending: that run looks at [again] once more after it let go of the lock, so no ask is lost
-        while (!stopped && again && flushLock.tryLock()) flushLocked()
+        while (!stopped && again && flushLock.tryLock()) try { flushLocked() }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { retrySoon(); return } // the phone refused a write (its storage is full): the loop goes on, a little later
+    }
+
+    /** Went out, but the phone couldn't keep that: item → its event. Never sent again; noted at the next pass that can. */
+    private val outNotKept = java.util.concurrent.ConcurrentHashMap<String, SendOutcome.Ok>()
+
+    /** ITEM is out as OUT says: kept, or [NOT_KEPT], and the other items go on. */
+    private fun keepSent(item: OutboxItem, out: SendOutcome.Ok): SendOutcome = try {
+        sent(item, out.event ?: item.signed)
+        outNotKept.remove(item.localId)
+        out
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+        outNotKept[item.localId] = out
+        SendOutcome.Error(NOT_KEPT)
     }
 
     /** Groups made from this outbox whose settings still wait ([Outbox.tooOldIn]); kept, for the making may go before a restart and they after it. */
@@ -2777,14 +3087,14 @@ class Session(
                 val handled = HashSet<String>()
                 val result = Outbox.run(items, clock(), current = { id -> store.getOutbox(id) }) { item -> if (item.isReceipt) {
                     // a receipt leaves no trace: no "Not sent" line, no diagnostics row (receipts.md §3: a failure is silent)
-                    val outcome = sendOne(item, signedNow, signedPlain)
-                    if (outcome is SendOutcome.Ok) { handled.add(item.localId); sent(item, outcome.event ?: item.signed) }
+                    var outcome = outNotKept[item.localId] ?: sendOne(item, signedNow, signedPlain)
+                    if (outcome is SendOutcome.Ok) { handled.add(item.localId); outcome = keepSent(item, outcome) }
                     outcome
                 } else {
                     val id = item.dm ?: item.localId
                     val label = SendTrace.label(item)
-                    val outcome = sendOne(item, signedNow, signedPlain) { step -> trace.step(id, label, step) }
-                    if (outcome is SendOutcome.Ok) { handled.add(item.localId); sent(item, outcome.event ?: item.signed) }
+                    var outcome = outNotKept[item.localId] ?: sendOne(item, signedNow, signedPlain) { step -> trace.step(id, label, step) }
+                    if (outcome is SendOutcome.Ok) { handled.add(item.localId); outcome = keepSent(item, outcome); if (outcome is SendOutcome.Ok) replacedBy(item) }
                     val cls = (outcome as? SendOutcome.Error)?.let { Outbox.classify(it.message, item, clock()) }
                     val said = when (cls) {
                         null, ErrorClass.DUPLICATE -> "OK"
@@ -2799,11 +3109,14 @@ class Session(
                 // under the enqueue lock, and only items still there: one dropped meanwhile (a newer call for the same key,
                 // Discard) must not come back, or it would be sent again (QueuedCallsTest's flake, 2026-12-08)
                 val present = enqueueLock.withLock {
-                    val present = store.outbox().mapTo(HashSet()) { it.localId }
-                    for (left0 in result.items) {
-                        if (left0.localId !in present) continue
+                    val stored = store.outbox().associateBy { it.localId }
+                    val present = stored.keys.toSet()
+                    for (tried in result.items) {
+                        // (a newer change that went out in this pass took its fields out of this one: [replacedBy])
+                        val left0 = (stored[tried.localId] ?: continue).let { if (it.base != null) tried.copy(content = it.content) else tried }
                         // a plain item signed in this pass keeps that event for its next tries (never signed again, UI-66)
-                        val left = signedPlain[left0.localId]?.takeIf { left0.signedOnce == null && left0.signed == null }?.let { left0.copy(signedOnce = it) } ?: left0
+                        val left = signedPlain[left0.localId]?.takeIf { left0.signedOnce == null && left0.signed == null }?.let { left0.copy(signedOnce = it) }
+                            ?: wholeNow.remove(left0.localId)?.let { asWhole(left0, it) } ?: left0
                         if (before[left.localId] != left) store.putOutbox(left)
                     }
                     present
@@ -2859,6 +3172,7 @@ class Session(
             addToLog(listOf(event))
             if (localOnly) synthesizeRelayEvents(event)
         }
+        if (item.kind == 9007 || item.kind == 9002) Outbox.groupOf(item)?.let { groupSentAt[it] = clock() } // before it leaves the outbox
         store.dropOutbox(item.localId)
         liveDiag.sent(item.localId)
         if (item.kind == sh.belfry.core.enc.Enc.KEY) item.signed?.let { enc3?.envelopeSent(it.id) } // format 3: confirmed out
@@ -2927,7 +3241,8 @@ class Session(
         }
         item.signed?.let { ev ->
             if (localOnly) return SendOutcome.Ok(ev)
-            return publish(item.target, ev, step)
+            // §25: asked again right before it goes, after the wait for the connection and the relay's sign-in
+            return publish(item.target, ev, step) { (plainGate(item) as? SendOutcome.Error)?.message }
         }
         // format 3, a private group (SPEC 19.88): decided before anything is uploaded or signed; never clear when it holds
         val gh = if (item.target == Target.GROUPS && !localOnly) item.tags.firstOrNull { it.size >= 2 && it[0] == "h" }?.get(1) else null
@@ -2941,12 +3256,30 @@ class Session(
         // only once the group's write decision above still says clear (never in clear where format 3 now holds or seals)
         val decided = plan
         val still: suspend () -> String? = { if (gh == null) null else groupMoved(gh, item.kind, item.tags, decided) }
-        if (plan == null) item.signedOnce?.let { ev ->
+        val whole = !localOnly && Rebase.isWhole(item) // written anew on what is there now, never the event of an earlier try
+        if (plan == null && !whole) item.signedOnce?.let { ev ->
             signedNow[item.localId] = ev
             if (localOnly) return SendOutcome.Ok(ev)
             return publish(item.target, ev, step, still)
         }
+        if (whole && plan == null) return sendWhole(item, signedNow, still, step)
         var content = item.content
+        var at = item.createdAt
+        if (whole) try {
+            step(SendState.STEP_SIGN)
+            val there = newestThere(item, encrypted = true)
+            content = Rebase.content(item.base, item.content, there.content, item.fills)
+            at = dateAfter(item, there)
+        } catch (e: NotNow) {
+            return SendOutcome.Error(e.said)
+        } catch (e: SignerTimeout) {
+            setStatus { it.copy(signerTrouble = true) }
+            return SendOutcome.Error("timeout: the signer did not answer")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return SendOutcome.Error(MINE_NOT_READ) // the copy there can't be opened now: never written over
+        }
         val tags = ArrayList<Tag>(relinked(item.tags))
         for (a in item.attachments) {
             val bytes = store.blob(a.blobKey) ?: continue
@@ -2981,12 +3314,12 @@ class Session(
             content = if (content.isNotEmpty()) content + "\n" + url else url
         }
         if (item.attachments.isNotEmpty()) still()?.let { return SendOutcome.Error(it) }
-        if (plan != null && gh != null) return sendGroupEncrypted(item, gh, plan, EventTemplate(item.kind, content, tags, item.createdAt), signedNow, step)
+        if (plan != null && gh != null) return sendGroupEncrypted(item, gh, plan, EventTemplate(item.kind, content, tags, at), signedNow, step)
         // a private group's receipt (8576) is only ever sent sealed: a group that no longer seals gets none (dropped)
         if (item.kind == sh.belfry.core.enc.Enc.RECEIPT_KIND && !localOnly) return SendOutcome.Error("invalid: a receipt is never sent in the clear")
         step(SendState.STEP_SIGN)
         val ev = try {
-            signer.sign(EventTemplate(item.kind, content, tags, item.createdAt)).also { setStatus { s -> if (s.signerTrouble) s.copy(signerTrouble = false) else s } }
+            signer.sign(EventTemplate(item.kind, content, tags, at)).also { setStatus { s -> if (s.signerTrouble) s.copy(signerTrouble = false) else s } }
         } catch (e: SignerTimeout) {
             setStatus { it.copy(signerTrouble = true) }
             return SendOutcome.Error("timeout: the signer did not answer")
@@ -3002,7 +3335,7 @@ class Session(
         }
         if (localOnly) return SendOutcome.Ok(ev)
         var kept = false
-        val out = publish(item.target, ev, step) { still().also { kept = it != null } }
+        val out = publish(item.target, ev, step) { still().also { kept = it != null && it != GROUP_NOT_READ } } // (not read yet: the signed one stays, it may well go)
         if (kept) {
             // it never went and never will: the next try makes the encrypted one, from the words and files as they were written
             signedNow.remove(item.localId)
@@ -3015,6 +3348,8 @@ class Session(
     /** SPEC 19.88: a held group write's error: `held: enc3:<REASON>[:<who>]` is tried again; too many devices is refused for good (never clear). */
     private fun heldError(h: sh.belfry.core.enc.EncWrite.Hold): String =
         if (h.reason == sh.belfry.core.enc.HoldReason.TOO_MANY) "invalid: " + HELD_PREFIX + "TOO_MANY"
+        else if (h.reason == sh.belfry.core.enc.HoldReason.GROUP_NOT_READ) GROUP_NOT_READ // (a connection that isn't there yet: said as one)
+        else if (h.reason == sh.belfry.core.enc.HoldReason.GROUP_ABSENT) GROUP_ABSENT
         else "held: " + HELD_PREFIX + h.reason.name + (h.who?.let { ":$it" } ?: "")
 
     /**
@@ -3027,6 +3362,7 @@ class Session(
         val mentions = Mentions.tags(tpl.content).mapNotNull { it.getOrNull(1) }
         val sealed = try { g.seal(h, tpl, plan, mentions) } catch (e: sh.belfry.core.enc.EncException) {
             if (e.message == Enc3.NOT_KEPT) return SendOutcome.Error(heldError(sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.STORE)))
+            if (e.message == Enc3Groups.LISTS_MOVE) return SendOutcome.Error(heldError(sh.belfry.core.enc.EncWrite.Hold(sh.belfry.core.enc.HoldReason.GROUP_UNKNOWN)))
             return SendOutcome.Error("invalid: " + (e.message ?: "the message can't be encrypted"))
         }
         step(SendState.STEP_SIGN)
@@ -3087,11 +3423,16 @@ class Session(
         }
         val rid = dm.idOf(item.localId) ?: item.localId
         val key = dm.encKeyOf(rid)
-        for (w in wraps) when {
-            key != null && w.kind == sh.belfry.core.enc.Enc.KEY -> enqueueSigned(Target.MAIN, w, null) // format 3: the key's envelopes first
-            key != null && w.kind == sh.belfry.core.enc.Enc.MSG -> enqueueEnc(w, rid, key)
-            else -> enqueueSigned(Target.MAIN, w, rid)
-        }
+        val items = queueItems(wraps.map { w ->
+            when {
+                key != null && w.kind == sh.belfry.core.enc.Enc.KEY -> DmHost.Queued(w, null) // format 3: the key's envelopes first
+                key != null && w.kind == sh.belfry.core.enc.Enc.MSG -> DmHost.Queued(w, rid, key)
+                else -> DmHost.Queued(w, rid)
+            }
+        })
+        // all of them, or the file waits for the next session
+        if (synchronized(closing) { if (!stopped || localOnly) items.forEach { store.putOutbox(it) }; stopped && !localOnly }) return SendOutcome.Error("waiting: closed")
+        afterQueued(items)
         return SendOutcome.Ok(null)
     }
 
@@ -3219,11 +3560,7 @@ class Session(
     private fun callDone(item: OutboxItem, answer: JsonObject?) {
         when (item.path) {
             "/username" -> answer?.s("nip05")?.let { nip05 ->
-                launchSafely {
-                    val w = _world.value
-                    val p = w.profiles[me]
-                    send(Actions.saveProfile(w.myProfileJson, p?.name ?: "", p?.about ?: "", nip05))
-                }
+                launchSafely { send(Actions.setNip05(_world.value.myProfileJson, nip05)) }
             }
             "/mail-alias" -> mailAlias.took(answer)
             "/notifications" -> if (answer != null) {
@@ -3880,21 +4217,20 @@ class Session(
         val w = _world.value
         val cur = w.everyonePins()
         val next = if (on) (if (channel in cur) cur else cur + channel) else cur.filter { it != channel }
-        send(Actions.everyonePins(w.channelOrderContent, next))
+        send(Actions.everyonePins(w.channelOrderContent, next, w.ctx.communityAdmins))
     }
 
     private inner class PinHost : PinSync.Host {
         override fun shared(): Boolean = !localOnly && !reading && !stopped && !(_guest.value != null && _world.value.amGuest)
-        override suspend fun encryptToSelf(text: String): String = signer.nip44Encrypt(me, text)
         override suspend fun decryptFromSelf(payload: String): String = signer.nip44Decrypt(me, payload)
-        override suspend fun publish(content: String, minCreatedAt: Long) = withContext(Dispatchers.Default) {
+        override suspend fun publish(content: String, minCreatedAt: Long, base: String) = withContext(Dispatchers.Default) {
             enqueueLock.withLock {
                 // the newest list replaces one still waiting
                 for (o in store.outbox()) if (o.kind == PinSync.KIND && o.status == OutboxStatus.QUEUED && o.tags.any { it.size >= 2 && it[0] == "d" && it[1] == sh.belfry.core.model.OneShape.PINS_D }) store.dropOutbox(o.localId)
                 lastCreatedAt = Outbox.nextCreatedAt(maxOf(lastCreatedAt, minCreatedAt - 1), clock())
                 store.putOutbox(OutboxItem(
                     localId = newLocalId(), target = Target.MAIN, kind = PinSync.KIND, content = content,
-                    tags = listOf(listOf("d", sh.belfry.core.model.OneShape.PINS_D), Actions.CLIENT_TAG), createdAt = lastCreatedAt,
+                    tags = listOf(listOf("d", sh.belfry.core.model.OneShape.PINS_D), Actions.CLIENT_TAG), createdAt = lastCreatedAt, base = base,
                 ))
             }
             countOutbox()
@@ -3935,15 +4271,14 @@ class Session(
 
     private inner class SettingsHost : ReceiptSettings.Host {
         override fun shared(): Boolean = !localOnly && !reading && !stopped && !(_guest.value != null && _world.value.amGuest)
-        override suspend fun encryptToSelf(text: String): String = signer.nip44Encrypt(me, text)
         override suspend fun decryptFromSelf(payload: String): String = signer.nip44Decrypt(me, payload)
-        override suspend fun publish(content: String, minCreatedAt: Long) = withContext(Dispatchers.Default) {
+        override suspend fun publish(content: String, minCreatedAt: Long, base: String) = withContext(Dispatchers.Default) {
             enqueueLock.withLock {
                 for (o in store.outbox()) if (o.kind == ReceiptSettings.KIND && o.status == OutboxStatus.QUEUED && o.tags.any { it.size >= 2 && it[0] == "d" && it[1] == ReceiptSettings.D }) store.dropOutbox(o.localId)
                 lastCreatedAt = Outbox.nextCreatedAt(maxOf(lastCreatedAt, minCreatedAt - 1), clock())
                 store.putOutbox(OutboxItem(
                     localId = newLocalId(), target = Target.MAIN, kind = ReceiptSettings.KIND, content = content,
-                    tags = listOf(listOf("d", ReceiptSettings.D), Actions.CLIENT_TAG), createdAt = lastCreatedAt,
+                    tags = listOf(listOf("d", ReceiptSettings.D), Actions.CLIENT_TAG), createdAt = lastCreatedAt, base = base,
                 ))
             }
             countOutbox()
@@ -4033,7 +4368,9 @@ class Session(
     suspend fun checkReports() = try { dm.checkReports() } catch (e: Exception) { }
 
     private suspend fun <T> dmCall(block: suspend () -> T): T = withContext(Dispatchers.Default) {
+        synchronized(closing) { if (closes) throw ActionException("closing", CLOSING_TEXT); writing++ }
         try { block() } catch (e: DmException) { throw ActionException("dm", e.message ?: "That did not work. Try again.") }
+        finally { synchronized(closing) { writing-- } }
     }
 
     private inner class Host : DmHost {
@@ -4057,7 +4394,7 @@ class Session(
         override fun putBlob(key: String, bytes: ByteArray) { store.putBlob(key, bytes) }
         override fun blob(key: String): ByteArray? = store.blob(key)
         override suspend fun enqueue(item: OutboxItem) {
-            guard()
+            guardKept()
             store.putOutbox(item)
             countOutbox()
             requestFlush()
@@ -4074,6 +4411,17 @@ class Session(
         override fun keysWhole(): Boolean = enc3 == null || peopleRead?.invoke() ?: store.get("$K_CATCH_UP:enc-people")?.let { "\"top\"" in it && "\"gaps\":[]" in it } == true
         override suspend fun enqueueEnc(event: Event, dm: String, key: String): String = this@Session.enqueueEnc(event, dm, key)
         override suspend fun dropOutbox(localId: String) { enqueueLock.withLock { store.dropOutbox(localId) }; countOutbox() } // never brought back by a pass in flight
+        override suspend fun takeOut(localIds: List<String>, keep: (drop: () -> Unit) -> Unit) {
+            enqueueLock.withLock { keep { for (id in localIds) store.dropOutbox(id) } }
+            countOutbox()
+        }
+        override fun whileOpen(block: () -> Unit) = synchronized(closing) { if (!stopped || localOnly) block() }
+        override suspend fun queueAll(list: List<DmHost.Queued>, run: (put: () -> Unit) -> Unit) {
+            guardKept()
+            val items = queueItems(list)
+            run { items.forEach { store.putOutbox(it) } }
+            afterQueued(items)
+        }
         override fun format3Since(): Long? = if (localOnly) null else encFormat.state().format3Since
         override suspend fun requeue(items: List<OutboxItem>) {
             for (o in items) store.putOutbox(o.copy(status = OutboxStatus.QUEUED, error = null))
@@ -4663,10 +5011,8 @@ class Session(
     /** Changes my address here (`<username>@<domain>`) and puts it in my profile. Codes: `taken`, `invalid`, `not_member`, `own_key`. */
     suspend fun setUsername(username: String): String {
         guard()
-        val w = _world.value
         val nip05 = if (localOnly) "${username.trim().lowercase()}@${community.domain}" else call { it.setUsername(signer, username.trim().lowercase()) }
-        val p = w.profiles[me]
-        send(Actions.saveProfile(w.myProfileJson, p?.name ?: "", p?.about ?: "", nip05))
+        send(Actions.setNip05(_world.value.myProfileJson, nip05))
         return nip05
     }
 
@@ -4704,6 +5050,7 @@ class Session(
 
     companion object {
         const val SUB_RECEIPTS = "receipts"
+        private const val COPIES_MS = 300L
         /** The receipts subscription is looked at again at most this often. */
         const val RECEIPT_WATCH_MS = 1_000L
         /** Today's kinds on the groups relay (the web chat's KINDS_GROUPS). */
@@ -4736,12 +5083,25 @@ class Session(
         /** SPEC 19.88: an outbox item's error while format 3 holds a group write (`held: enc3:<REASON>[:who]`). */
         const val HELD_PREFIX = "enc3:"
         /** A group became private, or who is in it changed, while a message was on its way out: tried again at once. */
+        internal const val NOT_KEPT = "waiting: sent, but this phone could not keep it (is its storage full?)"
+        internal const val GROUP_NOT_READ = "waiting: the group's settings weren't read on this connection yet"
+        /** Something of mine that is replaced whole: what is there now isn't known, so nothing is written over it ([Rebase]). */
+        /** Something newer was there each time ([sendWhole]). */
+        internal const val NEWER_THERE = "waiting: something newer was written meanwhile"
+        private const val WHOLE_ROUNDS = 3
+        /** An earlier try may have arrived and been undone, or not ([sendWhole]). */
+        internal const val CHANGED_MEANWHILE = "invalid: This was changed on another device meanwhile. Try again puts your change on it."
+        internal const val MINE_NOT_READ = "waiting: the relay did not say what is there now"
+        internal const val DATED_AHEAD = "waiting: what is there now carries a later date than the relay takes yet"
+        internal const val GROUP_ABSENT = "invalid: the server says this group isn't there"
         internal const val GROUP_MOVED = "waiting: who can read this group changed"
         /** What says who is in a group and whether it is private. */
         private val GROUP_STATE_KINDS = setOf(9000, 9001, 9002, 9007, 9008, 9022, 39000, 39001, 39002, 39003)
         /** SPEC 19.88: private groups whose 8571 / 8572 were read from their start once. */
         const val K_ENC_GROUPS_SEEN = "enc-groups-seen"
         /** The closed and private groups I was in at the last look ([groupsJoined]). */
+        /** What [RelayCopies] decided. */
+        const val K_COPIES = "relay-copies"
         const val K_GROUPS_IN = "groups-in"
         const val K_ADMINS = "extra-admins"
         const val K_ABSENT = "groups-absent"
@@ -4773,6 +5133,8 @@ class Session(
         /** The session names of my head's devices as last read (device key → name): the waiting view offline. */
         const val K_SEALED_HEAD_NAMES = "sealed-head-names"
         /** Tests shorten it. */
+        const val CLOSING_TEXT = DirectMessages.CLOSED
+        const val FINISH_MS = 30_000L
         @Volatile var PUBLISH_TIMEOUT_MS = 15_000L
         /** A signer request at least this slow gets a line of its own in the send trace. */
         const val SLOW_SIGNER_MS = 1_000L

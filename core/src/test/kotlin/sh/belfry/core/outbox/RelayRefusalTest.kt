@@ -22,6 +22,7 @@ class RelayRefusalTest {
 
     @Test fun aGroupThatExistsSaysSo() {
         assertEquals("A group with this name already exists", RelayRefusal.words("duplicate: group already exists", 9007))
+        assertEquals("A private group stays private", RelayRefusal.words("restricted: a private group stays private", 9002))
         assertEquals("A group with this name already exists", RelayRefusal.words("invalid: group already exists", 9007))
         assertEquals("Already there", RelayRefusal.words("duplicate: group already exists", 9))
     }

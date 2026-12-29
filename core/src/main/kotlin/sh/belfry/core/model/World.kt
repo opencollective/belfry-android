@@ -83,7 +83,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         if (delta.added.isEmpty()) prev.all
         else ArrayList<Event>(prev.all.size + delta.added.size).apply { addAll(prev.all); addAll(delta.added) }
     } else {
-        newestCopies(relaySigned(if (pendingItems.isEmpty()) events else events + pendingItems.filterNot(::hidden).map { it.asEvent(ctx.me) }, ctx.groupsRelayKey))
+        newestCopies(relaySigned(if (pendingItems.isEmpty()) events else events + pendingItems.filterNot(::hidden).map { it.asEvent(ctx.me) }, ctx.groupsRelayKey), ctx.relayCopies)
     }
 
     /**
@@ -117,6 +117,23 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
 
     private fun <T : Any> kept(prev: World?, pick: (World) -> Lazy<T>): T? =
         if (delta != null && prev != null) pick(prev).takeIf { it.isInitialized() }?.value else null
+
+    /**
+     * Whether a group is private, from what is said of it in order of time. "Private" counts at once, whoever says it, and over
+     * "public" of the same second. Once the relay's own copy (39000) says it, only a later 39000 says otherwise: never a change
+     * somebody asked for (9002, 9007), sent, waiting or refused.
+     */
+    private class Privacy {
+        private var at = Long.MIN_VALUE
+        private var now = false
+        private var byRelay = false
+        fun said(private: Boolean, e: Event): Boolean {
+            val relay = e.kind == 39000
+            if (private) { now = true; at = maxOf(at, e.createdAt); if (relay) byRelay = true }
+            else if (e.createdAt > at && (relay || !byRelay)) { now = false; byRelay = false }
+            return now
+        }
+    }
 
     /** [all] by `created_at`, ties by id. */
     val sorted: List<Event> by lazy { all.sortedWith(BY_TIME) }
@@ -315,6 +332,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         var about = ""
         var picture: String? = null
         var tags: List<String> = emptyList()
+        var kept: List<sh.belfry.core.nostr.Tag> = emptyList()
         var createdAt = at
         var lastActivity = at
         var members = LinkedHashSet<String>()
@@ -422,7 +440,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
                 }
             }
         }
-        structural.sortWith(BY_TIME)
+        structural.sortWith(BY_TIME_RELAY_LAST)
 
         val map = LinkedHashMap<String, G>(earliest.size * 2)
         for ((id, minEv) in earliest.entries.sortedWith(compareBy(BY_TIME) { it.value })) {
@@ -438,6 +456,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         val removed = HashMap<String, Long>()
         val removedMe = HashMap<String, Boolean>()
         val last39002 = HashMap<String, Event>()
+        val privacy = HashMap<String, Privacy>()
         val lastRemoved = HashMap<Pair<String, String>, Event>()
 
         for (e in structural) {
@@ -471,11 +490,12 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
                     g.tags = if (AppGroups.isAppGroup(id)) emptyList() else GroupTags.read(e.tags)
                     g.metaAt["tags"] = e.createdAt
                 }
-                val access = if (e.tags.any { it.firstOrNull() == "closed" }) true else if (e.tags.any { it.firstOrNull() == "open" }) false else null
+                if (e.kind == 39000 && (g.metaAt["kept"] ?: 0) <= e.createdAt) { g.kept = KeepTags.ofGroup(e.tags); g.metaAt["kept"] = e.createdAt }
+                val access = if (e.tags.any { it.firstOrNull() == "closed" }) true else if (e.tags.any { it.firstOrNull() == "open" } || e.kind == 39000) false else null // (the relay's own copy without `closed` is an open group: it lets anyone in)
                 if (access != null && (g.metaAt["closed"] ?: 0) <= e.createdAt) { g.closed = access; g.metaAt["closed"] = e.createdAt }
                 // SPEC 19.59: `private` / `public` (NIP-29); a 9002 that says neither keeps what was said
                 val priv = if (e.tags.any { it.firstOrNull() == "private" }) true else if (e.tags.any { it.firstOrNull() == "public" }) false else null
-                if (priv != null && (g.metaAt["private"] ?: 0) <= e.createdAt) { g.isPrivate = priv; g.metaAt["private"] = e.createdAt }
+                if (priv != null) g.isPrivate = privacy.getOrPut(id) { Privacy() }.said(priv, e)
                 val prompt = e.t("prompt")
                 if (prompt != null && (g.metaAt["prompt"] ?: 0) <= e.createdAt) { g.prompt = prompt; g.metaAt["prompt"] = e.createdAt }
                 // the vouches rule goes with the access tags: open / closed without it = admins accept
@@ -599,7 +619,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
                     lastActivity = it.lastActivity, members = it.members, admins = it.admins, type = typeOfId(it.id),
                     parent = it.parent, parentAssumed = it.parentAssumed, sharedIn = it.sharedIn, closed = it.closed, prompt = it.prompt, applications = it.applications, pending = it.pending,
                     reading = it.reading, archived = it.archived, vouches = it.vouches, rawName = it.rawName,
-                    relayAdmins = it.relayAdmins, creator = it.creator, isPrivate = it.isPrivate, tags = it.tags,
+                    relayAdmins = it.relayAdmins, creator = it.creator, isPrivate = it.isPrivate, tags = it.tags, kept = it.kept,
                     // MOD-9…11: a closed group's own stewards = who made it (the 9007's author, or the `by` key when the groups
                     // key signed it) + admins by role; never the relay's 39001 (it lists every belfry admin)
                     ownStewards = (listOfNotNull(it.maker?.takeIf { m -> m != ctx.groupsKey && m != ctx.groupsRelayKey }, it.creator) + it.roleAdmins).toSet(),
@@ -1290,6 +1310,9 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         return parseJsonOrNull(own.content.ifEmpty { "{}" }).obj() ?: empty
     }
 
+    /** Whose web settings of G count: its admins' and the relay's key. */
+    fun webAuthors(g: Group): List<String> = (g.admins + listOfNotNull(firstMetaAuthor[g.id])).toSortedSet().toList()
+
     /** A public channel: its page on the web is on and anyone may read it (a globe, not a hash). */
     fun isPublicChannel(g: Group?): Boolean = webPage(g)?.let { it.on && it.visibility == "public" } == true
 
@@ -1582,6 +1605,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         val beats = HashMap<String, Pair<String, Long>>() // per person: their latest heartbeat (task, at)
         for (e in taskEvents[listId] ?: emptyList()) {
             if (e.kind == 2100) {
+                if (e.id in deleted) continue // CH-107: a steward's 9005, or its author's kind 5
                 // CH-111: the files from its imeta, their addresses out of the title (TodoFiles.read)
                 val (title, files) = TodoFiles.read(e.content, e.tags)
                 if (title.isNotEmpty()) tasks[e.id] = T(e.id, title, e.pubkey, isPending(e.id), e.t("q")).also { it.history.add(TaskStep(e.createdAt, e.pubkey, "created", e.id, e.kind)); it.due = OneShape.due(e.tags); it.description = OneShape.description(e.tags); it.media = files; it.movedFrom = TodoMove.from(e.tags) }
@@ -1593,7 +1617,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
                     if (t.moved == null) TodoMove.to(e.tags)?.let { (place, id) -> t.moved = Moved(e.pubkey, e.createdAt, place, id) }
                     continue
                 }
-                if (e.kind == 2103) t.comments.add(TaskComment(e.pubkey, e.content.sliceUnits(2000), e.createdAt))
+                if (e.kind == 2103 && e.id !in deleted) t.comments.add(TaskComment(e.pubkey, e.content.sliceUnits(2000), e.createdAt))
                 // what the mover carried over (["moved","1"]) counts below, and makes no line
                 e.t("action")?.let { a -> if (!TodoMove.carried(e.tags) && a in setOf("claim", "working", "idle", "done", "undone", "assign", "unassign")) t.history.add(TaskStep(e.createdAt, e.pubkey, a, e.id, e.kind, e.t("p")?.takeIf { sh.belfry.core.crypto.Hex.isKey(it) && (a == "assign" || a == "unassign") }, e.t("each") == "1")) }
                 // CH-118 (vectors/todo-everybody.json): `assign` with ["each","1"] and no p = everybody's; each person's own
@@ -1951,6 +1975,8 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
     }
 
     companion object {
+        /** [BY_TIME]; within a second the relay's own word on a group (39000) after what people asked for (9007, 9002). */
+        private val BY_TIME_RELAY_LAST: Comparator<Event> = compareBy<Event> { it.createdAt }.thenBy { it.kind == 39000 }.thenBy { it.id }
         val BY_TIME: Comparator<Event> = compareBy<Event> { it.createdAt }.thenBy { it.id }
 
         const val EDIT_KIND = 1010
@@ -2017,7 +2043,8 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
             return events.filter { it.kind !in 39000..39003 || it.pubkey == key }
         }
 
-        internal fun newestCopies(events: List<Event>): List<Event> {
+        /** COUNTS: of the relay's own copies with the same second, the one that counts ([sh.belfry.core.engine.RelayCopies]), by [replaceKey]. */
+        internal fun newestCopies(events: List<Event>, counts: Map<String, String> = emptyMap()): List<Event> {
             var newest: HashMap<String, Event>? = null
             var lost: HashSet<String>? = null
             for (e in events) {
@@ -2026,7 +2053,11 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
                 val cur = map[key]
                 if (cur == null) { map[key] = e; continue }
                 if (cur.id == e.id) continue
-                val eWins = e.createdAt > cur.createdAt || (e.createdAt == cur.createdAt && e.id < cur.id)
+                // two 39000s of one second: the relay may have kept either, so the one that says private counts
+                val says = if (e.kind == 39000 && e.createdAt == cur.createdAt) saysPrivate(e).compareTo(saysPrivate(cur)) else 0
+                val told = if (e.createdAt == cur.createdAt) counts[key] else null
+                val eWins = e.createdAt > cur.createdAt || (e.createdAt == cur.createdAt &&
+                    (if (told == e.id || told == cur.id) told == e.id else says > 0 || (says == 0 && e.id < cur.id)))
                 val loser = if (eWins) cur else e
                 if (eWins) map[key] = e
                 (lost ?: HashSet<String>().also { lost = it }).add(loser.id)
@@ -2034,6 +2065,8 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
             val gone = lost ?: return events
             return events.filter { it.id !in gone }
         }
+
+        internal fun saysPrivate(e: Event): Boolean = e.tags.any { it.firstOrNull() == "private" }
 
         private val KEEP_VERSIONS = setOf(31922, 31923, 30023, 31925)
 
