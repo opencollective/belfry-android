@@ -1,5 +1,10 @@
 package sh.belfry.app
 
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -163,6 +168,52 @@ class ExpensesTest : DemoShots() {
             androidx.test.espresso.Espresso.pressBack()
             compose.waitUntil(5_000) { compose.onAllNodes(field and androidx.compose.ui.test.hasText("Bring the long ladder")).fetchSemanticsNodes().size == 1 }
         }
+    }
+
+    private val amount = androidx.compose.ui.test.hasTestTag("quick-amount")
+    private fun gone(what: String) = waitOrSay(what) { compose.onAllNodesWithTag("quick-expense").fetchSemanticsNodes().isEmpty() }
+
+    /** Xavier, 29 Dec 2026: a tap in the feed, or the menu under the bar opened, puts a new expense away; what is in it is kept. */
+    @Test fun aTapInTheFeedPutsItAway() {
+        on()
+        compose.setContent { BelfryTheme { InDemo { ChannelScreen(pod) } } }
+        fun open() { compose.onNodeWithTag("composer-chip").performClick(); compose.onNodeWithTag("chip-expense").performClick(); compose.waitForIdle() }
+        open()
+        compose.onNode(amount).performTextInput("42")
+        compose.waitForIdle()
+        compose.onNodeWithTag("channel-feed").performTouchInput { click(center) }
+        gone("put away by a tap")
+        compose.onNodeWithTag("composer-field").assertIsNotFocused()
+        open()
+        waitOrSay("the amount is back") { compose.onAllNodes(amount and androidx.compose.ui.test.hasText("42", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("bar-menu").performClick()
+        gone("put away by the menu")
+        compose.onNodeWithTag("pull-open").assertExists()
+    }
+
+    /** The keyboard goes with a tap in the feed, and stays through a scroll. */
+    @Test fun aTapInTheFeedPutsTheKeyboardAway() {
+        compose.setContent { BelfryTheme { InDemo { ChannelScreen(Demo.GENERAL) } } }
+        compose.onNodeWithTag("composer-field").performClick().assertIsFocused()
+        compose.onNodeWithTag("channel-feed").performTouchInput { swipeDown() }
+        compose.onNodeWithTag("composer-field").assertIsFocused()
+        compose.onNodeWithTag("channel-feed").performTouchInput { click(center) }
+        compose.onNodeWithTag("composer-field").assertIsNotFocused()
+    }
+
+    /** The same in a private conversation. */
+    @Test fun inAConversationToo() {
+        val conv = "n:" + Demo.lena.pubkey
+        runBlocking { session.setExpenses(conv, "everyone", "eur") }
+        until { session.dms.value.expenses[conv]?.setting?.on == true }
+        compose.setContent { BelfryTheme { InDemo { sh.belfry.app.ui.people.ConversationScreen(conv) } } }
+        fun open() { compose.onNodeWithTag("composer-chip").performClick(); compose.onNodeWithTag("chip-expense").performClick(); compose.waitForIdle() }
+        open()
+        compose.onNodeWithTag("conv-feed").performTouchInput { click(center) }
+        gone("put away by a tap")
+        open()
+        compose.onNodeWithTag("bar-menu").performClick()
+        gone("put away by the menu")
     }
 
     /** "#" is for channels only. */

@@ -1,5 +1,6 @@
 package sh.belfry.app.ui.chat
 
+import sh.belfry.app.ui.kit.onTapThrough
 import sh.belfry.core.model.conflicts
 import sh.belfry.core.model.runs
 import androidx.compose.runtime.snapshotFlow
@@ -290,6 +291,12 @@ fun ChannelScreen(
         chat.expense = it
     }
 
+    // a tap in the feed or the menu under the bar opened: the keyboard goes and a new expense is put away, what is in it kept (Xavier, 29 Dec 2026)
+    val expenseInput = remember(groupId) { sh.belfry.app.ui.expenses.ExpenseInput() }
+    val keyboard = androidx.compose.ui.platform.LocalFocusManager.current
+    val putAway: () -> Unit = { if (chat.openThreads.isEmpty()) keyboard.clearFocus(); if (chat.expense != null && !expenseInput.sending) { chat.expense = null; chat.handBack() } }
+    LaunchedEffect(chat.lineOpen) { if (chat.lineOpen) putAway() }
+
     val pinnedIds = remember(world, groupId) { world.pinned(groupId).map { it.id }.toSet() }
     val todos = remember(world, groupId) { world.todosBySource(groupId) }
     // A message right after one that is still queued or was refused starts its own block, so the
@@ -353,7 +360,7 @@ fun ChannelScreen(
             Hairline()
         }
 
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        Box(Modifier.weight(1f).fillMaxWidth().onTapThrough(putAway).testTag("channel-feed")) {
             if (proposal != null && pTab == sh.belfry.app.ui.cards.ProposalTab.VERSIONS) {
                 sh.belfry.app.ui.cards.ProposalVersionsPane(proposal) { pLevel = sh.belfry.app.ui.cards.EventLevel.FULL }
             } else if (proposal != null && pTab == sh.belfry.app.ui.cards.ProposalTab.VOTES) {
@@ -463,7 +470,7 @@ fun ChannelScreen(
         if (!readOnly && kinds.isEmpty() && (chat.topic != Topics.ANNOUNCE || admin)) {
             val purse = if (chat.expense == null) null else world.expensePlace(groupId)?.takeIf { it.mayAdd }
             val money = chat.expense
-            if (money != null && purse != null) sh.belfry.app.ui.expenses.QuickExpense(purse, money, onType = { chat.expense = it }, onPlus = { chat.plusOpen = true }, onClose = { chat.expense = null; chat.handBack() }, onDone = { chat.expense = null; chat.giveBack = null; onSent() }, title = chat.expenseTitle, onMessage = { chat.expense = null; chat.handBack(it) }, modifier = Modifier.navigationBarsPadding())
+            if (money != null && purse != null) sh.belfry.app.ui.expenses.QuickExpense(purse, expenseInput, money, onType = { chat.expense = it }, onPlus = { chat.plusOpen = true }, onClose = { chat.expense = null; chat.handBack() }, onDone = { chat.expense = null; chat.giveBack = null; onSent() }, title = chat.expenseTitle, onMessage = { chat.expense = null; chat.handBack(it) }, modifier = Modifier.navigationBarsPadding())
             else {
             if (editing != null) EditingBar(onCancel = { chat.editing = null; composer.clear() })
             Composer(

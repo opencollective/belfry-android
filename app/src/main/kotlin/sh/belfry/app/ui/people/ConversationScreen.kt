@@ -1,5 +1,6 @@
 package sh.belfry.app.ui.people
 
+import sh.belfry.app.ui.kit.onTapThrough
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -199,6 +200,11 @@ fun ConversationScreen(conv: String) {
     // expenses (docs/expenses.md §3): cards and lines in the feed, the account behind the header's receipt
     val purse = if (todoPeople == null) null else sh.belfry.app.ui.expenses.expensePlace(conv)
     var recordingExpense by remember(conv) { mutableStateOf<sh.belfry.core.model.Expenses.Type?>(null) }
+    // as in a channel: a tap in the feed or the menu opened puts the keyboard and a new expense away
+    val expenseInput = remember(conv) { sh.belfry.app.ui.expenses.ExpenseInput() }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val putAway: () -> Unit = { focus.clearFocus(); if (!expenseInput.sending) recordingExpense = null }
+    LaunchedEffect(menuOpen) { if (menuOpen) putAway() }
     val moneyLines = remember(dms.expenses[conv]) { dms.expenses[conv]?.let { sh.belfry.core.model.ExpensePlace.feed(it.records, it.switches) }.orEmpty() }
     val rows: List<Any> = remember(inline, seal, until, firstEnc, format3, v1Shared, todos, todoLines, moneyLines) {
         val bubbles = DmGroups.collapse(inline.filter { it.at < until })
@@ -295,7 +301,7 @@ fun ConversationScreen(conv: String) {
         // "nobody else" sentence only when sealed
         // on format 3 the header's subline says it (encrypted/notes-self); the fixed line stays for version 1
         if (toSelf && notesDevices == null) NotesLine(sealed = enc3Lock || (seal != null && !format3)) { if (enc3Lock) e2eOpen = true else nav.go(Routes.encryption(conv)) }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        Box(Modifier.weight(1f).fillMaxWidth().onTapThrough(putAway).testTag("conv-feed")) {
         if (rows.isEmpty()) {
             Box(Modifier.fillMaxSize()) {
                 EmptyState(
@@ -414,7 +420,7 @@ fun ConversationScreen(conv: String) {
         } else if (outside && dms.isRequest(conv)) {
             OutsideRequestBar(conv, list.lastOrNull()?.at ?: session.now())
         } else if (recordingExpense != null && purse?.mayAdd == true) {
-            sh.belfry.app.ui.expenses.QuickExpense(purse, recordingExpense!!, onType = { recordingExpense = it }, onClose = { recordingExpense = null }, onDone = { recordingExpense = null }, onPlus = { plusOpen = true }, modifier = Modifier.navigationBarsPadding())
+            sh.belfry.app.ui.expenses.QuickExpense(purse, expenseInput, recordingExpense!!, onType = { recordingExpense = it }, onClose = { recordingExpense = null }, onDone = { recordingExpense = null }, onPlus = { plusOpen = true }, modifier = Modifier.navigationBarsPadding())
         } else Composer( // link previews (SPEC 19.87): built here, the picture encrypted like the conversation's files, inside the rumor
             composer,
             placeholder = if (mail && !newMail && seal != null) "Reply by e-mail" else if (mail) "Write an e-mail" else if (toSelf) sh.belfry.core.model.Notes.PLACEHOLDER else "Message",

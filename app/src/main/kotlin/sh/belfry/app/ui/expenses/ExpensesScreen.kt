@@ -1,5 +1,6 @@
 package sh.belfry.app.ui.expenses
 
+import sh.belfry.app.ui.kit.onTapThrough
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -105,6 +106,8 @@ fun ExpensesScreen(place: String) {
     val p = expensePlace(place)
     val may = p?.mayAdd == true && (p.group != null || convWrites(place))
     var adding by remember { mutableStateOf<Expenses.Type?>(null) }
+    val input = remember(place) { ExpenseInput() }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
     var settling by remember { mutableStateOf<Pair<Expenses.Payment, String>?>(null) }
     var showGone by remember { mutableStateOf(false) }
     val all = p?.records.orEmpty()
@@ -116,7 +119,7 @@ fun ExpensesScreen(place: String) {
         })
         if (p == null) return@Column
         val today = world.dayOf(now)
-        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().onTapThrough { focus.clearFocus(); if (!input.sending) adding = null }.testTag("expenses-list")) {
             // every currency the account holds
             for (u in list.map { it.now.unit }.distinct().sorted()) item(key = "balance-$u") {
                 Balance(p, u, balances[u].orEmpty()) { settling = it to u }
@@ -142,7 +145,7 @@ fun ExpensesScreen(place: String) {
             if (list.isNotEmpty()) item(key = "foot") { Text(ExpenseWords.MOVES, fontSize = 13.sp, color = c.muted, modifier = Modifier.padding(16.dp)) }
         }
         val type = adding
-        if (type != null && may) QuickExpense(p, type, onType = { adding = it }, onClose = { adding = null }, onDone = { adding = null }, modifier = Modifier.navigationBarsPadding().imePadding())
+        if (type != null && may) QuickExpense(p, input, type, onType = { adding = it }, onClose = { adding = null }, onDone = { adding = null }, modifier = Modifier.navigationBarsPadding().imePadding())
         else Spacer(Modifier.navigationBarsPadding())
     }
     settling?.let { (pay, u) -> if (p != null) SettleSheet(p, pay, u) { settling = null } }

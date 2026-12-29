@@ -1,5 +1,6 @@
 package sh.belfry.app.ui.people
 
+import sh.belfry.app.ui.kit.onTapThrough
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -158,7 +159,8 @@ fun DmThreadScreen(conv: String, root: String) {
                 EmptyState("This message is not on this device", text = "It may come back once this device has caught up.", icon = BelfryIcons.Thread)
             }
         } else {
-            LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("dm-thread"), state = state, contentPadding = PaddingValues(top = 8.dp, bottom = 10.dp + sh.belfry.app.ui.chat.TYPING_ROOM)) {
+            val focus = androidx.compose.ui.platform.LocalFocusManager.current
+            LazyColumn(Modifier.weight(1f).fillMaxWidth().onTapThrough { focus.clearFocus() }.testTag("dm-thread"), state = state, contentPadding = PaddingValues(top = 8.dp, bottom = 10.dp + sh.belfry.app.ui.chat.TYPING_ROOM)) {
                 item(key = "root") {
                     Bubble(first, dms, world, group = peers.size > 1 || !first.mine, onMenu = { emojiOnly -> acting = first.rid to emojiOnly })
                 }

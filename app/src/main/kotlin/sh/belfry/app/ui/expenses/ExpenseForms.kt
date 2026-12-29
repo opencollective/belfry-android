@@ -1,5 +1,7 @@
 package sh.belfry.app.ui.expenses
 
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.DisposableEffect
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -128,6 +130,13 @@ private fun Thumbs(photos: SnapshotStateList<PickedPhoto>, modifier: Modifier = 
     }
 }
 
+/** What outlives a new expense put away ([QuickExpense]): its receipt photos (its fields are a draft on the device). [sending]: not put away now. */
+@Stable
+class ExpenseInput {
+    val photos = mutableStateListOf<PickedPhoto>()
+    var sending by mutableStateOf(false)
+}
+
 /**
  * Recording an expense where a message is written (Xavier, 29 Dec 2026; boards expenses/quick-*): "[You] paid €42.00 for [everyone]",
  * under it each one's part and how it is split, then what it was for; the row under it says what is sent and where. First record it;
@@ -136,7 +145,7 @@ private fun Thumbs(photos: SnapshotStateList<PickedPhoto>, modifier: Modifier = 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QuickExpense(
-    p: ExpensePlace, type: Expenses.Type, onType: (Expenses.Type) -> Unit, onClose: () -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier, onPlus: (() -> Unit)? = null,
+    p: ExpensePlace, input: ExpenseInput, type: Expenses.Type, onType: (Expenses.Type) -> Unit, onClose: () -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier, onPlus: (() -> Unit)? = null,
     /** What was typed as a message goes along as [title]; "Message" in the chip takes it back. */
     title: String = "", onMessage: ((String) -> Unit)? = null,
 ) {
@@ -155,10 +164,11 @@ fun QuickExpense(
     LaunchedEffect(agents) { if (agents.isNotEmpty()) f = f.copy(people = f.people - agents.toSet(), payer = if (f.payer in agents) world.me else f.payer, to = if (f.to in agents) "" else f.to) }
     var open by remember { mutableStateOf("") }
     fun toggle(x: String) { open = if (open == x) "" else x }
-    val photos = remember { mutableStateListOf<PickedPhoto>() }
+    val photos = input.photos
     var error by remember { mutableStateOf<String?>(null) }
     val pick = receiptPicker(photos, PHOTOS_MAX) { error = it }
     val busy = rememberBusy()
+    DisposableEffect(busy.busy) { input.sending = busy.busy; onDispose { input.sending = false } }
     val amountFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { amountFocus.requestFocus() } }
     BackHandler { if (open.isNotEmpty()) open = "" else onClose() }
@@ -188,6 +198,7 @@ fun QuickExpense(
             error = null
             session.addExpense(p.id, d, photos.map { it.attachment })
             draft.clear()
+            photos.clear()
             onDone()
         }
     }
@@ -239,7 +250,7 @@ fun QuickExpense(
                     }
                     DropdownMenu(types, onDismissRequest = { types = false }, containerColor = c.bg) {
                         for (t in Expenses.Type.entries) DropdownMenuItem(text = { Text(ExpenseWords.kind(t), color = c.text) }, onClick = { types = false; open = ""; onType(t) }, modifier = Modifier.testTag("quick-type-${t.key}"))
-                        if (onMessage != null) DropdownMenuItem(text = { Text("Message", color = c.text) }, onClick = { types = false; draft.clear(); onMessage(f.title) }, modifier = Modifier.testTag("quick-type-message"))
+                        if (onMessage != null) DropdownMenuItem(text = { Text("Message", color = c.text) }, onClick = { types = false; draft.clear(); photos.clear(); onMessage(f.title) }, modifier = Modifier.testTag("quick-type-message"))
                     }
                 }
                 Round(MoreIcons.Camera, "Add a photo of the receipt", on = !busy.busy && photos.size < PHOTOS_MAX, onClick = pick)
