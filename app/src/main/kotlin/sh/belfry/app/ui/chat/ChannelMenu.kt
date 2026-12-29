@@ -96,7 +96,7 @@ fun ChannelMenu(groupId: String, now: Long, modifier: Modifier = Modifier) {
             if (session.groupLocked(groupId)) {
                 val reads = world.reads(g.members)
                 MenuRow(
-                    when (reads) { sh.belfry.core.model.Reads.Unknown -> BelfryIcons.Users; is sh.belfry.core.model.Reads.Belfry -> BelfryIcons.BelfryLock; else -> BelfryIcons.DoubleLock },
+                    when (reads) { sh.belfry.core.model.Reads.Unknown -> BelfryIcons.Users; is sh.belfry.core.model.Reads.Belfry -> BelfryIcons.Lock; else -> BelfryIcons.DoubleLock },
                     when (reads) { sh.belfry.core.model.Reads.Unknown -> "Who can read this"; is sh.belfry.core.model.Reads.Belfry -> "Your belfry can read this"; else -> "Only the people here can read this" },
                     tag = "pd-who",
                 ) { sheet = "lock" }

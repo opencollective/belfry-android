@@ -88,7 +88,7 @@ internal fun ConvMenu(conv: String, who: String?, single: Boolean, onWho: () -> 
     fun count(n: Int) = if (n > 0) "$n" else null
     val place: (String) -> Unit = { nav.go(Routes.convPlace(conv, it)) }
     Column(Modifier.fillMaxWidth().background(Belfry.colors.bg).verticalScroll(rememberScrollState()).testTag("conv-menu")) {
-        if (who != null) MenuRow(if (single) BelfryIcons.BelfryLock else if (who == WHO) BelfryIcons.Users else BelfryIcons.DoubleLock, who, tag = "cm-who", onClick = onWho)
+        if (who != null) MenuRow(if (single) BelfryIcons.Lock else if (who == WHO) BelfryIcons.Users else BelfryIcons.DoubleLock, who, tag = "cm-who", onClick = onWho)
         if (people != null) {
             MenuRow(MoreIcons.Todo, "To-dos", count(dms.convTodos[conv].orEmpty().count { !it.done }), "cm-todos") { place(ConvPlaceKey.TODOS) }
             expensePlace(conv)?.takeIf { it.any }?.let { p -> MenuRow(MoreIcons.receipt(p.unit), "Expenses", count(p.counted.size), "cm-expenses") { nav.go(Routes.expenses(conv)) } }
