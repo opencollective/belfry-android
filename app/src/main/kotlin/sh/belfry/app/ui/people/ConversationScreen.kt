@@ -266,7 +266,7 @@ fun ConversationScreen(conv: String) {
             else if (mail) listOf(sh.belfry.app.ui.kit.RowItem("lead", BelfryIcons.Mail, sub, "E-mail with $sub", lead = true))
             else if (outside) (if (sub.isNotEmpty()) listOf(sh.belfry.app.ui.kit.RowItem("outside-address", null, sub, sub)) else emptyList())
             else if (notesDevices != null) listOf(sh.belfry.app.ui.kit.RowItem("notes-devices", null, sh.belfry.core.enc.EncText.notesDevices(notesDevices), sh.belfry.core.enc.EncText.notesDevices(notesDevices)))
-            else sh.belfry.app.ui.chat.dmRowItems(0, dmFiles.size - dmPhotos + list.sumOf { it.attachments.size }, dmPhotos),
+            else sh.belfry.app.ui.chat.dmRowItems(0, dms.documents(conv).size + list.sumOf { it.attachments.size }, dmPhotos),
             // the to-dos after the lock, on the name line (messages/dm-todos-*, Xavier 2026-12-17); "writing…" leaves them be
             titleItems = if (mail || outside || notesDevices != null) emptyList() else convTodoHeaderItems(shownTodos, agentConv) + listOfNotNull(purse?.takeIf { it.setting?.on == true && it.counted.isNotEmpty() }?.let { sh.belfry.app.ui.kit.RowItem("expenses", sh.belfry.app.ui.kit.MoreIcons.receipt(it.unit), "${it.counted.size}", if (it.counted.size == 1) "1 expense" else "${it.counted.size} expenses") }),
             navigation = { BackButton { nav.back() } },
