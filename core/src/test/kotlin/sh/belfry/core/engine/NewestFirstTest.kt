@@ -125,13 +125,27 @@ class NewestFirstTest : PrivateGroupSessions() {
         assertEquals(with(full, "name" to "Samira", "display_name" to "Samira", "about" to "Honey"), Rebase.fields(out(0).last().content))
     }
 
-    /** Another phone writes between the read and the write: the relay has a newer one and says "duplicate:". */
-    @Test fun aNewerOneBetweenTheReadAndTheWrite() = runBlocking<Unit> {
+    /** What isn't merged, a read state here: a newer one is there, so it is out, and never tried again. */
+    @Test fun aReadStateBehindANewerOne() = runBlocking<Unit> {
+        val s = started(private = false)
+        val tries = java.util.concurrent.atomic.AtomicInteger()
+        m.refuseEvent = { e -> if (e.content == "mine") { tries.incrementAndGet(); "replaced: have newer event" } else null }
+        store.putOutbox(OutboxItem("local-read", Target.MAIN, 30078, "mine", listOf(listOf("d", "belfry:read")), now()))
+        s.sendNow()
+        until("out") { store.outbox().none { it.localId == "local-read" } }
+        kotlinx.coroutines.delay(2_500)
+        assertEquals(1, tries.get())
+    }
+
+    /** Another phone writes between the read and the write: the relay has a newer one and says so. */
+    @Test fun aNewerOneBetweenTheReadAndTheWrite() = betweenTheReadAndTheWrite("duplicate: a newer one is here")
+    @Test fun aNewerOneBetweenThemInItsOwnWords() = betweenTheReadAndTheWrite("replaced: have newer event")
+    private fun betweenTheReadAndTheWrite(says: String) = runBlocking<Unit> {
         m.stored.add(theirs(0, full))
         val s = started(private = false)
         until("my profile is here") { s.world.value.profiles[account.pubkey]?.name == "Sam" }
         val once = java.util.concurrent.atomic.AtomicBoolean()
-        m.refuseEvent = { e -> if (e.kind == 0 && once.compareAndSet(false, true)) { m.stored.add(theirs(0, with(full, "about" to "Honey").toString(), at = e.createdAt + 5)); "duplicate: a newer one is here" } else null }
+        m.refuseEvent = { e -> if (e.kind == 0 && once.compareAndSet(false, true)) { m.stored.add(theirs(0, with(full, "about" to "Honey").toString(), at = e.createdAt + 5)); says } else null }
         s.saveProfile("Samira", "I keep the bees")
         until("out") { out(0).size == 1 && store.outbox().isEmpty() }
         assertEquals(with(full, "name" to "Samira", "display_name" to "Samira", "about" to "Honey"), Rebase.fields(out(0).single().content))

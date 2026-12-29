@@ -4235,11 +4235,12 @@ each write replaces the whole event. `core/outbox/Rebase.kt`, `vectors/rebase.js
   later `at`. Values the app only filled in (`OutboxItem.fills`; `share` "city") give way. Queued by an earlier build: what stands in it counts.
 - Dated at least a second after the copy it replaces; more than 300 s ahead of now it waits. Each try is written and signed anew (never
   `signedOnce`).
-- Read again after the relay's answer, OK or "duplicate:" (`Session.sendWhole`): somebody may have written in between, and the relay keeps
+- Read again after the relay's answer, OK, "duplicate:" or "replaced:" (`Session.sendWhole`): somebody may have written in between, and the relay keeps
   the newer one (the groups relay then says OK too, and may send mine round all the same). The copy it was put on, the event's id and date
   are kept with the item before it goes (`onto`, `written`, `written_at`). The relay gives mine: out. After an OK nothing, or an earlier
   one: out. Another of the same second or later: what changed there since `onto` stands, what is left of mine (`Rebase.left`) goes on it;
   nothing left: out. 3 rounds, then it waits.
+- What isn't merged (the read state, a receipt): "replaced:" = a newer one is there, so it is out, as "duplicate:".
 - An earlier try whose end isn't known: the relay gives that event: out. A newer one with something of mine missing: "Not sent", nothing goes
   by itself; Try again puts it on what is there. Pins and my own settings (`belfry:pins`, `belfry:settings`): what is left goes by itself.
 - While it waits, the screens show it on the newest copy held here (`Session.onNewest`). Pins and settings keep the last copy seen and put
