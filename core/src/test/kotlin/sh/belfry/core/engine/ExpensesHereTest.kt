@@ -38,11 +38,11 @@ class ExpensesHereTest {
     @AfterTest
     fun tearDown() { sessions.forEach { it.stop() }; scope.cancel() }
 
-    private fun demo(): Session = runBlocking {
+    private fun demo(local: Boolean = true): Session = runBlocking {
         val me = Demo.me()
         val store = MemoryStore()
         Demo.seed(store, now, me)
-        Session(Demo.community(me.pubkey), store, me, OkHttpClient(), scope, true, { now }, null, ZoneOffset.UTC).also { sessions.add(it) }
+        Session(Demo.community(me.pubkey), store, me, OkHttpClient(), scope, local, { now }, null, ZoneOffset.UTC).also { sessions.add(it); if (!local) it.formatKnownForTests().setOnline(false) }
     }
 
     private suspend fun waitFor(why: String, what: () -> Boolean) { var n = 0; while (!what()) { check(n++ < 200) { why }; delay(25) } }
@@ -97,7 +97,7 @@ class ExpensesHereTest {
     }
 
     @Test fun oneNotOutYetIsTakenBackWhole() = runBlocking {
-        val s = demo()
+        val s = demo(local = false) // (offline: nothing leaves)
         s.setExpenses(pod, "everyone", "eur")
         s.addExpense(pod, dinner(s))
         val x = s.world.value.expenses(pod).single()

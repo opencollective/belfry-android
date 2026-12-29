@@ -627,7 +627,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
                     lastActivity = it.lastActivity, members = it.members, admins = it.admins, type = typeOfId(it.id),
                     parent = it.parent, parentAssumed = it.parentAssumed, sharedIn = it.sharedIn, closed = it.closed, prompt = it.prompt, applications = it.applications, pending = it.pending,
                     reading = it.reading, archived = it.archived, vouches = it.vouches, rawName = it.rawName,
-                    relayAdmins = it.relayAdmins, creator = it.creator, isPrivate = it.isPrivate, tags = it.tags, kept = it.kept + listOfNotNull(it.expenses), expenses = Expenses.settingTag(it.expenses),
+                    relayAdmins = it.relayAdmins, creator = it.creator, isPrivate = it.isPrivate, tags = it.tags, kept = Expenses.keptWith(it.kept, it.expenses), expenses = Expenses.settingTag(it.expenses),
                     // MOD-9…11: a closed group's own stewards = who made it (the 9007's author, or the `by` key when the groups
                     // key signed it) + admins by role; never the relay's 39001 (it lists every belfry admin)
                     ownStewards = (listOfNotNull(it.maker?.takeIf { m -> m != ctx.groupsKey && m != ctx.groupsRelayKey }, it.creator) + it.roleAdmins).toSet(),

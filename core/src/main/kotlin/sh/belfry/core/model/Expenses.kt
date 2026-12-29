@@ -64,6 +64,10 @@ object Expenses {
     /** A 2110, or a 1010 that carries a whole version of one (a 1010 also edits messages and to-dos). */
     fun isRecord(e: Event): Boolean = e.kind == RECORD || (e.kind == EDIT && vals(e, "payer").isNotEmpty() && vals(e, "share").isNotEmpty())
 
+    /** What every metadata write says again: the setting that stands. One this app can't read (a newer app's) stays as it is. */
+    fun keptWith(kept: List<Tag>, setting: Tag?): List<Tag> =
+        if (setting == null || kept.any { it[0] == "expenses" && settingTag(it) == null }) kept else kept.filter { it[0] != "expenses" } + listOf(setting)
+
     /** A record, a version of one, or a comment on one. */
     fun concerns(e: Event): Boolean = isRecord(e) || (e.kind == COMMENT && one(e, "k") == RECORD.toString())
 
