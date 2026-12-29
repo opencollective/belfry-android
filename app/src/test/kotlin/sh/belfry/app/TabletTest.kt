@@ -56,6 +56,14 @@ class TabletTest : DemoShots() {
         here("messages-place", 1)
     }
 
+    /** From the very first frame the places stand once, at the left. */
+    @Config(qualifiers = "w1280dp-h800dp-land-240dpi")
+    @Test fun neverTwice() {
+        compose.mainClock.autoAdvance = false
+        show()
+        here("messages-place", 1)
+    }
+
     @Config(qualifiers = "w411dp-h891dp-port-420dpi")
     @Test fun aPhoneHasOneAtATime() {
         show()

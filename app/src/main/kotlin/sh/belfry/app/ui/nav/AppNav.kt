@@ -65,7 +65,8 @@ private fun AppNavBody(controller: NavHostController, shell: ShellState) {
     // the places' menu is the home's own (a bar, or a rail beside a wide window)
     // Xavier, 2026-12-26: a screen comes in from the right and goes back there (the library's own default is a fade)
     val beside = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= BESIDE_DP
-    androidx.compose.runtime.SideEffect { shell.beside = beside }
+    // known before the home is drawn below: else the places stood there twice for a frame
+    if (shell.beside != beside) shell.beside = beside
     val move = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(SLIDE_MS)
     androidx.compose.foundation.layout.Row(Modifier.fillMaxSize().background(Belfry.colors.bg)) {
     if (beside) {
