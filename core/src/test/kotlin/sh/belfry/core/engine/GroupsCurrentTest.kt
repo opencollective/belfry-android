@@ -189,7 +189,7 @@ class GroupsCurrentTest : PrivateGroupSessions() {
         val s = started(private = false)
         val at = now()
         val open = one(0, at, listOf("public"), listOf("open"))
-        val closed = (1..200).firstNotNullOf { i -> one(i, at, *ways.toTypedArray()).takeIf { it.id > open.id } }
+        val closed = generateSequence(1) { it + 1 }.firstNotNullOf { i -> one(i, at, *ways.toTypedArray()).takeIf { it.id > open.id } }
         arrives(closed)
         arrives(open)
         quietly(open)
