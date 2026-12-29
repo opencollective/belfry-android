@@ -287,6 +287,7 @@ fun CalendarAllPlace(chosen: Chosen, invitedNew: Map<String, Int>, header: @Comp
         val later = sorted.filter { (a, e) -> a.world.dayOf(e.start) > day }
         if (sorted.isEmpty()) {
             EmptyState(when (list) { CalendarList.MINE -> "Nothing on your calendar yet"; CalendarList.PUBLIC -> "No public events coming up"; else -> "No other events coming up" }, icon = BelfryIcons.Calendar)
+            chosen.alone()?.let { AllEvents(it) }
             return@Column
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
@@ -301,10 +302,22 @@ fun CalendarAllPlace(chosen: Chosen, invitedNew: Map<String, Int>, header: @Comp
             if (later.isNotEmpty()) item(key = "<later>") {
                 Text("Later", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.text, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 6.dp))
                 EventCard(later, chosen.mixed, withDay = true)
-                Spacer(Modifier.height(24.dp))
             }
+            // one community's calendar (hand-over, picture 36)
+            item(key = "<all>") { chosen.alone()?.let { AllEvents(it) }; Spacer(Modifier.height(24.dp)) }
         }
     }
+}
+
+/** The one community shown, chosen or the only one. */
+private fun Chosen.alone(): OpenAccount? = shown.singleOrNull()
+
+@Composable
+private fun AllEvents(a: OpenAccount) {
+    Text(
+        "All events, past ones too", fontSize = 15.sp, color = Belfry.colors.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clickable(role = androidx.compose.ui.semantics.Role.Button) { a.nav.go(Routes.events()) }.padding(vertical = 14.dp).testTag("calendar-all"),
+    )
 }
 
 /** "None" only when no account has an invitation to co-host either (those aren't among the events). */

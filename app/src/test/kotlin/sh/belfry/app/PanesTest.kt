@@ -99,6 +99,15 @@ class PanesTest : TwoCommunities() {
         assertEquals("offered first next time", other.accountId, choices.last)
     }
 
+    /** Past events are behind one community's calendar, never the one of all. */
+    @Test
+    fun oneCommunitysCalendarOpensAllItsEvents() {
+        choices[Place.CALENDAR] = other.accountId
+        show(Place.CALENDAR)
+        compose.onNodeWithTag("calendar-all").performClick()
+        assertEquals(other.accountId to Routes.events(), went.last())
+    }
+
     @Test
     fun oneChosenIsNotAskedAgain() {
         choices[Place.HOME] = other.accountId
