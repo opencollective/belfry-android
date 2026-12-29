@@ -37,7 +37,7 @@ class Enc3PeopleShotsTest : DemoShots() {
             Column {
                 Enc3CountLine(EncText.unreadable(2), "enc3-unreadable")
                 Enc3CountLine(EncText.opening(1), "enc3-opening")
-                for (d in items) Bubble(d, dms, world, group = true, onBack = {}, notSealed = if (d.clear) ({}) else null, onCancelHeld = { true })
+                for (d in items) Bubble(d, dms, world, group = true, onMenu = {}, notSealed = if (d.clear) ({}) else null, onCancelHeld = { true })
             }
         }
         compose.onNodeWithTag("dm-opening", useUnmergedTree = true).assertExists()
