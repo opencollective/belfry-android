@@ -1427,7 +1427,7 @@ class Session(
         pinSync = PinSync(store, me, clock, scope, PinHost())
         pinSync.offer(all)
         countOutbox()
-        jobs += scope.launch(Dispatchers.Default) { for (u in dirty) { rebuild(); receiptWatchWanted.trySend(Unit); delay(REBUILD_MS) } }
+        jobs += scope.launch(Dispatchers.Default) { for (u in dirty) { try { rebuild() } catch (e: Exception) { /* the phone refused a write: drawn again with the next change */ }; receiptWatchWanted.trySend(Unit); delay(REBUILD_MS) } }
         jobs += scope.launch(Dispatchers.Default) { for (u in receiptWatchWanted) { try { refreshReceiptWatch() } catch (e: Exception) { }; delay(RECEIPT_WATCH_MS) } }
         jobs += scope.launch(Dispatchers.Default) { intake() }
         jobs += scope.launch(Dispatchers.Default) { for (u in flushWanted) flush() }
@@ -2847,7 +2847,22 @@ class Session(
     suspend fun flush() {
         again = true
         // asked while another run is ending: that run looks at [again] once more after it let go of the lock, so no ask is lost
-        while (!stopped && again && flushLock.tryLock()) flushLocked()
+        while (!stopped && again && flushLock.tryLock()) try { flushLocked() }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { retrySoon(); return } // the phone refused a write (its storage is full): the loop goes on, a little later
+    }
+
+    /** Went out, but the phone couldn't keep that: item → its event. Never sent again; noted at the next pass that can. */
+    private val outNotKept = java.util.concurrent.ConcurrentHashMap<String, SendOutcome.Ok>()
+
+    /** ITEM is out as OUT says: kept, or [NOT_KEPT], and the other items go on. */
+    private fun keepSent(item: OutboxItem, out: SendOutcome.Ok): SendOutcome = try {
+        sent(item, out.event ?: item.signed)
+        outNotKept.remove(item.localId)
+        out
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+        outNotKept[item.localId] = out
+        SendOutcome.Error(NOT_KEPT)
     }
 
     /** Groups made from this outbox whose settings still wait ([Outbox.tooOldIn]); kept, for the making may go before a restart and they after it. */
@@ -2887,14 +2902,14 @@ class Session(
                 val handled = HashSet<String>()
                 val result = Outbox.run(items, clock(), current = { id -> store.getOutbox(id) }) { item -> if (item.isReceipt) {
                     // a receipt leaves no trace: no "Not sent" line, no diagnostics row (receipts.md §3: a failure is silent)
-                    val outcome = sendOne(item, signedNow, signedPlain)
-                    if (outcome is SendOutcome.Ok) { handled.add(item.localId); sent(item, outcome.event ?: item.signed) }
+                    var outcome = outNotKept[item.localId] ?: sendOne(item, signedNow, signedPlain)
+                    if (outcome is SendOutcome.Ok) { handled.add(item.localId); outcome = keepSent(item, outcome) }
                     outcome
                 } else {
                     val id = item.dm ?: item.localId
                     val label = SendTrace.label(item)
-                    val outcome = sendOne(item, signedNow, signedPlain) { step -> trace.step(id, label, step) }
-                    if (outcome is SendOutcome.Ok) { handled.add(item.localId); sent(item, outcome.event ?: item.signed) }
+                    var outcome = outNotKept[item.localId] ?: sendOne(item, signedNow, signedPlain) { step -> trace.step(id, label, step) }
+                    if (outcome is SendOutcome.Ok) { handled.add(item.localId); outcome = keepSent(item, outcome) }
                     val cls = (outcome as? SendOutcome.Error)?.let { Outbox.classify(it.message, item, clock()) }
                     val said = when (cls) {
                         null, ErrorClass.DUPLICATE -> "OK"
@@ -4858,6 +4873,7 @@ class Session(
         /** SPEC 19.88: an outbox item's error while format 3 holds a group write (`held: enc3:<REASON>[:who]`). */
         const val HELD_PREFIX = "enc3:"
         /** A group became private, or who is in it changed, while a message was on its way out: tried again at once. */
+        internal const val NOT_KEPT = "waiting: sent, but this phone could not keep it (is its storage full?)"
         internal const val GROUP_NOT_READ = "waiting: the group's settings weren't read on this connection yet"
         internal const val GROUP_ABSENT = "invalid: the server says this group isn't there"
         internal const val GROUP_MOVED = "waiting: who can read this group changed"

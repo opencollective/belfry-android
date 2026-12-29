@@ -62,6 +62,12 @@ class FlakyVault(private val mem: MemoryVault = MemoryVault()) : Vault by mem {
 /** A store that can refuse events, as a phone whose storage is full. */
 class FlakyStore(private val mem: MemoryStore = MemoryStore()) : sh.belfry.core.store.Store by mem {
     @Volatile var full = false
+    /** The outbox and the settings can't be written either. */
+    @Volatile var fullBox = false
+    private fun box() { if (fullBox) throw IOException("the storage is full") }
+    override fun putOutbox(item: sh.belfry.core.outbox.OutboxItem) { box(); mem.putOutbox(item) }
+    override fun dropOutbox(localId: String) { box(); mem.dropOutbox(localId) }
+    override fun set(key: String, value: String) { box(); mem.set(key, value) }
     /** What it refused while [full]. */
     val refused = CopyOnWriteArrayList<Event>()
     /** Before events are kept (a slow phone). */
