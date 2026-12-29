@@ -39,7 +39,8 @@ fun World.conflicts(h: String? = null): List<OutboxItem> =
 
 /** Both versions of [o]; null: nothing is known of the other one here, or nothing clashes any more. */
 fun World.conflictOf(o: OutboxItem): Conflict? {
-    val there = ofKind(o.kind).filter { !isPending(it.id) && (it.pubkey == me || it.pubkey in o.authors) && it.tag("d") == o.tag("d") }
+    // (from the log itself: in what the screens read, mine stands in its place)
+    val there = log.filter { it.kind == o.kind && (it.pubkey == me || it.pubkey in o.authors) && it.tag("d") == o.tag("d") }
         .maxWithOrNull(compareBy<Event> { it.createdAt }.thenByDescending { it.id }) ?: return null
     val keys = Rebase.clashes(o.base, o.content, there.content, o.fills)
     // (a name is written in two fields, and when a channel was public goes with who can read it)

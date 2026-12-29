@@ -40,7 +40,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
     /** The whole outbox, oldest first (gift wraps on their way included). */
     val outboxItems: List<OutboxItem> = outbox.sortedBy { it.createdAt }
 
-    private val log: List<Event> = events
+    internal val log: List<Event> = events
     private val pendingItems: List<OutboxItem> = outbox.filter { it.signed == null }
     private val pendingById: Map<String, OutboxItem> = pendingItems.associateBy { it.localId }
 

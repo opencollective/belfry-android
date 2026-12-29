@@ -25,11 +25,10 @@ import sh.belfry.core.outbox.Target
 
 /** Changes that clash (hand-over, 29 Dec 2026): the red !, both versions, and the person keeps one. (At the relay: NewestFirstTest.) */
 class ConflictTest : DemoShots() {
-    private val name0 get() = world.profiles[session.me]!!.name
+    private val name0 get() = world.profiles[session.me]?.name.orEmpty()
 
     /** My name, changed here to "Samira" and on another device to "Samuel". */
     private fun clash() = clash(session, "Samira", "Samuel")
-    private fun wrote() = world.all.count { it.kind == 0 && it.pubkey == session.me }
 
     @Test fun keepMine() {
         started(); clash()
@@ -48,7 +47,6 @@ class ConflictTest : DemoShots() {
 
     @Test fun keepTheOther() {
         started(); clash()
-        val before = wrote()
         compose.setContent { BelfryTheme { InDemo { MePlace() } } }
         // the row says where; a tap opens the same
         compose.onNodeWithText(ConflictText.ROW).performClick()
@@ -56,8 +54,8 @@ class ConflictTest : DemoShots() {
         compose.onNodeWithTag("conflict-theirs").performClick()
         waitOrSay("the other one, the ! gone", { name0 }) { name0 == "Samuel" && compose.onAllNodesWithTag("conflict-mark").fetchSemanticsNodes().isEmpty() }
         settle()
-        // (what waited here showed as one more until it went)
-        assertEquals("nothing is written", before - 1, wrote())
+        assertEquals("nothing is written: theirs is the newest", listOf(session.now() - 600), world.all.filter { it.kind == 0 && it.pubkey == session.me }.map { it.createdAt })
+        assertEquals(0, world.outboxItems.count { it.kind == 0 })
     }
 
     /** Closed without an answer: it stays, on my picture in every place too. */
