@@ -1,5 +1,11 @@
 package sh.belfry.app.ui.signin
 
+import kotlinx.coroutines.launch
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -32,7 +38,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -44,7 +49,6 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import sh.belfry.app.AppState
-import sh.belfry.app.R
 import sh.belfry.app.ui.kit.BackButton
 import sh.belfry.app.ui.kit.BelfryIcons
 import sh.belfry.app.ui.kit.BelfryTextField
@@ -64,16 +68,17 @@ import sh.belfry.core.net.MemberAddress
 object AddText {
     const val HERO = "Connect to the internet of sovereign communities"
     const val WHICH = "Which community?"
-    const val INTRO = "Type its address, or scan the QR code a member shows you."
     const val FIELD = "Address or invitation link"
     const val EXAMPLE = "yourcommunity.org"
-    const val SCAN = "Scan QR code"
+    const val SCAN = "Scan a QR code"
     const val NO_CAMERA = "The camera isn’t available. Type the address instead."
-    const val TRUST = "This app keeps your sign-ins to all your communities on this device."
     const val UNREAD = "This can’t be read as an address. Type one like yourcommunity.org, or paste the whole invitation link."
     const val NOBODY = "No community answers at this address."
     const val NOBODY_MAIL = "No community answers at this e-mail address."
-    const val LATER = "You can add more communities later."
+    const val SPELLING = "Check the spelling, or ask a member for an invitation link."
+    const val NOT_MAIL = "Type your community’s address instead, or ask a member for an invitation link."
+    const val OFFLINE = "You’re offline. Try again when you’re connected."
+    const val AGAIN = "Try again"
     const val USERNAME = "Your username"
     const val NO_ACCOUNT = "I don’t have an account yet"
     fun bad(domain: String) = "A username has letters, digits, dots, dashes, like sam. It stands before @$domain."
@@ -103,6 +108,11 @@ fun AddCommunity(state: AppState, first: Boolean, start: ChosenCommunity? = null
     var typed by rememberSaveable { mutableStateOf("") }
     var found by remember { mutableStateOf<ChosenCommunity?>(null) }
     var said by remember { mutableStateOf<String?>(null) }
+    // Continue is there for a community that has answered, nothing else (Xavier, 29 Dec 2026): asked as one types
+    var again by remember { mutableIntStateOf(0) }
+    var wants by remember { mutableStateOf(false) } // Go before the answer isn't lost: on once it is found
+    var long by remember { mutableStateOf(false) } // still asked, longer than usual
+    val isLink = typed.trim().startsWith("https://")
     var scanning by rememberSaveable { mutableStateOf(false) }
     val message by state.message.collectAsState()
 
@@ -111,9 +121,9 @@ fun AddCommunity(state: AppState, first: Boolean, start: ChosenCommunity? = null
         return try {
             ChosenCommunity(state.discover(domain), name)
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: OnboardingException) {
-            said = if (e.code == "network") e.message else if (name.isNotEmpty()) AddText.NOBODY_MAIL else AddText.NOBODY
+            said = if (!state.online) AddText.OFFLINE else if (name.isNotEmpty()) AddText.NOBODY_MAIL else AddText.NOBODY
             null
-        } catch (e: Exception) { said = AppState.FIND_FAILED; null }
+        } catch (e: Exception) { said = if (state.online) AddText.NOBODY else AddText.OFFLINE; null }
     }
     // the community's own QR code, and "Sign in instead" from guest mode: as if its address had been typed
     val home by state.homeLink.collectAsState()
@@ -124,13 +134,23 @@ fun AddCommunity(state: AppState, first: Boolean, start: ChosenCommunity? = null
     LaunchedEffect(Unit) {
         state.takePrefill()?.let { p -> hint = p.hint; if (p.address.isNotEmpty()) { typed = p.address; find(p.address)?.let { chosen = it } } }
     }
-    LaunchedEffect(typed) {
-        found = null
-        if (typed.isBlank() || typed.trim().startsWith("https://") || addressIn(typed) == null) return@LaunchedEffect
-        delay(350)
-        val before = said
-        found = find(typed)
-        if (found == null) said = before // (still typing: what isn't found is said on Continue)
+    LaunchedEffect(typed, again) {
+        found = null; said = null; long = false
+        val now = wants
+        if (typed.isBlank() || isLink) { wants = false; return@LaunchedEffect }
+        // what is wrong is said only when one stops typing, or asked for it
+        val rest = launch { if (!now) delay(1500) }
+        if (addressIn(typed) == null) { rest.join(); wants = false; said = AddText.UNREAD; return@LaunchedEffect }
+        val slow = launch { delay(500); long = true }
+        if (!now) delay(150)
+        repeat(3) { n ->
+            if (n > 0) delay(3000) // (a line that fell away for a moment)
+            val c = find(typed)
+            val wrong = said
+            said = null; slow.cancel(); long = false
+            if (c != null) { rest.cancel(); if (wants) { wants = false; chosen = c } else found = c; return@LaunchedEffect }
+            rest.join(); wants = false; said = wrong
+        }
     }
 
     if (scanning) {
@@ -158,49 +178,47 @@ fun AddCommunity(state: AppState, first: Boolean, start: ChosenCommunity? = null
     if (onBack != null) BackHandler { onBack() }
     val trouble by state.vaultTrouble.collectAsState()
     FindStep(
-        typed, { typed = it.take(400); said = null; state.clearMessage() }, found?.community, said ?: message, first,
-        onContinue = { said = null; if (!openTypedLink(state, typed)) (found ?: find(typed))?.let { chosen = it } },
-        onFound = { found?.let { chosen = it } }, onScan = { said = null; scanning = true }, onBack = onBack, why = SignInText.vault(trouble),
-        onDemo = if (first) ({ state.demo() }) else null,
+        typed, { typed = it.take(400); wants = false; state.clearMessage() }, found?.community, said ?: message, first,
+        may = found != null || isLink, looking = long, onContinue = { if (isLink) { if (!openTypedLink(state, typed)) said = AddText.UNREAD } else found?.let { chosen = it } },
+        onAsk = { wants = true; again++ }, onScan = { scanning = true }, onBack = onBack, why = SignInText.vault(trouble), onDemo = if (first) ({ state.demo() }) else null,
     )
 }
 
-/** Step 1: which community. */
+/**
+ * Step 1: which community. [may]: one answered at the address, so Continue goes on; before that Go on the keyboard asks at once
+ * ([onAsk]). Few words (Xavier, 29 Dec 2026): the title, the globe, the field with the code's icon in it, Continue.
+ */
 @Composable
 fun FindStep(
     typed: String, onTyped: (String) -> Unit, found: Community?, said: String?, first: Boolean,
-    onContinue: suspend () -> Unit, onFound: () -> Unit, onScan: () -> Unit, onBack: (() -> Unit)? = null, why: String? = null, onDemo: (suspend () -> Unit)? = null,
+    may: Boolean, looking: Boolean, onContinue: suspend () -> Unit, onAsk: () -> Unit, onScan: () -> Unit, onBack: (() -> Unit)? = null, why: String? = null, onDemo: (suspend () -> Unit)? = null,
 ) {
     val c = Belfry.colors
     val busy = rememberBusy()
     SignedOutPage {
         if (onBack != null) Box(Modifier.padding(bottom = 12.dp).testTag("signin-back")) { BackButton(onBack) }
-        if (first) {
-            Image(painterResource(R.drawable.globe), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(230.dp).align(Alignment.CenterHorizontally))
-            Spacer(Modifier.height(14.dp))
-        }
         if (why != null) Text(why, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, color = c.text, modifier = Modifier.padding(bottom = 20.dp).testTag("vault-trouble"))
-        Text(if (first) AddText.HERO else AddText.WHICH, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, color = c.text)
-        Spacer(Modifier.height(10.dp))
-        Text(AddText.INTRO, fontSize = 15.sp, lineHeight = 20.sp, color = c.muted)
-        Spacer(Modifier.height(12.dp))
-        BelfryTextField(
-            typed, onTyped, Modifier.fillMaxWidth().testTag("find-address"), label = AddText.FIELD, placeholder = AddText.EXAMPLE,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Email, imeAction = ImeAction.Go),
-            keyboardActions = KeyboardActions(onGo = { busy.run(block = onContinue) }),
-        )
-        Spacer(Modifier.height(10.dp))
-        BusyButton(AddText.SCAN, onClick = { onScan() }, kind = ButtonKind.Ghost, icon = BelfryIcons.Qr, modifier = Modifier.fillMaxWidth().testTag("signin-scan"))
-        Row(Modifier.padding(top = 14.dp, bottom = 20.dp)) {
-            Icon(BelfryIcons.Shield, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(AddText.TRUST, fontSize = 14.sp, lineHeight = 19.sp, color = c.muted)
+        Text(if (first) AddText.HERO else AddText.WHICH, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, color = c.text, textAlign = if (first) TextAlign.Center else TextAlign.Start, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(16.dp))
+        if (first) {
+            Globe(Modifier.fillMaxWidth(0.86f).align(Alignment.CenterHorizontally).testTag("globe"))
+            Spacer(Modifier.height(20.dp))
         }
-        BusyButton(if (busy.busy) "Looking…" else "Continue", onClick = onContinue, modifier = Modifier.fillMaxWidth().testTag("find-continue"), busy = busy)
+        BelfryTextField(
+            typed, onTyped, Modifier.fillMaxWidth().testTag("find-address").semantics { contentDescription = AddText.FIELD }, placeholder = AddText.EXAMPLE,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Email, imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = { if (may) busy.run(block = onContinue) else onAsk() }),
+            trailing = { Icon(BelfryIcons.Qr, contentDescription = AddText.SCAN, tint = c.text, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onScan).padding(6.dp).size(24.dp).testTag("signin-scan")) },
+        )
         Spacer(Modifier.height(12.dp))
-        if (said != null) Text(said, fontSize = 15.sp, color = c.danger, modifier = Modifier.testTag("find-said"))
-        else if (found != null) Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface).clickable(role = Role.Button, onClick = onFound).padding(12.dp).testTag("find-found"),
+        BusyButton(if (looking) "Looking…" else "Continue", onClick = onContinue, modifier = Modifier.fillMaxWidth().testTag("find-continue"), busy = busy, enabled = may)
+        Spacer(Modifier.height(12.dp))
+        if (said != null) {
+            Text(said, fontSize = 15.sp, color = c.danger, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("find-said"))
+            (if (said == AddText.NOBODY) AddText.SPELLING else if (said == AddText.NOBODY_MAIL) AddText.NOT_MAIL else null)?.let { Text(it, fontSize = 14.sp, lineHeight = 19.sp, color = c.muted, modifier = Modifier.padding(top = 4.dp)) }
+            if (said in setOf(AddText.NOBODY, AddText.NOBODY_MAIL, AddText.OFFLINE)) BusyButton(AddText.AGAIN, onClick = { onAsk() }, kind = ButtonKind.Ghost, small = true, modifier = Modifier.padding(top = 10.dp).testTag("find-again"))
+        } else if (found != null) Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface).clickable(role = Role.Button) { busy.run(block = onContinue) }.padding(12.dp).testTag("find-found"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             FoundMark(found, 36)
@@ -210,7 +228,7 @@ fun FindStep(
                 Text(found.shownDomain, fontSize = 13.sp, color = c.muted)
             }
             Icon(BelfryIcons.Chevron, contentDescription = null, tint = c.muted, modifier = Modifier.size(20.dp))
-        } else if (first && typed.isBlank()) Text(AddText.LATER, fontSize = 14.sp, color = c.muted)
+        }
         if (onDemo != null) BusyButton("Try the demo", onClick = onDemo, kind = ButtonKind.Ghost, small = true, modifier = Modifier.padding(top = 20.dp).align(Alignment.CenterHorizontally).testTag("find-demo"))
     }
 }

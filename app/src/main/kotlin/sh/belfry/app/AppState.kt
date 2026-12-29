@@ -644,7 +644,8 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
     fun forgetEventLink() { _eventLink.value = null }
 
     private var booted = false
-    @Volatile private var online = true
+    @Volatile var online = true
+        private set
 
     private val _vaultTrouble = MutableStateFlow(sh.belfry.core.engine.VaultTrouble.NONE)
     /** Signed out, or looking so, because of the phone's secure storage: the first screen says why. */

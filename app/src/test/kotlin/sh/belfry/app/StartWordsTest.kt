@@ -1,5 +1,7 @@
 package sh.belfry.app
 
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -28,15 +30,17 @@ class StartWordsTest : DemoShots() {
     private fun gone(text: String) = assertEquals(text, 0, compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().size)
 
     @Test fun theFirstCommunity() {
-        compose.setContent { BelfryTheme { FindStep("", {}, null, null, first = true, onContinue = {}, onFound = {}, onScan = {}) } }
-        for (t in listOf(AddText.HERO, AddText.INTRO, AddText.SCAN, AddText.TRUST, AddText.LATER)) compose.onNodeWithText(t).assertExists()
+        compose.setContent { BelfryTheme { FindStep("", {}, null, null, first = true, may = false, looking = false, onContinue = {}, onAsk = {}, onScan = {}) } }
+        compose.onNodeWithText(AddText.HERO).assertExists()
+        compose.onNodeWithContentDescription(AddText.SCAN).assertExists()
+        compose.onNodeWithTag("find-continue").assertIsNotEnabled()
         gone("browser"); gone("belfry.sh")
     }
 
     @Test fun oneMore() {
-        compose.setContent { BelfryTheme { FindStep("", {}, null, null, first = false, onContinue = {}, onFound = {}, onScan = {}, onBack = {}) } }
+        compose.setContent { BelfryTheme { FindStep("", {}, null, null, first = false, may = false, looking = false, onContinue = {}, onAsk = {}, onScan = {}, onBack = {}) } }
         compose.onNodeWithText(AddText.WHICH).assertExists()
-        gone(AddText.HERO); gone(AddText.LATER); gone("Try the demo")
+        gone(AddText.HERO); gone("Try the demo")
     }
 
     @Test fun whatIsAnAddress() {
@@ -44,6 +48,24 @@ class StartWordsTest : DemoShots() {
         assertEquals("riverside.example" to "sam", addressIn("Sam@riverside.example"))
         assertNull(addressIn("sam"))
         assertNull(addressIn(""))
+    }
+
+    /** Continue only for a community that answered; an off button says why, with Try again (Xavier, 29 Dec 2026). */
+    @Test fun continueWaitsForAnAnswer() {
+        var said by mutableStateOf<String?>(null); var may by mutableStateOf(false); var asked = 0; var went = 0
+        compose.setContent { BelfryTheme { FindStep("riverside.example", {}, if (may) riverside else null, said, first = false, may = may, looking = false, onContinue = { went++ }, onAsk = { asked++ }, onScan = {}) } }
+        compose.onNodeWithTag("find-continue").assertIsNotEnabled()
+        said = AddText.NOBODY
+        compose.waitForIdle()
+        compose.onNodeWithText(AddText.SPELLING).assertExists()
+        compose.onNodeWithTag("find-again").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(1, asked)
+        said = null; may = true
+        compose.waitForIdle()
+        compose.onNodeWithTag("find-continue").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(1, went)
     }
 
     @Test fun theUsername() {

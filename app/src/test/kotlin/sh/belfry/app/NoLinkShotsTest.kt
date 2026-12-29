@@ -20,10 +20,10 @@ class NoLinkShotsTest : Shots() {
         PublicAgreement("c".repeat(64), "Leave it better than you found it", "Tidy the hall and the kitchen after use, take your rubbish home, put the chairs back, and tell a steward when something is broken or running out.", 3, 0, 0),
     )
 
-    @Test fun findVaultWaiting() = shot("start-vault-waiting") { FindStep("", {}, null, null, true, {}, {}, {}, why = sh.belfry.app.ui.signin.SignInText.VAULT_WAITING) }
-    @Test fun find() = shot("start-find") { FindStep("", {}, null, null, true, {}, {}, {}, onDemo = {}) }
-    @Test fun found() = shot("start-found") { FindStep("sam@belfry.example", {}, riverside, null, true, {}, {}, {}, onDemo = {}) }
-    @Test fun nobody() = shot("start-nobody") { FindStep("belfry.exmaple", {}, null, sh.belfry.app.ui.signin.AddText.NOBODY, false, {}, {}, {}, onBack = {}) }
+    @Test fun findVaultWaiting() = shot("start-vault-waiting") { FindStep("", {}, null, null, true, false, false, {}, {}, {}, why = sh.belfry.app.ui.signin.SignInText.VAULT_WAITING) }
+    @Test fun find() = shot("start-find") { FindStep("", {}, null, null, true, false, false, {}, {}, {}, onDemo = {}) }
+    @Test fun found() = shot("start-found") { FindStep("sam@belfry.example", {}, riverside, null, true, true, false, {}, {}, {}, onDemo = {}) }
+    @Test fun nobody() = shot("start-nobody") { FindStep("belfry.exmaple", {}, null, sh.belfry.app.ui.signin.AddText.NOBODY, false, false, false, {}, {}, {}, onBack = {}) }
     @Test fun username() = shot("start-username") { UserNameStep(riverside, "", onBack = {}, onNone = {}) {} }
 
     @Test fun applyForm() {
