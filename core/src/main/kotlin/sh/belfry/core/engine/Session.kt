@@ -1537,8 +1537,9 @@ class Session(
         val made = ArrayList<OutboxItem>()
         for (o in box.sortedBy { it.createdAt }) {
             if (o.base == null || Rebase.toMe(o)) { made.add(o); continue }
-            val before = made.lastOrNull { Rebase.same(it, o) && it.base != null }?.content ?: newestCopy(here, o)?.content
-            made.add(o.copy(content = Rebase.content(o.base, o.content, before, o.fills)))
+            val (before, at) = made.lastOrNull { Rebase.same(it, o) && it.base != null }?.let { it.content to it.createdAt } ?: newestCopy(here, o)?.let { it.content to it.createdAt } ?: (null to 0L)
+            // (dated after what it is put on, as it will be when it goes: else a copy written meanwhile would hide it)
+            made.add(o.copy(content = Rebase.content(o.base, o.content, before, o.fills), createdAt = maxOf(o.createdAt, at + 1)))
         }
         return made
     }
