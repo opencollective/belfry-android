@@ -1,5 +1,6 @@
 package sh.belfry.app.ui.signin
 
+import androidx.compose.material3.Icon
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -183,6 +184,21 @@ object SignInText {
         sh.belfry.core.engine.VaultTrouble.NONE -> null
         sh.belfry.core.engine.VaultTrouble.WAITING -> VAULT_WAITING
         sh.belfry.core.engine.VaultTrouble.REPLACED -> VAULT_REPLACED
+    }
+}
+
+@Composable
+fun Logo(sub: String = "Connect with your community") {
+    val c = Belfry.colors
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(c.accent), contentAlignment = Alignment.Center) {
+            Icon(BelfryIcons.Shield, contentDescription = null, tint = c.onAccent, modifier = Modifier.size(24.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text("Open Belfry", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.text)
+            Text(sub, fontSize = 13.sp, color = c.muted)
+        }
     }
 }
 
