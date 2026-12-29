@@ -1080,6 +1080,20 @@ minSdk 26, JDK 17.
   (`SealedEngine.dropWaitingKeyWrites`); a person's message is never dropped. Tests can't read belfry.json: every non-demo
   Session in core tests starts with `formatKnownForTests()`; `formatReadForTests(doc)` is a read.
 
+- **Expenses** (open-belfry/server docs/expenses.md, EXP-…; the web's hand-over of 29 Dec 2026). `core/model/Expenses.kt` = the web's `expenses.ts`
+  line by line (vectors/expenses.json, its file as is): change both together. A record is a 2110, an edit a 1010 with the WHOLE new
+  version, a comment a 2103 with `k` 2110; never a kind 5 / 9005. `ExpensePlace` = one account, a channel or group or a private
+  conversation (`n:…`): who is in it, who may do what, what waits; screens (`ui/expenses/`) and `SessionExpenses.kt` take its id and never
+  ask which it is. Words and typed amounts: `ExpenseWords.kt` (`readAmount` never guesses: "1.250" is refused), what is being typed `ExpenseForm`.
+  - The setting is `["expenses", who | "off", unit]`, read like `archived` (the newest that carries a valid one); **every 9002 says it again**
+    (`Group.kept`, `Expenses.keptWith`; one a newer app wrote stays as it is). belfry.json `expenses` guards only turning it on.
+  - An edit is dated after the version it changes, never more than 300 s ahead (`changeExpense`, `sendConvTodo`); one dated ahead of the
+    8572 it came in is dropped when read (`Enc3Groups`, `DirectMessages.takeMoney`).
+  - A private conversation's (rumors, format 3 only) are kept in `dm-expenses`, never as to-dos or messages; older builds had dropped them:
+    read once more (`K_MONEY_REREAD`), a channel's too (`K_EXPENSES`). A record's title never gets its photos' addresses.
+  - Known limits: one not out yet can only be taken back; of a form left, who has which part starts afresh.
+  Tests `ExpenseWordsTest`, `ExpensesHereTest`, `Enc3PeopleTest.anExpense…` (core), `ExpensesTest` (app), pictures `ExpensesShotsTest`.
+
 ## UI rules (the owner's, not negotiable)
 
 - Every button disables itself the moment it is tapped and shows progress until its work is done.
