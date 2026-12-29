@@ -189,7 +189,7 @@ class NewestFirstTest : PrivateGroupSessions() {
     @Test fun notKnownWhetherItArrived() = runBlocking<Unit> {
         val s = afterMyWrite { mine -> m.closeReqs = true; theirs(0, with(full, "about" to "Honey").toString(), at = mine.createdAt + 1) }
         s.saveProfile("Samira", "I keep the bees")
-        until("it waits") { store.outbox().singleOrNull { it.kind == 0 }?.written != null }
+        until("it waits") { store.outbox().singleOrNull { it.kind == 0 }?.let { it.written != null && it.tries > 0 } == true }
         m.closeReqs = false
         until("Not sent", 60_000) { store.outbox().singleOrNull { it.kind == 0 }?.status == OutboxStatus.FAILED }
         assertEquals(Session.CHANGED_MEANWHILE, store.outbox().single { it.kind == 0 }.error)
