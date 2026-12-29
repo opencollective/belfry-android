@@ -54,6 +54,7 @@ import sh.belfry.app.ui.people.Page
 import sh.belfry.app.ui.signin.openInBrowser
 import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.model.LeavingText
+import sh.belfry.core.model.plainLine
 
 /** The words of Me (the web's hand-over, 29 Dec 2026). */
 object MeText {
