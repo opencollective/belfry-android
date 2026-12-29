@@ -1557,7 +1557,8 @@ class Session(
      * "None" is an answer; no answer: [NotNow], it waits in the outbox. Where the event is ENCRYPTED for a private group the relay
      * can't say which one it is: the copy held here counts.
      */
-    private suspend fun ontoNewest(item: OutboxItem, encrypted: Boolean): Pair<String, Long> {
+    private suspend fun ontoNewest(item: OutboxItem, encrypted: Boolean): Onto {
+        var said: Event? = null
         if (!encrypted) {
             val r = relay(item.target) ?: throw NotNow("timeout: no relay")
             val d = item.tags.firstOrNull { it.size >= 2 && it[0] == "d" }?.get(1)
@@ -1567,14 +1568,57 @@ class Session(
             val got = r.queryAuthed(listOf(f), GroupsHere.READ_MS, tries = 1) { why -> refused = why.takeIf { it.startsWith("restricted") || it.startsWith("blocked") } }
                 ?: throw NotNow(refused ?: MINE_NOT_READ)
             addToLog(got)
+            said = newestCopy(got, item)
         }
         val there = newestCopy(synchronized(logLock) { ArrayList(log) }, item)
         val at = Rebase.date(item.createdAt, there?.createdAt, clock()) ?: throw NotNow(DATED_AHEAD)
-        if (!Rebase.toMe(item)) return Rebase.content(item.base, item.content, there?.content, item.fills) to at
+        fun onto(content: String, before: String?) = Onto(content, at, said, before != null && Rebase.fields(content) == Rebase.fields(before))
+        if (!Rebase.toMe(item)) return onto(Rebase.content(item.base, item.content, there?.content, item.fills), there?.content)
         // (an earlier build queued it encrypted)
         val new = if (item.base != null) item.content else signer.nip44Decrypt(me, item.content)
         val current = there?.let { signer.nip44Decrypt(me, it.content) }
-        return signer.nip44Encrypt(me, Rebase.content(item.base, new, current, item.fills)) to at
+        val made = onto(Rebase.content(item.base, new, current, item.fills), current)
+        return Onto(signer.nip44Encrypt(me, made.content), at, said, made.nothingNew)
+    }
+
+    /** What to write and its date; SAID: the newest copy the relay gave; NOTHING_NEW: what is there says it already. */
+    private class Onto(val content: String, val at: Long, val said: Event?, val nothingNew: Boolean)
+
+    /**
+     * ITEM, replaced whole and written in the clear ([Rebase]): read, put together, sent, and read again. Somebody may have written
+     * between the read and the write: then the relay keeps the newer one, and says "duplicate:" or even OK. So it is out only when
+     * the relay has it, or has a newer one that says the same; else it is put on the newer one, [WHOLE_ROUNDS] times, and then waits.
+     */
+    private suspend fun sendWhole(item: OutboxItem, signedNow: MutableMap<String, Event>, still: suspend () -> String?, step: (String) -> Unit): SendOutcome {
+        var last: Event? = null
+        var accepted = false
+        try {
+            for (round in 0..WHOLE_ROUNDS) {
+                step(SendState.STEP_SIGN)
+                val o = ontoNewest(item, encrypted = false)
+                last?.let { ev ->
+                    // (OK, and it isn't readable yet: no newer one is there)
+                    if (o.said?.id == ev.id || (accepted && (o.said == null || o.said.createdAt < ev.createdAt))) { signedNow[item.localId] = ev; noteOutId(item.localId, ev.id); return SendOutcome.Ok(ev) }
+                    if (o.nothingNew) return SendOutcome.Ok(null)
+                }
+                if (round == WHOLE_ROUNDS) break
+                val ev = signer.sign(EventTemplate(item.kind, o.content, relinked(item.tags), o.at)).also { setStatus { s -> if (s.signerTrouble) s.copy(signerTrouble = false) else s } }
+                val out = publish(item.target, ev, step, still)
+                if (out is SendOutcome.Error && Outbox.classify(out.message) != ErrorClass.DUPLICATE) return out
+                last = ev
+                accepted = out is SendOutcome.Ok
+            }
+            return SendOutcome.Error(NEWER_THERE)
+        } catch (e: NotNow) {
+            return SendOutcome.Error(e.said)
+        } catch (e: SignerTimeout) {
+            setStatus { it.copy(signerTrouble = true) }
+            return SendOutcome.Error("timeout: the signer did not answer")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return SendOutcome.Error(MINE_NOT_READ) // the copy there can't be opened now: never written over
+        }
     }
 
     /**
@@ -3108,11 +3152,12 @@ class Session(
             if (localOnly) return SendOutcome.Ok(ev)
             return publish(item.target, ev, step, still)
         }
+        if (whole && plan == null) return sendWhole(item, signedNow, still, step)
         var content = item.content
         var at = item.createdAt
         if (whole) try {
             step(SendState.STEP_SIGN)
-            ontoNewest(item, encrypted = plan != null).let { (c, a) -> content = c; at = a }
+            ontoNewest(item, encrypted = true).let { content = it.content; at = it.at }
         } catch (e: NotNow) {
             return SendOutcome.Error(e.said)
         } catch (e: SignerTimeout) {
@@ -3170,10 +3215,10 @@ class Session(
             return SendOutcome.Error(e.message ?: "the signer refused")
         }
         signedNow[item.localId] = ev
-        if (!whole) signedPlain?.put(item.localId, ev)
+        signedPlain?.put(item.localId, ev)
         noteOutId(item.localId, ev.id)
         // Persist signedOnce immediately before publishing so an OS kill mid-flush never loses the signed event
-        if (!localOnly && !whole && item.signed == null && item.signedOnce == null) {
+        if (!localOnly && item.signed == null && item.signedOnce == null) {
             try { store.putOutbox(item.copy(signedOnce = ev)) } catch (e: Exception) { }
         }
         if (localOnly) return SendOutcome.Ok(ev)
@@ -4916,6 +4961,9 @@ class Session(
         /** A group became private, or who is in it changed, while a message was on its way out: tried again at once. */
         internal const val GROUP_NOT_READ = "waiting: the group's settings weren't read on this connection yet"
         /** Something of mine that is replaced whole: what is there now isn't known, so nothing is written over it ([Rebase]). */
+        /** Something newer was there each time ([sendWhole]). */
+        internal const val NEWER_THERE = "waiting: something newer was written meanwhile"
+        private const val WHOLE_ROUNDS = 3
         internal const val MINE_NOT_READ = "waiting: the relay did not say what is there now"
         internal const val DATED_AHEAD = "waiting: what is there now carries a later date than the relay takes yet"
         internal const val GROUP_ABSENT = "invalid: the server says this group isn't there"

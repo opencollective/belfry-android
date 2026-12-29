@@ -4235,6 +4235,9 @@ each write replaces the whole event. `core/outbox/Rebase.kt`, `vectors/rebase.js
   later `at`. Values the app only filled in (`OutboxItem.fills`; `share` "city") give way. Queued by an earlier build: what stands in it counts.
 - Dated at least a second after the copy it replaces; more than 300 s ahead of now it waits. Each try is written and signed anew (never
   `signedOnce`).
+- Read again after the relay's answer, OK or "duplicate:" (`Session.sendWhole`): somebody may have written in between, and the relay keeps
+  the newer one (the groups relay then says OK too). Out only when the relay has this one, or a newer one that says the same; else it is put
+  on the newer one and sent again, 3 times, and then it waits.
 - While it waits, the screens show it on the newest copy held here (`Session.onNewest`). Pins and settings keep the last copy seen and put
   what was changed since on every newer one that arrives.
 - Out: its fields leave every older change of the same event that waits or was refused (`Rebase.left`).

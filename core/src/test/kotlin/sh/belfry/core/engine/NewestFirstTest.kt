@@ -125,6 +125,54 @@ class NewestFirstTest : PrivateGroupSessions() {
         assertEquals(with(full, "name" to "Samira", "display_name" to "Samira", "about" to "Honey"), Rebase.fields(out(0).last().content))
     }
 
+    /** Another phone writes between the read and the write: the relay has a newer one and says "duplicate:". */
+    @Test fun aNewerOneBetweenTheReadAndTheWrite() = runBlocking<Unit> {
+        m.stored.add(theirs(0, full))
+        val s = started(private = false)
+        until("my profile is here") { s.world.value.profiles[account.pubkey]?.name == "Sam" }
+        val once = java.util.concurrent.atomic.AtomicBoolean()
+        m.refuseEvent = { e -> if (e.kind == 0 && once.compareAndSet(false, true)) { m.stored.add(theirs(0, with(full, "about" to "Honey").toString(), at = e.createdAt + 5)); "duplicate: a newer one is here" } else null }
+        s.saveProfile("Samira", "I keep the bees")
+        until("out") { out(0).size == 1 && store.outbox().isEmpty() }
+        assertEquals(with(full, "name" to "Samira", "display_name" to "Samira", "about" to "Honey"), Rebase.fields(out(0).single().content))
+    }
+
+    /** The groups relay says OK and keeps the newer one, another host's here. */
+    @Test fun acceptedButNotKept() = runBlocking<Unit> {
+        val admins = relayKey.signNow(EventTemplate(39001, "", listOf(listOf("d", gid), listOf("p", account.pubkey, "admin"), listOf("p", bob.pubkey, "admin")), t0))
+        store.addEvents(listOf(admins)); g.stored.add(admins)
+        val s = started(private = false)
+        until("I run it") { account.pubkey in s.world.value.group(gid)!!.admins }
+        val w = s.world.value
+        val once = java.util.concurrent.atomic.AtomicBoolean()
+        val d = World.WEB_D + gid
+        g.refuseEvent = { e -> if (e.kind == 30078 && e.tag("d") == d && once.compareAndSet(false, true)) g.stored.add(bob.signNow(EventTemplate(30078, """{"on":true,"visibility":"public","slug":"our-garden"}""",
+            listOf(listOf("d", d), listOf("h", gid)), e.createdAt + 5))); null }
+        s.send(Actions.webSettings(w.group(gid)!!, w, now(), public = false, posts = null, accepts = setOf(PostKind.EVENT))!!)
+        until("out") { g.published.count { it.tag("d") == d } == 2 && store.outbox().isEmpty() }
+        val said = Rebase.fields(g.published.last { it.tag("d") == d }.content)
+        assertEquals("our-garden", said.s("slug"))
+        assertEquals("public", said.s("visibility"))
+        assertEquals("event", said.s("posts"))
+    }
+
+    /** Each time again: it waits and isn't lost. The newer one says the same: nothing more to write. */
+    @Test fun newerEachTime() = runBlocking<Unit> {
+        m.stored.add(theirs(0, full))
+        val s = started(private = false)
+        until("my profile is here") { s.world.value.profiles[account.pubkey]?.name == "Sam" }
+        val n = java.util.concurrent.atomic.AtomicInteger()
+        m.refuseEvent = { e -> if (e.kind == 0) { m.stored.add(theirs(0, with(full, "about" to "Honey ${n.incrementAndGet()}").toString(), at = e.createdAt)); "duplicate: a newer one is here" } else null }
+        s.saveProfile("Samira", "I keep the bees")
+        until("it waits") { store.outbox().singleOrNull { it.kind == 0 }?.error == Session.NEWER_THERE }
+        assertEquals(OutboxStatus.QUEUED, store.outbox().single { it.kind == 0 }.status)
+        assertEquals("Samira", s.world.value.profiles[account.pubkey]?.name)
+        m.refuseEvent = { e -> if (e.kind == 0) { m.stored.add(theirs(0, e.content, at = e.createdAt + 1)); "duplicate: a newer one is here" } else null }
+        until("nothing left to write", 60_000) { store.outbox().none { it.kind == 0 } }
+        assertEquals(0, out(0).size)
+        until("as it is there") { s.world.value.profiles[account.pubkey]?.name == "Samira" }
+    }
+
     /** A pin and a setting wait in the outbox as they were written: they go with the account. */
     @Test fun signingOutTakesWhatWaits() = runBlocking<Unit> {
         val s = started(private = false)
