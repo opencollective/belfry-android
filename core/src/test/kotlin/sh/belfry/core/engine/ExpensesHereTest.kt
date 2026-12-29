@@ -11,6 +11,7 @@ import sh.belfry.core.model.Actions
 import sh.belfry.core.model.Expenses
 import sh.belfry.core.model.FeedItem
 import sh.belfry.core.model.expenseNotBySteward
+import sh.belfry.core.model.groupMeta
 import sh.belfry.core.model.expensePart
 import sh.belfry.core.model.mayAddExpense
 import sh.belfry.core.model.mayChangeExpense

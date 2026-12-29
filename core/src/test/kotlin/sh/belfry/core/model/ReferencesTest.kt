@@ -20,6 +20,7 @@ class ReferencesTest {
             is RefTarget.Event -> { put("type", JsonPrimitive("event")); t.coord?.let { put("coord", JsonPrimitive(it)) }; t.link?.let { put("link", JsonPrimitive(it)) } }
             is RefTarget.Proposal -> { put("type", JsonPrimitive("proposal")); put("coord", JsonPrimitive(t.coord)) }
             is RefTarget.Todo -> { put("type", JsonPrimitive("todo")); put("group", JsonPrimitive(t.group)); put("task", JsonPrimitive(t.task)) }
+            is RefTarget.Expense -> { put("type", JsonPrimitive("expense")); put("group", JsonPrimitive(t.group)); put("id", JsonPrimitive(t.id)) }
             is RefTarget.Message -> { put("type", JsonPrimitive("message")); t.group?.let { put("group", JsonPrimitive(it)) }; t.link?.let { put("link", JsonPrimitive(it)) }; put("id", JsonPrimitive(t.id)) }
             is RefTarget.Person -> { put("type", JsonPrimitive("person")); put("pubkey", JsonPrimitive(t.pubkey)) }
             is RefTarget.Drop -> { put("type", JsonPrimitive("drop")); put("token", JsonPrimitive(t.token)) }
