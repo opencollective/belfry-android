@@ -1,6 +1,7 @@
 package sh.belfry.app
 
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import kotlinx.coroutines.runBlocking
@@ -44,6 +45,6 @@ class ConvTodosShotsTest : DemoShots() {
         }) { ConversationScreen(conv) }
     }
     @Test fun conv_todos_list() { seed(); demoShot("conv-todos-list") { sh.belfry.app.ui.people.ConvPlaceScreen(conv, "todos") } }
-    @Test fun conv_photos() { seed(); demoShot("conv-photos") { sh.belfry.app.ui.people.ConvPlaceScreen(conv, "photos") } }
+    @Test fun conv_photos() { seed(); demoShot("conv-photos", act = { compose.waitUntil(20_000) { compose.waitForIdle(); compose.onAllNodesWithTag("dm-picture", useUnmergedTree = true).fetchSemanticsNodes().size >= 3 } }) { sh.belfry.app.ui.people.ConvPlaceScreen(conv, "photos") } }
     @Test fun conv_files() { seed(); demoShot("conv-files") { sh.belfry.app.ui.people.ConvPlaceScreen(conv, "files") } }
 }
