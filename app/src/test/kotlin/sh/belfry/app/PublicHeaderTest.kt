@@ -9,7 +9,6 @@ import sh.belfry.app.ui.chat.ChannelScreen
 import sh.belfry.app.ui.theme.BelfryTheme
 import sh.belfry.core.engine.Demo
 import sh.belfry.core.model.Actions
-import sh.belfry.core.model.isPublicChannel
 
 /** A public channel's bar has a small globe, and nothing else says it there; members only: none (MOD-7, CH-100). */
 class PublicHeaderTest : DemoShots() {
