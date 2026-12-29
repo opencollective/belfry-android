@@ -273,6 +273,12 @@ fun ChannelScreen(
     // the channel's address as the belfry says (SPEC 19.60): once a session, kept; shown and answered from
     LaunchedEffect(groupId) { if (!groupId.startsWith("ev-") && !groupId.startsWith("prop-")) try { session.mailAlias.info(groupId) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { } }
     BackHandler(enabled = chat.lineOpen) { chat.pushLine() }
+    // what was typed as a message goes along as the expense's title
+    val toExpense: (sh.belfry.core.model.Expenses.Type) -> Unit = {
+        chat.expenseTitle = if (chat.expense == null) composer.value.text.trim().replace(Regex("\\s+"), " ").take(sh.belfry.core.model.Expenses.TITLE_MAX - 12) else ""
+        if (chat.expense == null) composer.clear()
+        chat.expense = it
+    }
 
     val pinnedIds = remember(world, groupId) { world.pinned(groupId).map { it.id }.toSet() }
     val todos = remember(world, groupId) { world.todosBySource(groupId) }
@@ -483,6 +489,11 @@ fun ChannelScreen(
                 publicIn = groupId,
                 onInvite = { pk -> inviteSaid(session.inviteMember(groupId, pk)) },
                 typingPlace = sh.belfry.core.typing.TypingPlace.channel(groupId),
+                onRecord = if (editing == null) ({ chat.recorderOpen = true }) else null,
+                chip = if (editing != null || g == null) null else ComposerChip("Message", if (g.isPod) "in " + g.name else "#" + g.name, buildList {
+                    add("To-do" to { chat.todoText = composer.value.text; composer.clear(); chat.newTodo = true })
+                    if (world.expensePlace(groupId)?.mayAdd == true) for (t in sh.belfry.core.model.Expenses.Type.entries) add(sh.belfry.core.model.ExpenseWords.kind(t) to { toExpense(t) })
+                }),
             )
             }
         } else if (!guestReading) {
@@ -514,7 +525,7 @@ fun ChannelScreen(
         }
         composer.focus?.invoke()
     }
-    if (chat.plusOpen) PlusSheet(groupId, admin, composer, onClose = { chat.plusOpen = false }, onTodo = { chat.newTodo = true }, onRecord = { chat.recorderOpen = true }, onExpense = { chat.expenseTitle = if (chat.expense == null) composer.value.text.trim().replace(Regex("\\s+"), " ").take(sh.belfry.core.model.Expenses.TITLE_MAX - 12) else ""; if (chat.expense == null) composer.clear(); chat.expense = it })
+    if (chat.plusOpen) PlusSheet(groupId, admin, composer, onClose = { chat.plusOpen = false }, onTodo = { chat.newTodo = true }, onRecord = { chat.recorderOpen = true }, onExpense = toExpense)
     if (chat.recorderOpen) RecorderSheet(groupId, onClose = { chat.recorderOpen = false })
     if (chat.newTodo) {
         val close = { chat.newTodo = false; chat.todoText = ""; chat.todoFrom = null }

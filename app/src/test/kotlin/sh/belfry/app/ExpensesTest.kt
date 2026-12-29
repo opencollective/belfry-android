@@ -132,4 +132,21 @@ class ExpensesTest : DemoShots() {
         compose.onNodeWithTag("leave-yes").performClick()
         until { session.me !in world.group(pod)!!.members }
     }
+
+    /** The chip under the text: what was typed goes along to the expense, "Message" takes it back. */
+    @Test fun theChipChangesWhatIsSent() {
+        on()
+        compose.setContent { BelfryTheme { InDemo { ChannelScreen(pod) } } }
+        val field = androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasTestTag("composer-field")
+        compose.onNode(field).performTextInput("Dinner in the village")
+        compose.onNodeWithTag("composer-chip").performClick()
+        compose.onNodeWithTag("chip-expense").performClick()
+        compose.onNodeWithTag("quick-expense").assertExists()
+        shows("Dinner in the village")
+        compose.onNodeWithTag("quick-type").performClick()
+        compose.onNodeWithTag("quick-type-message").performClick()
+        compose.waitForIdle()
+        shows("Dinner in the village")
+        assertTrue(compose.onAllNodesWithTag("quick-expense").fetchSemanticsNodes().isEmpty())
+    }
 }

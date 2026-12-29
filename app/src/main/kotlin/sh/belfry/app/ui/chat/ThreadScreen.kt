@@ -181,6 +181,8 @@ fun ThreadScreen(
             linkPreview = if (editing == null) session.previewModeForGroup(groupId) else null,
             photos = editing == null,
             onPlus = if (editing == null) ({ plusOpen = true }) else null,
+            onRecord = if (editing == null) ({ recording = true }) else null,
+            chip = if (editing == null) ComposerChip("Reply", "in thread") else null,
             groupId = groupId,
             publicIn = groupId,
             onInvite = { pk -> inviteSaid(session.inviteMember(groupId, pk)) },

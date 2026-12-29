@@ -444,6 +444,11 @@ fun ConversationScreen(conv: String) {
             plain = mail || outside,
             channels = !mail && !outside,
             draftKey = sh.belfry.core.model.ComposerDraft.dm(conv),
+            onRecord = if (!mail && !outside) ({ recording = true }) else null,
+            chip = if (mail || outside) null else sh.belfry.app.ui.chat.ComposerChip("Message", if (toSelf) "to myself" else peer?.let { world.shortName(it) } ?: title, buildList {
+                if (todosHere) add("To-do" to { newTodoOpen = true })
+                if (todosHere && purse?.mayAdd == true) for (t in sh.belfry.core.model.Expenses.Type.entries) add(sh.belfry.core.model.ExpenseWords.kind(t) to { recordingExpense = t })
+            }),
         )
         if (lockOpen) {
             if (outside) OutsideLockSheet { lockOpen = false } else MailLockSheet { lockOpen = false }

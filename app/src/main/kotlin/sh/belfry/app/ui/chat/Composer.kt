@@ -72,6 +72,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.widthIn
+import sh.belfry.app.ui.kit.MoreIcons
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -219,6 +221,10 @@ fun Composer(
     limit: sh.belfry.core.model.TextLimit? = null,
     /** The channel or group what is written here goes to, when the website may show it: "Public on …" while writing (PRIV-54). */
     publicIn: String? = null,
+    /** The microphone beside Send, while nothing is typed (UI-101). */
+    onRecord: (() -> Unit)? = null,
+    /** What is sent and where, under the text once it is written in: "Message #garden" (UI-101). */
+    chip: ComposerChip? = null,
 ) {
     val c = Belfry.colors
     val typingSession = LocalSession.current
@@ -399,8 +405,11 @@ fun Composer(
             ComposerPlaces(
                 tall,
                 add = {
-                    if (onPlus != null) RoundAction(BelfryIcons.Plus, "Add to the conversation", onPlus)
-                    else if (photos) RoundAction(BelfryIcons.Image, "Add photos") { state.pickPhotos?.invoke() }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (onPlus != null) RoundAction(BelfryIcons.Plus, "Add to the conversation", onPlus)
+                        else if (photos) RoundAction(BelfryIcons.Image, "Add photos") { state.pickPhotos?.invoke() }
+                        if (tall && chip != null) TypeChip(chip, Modifier.widthIn(max = 220.dp))
+                    }
                 },
                 field = {
                     ComposerInput(
@@ -410,6 +419,8 @@ fun Composer(
                     )
                 },
                 send = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (onRecord != null && !canSend && !busy.busy) RoundAction(MoreIcons.Mic, "Record a voice message", onRecord)
                     Box(Modifier.size(40.dp).clip(CircleShape).background(if (canSend || busy.busy) (tint ?: c.accent) else c.surface2), contentAlignment = Alignment.Center) {
                         BusyIconButton(
                             BelfryIcons.ArrowUp, "Send",
@@ -430,6 +441,7 @@ fun Composer(
                             onError = { state.error = (it as? ActionException)?.message ?: "Not saved on this phone. Try again." },
                         )
                     }
+                    }
                 },
             )
         }
@@ -444,6 +456,28 @@ fun Composer(
                 modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 6.dp).testTag("composer-count")
                     .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
             )
+        }
+    }
+}
+
+/** [label] in full strength, [place] dimmed; a tap offers [others], what else can be made here. */
+class ComposerChip(val label: String, val place: String, val others: List<Pair<String, () -> Unit>> = emptyList())
+
+@Composable
+internal fun TypeChip(chip: ComposerChip, modifier: Modifier = Modifier) {
+    val c = Belfry.colors
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Row(
+            Modifier.clip(CircleShape).background(c.surface).then(if (chip.others.isEmpty()) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = "Change what is sent") { open = true })
+                .heightIn(min = 40.dp).padding(horizontal = 14.dp).testTag("composer-chip"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(chip.label, fontSize = 15.sp, color = c.text, maxLines = 1)
+            Text(" " + chip.place, fontSize = 15.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        androidx.compose.material3.DropdownMenu(open, onDismissRequest = { open = false }, containerColor = c.bg) {
+            for ((label, go) in chip.others) androidx.compose.material3.DropdownMenuItem(text = { Text(label, color = c.text) }, onClick = { open = false; go() }, modifier = Modifier.testTag("chip-" + label.lowercase()))
         }
     }
 }
@@ -465,8 +499,8 @@ private fun RoundAction(icon: androidx.compose.ui.graphics.vector.ImageVector, l
 private fun ComposerPlaces(tall: Boolean, add: @Composable () -> Unit, field: @Composable () -> Unit, send: @Composable () -> Unit) {
     androidx.compose.ui.layout.Layout(content = { Box { add() }; Box { field() }; Box { send() } }) { parts, box ->
         val loose = box.copy(minWidth = 0, minHeight = 0)
-        val a = parts[0].measure(loose)
         val s = parts[2].measure(loose)
+        val a = parts[0].measure(loose.copy(maxWidth = (box.maxWidth - s.width - 8.dp.roundToPx()).coerceAtLeast(0)))
         val gap = if (a.width > 0) 4.dp.roundToPx() else 0
         val w = box.maxWidth
         val fieldW = if (tall) w else (w - a.width - s.width - gap - 4.dp.roundToPx()).coerceAtLeast(0)

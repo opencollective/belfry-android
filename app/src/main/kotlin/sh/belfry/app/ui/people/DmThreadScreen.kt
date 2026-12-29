@@ -218,6 +218,8 @@ fun DmThreadScreen(conv: String, root: String) {
                 linkPreview = sh.belfry.core.engine.LinkPreviewService.modeForDm(),
                 photos = true,
                 onPlus = { plusOpen = true },
+                onRecord = { recording = true },
+                chip = sh.belfry.app.ui.chat.ComposerChip("Reply", "in thread"),
                 typingPlace = if (sh.belfry.core.model.Notes.isNotes(conv, world.me)) null else sh.belfry.core.typing.TypingPlace.dm(conv),
             )
             if (plusOpen) DmPlusSheet(conv, composer, onClose = { plusOpen = false }, onRecord = { recording = true }, root = root)

@@ -88,6 +88,7 @@ fun BelfrySettingsScreen() {
     val nav = LocalNav.current
     val session = LocalSession.current
     SettingsPage("Belfry settings") {
+        if (!sh.belfry.app.ui.nav.LocalWorld.current.isCommunityAdmin) { Text("Only admins of the belfry open its settings.", fontSize = 16.sp, color = Belfry.colors.muted); return@SettingsPage }
         Text(session.community.name, fontSize = 15.sp, color = Belfry.colors.muted)
         Spacer(Modifier.height(12.dp))
         ActionGroup(Modifier.testTag("belfry-settings")) {
