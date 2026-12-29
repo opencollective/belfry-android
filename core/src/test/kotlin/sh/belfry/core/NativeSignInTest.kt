@@ -373,6 +373,34 @@ class NativeSignInTest {
         assertEquals(newKey, LocalSigner(saved.clientSecret).pubkey)
     }
 
+    /** Signed in again to the account that is open and connected: that session goes on, nothing of it is touched, and the app says who it is. */
+    @Test
+    fun signedInAgainToTheOpenAccount() = runBlocking<Unit> {
+        val vault = MemoryVault(); val store = MemoryStore(); val member = LocalSigner.random()
+        val on = Onboarding(vault, store, http, scope, { 1_800_000_000L }, ZoneOffset.UTC) { community() }
+        suspend fun signIn(): Session {
+            server.enqueue(json(200, """{"state":"code_sent","to":"m•••@mail.example.org","nip05":"maya@example.org"}"""))
+            on.requestCode("maya@example.org")
+            server.enqueue(json(200, buildJsonObject {
+                put("state", JsonPrimitive("open")); put("bunker_url", JsonPrimitive(signer(member))); put("pubkey", JsonPrimitive(member.pubkey))
+            }.toString()))
+            return on.verifyCode("333333")
+        }
+        val first = signIn().also { sessions.add(it) }
+        on.takeAlreadySignedIn()
+        val saved = vault.get(Onboarding.V_SESSION)
+        on.running = { id -> first.takeIf { it.accountId == id } }
+        assertTrue(signIn() === first, "the open one goes on")
+        assertEquals(saved, vault.get(Onboarding.V_SESSION), "with its own key")
+        assertFalse(first.isStopped)
+        assertNotNull(on.takeAlreadySignedIn())
+        assertNull(on.pendingCode)
+        // not connected: the new sign-in takes over, as before
+        on.running = { null }
+        val next = signIn().also { sessions.add(it) }
+        assertTrue(next !== first && saved != vault.get(Onboarding.V_SESSION))
+    }
+
     @Test
     fun requestsThatEnd() = runBlocking<Unit> {
         var now = 1_800_000_000L

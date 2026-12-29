@@ -166,6 +166,9 @@ class Onboarding(
     /** [Session.hostApplications] of the sessions made: the app sets it from its build (off in a release). */
     @Volatile var hostApplications: Boolean = false
 
+    /** The open session of an account (id) while it is connected: signing in to that account again opens this one ([open]). The app says. */
+    @Volatile var running: (String) -> Session? = { null }
+
     /** Is there a saved session ([resume] will open it)? */
     val hasSession: Boolean get() = accounts.current != null
 
@@ -433,12 +436,20 @@ class Onboarding(
         // kept (it works now) under the account's own domain; the one it replaces is ended with the belfry.
         val had = alreadyHere(community, me)
         val old = had?.let { saved(it.slot) }?.takeIf { !it.demo }
+        // it is open and works: "You're already signed in as …", and that one goes on. Beside it a new one would share its store, and what
+        // the old one was writing just then would be lost. The session made now is ended; its key was never kept
+        if (had != null && !had.isClosed && guest == null) running(had.id)?.takeIf { it.guest.value == null }?.let { r ->
+            signer.disconnect()
+            alreadySignedIn = shownName(community, had)
+            scope.launch { try { withTimeoutOrNull(10_000) { r.revokeSession(bunker.remotePubkey) } } catch (e: Exception) { /* it can be ended from Devices */ } }
+            return r
+        }
         // before the account opens again: cut short here, it is still closed, with everything
         if (had != null && old != null && old.clientSecret != clientSecret) newDevice(had.slot, me)
         val rec = account(had?.domain ?: community.domain, me, demo = false, guest = guest != null)
         val kept = if (rec.domain == community.domain.lowercase()) community else community.copy(domain = rec.domain)
         save(rec.slot, SavedSession(kept, bunkerUrl, clientSecret, me, guest))
-        alreadySignedIn = had?.takeIf { !it.isClosed }?.let { h -> community.shownAddress(h.address) ?: h.name.ifEmpty { null } ?: (h.pubkey.take(8) + "…") }
+        alreadySignedIn = had?.takeIf { !it.isClosed }?.let { shownName(community, it) }
         val s = session(rec, kept, signer, guest, localOnly = false)
         val replaced = old?.let { BunkerUrl.parse(it.bunkerUrl)?.remotePubkey }?.takeIf { it != bunker.remotePubkey && had?.isClosed != true } // (a closed one ended long ago)
         if (replaced != null) scope.launch { try { withTimeoutOrNull(10_000) { s.revokeSession(replaced) } } catch (e: Exception) { /* offline: it can be ended from Devices */ } }
@@ -620,6 +631,7 @@ class Onboarding(
     fun takeAlreadySignedIn(): String? = alreadySignedIn.also { alreadySignedIn = null }
 
     /** This key's account in this belfry, under any of its names (its saved belfry.json `domains`, or the new one's). */
+    private fun shownName(c: Community, h: AccountRecord): String = c.shownAddress(h.address) ?: h.name.ifEmpty { null } ?: (h.pubkey.take(8) + "…")
     private fun alreadyHere(community: Community, me: String): AccountRecord? = accounts.accounts.firstOrNull { r ->
         !r.demo && r.pubkey.equals(me, ignoreCase = true) &&
             (r.domain == community.domain.lowercase() || community.isOwnDomain(r.domain) || saved(r.slot)?.community?.sameBelfry(community) == true)

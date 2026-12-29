@@ -104,6 +104,11 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
     /** The open session of account ID, or null. */
     fun sessionOf(id: String): Session? = _sessions.value.firstOrNull { it.accountId == id }
 
+    init {
+        // connected: one that isn't is replaced by the new sign-in, which may be why somebody signs in again
+        onboarding.running = { id -> sessionOf(id)?.takeIf { s -> !s.isStopped && s.status.value.let { it.main == sh.belfry.core.net.RelayState.UP && !it.signerTrouble } } }
+    }
+
     /** One account is opened or signed out at a time: an account never gets two sessions on its one store. */
     private val oneAtATime = kotlinx.coroutines.sync.Mutex()
     /** The app is in the background: what opens now is told so. */
