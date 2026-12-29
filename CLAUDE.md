@@ -911,10 +911,9 @@ minSdk 26, JDK 17.
   (`HostCodes.demoCodes`; `TAKENCODE` is taken). Tests `HostCodesTest` (core), `EventCodesHostTest` (app), pictures
   `EventCodesHostShotsTest` (by hand).
 
-- A conversation's header is two lines (Xavier 2026-12-17: "I'd put the todos icon and number after the lock to keep everything on
-  two lines instead of 3"; Messages canvas messages/dm-todos-*, todo-column/phone-group, -phone-person): the to-dos
-  (`convTodoHeaderItems`: ✓ and the open count, an agent's ring and "2/5") are `OneHeader(titleItems =)`, after the lock on the name
-  line; the second line keeps the files, "writing…" or the e-mail address. Test `ConvTodosTest.theToDosAreOnTheNameLine`.
+- A conversation's header is two lines: the name with its lock, then its to-dos (the to-do icon and the open count; an agent's "2/5"), expenses, files and
+  pictures, as a channel's (Xavier, 29 Dec 2026: "Todos x/y should be on the second line … instead of next to the locks. Use icon of todos."; until then on the
+  name's line). While somebody writes, "writing…" stands there. Test `ConvTodosTest.theToDosAreOnTheSecondLine`.
 
 - The To-dos column's header (Xavier 2026-12-17: "reuse the header of the other screens… sub header summary of number of them";
   todo-column/many, -phone-group): "To-dos" with `ConvTodoText.summary` ("8 open · 3 of 11 done today") under it, no ring total;

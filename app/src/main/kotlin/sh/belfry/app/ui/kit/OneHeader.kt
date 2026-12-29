@@ -75,8 +75,6 @@ fun OneHeader(
     quick: (@Composable RowScope.() -> Unit)? = null,
     /** Before the title: whose conversation it is (an e-mail thread's sender, CH-99). */
     leading: (@Composable () -> Unit)? = null,
-    /** On the name line after [titleMark]: a conversation's to-dos (Xavier 2026-12-17: "after the lock … two lines instead of 3"). */
-    titleItems: List<RowItem> = emptyList(),
     /** ⌄ at the end, ⌃ while [pulled]: what is under the bar (UI-127). */
     arrow: Boolean = false,
 ) {
@@ -111,10 +109,6 @@ fun OneHeader(
                         val h = minOf(p.height, MARK_LINE.roundToPx())
                         layout(p.width, h) { p.place(0, (h - p.height) / 2) }
                     }) { titleMark() }
-                    if (titleItems.isNotEmpty()) {
-                        Spacer(Modifier.width(if (titleMark != null) 2.dp else 6.dp))
-                        IconRow(titleItems)
-                    }
                 }
                 val community = sh.belfry.app.ui.nav.LocalScreenCommunity.current
                 val row = if (community == null) items else items + RowItem("community", null, if (items.isEmpty()) community else "· $community", community)

@@ -42,8 +42,6 @@ data class RowItem(
     val tint: Color? = null,
     /** A link (a public channel's address, CH-100): opens in the browser, not the header; cut with "…", never dropped. */
     val href: String? = null,
-    /** A ring filling with it (0..1) in place of the icon: an agent's to-dos done today of today's (CH-105). */
-    val progress: Float? = null,
 )
 
 /** The lead item's colour: blue on both themes, also set in semi-bold (e-ink: weight carries it, not hue). */
@@ -72,11 +70,7 @@ fun IconRow(items: List<RowItem>, modifier: Modifier = Modifier, color: Color = 
                         .then(if (link != null) Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Open the public page") { uri.openUri(link) } else Modifier)
                         .then(if (link != null) Modifier.semantics(mergeDescendants = true) { contentDescription = it.spoken } else Modifier.clearAndSetSemantics { contentDescription = it.spoken }),
                 ) {
-                    val p = it.progress
-                    if (p != null) {
-                        ProgressRing(p, tint, 14.dp)
-                        if (it.text.isNotEmpty()) Spacer(Modifier.width(4.dp))
-                    } else if (it.icon != null) {
+                    if (it.icon != null) {
                         Icon(it.icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
                         if (it.text.isNotEmpty()) Spacer(Modifier.width(3.dp))
                     }

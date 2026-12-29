@@ -130,7 +130,7 @@ fun ConvTodoRingView(ring: ConvTodoRing, size: Dp = 22.dp) {
 
 /**
  * The header's item (Messages canvas, Xavier 2026-12-16): the to-do icon and the open count, blue when one is on me; an
- * agent's: its ring filling with done today of today's and "2/5" (CH-105), orange while it is on one.
+ * agent's: the same icon and "2/5", done today of today's (CH-105), orange while it is on one.
  */
 @Composable
 fun convTodoHeaderItems(shown: List<ConvTodo>, agent: Boolean): List<RowItem> {
@@ -140,7 +140,7 @@ fun convTodoHeaderItems(shown: List<ConvTodo>, agent: Boolean): List<RowItem> {
     return listOf(
         RowItem(
             "conv-todos", sh.belfry.app.ui.kit.MoreIcons.Todo, h.text, h.spoken, lead = h.onMe,
-            tint = if (h.agent) (if (h.working) c.orange else c.muted) else null, progress = h.progress,
+            tint = if (h.agent) (if (h.working) c.orange else c.muted) else null,
         ),
     )
 }
