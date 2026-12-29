@@ -250,15 +250,6 @@ fun SentContent(onDone: () -> Unit) {
     }
 }
 
-/** The Belfry shield, as the boards show it above a belfry's name. */
-@Composable
-internal fun BelfryMark(size: Int = 52) {
-    val c = Belfry.colors
-    Box(Modifier.size(size.dp).clip(RoundedCornerShape((size / 4).dp)).background(c.accent), contentAlignment = Alignment.Center) {
-        Icon(BelfryIcons.Shield, contentDescription = null, tint = c.onAccent, modifier = Modifier.size((size * 0.55f).dp))
-    }
-}
-
 /** Signed in, a community's own QR code scanned for one with no account here: while it is looked up, a line; then step 2. */
 @Composable
 fun ScannedHome(state: sh.belfry.app.AppState, domain: String, c: Community?, onBack: () -> Unit) {

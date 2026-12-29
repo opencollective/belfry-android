@@ -51,6 +51,6 @@ class NewConversationTest : DemoShots() {
         compose.onNodeWithTag("new-next").performClick()
         compose.onNode(androidx.compose.ui.test.hasSetTextAction() and hasAnyAncestor(hasTestTag("new-group-name"))).performTextInput("Ski 2027")
         compose.onNodeWithTag("new-group-create").performClick()
-        compose.waitUntil(10_000) { settle(); world.pods("general").any { it.name == "Ski 2027" && it.isPrivate } }
+        compose.waitUntil(10_000) { settle(); world.groups.any { it.name == "Ski 2027" && it.isPrivate } }
     }
 }
