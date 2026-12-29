@@ -504,7 +504,7 @@ minSdk 26, JDK 17.
   `SessionTyping.way` picks clear / encrypted / none; `#p` 28572 rides the `typing-dm` subscription (with format 3),
   `#h` 28572 the `typing` one for private groups on screen. Never the outbox. `vectors/typing-encrypted.json` is the
   web's file byte for byte (sha256 pinned in `TypingEncryptedVectorsTest`).
-- The channel bell (`ui/chat/OneHeaders.kt` `ChannelBell`, `bellIcon`) always draws the stored level (Xavier 2026-12-07,
+- The menu's Notifications row (`bellIcon`) always draws the stored level (Xavier 2026-12-07,
   iOS SPEC 19.73): filled = `all`, struck through (`BelfryIcons.BellOff`) = `off`, outline = the rest; `ChannelBellTest`.
 
 - One shape, the to-do (SPEC 19.54): `core/model/TodoShape.kt` (due labels, `Actions.setTaskDue` = the
@@ -1080,6 +1080,12 @@ minSdk 26, JDK 17.
   (`SealedEngine.dropWaitingKeyWrites`); a person's message is never dropped. Tests can't read belfry.json: every non-demo
   Session in core tests starts with `formatKnownForTests()`; `formatReadForTests(doc)` is a read.
 
+- **The menu under a bar** (CH-133, UI-127, UI-129; the web's ChannelMenu.tsx, docs/panes.md; 29 Dec 2026): ⌄ at the end of every bar
+  (`OneHeader(arrow = true)`, tag `bar-menu`), a tap on the title or a drag opens it too; no handle, no bell in the bar. `ui/chat/ChannelMenu.kt`: about, "Group in …", who can
+  read it (`World.whoReadsText`; a private group: `GroupLockSheet`), then the web's order, Leave last; `ui/people/ConvPlace.kt`: a private
+  conversation's (`ConvMenu`) and its screens (`Routes.convPlace`: todos, photos, files, settings). No "Invite people" there: it is the ＋ on Members.
+- **New message** is of every community (`ui/panes/NewMessage.kt`, rules `core/model/NewMessage.kt`): who is picked says which. An address is asked of ONE
+  community only, the one it names when that is mine, else the one I write from (PRIV-56). Several people of one community = a group there.
 - **Expenses** (open-belfry/server docs/expenses.md, EXP-…; the web's hand-over of 29 Dec 2026). `core/model/Expenses.kt` = the web's `expenses.ts`
   line by line (vectors/expenses.json, its file as is): change both together. A record is a 2110, an edit a 1010 with the WHOLE new
   version, a comment a 2103 with `k` 2110; never a kind 5 / 9005. `ExpensePlace` = one account, a channel or group or a private
