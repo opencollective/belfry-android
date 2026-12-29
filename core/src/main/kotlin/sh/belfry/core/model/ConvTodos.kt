@@ -379,7 +379,7 @@ object ConvTodoText {
     const val SHOW_ALL = "Show all"
     const val ADD_ROW = "Add a to-do…"
     const val EMPTY = "No to-dos yet"
-    const val EMPTY_SUB = "Add one here, or from + in the conversation."
+    const val EMPTY_SUB = "Write one below, or from + in the conversation."
 
     /** The composer's placeholder on a To-dos screen (todo-column/add, -add-person; Xavier 2026-12-17): a face tapped says who it goes on. */
     fun newFor(key: String?, me: String, name: (String) -> String, place: String? = null): String = when (key) {

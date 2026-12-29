@@ -372,7 +372,7 @@ fun ConversationScreen(conv: String) {
             OnePulled(menuOpen, onClose = { menuOpen = false }) {
                 ConvMenu(conv, if (enc3Lock || agentsHere != null || (format3 && reads == sh.belfry.core.model.Reads.Unknown)) world.convReadBy(peers + world.me, reads) else null, single = agentsHere != null) {
                     menuOpen = false
-                    if (enc3Lock || agentsHere != null) e2eOpen = true else whoOpen = true
+                    if (!toSelf && (enc3Lock || agentsHere != null)) e2eOpen = true else whoOpen = true
                 }
             }
         }

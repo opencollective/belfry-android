@@ -74,6 +74,8 @@ class Enc3ScreensTest : DemoShots() {
         assertTrue("nothing empty between the title and its line: ${line.top - title.bottom}", line.top - title.bottom <= 4.dp)
         compose.onNodeWithText("Encrypted for your 3 devices", useUnmergedTree = true).performClick()
         compose.waitForIdle()
+        compose.onNodeWithTag("cm-who").performClick()
+        compose.waitForIdle()
         compose.onNodeWithText("Only your devices can read your notes.").assertExists()
     }
 

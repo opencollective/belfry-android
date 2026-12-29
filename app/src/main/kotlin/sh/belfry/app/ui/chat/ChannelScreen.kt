@@ -604,7 +604,7 @@ private fun PlusSheet(groupId: String, admin: Boolean, composer: ComposerState, 
 
 /**
  * The composer's ＋ (nav2/plus): Photos, File, Audio recording (and Announcement for admins), then
- * "Create in #channel": Event, Meeting, To-do, Proposal. A message to someone is the Messages
+ * what can be made here, in the web's order. A message to someone is the Messages
  * place's ＋; a group, the ＋ on GROUPS in the menu.
  */
 @Composable
@@ -645,27 +645,17 @@ fun PlusSheetContent(groupId: String, admin: Boolean, composer: ComposerState, o
             enabled = !reading, trailing = if (reading) ({ sh.belfry.app.ui.kit.Spinner(size = 16.dp) }) else null,
         )
         if (onRecord != null) {
-            ActionRow("Audio recording", onClick = { onClose(); onRecord() }, icon = MoreIcons.Mic, sub = "Record here; kept on this device until it is posted", modifier = Modifier.testTag("plus-record"))
+            ActionRow("Audio recording", onClick = { onClose(); onRecord() }, icon = MoreIcons.Mic, sub = "Kept on this device until it is sent", modifier = Modifier.testTag("plus-record"))
         }
-        if (admin && !group) {
-            ActionRow("Announcement", onClick = { onClose(); composer.announce = true; composer.focus?.invoke() }, icon = BelfryIcons.Megaphone, sub = "Stands out; followers get it by e-mail")
-        }
+        if (!world.amGuest) ActionRow("Drop-box link", onClick = { onClose(); go(Routes.drop(groupId)) }, icon = BelfryIcons.Link, sub = "A link anyone can send photos and files to", modifier = Modifier.testTag("plus-drop"))
     }
-    val name = world.group(groupId)?.name ?: "this channel"
-    Text(
-        "Create in " + sh.belfry.app.ui.kit.shownLine(if (group || name.startsWith("#")) name else "#$name"),
-        fontSize = 13.sp, fontWeight = FontWeight.Medium, color = c.muted,
-        modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 6.dp).testTag("plus-create-in"),
-    )
     // §26 (SPEC 19.88): events, meetings and proposals can't be made in a private group yet: said, not offered
     val noExtras = session.privateNow(groupId)
     val no = sh.belfry.core.model.GroupEncText.NO_EXTRAS
+    Spacer(Modifier.height(12.dp))
+    // the web's order (hand-over of 29 Dec 2026, picture 14)
     ActionGroup {
-        ActionRow("Event", onClick = { onClose(); go(Routes.createEvent(groupId)) }, icon = BelfryIcons.Calendar, sub = if (noExtras) no else null, enabled = !noExtras, modifier = Modifier.testTag("plus-event"))
-        // a meeting makes accounts and puts members in a chat: not for guests (as the web)
-        if (!world.amGuest) {
-            ActionRow("Meeting", onClick = { onClose(); go(Routes.createMeeting(groupId)) }, icon = BelfryIcons.Users, sub = if (noExtras) no else "Members only: a topic, people, a time", enabled = !noExtras, modifier = Modifier.testTag("plus-meeting"))
-        }
+        if (admin && !group) ActionRow("Announcement", onClick = { onClose(); composer.announce = true; composer.focus?.invoke() }, icon = BelfryIcons.Megaphone, sub = "Stands out; followers get it by e-mail")
         if (onTodo != null) {
             ActionRow("To-do", onClick = { onClose(); onTodo() }, icon = MoreIcons.Todo, sub = "Something to get done, on the ${if (group) "group" else "channel"}'s list", modifier = Modifier.testTag("plus-todo"))
         }
@@ -674,6 +664,11 @@ fun PlusSheetContent(groupId: String, admin: Boolean, composer: ComposerState, o
             ActionRow("Expense", onClick = { onClose(); onExpense(sh.belfry.core.model.Expenses.Type.EXPENSE) }, icon = MoreIcons.receipt(here.unit), sub = "Who paid, and who it was for", modifier = Modifier.testTag("plus-expense"))
             ActionRow("Transaction", onClick = { onClose(); onExpense(sh.belfry.core.model.Expenses.Type.TRANSFER) }, icon = MoreIcons.Swap, sub = "Somebody paid somebody back", modifier = Modifier.testTag("plus-transaction"))
         }
+        // a meeting makes accounts and puts members in a chat: not for guests (as the web)
+        if (!world.amGuest) {
+            ActionRow("Meeting", onClick = { onClose(); go(Routes.createMeeting(groupId)) }, icon = BelfryIcons.Users, sub = if (noExtras) no else "Members only: a topic, people, a time", enabled = !noExtras, modifier = Modifier.testTag("plus-meeting"))
+        }
+        ActionRow("Event", onClick = { onClose(); go(Routes.createEvent(groupId)) }, icon = BelfryIcons.Calendar, sub = if (noExtras) no else null, enabled = !noExtras, modifier = Modifier.testTag("plus-event"))
         if (!group) ActionRow("Proposal", onClick = { onClose(); go(Routes.createProposal(groupId)) }, icon = BelfryIcons.Proposal, sub = if (noExtras) no else "A text to discuss and vote on", enabled = !noExtras, modifier = Modifier.testTag("plus-proposal"))
     }
 }

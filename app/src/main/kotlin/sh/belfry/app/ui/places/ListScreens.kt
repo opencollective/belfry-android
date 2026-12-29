@@ -43,7 +43,7 @@ fun MyTodosScreen() {
     Column(Modifier.fillMaxSize().background(Belfry.colors.bg).testTag("my-todos")) {
         TopBar("To-dos", navigation = { BackButton { nav.back() } })
         if (onMe.isEmpty() && open.isEmpty() && personal.isEmpty() && doneToday.isEmpty() && personalDone.isEmpty()) {
-            EmptyState("Nothing to do", text = "To-dos on you and the ones nobody took show here.", icon = MoreIcons.Todo)
+            EmptyState("Nothing to do", text = "To-dos from your channels and groups show up here.", icon = MoreIcons.Todo)
             return@Column
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
