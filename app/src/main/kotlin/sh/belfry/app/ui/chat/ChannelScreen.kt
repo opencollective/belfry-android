@@ -273,10 +273,19 @@ fun ChannelScreen(
     // the channel's address as the belfry says (SPEC 19.60): once a session, kept; shown and answered from
     LaunchedEffect(groupId) { if (!groupId.startsWith("ev-") && !groupId.startsWith("prop-")) try { session.mailAlias.info(groupId) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { } }
     BackHandler(enabled = chat.lineOpen) { chat.pushLine() }
-    // what was typed as a message goes along as the expense's title
+    // what was typed as a message goes along; closed without saving it is back in the field, its mentions too
+    val takeText: () -> Unit = {
+        val text = composer.value.text
+        val picks = composer.picked.toList()
+        val chans = composer.pickedChannels.toList()
+        chat.giveBack = { said -> if (composer.value.text.isBlank()) composer.set(said ?: text, picks, chans) }
+        composer.clear()
+    }
     val toExpense: (sh.belfry.core.model.Expenses.Type) -> Unit = {
-        chat.expenseTitle = if (chat.expense == null) composer.value.text.trim().replace(Regex("\\s+"), " ").take(sh.belfry.core.model.Expenses.TITLE_MAX - 12) else ""
-        if (chat.expense == null) composer.clear()
+        // (with a picture attached the message stays where it is)
+        val along = chat.expense == null && composer.photos.isEmpty()
+        chat.expenseTitle = if (along) composer.value.text.trim().replace(Regex("\\s+"), " ").take(sh.belfry.core.model.Expenses.TITLE_MAX - 12) else ""
+        if (along) takeText()
         chat.expense = it
     }
 
@@ -452,7 +461,7 @@ fun ChannelScreen(
         if (!readOnly && kinds.isEmpty() && (chat.topic != Topics.ANNOUNCE || admin)) {
             val purse = if (chat.expense == null) null else world.expensePlace(groupId)?.takeIf { it.mayAdd }
             val money = chat.expense
-            if (money != null && purse != null) sh.belfry.app.ui.expenses.QuickExpense(purse, money, onType = { chat.expense = it }, onPlus = { chat.plusOpen = true }, onClose = { chat.expense = null }, onDone = { chat.expense = null; onSent() }, title = chat.expenseTitle, onMessage = { chat.expense = null; composer.set(it) }, modifier = Modifier.navigationBarsPadding())
+            if (money != null && purse != null) sh.belfry.app.ui.expenses.QuickExpense(purse, money, onType = { chat.expense = it }, onPlus = { chat.plusOpen = true }, onClose = { chat.expense = null; chat.handBack() }, onDone = { chat.expense = null; chat.giveBack = null; onSent() }, title = chat.expenseTitle, onMessage = { chat.expense = null; chat.handBack(it) }, modifier = Modifier.navigationBarsPadding())
             else {
             if (editing != null) EditingBar(onCancel = { chat.editing = null; composer.clear() })
             Composer(
@@ -490,8 +499,9 @@ fun ChannelScreen(
                 onInvite = { pk -> inviteSaid(session.inviteMember(groupId, pk)) },
                 typingPlace = sh.belfry.core.typing.TypingPlace.channel(groupId),
                 onRecord = if (editing == null) ({ chat.recorderOpen = true }) else null,
-                chip = if (editing != null || g == null) null else ComposerChip("Message", if (g.isPod) "in " + g.name else "#" + g.name, buildList {
-                    add("To-do" to { chat.todoText = composer.value.text; composer.clear(); chat.newTodo = true })
+                chip = if (editing != null || g == null) null else ComposerChip("Message", placeWord(g), buildList {
+                    if (composer.photos.isNotEmpty() || composer.loadingPhotos > 0) return@buildList // (an attached picture has nowhere to go there)
+                    add("To-do" to { chat.todoText = composer.value.text; takeText(); chat.newTodo = true })
                     if (world.expensePlace(groupId)?.mayAdd == true) for (t in sh.belfry.core.model.Expenses.Type.entries) add(sh.belfry.core.model.ExpenseWords.kind(t) to { toExpense(t) })
                 }),
             )
@@ -529,7 +539,7 @@ fun ChannelScreen(
     if (chat.recorderOpen) RecorderSheet(groupId, onClose = { chat.recorderOpen = false })
     if (chat.newTodo) {
         val close = { chat.newTodo = false; chat.todoText = ""; chat.todoFrom = null }
-        BelfrySheet(onDismiss = close, title = "New to-do") { NewTodoContent(groupId, onDone = close, initial = chat.todoText, from = chat.todoFrom) }
+        BelfrySheet(onDismiss = { close(); chat.handBack() }, title = "New to-do") { NewTodoContent(groupId, onDone = { close(); chat.giveBack = null }, initial = chat.todoText, from = chat.todoFrom) }
     }
     chat.viewer?.let { ImageViewer(it) { chat.viewer = null } }
 }
@@ -834,3 +844,6 @@ private fun ReplyQuote(root: Message, open: Boolean, onOpen: () -> Unit) {
         Text(text.take(120), fontSize = 14.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     }
 }
+
+/** "#garden" for a channel; "in Finance", "in Town square", "in Seed swap" for everything else. */
+internal fun placeWord(g: sh.belfry.core.model.Group): String = if (g.type == sh.belfry.core.model.ChannelType.CHANNEL && g.id != "general") "#" + g.name.removePrefix("#") else "in " + g.name

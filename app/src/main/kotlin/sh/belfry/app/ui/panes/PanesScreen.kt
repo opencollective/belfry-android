@@ -70,6 +70,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import sh.belfry.app.ui.chat.face
 import sh.belfry.app.ui.kit.Avatar
+import sh.belfry.app.ui.kit.BackButton
 import sh.belfry.app.ui.kit.BelfryIcons
 import sh.belfry.app.ui.kit.IconAction
 import sh.belfry.app.ui.nav.Routes
@@ -97,11 +98,11 @@ class PlaceChoices(private val context: Context?) {
     }
 }
 
-/** The places on this window, in the bar's order (UI-118); Groups only beside a wide window's list; a guest everywhere has three. */
+/** The places on this window, in the bar's order (Xavier, 29 Dec 2026: "Messages then groups at the bottom."); on a phone Contacts opens from Messages. A guest everywhere has three. */
 internal fun placesFor(guest: Boolean, wide: Boolean): List<ShellState.Place> =
     listOfNotNull(
-        ShellState.Place.HOME, ShellState.Place.CALENDAR, ShellState.Place.CONTACTS.takeIf { !guest }, ShellState.Place.MESSAGES.takeIf { !guest },
-        ShellState.Place.GROUPS.takeIf { wide && !guest }, ShellState.Place.TOWN,
+        ShellState.Place.HOME, ShellState.Place.CALENDAR, ShellState.Place.CONTACTS.takeIf { wide && !guest }, ShellState.Place.MESSAGES.takeIf { !guest },
+        ShellState.Place.GROUPS.takeIf { !guest }, ShellState.Place.TOWN,
     )
 
 private fun title(p: ShellState.Place) = when (p) {
@@ -152,7 +153,14 @@ fun PanesScreen(shell: ShellState, choices: PlaceChoices = LocalContext.current.
     val kept = androidx.compose.runtime.saveable.rememberSaveableStateHolder() // each place comes back as it was left
     val guest = all.all { it.guest }
     val places = placesFor(guest, wide)
-    val place = shell.place.takeIf { it in places } ?: if (shell.place == ShellState.Place.GROUPS && !guest) ShellState.Place.MESSAGES else ShellState.Place.HOME
+    // Contacts of a phone: over Messages, whose tab stays lit; ‹ leads back there
+    val over = shell.place == ShellState.Place.CONTACTS && !wide && !guest
+    val place = shell.place.takeIf { it in places || over } ?: ShellState.Place.HOME
+    val lit = if (over) ShellState.Place.MESSAGES else place
+    val toMessages: (() -> Unit)? = if (over) ({ shell.place = ShellState.Place.MESSAGES }) else null
+    androidx.activity.compose.BackHandler(enabled = over) { toMessages?.invoke() }
+    // the place's own tab tapped again: Town goes to its newest message
+    val go: (ShellState.Place) -> Unit = { if (it == shell.place) shell.again++ ; sh.belfry.app.Measure.tapped(it); shell.place = it }
     fun whoHas(p: ShellState.Place) = if (p == ShellState.Place.CONTACTS || p == ShellState.Place.MESSAGES || p == ShellState.Place.GROUPS) all.filter { !it.guest } else all
     fun chosen(p: ShellState.Place) = Chosen(whoHas(p), choices[p])
     fun news(p: ShellState.Place) = whoHas(p).associate { a -> a.id to (counts[a.id]?.let { newsOf(p, it) } ?: 0) }
@@ -164,16 +172,16 @@ fun PanesScreen(shell: ShellState, choices: PlaceChoices = LocalContext.current.
     }
     sh.belfry.app.update.UnderUpdateBar {
         androidx.compose.runtime.CompositionLocalProvider(LocalShell provides shell) {
-            val body: @Composable (Modifier) -> Unit = { m -> Box(m.watchingScroll(title(place), sh.belfry.app.BuildConfig.TEST_APP)) { kept.SaveableStateProvider(place.name) { Body(place, chosen(place), choices, news(place), counts, wide) } } }
+            val body: @Composable (Modifier) -> Unit = { m -> Box(m.watchingScroll(title(place), sh.belfry.app.BuildConfig.TEST_APP)) { kept.SaveableStateProvider(place.name) { Body(place, chosen(place), choices, news(place), counts, shell.again, toMessages, if (wide) null else ({ shell.place = ShellState.Place.CONTACTS })) } } }
             if (wide) Row(Modifier.fillMaxSize().background(c.bg)) {
-                PlacesRail(places, place, badges, holds, tab) { sh.belfry.app.Measure.tapped(it); shell.place = it }
+                PlacesRail(places, lit, badges, holds, tab, go)
                 Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
                 body(Modifier.weight(1f).fillMaxHeight())
             } else {
                 val keyboard = WindowInsets.ime.getBottom(LocalDensity.current) > 0
                 Column(Modifier.fillMaxSize().background(c.bg)) {
                     body(Modifier.weight(1f).then(if (!keyboard) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier))
-                    if (!keyboard) PlacesBar(places, place, badges, holds, tab) { sh.belfry.app.Measure.tapped(it); shell.place = it }
+                    if (!keyboard) PlacesBar(places, lit, badges, holds, tab, go)
                 }
             }
         }
@@ -181,14 +189,14 @@ fun PanesScreen(shell: ShellState, choices: PlaceChoices = LocalContext.current.
 }
 
 @Composable
-private fun Body(place: ShellState.Place, chosen: Chosen, choices: PlaceChoices, news: Map<String, Int>, counts: Map<String, PlaceCounts>, wide: Boolean) {
+private fun Body(place: ShellState.Place, chosen: Chosen, choices: PlaceChoices, news: Map<String, Int>, counts: Map<String, PlaceCounts>, again: Int, onBack: (() -> Unit)?, onContacts: (() -> Unit)?) {
     var new by remember { mutableStateOf<OpenAccount?>(null) }
     // what is written new goes to the place's one community, or asks which; a guest of one can't start anything there
     val doing = rememberDoing(chosen.shown.filter { !it.guest }, choices.last) { choices.last = it }
     val anyMember = chosen.shown.any { !it.guest }
     val from = chosen.one ?: homeOf(chosen.all)
     val header: @Composable (String?, @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) -> Unit = { alone, actions ->
-        PlaceHeader(title(place), chosen, { choices[place] = it }, news, alone = alone, actions = {
+        PlaceHeader(title(place), chosen, { choices[place] = it }, news, alone = alone, navigation = onBack?.let { b -> { BackButton(b) } }, actions = {
             actions()
             // my face in every place: Me, in the community this place shows
             val mine = from
@@ -210,17 +218,18 @@ private fun Body(place: ShellState.Place, chosen: Chosen, choices: PlaceChoices,
         ShellState.Place.CONTACTS -> ContactsPlace(chosen) { alone, actions ->
             header(alone) { if (actions != null) actions() else IconAction(BelfryIcons.Plus, "Invite someone", { doing(Doing("Invite someone") { choices[place] = it.id }) }, Modifier.testTag("contacts-invite")) }
         }
-        ShellState.Place.MESSAGES -> MessagesPlace(chosen, groupsHere = !wide, header = { alone, chip ->
+        ShellState.Place.MESSAGES -> MessagesPlace(chosen, header = { alone ->
             header(alone) {
-                if (chip == MessagesChip.GROUPS) IconAction(BelfryIcons.Plus, "New group", { doing(Doing("New group") { it.nav.go(Routes.createPod("general")) }) }, Modifier.testTag("messages-new"))
+                // a phone's way to Contacts, with the requests to join that wait for me
+                if (onContacts != null) IconAction(BelfryIcons.Users, "Contacts", onContacts, Modifier.testTag("messages-contacts"), badge = chosen.all.sumOf { counts[it.id]?.requests ?: 0 })
                 // of every community: who is picked says which (boards multi/new-message)
-                else if (anyMember) IconAction(BelfryIcons.Plus, "New message", { from?.nav?.go(Routes.NEW_CONVERSATION) }, Modifier.testTag("messages-new"))
+                if (anyMember) IconAction(BelfryIcons.Plus, "New message", { from?.nav?.go(Routes.NEW_CONVERSATION) }, Modifier.testTag("messages-new"))
             }
         })
         ShellState.Place.GROUPS -> GroupsAllPlace(chosen) {
             header(chosen.one?.community) { IconAction(BelfryIcons.Plus, "New group", { doing(Doing("New group") { it.nav.go(Routes.createPod("general")) }) }, Modifier.testTag("groups-new")) }
         }
-        ShellState.Place.TOWN -> TownPlace(chosen, { d -> doing(d) }) { channel ->
+        ShellState.Place.TOWN -> TownPlace(chosen, { d -> doing(d) }, again) { channel ->
             header(chosen.one?.community) {
                 // a channel chosen: its own screen has its menu, its people, its bell
                 val a = chosen.one

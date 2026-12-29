@@ -85,7 +85,7 @@ private class Said(val a: OpenAccount, val x: TownSaid) { val key = a.id + "/" +
  * town at once, each message saying its channel and community, and writing asks which first.
  */
 @Composable
-fun TownPlace(chosen: Chosen, doing: (Doing) -> Unit, header: @Composable (channel: String?) -> Unit) {
+fun TownPlace(chosen: Chosen, doing: (Doing) -> Unit, again: Int = 0, header: @Composable (channel: String?) -> Unit) {
     val one = chosen.one
     // the channel chosen, of this community only
     var picked by rememberSaveable(one?.id) { mutableStateOf<String?>(null) }
@@ -99,6 +99,7 @@ fun TownPlace(chosen: Chosen, doing: (Doing) -> Unit, header: @Composable (chann
             if (on != null) key(on.id) { ChannelScreen(on.id, modifier = Modifier.weight(1f), embedded = true) }
             else {
                 val list = rememberLazyListState()
+                ToNewest(list, again)
                 val scope = rememberCoroutineScope()
                 val feed: @Composable () -> Unit = { MixedFeed(chosen.shown, list) }
                 if (writeIn != null) key(writeIn.id) {
@@ -106,10 +107,19 @@ fun TownPlace(chosen: Chosen, doing: (Doing) -> Unit, header: @Composable (chann
                 } else Box(Modifier.weight(1f)) { feed() }
             }
         } else {
-            Box(Modifier.weight(1f)) { MixedFeed(chosen.shown, rememberLazyListState()) }
+            val list = rememberLazyListState()
+            ToNewest(list, again)
+            Box(Modifier.weight(1f)) { MixedFeed(chosen.shown, list) }
             if (chosen.shown.any { !it.guest }) WriteWhere { doing(Doing("New message") { a -> a.nav.openChannel("general") }) }
         }
     }
+}
+
+/** Town tapped again: to the bottom, where the newest message is. */
+@Composable
+private fun ToNewest(list: LazyListState, again: Int) {
+    val opened = remember { again }
+    LaunchedEffect(again) { if (again != opened) list.animateScrollToItem(0) }
 }
 
 /** With several towns on screen there is no field: a message always belongs to one, so this asks which, then opens its Town square. */

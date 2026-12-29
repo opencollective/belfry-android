@@ -55,6 +55,9 @@ class ChatState(val groupId: String) {
     var expense by mutableStateOf<sh.belfry.core.model.Expenses.Type?>(null)
     /** What was typed as a message goes along as its title. */
     var expenseTitle = ""
+    /** Puts what was typed as a message back in the field, or the words given instead; null: nothing was taken from it. */
+    var giveBack: ((String?) -> Unit)? = null
+    fun handBack(words: String? = null) { giveBack?.invoke(words); giveBack = null }
     /** The "New to-do" sheet. */
     var newTodo by mutableStateOf(false)
     /** What the "New to-do" sheet starts from: a message too long to become a to-do as it is. */

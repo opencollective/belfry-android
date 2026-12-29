@@ -49,7 +49,7 @@ class NoKeysShownTest : DemoShots() {
         session.demoAddEvents(listOf(Demo.relay.signNow(sh.belfry.core.nostr.EventTemplate(39000, "", meta.tags.filter { it[0] != "name" } + listOf(listOf("name", "Friends of $npub")), meta.createdAt + 1))))
         compose.setContent { BelfryTheme { InDemo { sh.belfry.app.ui.panes.PanesScreen(sh.belfry.app.ui.shell.ShellState().also { it.place = sh.belfry.app.ui.shell.ShellState.Place.MESSAGES }, sh.belfry.app.ui.panes.PlaceChoices(null)) } } }
         compose.waitForIdle()
-        compose.onNodeWithTag("chip-groups").performClick()
+        compose.onNodeWithTag("place-groups").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Friends of @${world.realName(Demo.maya.pubkey)}").assertExists()
         compose.onAllNodes(hasText(npub, substring = true)).assertCountEquals(0)

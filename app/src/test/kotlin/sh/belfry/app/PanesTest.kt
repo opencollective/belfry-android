@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -182,7 +183,9 @@ class PanesTest : TwoCommunities() {
         val px = compose.density.density
         assertTrue("three lines: ${row.height / px}", row.height / px > 60)
         assertTrue("the circle's box starts with the row, not in its middle", (tick.top - row.top) / px < 4)
-        compose.onNodeWithTag("place-contacts").performClick()
+        compose.onNodeWithTag("place-messages").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("messages-contacts").performClick()
         compose.waitForIdle()
         val line = compose.onAllNodesWithTag("requests-pending").onFirst().fetchSemanticsNode().boundsInRoot
         val count = compose.onAllNodesWithTag("requests-count", useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
@@ -246,7 +249,9 @@ class PanesTest : TwoCommunities() {
         compose.runOnIdle { choices[Place.TOWN] = other.accountId }
         compose.waitForIdle()
         assertEquals(0, fields("only for Riverside"))
-        compose.onNodeWithTag("place-contacts").performClick()
+        compose.onNodeWithTag("place-messages").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("messages-contacts").performClick()
         compose.waitForIdle()
         compose.onNode(androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasAnyAncestor(hasTestTag("members-search"))).performTextInput("zzz")
         compose.waitForIdle()
@@ -258,9 +263,25 @@ class PanesTest : TwoCommunities() {
     /** Xavier, 2026-12-26: a group opens its chat at once. */
     @Test
     fun aGroupOpensItsChat() {
-        show()
-        compose.onNodeWithTag("messages-list").performScrollToNode(hasTestTag("group-row-" + sh.belfry.core.engine.Demo.POD_CLOSED))
+        show(Place.GROUPS)
+        compose.onNodeWithTag("groups-list").performScrollToNode(hasTestTag("group-row-" + sh.belfry.core.engine.Demo.POD_CLOSED))
         compose.onAllNodesWithTag("group-row-" + sh.belfry.core.engine.Demo.POD_CLOSED).onFirst().performClick()
         assertEquals("<channel:${sh.belfry.core.engine.Demo.POD_CLOSED}>", went.last().second)
+    }
+
+    /** Xavier, 29 Dec 2026: "Messages then groups at the bottom."; Contacts opens from Messages and leads back there. */
+    @Test
+    fun messagesThenGroupsInTheBar() {
+        show()
+        val bar = listOf("home", "calendar", "messages", "groups", "town").map { compose.onNodeWithTag("place-$it").fetchSemanticsNode().positionInRoot.x }
+        assertEquals(bar.sorted(), bar)
+        compose.onAllNodesWithTag("place-contacts").assertCountEquals(0)
+        compose.onAllNodesWithTag("chip-groups").assertCountEquals(0)
+        compose.onNodeWithTag("messages-contacts").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("contacts").assertExists()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("messages-place").assertExists()
     }
 }

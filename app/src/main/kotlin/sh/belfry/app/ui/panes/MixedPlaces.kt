@@ -84,8 +84,8 @@ import sh.belfry.core.read.Unread
 /** One row of a list that may mix communities: what it is sorted by, and how it draws itself (in its own account). */
 private class Entry(val key: String, val at: Long, val draw: @Composable () -> Unit)
 
-/** The chips of Messages (docs/panes.md): on a wide window Groups is a place of its own. */
-enum class MessagesChip(val label: String) { ALL("All"), DIRECT("Direct"), GROUPS("Groups"), AGENTS("Agents") }
+/** The chips of Messages (docs/panes.md); groups have a place of their own (Xavier, 29 Dec 2026). */
+enum class MessagesChip(val label: String) { ALL("All"), DIRECT("Direct"), AGENTS("Agents") }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -108,22 +108,21 @@ private fun Notices(a: OpenAccount, mixed: Boolean, requests: Boolean) = InAccou
     Column(Modifier.onSizeChanged { tall = it.height }) { MessagesNotices(requests) }
 }
 
-/** My conversations (and on a phone my groups) of every community, newest first; one chosen: that one's, Notes to myself on top. */
+/** My conversations of every community, newest first; one chosen: that one's, Notes to myself on top. */
 @Composable
-fun MessagesPlace(chosen: Chosen, header: @Composable (alone: String?, chip: MessagesChip) -> Unit, groupsHere: Boolean) {
+fun MessagesPlace(chosen: Chosen, header: @Composable (alone: String?) -> Unit) {
     // while this is on screen, a "dm" push of these accounts is not shown (the person is reading their messages)
     for (a in chosen.shown) key(a.id) {
         DisposableEffect(a.id) { AndroidPush.dmShown(a.id, true); onDispose { AndroidPush.dmShown(a.id, false) } }
     }
     var chip by rememberSaveable { mutableStateOf(MessagesChip.ALL) }
-    val chips = MessagesChip.entries.filter { it != MessagesChip.GROUPS || groupsHere }
-    val now = chip.takeIf { it in chips } ?: MessagesChip.ALL
+    val now = chip
     val mixed = chosen.mixed
     val list = ArrayList<Entry>()
     val first = ArrayList<Entry>()
     for (a in chosen.shown) key(a.id) {
         val agents = remember(a.world, a.dms) { a.dms.messagesRows.filter { !it.notes && agentsOnlyConv(it.conv, a.dms, a.world) }.map { it.conv }.toSet() }
-        if (now != MessagesChip.GROUPS) for (r in a.dms.messagesRows) {
+        for (r in a.dms.messagesRows) {
             val t = r.thread
             if (r.notes) {
                 if (now == MessagesChip.AGENTS) continue
@@ -138,13 +137,12 @@ fun MessagesPlace(chosen: Chosen, header: @Composable (alone: String?, chip: Mes
             val quiet = remember(a.world, a.dms) { a.world.ctx.agents.filterValues { it == a.world.me }.keys.filter { k -> a.dms.messagesRows.none { it.conv == "n:$k" } } }
             for (k in quiet) list.add(Entry("q:${a.id}:$k", 0) { InAccount(a, mixed) { QuietAgentRow(k, a.world) { a.nav.go(Routes.conversation("n:$k")) } } })
         }
-        if (groupsHere && (now == MessagesChip.ALL || now == MessagesChip.GROUPS)) list += groupEntries(a, mixed, mineOnly = now == MessagesChip.ALL)
     }
     Column(Modifier.fillMaxSize().background(Belfry.colors.bg).testTag("messages-place")) {
-        header(chosen.one?.world?.myAddress, now)
-        Chips(chips.map { it.name to it.label }, now.name) { p -> chip = MessagesChip.valueOf(p).let { if (it == now) MessagesChip.ALL else it } }
+        header(chosen.one?.world?.myAddress)
+        Chips(MessagesChip.entries.map { it.name to it.label }, now.name) { p -> chip = MessagesChip.valueOf(p).let { if (it == now) MessagesChip.ALL else it } }
         LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("messages-list"), contentPadding = PaddingValues(vertical = 6.dp)) {
-            if (now != MessagesChip.GROUPS) items(chosen.shown, key = { "notices:" + it.id }) { a -> Notices(a, mixed, requests = now != MessagesChip.AGENTS) }
+            items(chosen.shown, key = { "notices:" + it.id }) { a -> Notices(a, mixed, requests = now != MessagesChip.AGENTS) }
             items(first, key = { it.key }) { it.draw() }
             items(list.sortedByDescending { it.at }, key = { it.key }) { it.draw() }
             if (list.isEmpty()) item(key = "empty") {
@@ -152,11 +150,10 @@ fun MessagesPlace(chosen: Chosen, header: @Composable (alone: String?, chip: Mes
                     when (now) {
                         MessagesChip.ALL -> "No messages yet"
                         MessagesChip.DIRECT -> "No conversations yet"
-                        MessagesChip.GROUPS -> "No groups yet"
                         MessagesChip.AGENTS -> "No conversations with agents yet"
                     },
                     text = chosen.one?.takeIf { now == MessagesChip.ALL }?.let { a -> "Members can write to you here, and anyone can e-mail you at ${a.world.myAddress ?: ("you@" + a.session.community.shownDomain)}." },
-                    icon = if (now == MessagesChip.GROUPS) BelfryIcons.Pod else BelfryIcons.Mail,
+                    icon = BelfryIcons.Mail,
                 )
             }
             if (now == MessagesChip.ALL || now == MessagesChip.DIRECT) items(chosen.shown, key = { "earlier:" + it.id }) { a -> InAccount(a, mixed) { EarlierHere() } }
@@ -214,7 +211,7 @@ private fun groupEntries(a: OpenAccount, mixed: Boolean, mineOnly: Boolean, tag:
     }
 }
 
-/** Groups as a place of its own (a wide window): every group, mine first and newest first, with the tags in use as chips. */
+/** Groups: of all communities the ones I am in, newest first; of one every group, mine first, with the tags in use as chips. */
 @Composable
 fun GroupsAllPlace(chosen: Chosen, header: @Composable () -> Unit) {
     val all = sh.belfry.core.model.GroupTags.ALL
@@ -222,13 +219,13 @@ fun GroupsAllPlace(chosen: Chosen, header: @Composable () -> Unit) {
     var tag by rememberSaveable { mutableStateOf(all) }
     val on = tag.takeIf { it in tags } ?: all
     val list = ArrayList<Entry>()
-    for (a in chosen.shown) key(a.id) { list += groupEntries(a, chosen.mixed, mineOnly = false, tag = on) }
+    for (a in chosen.shown) key(a.id) { list += groupEntries(a, chosen.mixed, mineOnly = chosen.mixed, tag = if (chosen.mixed) all else on) }
     Column(Modifier.fillMaxSize().background(Belfry.colors.bg).testTag("groups")) {
         header()
-        Chips((listOf(all) + tags.filter { it != all }).map { it to it }, on) { tag = if (it == on) all else it }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+        if (!chosen.mixed) Chips((listOf(all) + tags.filter { it != all }).map { it to it }, on) { tag = if (it == on) all else it }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("groups-list")) {
             items(list.sortedByDescending { it.at }, key = { it.key }) { it.draw() }
-            if (list.isEmpty()) item(key = "empty") { EmptyState("No groups yet", icon = BelfryIcons.Pod) }
+            if (list.isEmpty()) item(key = "empty") { EmptyState(if (chosen.mixed) "You are in no group yet." else "No groups yet", icon = BelfryIcons.Pod) }
         }
     }
 }

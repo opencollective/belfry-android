@@ -149,4 +149,29 @@ class ExpensesTest : DemoShots() {
         shows("Dinner in the village")
         assertTrue(compose.onAllNodesWithTag("quick-expense").fetchSemanticsNodes().isEmpty())
     }
+
+    /** What was typed is never lost through the chip: closed without saving, it is back in the message field. */
+    @Test fun closedWithoutSavingTheTextIsBack() {
+        on()
+        compose.setContent { BelfryTheme { InDemo { ChannelScreen(pod) } } }
+        val field = androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasTestTag("composer-field")
+        compose.onNode(field).performTextInput("Bring the long ladder")
+        for (kind in listOf("chip-to-do", "chip-expense")) {
+            compose.onNodeWithTag("composer-chip").performClick()
+            compose.onNodeWithTag(kind).performClick()
+            compose.waitForIdle()
+            androidx.test.espresso.Espresso.pressBack()
+            compose.waitUntil(5_000) { compose.onAllNodes(field and androidx.compose.ui.test.hasText("Bring the long ladder")).fetchSemanticsNodes().size == 1 }
+        }
+    }
+
+    /** "#" is for channels only. */
+    @Test fun theChipSaysWhere() {
+        fun word(id: String) = sh.belfry.app.ui.chat.placeWord(world.group(id)!!)
+        assertTrue(word(Demo.GARDEN).startsWith("#"))
+        assertEquals("in " + world.group(pod)!!.name, word(pod))
+        assertTrue(word(Demo.GENERAL).startsWith("in "))
+        val event = world.calendar.first { it.groupId.isNotEmpty() && world.group(it.groupId) != null }
+        assertTrue(word(event.groupId).startsWith("in "))
+    }
 }
