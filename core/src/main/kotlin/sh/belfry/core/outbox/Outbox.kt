@@ -120,6 +120,8 @@ object Outbox {
      * requests, messages and everything else keep waiting.
      */
     fun tooOld(item: OutboxItem, now: Long): Boolean {
+        // an expense's edit is a state others may have changed since (docs/expenses.md §2); a new record goes whatever its age
+        if (item.kind == 1010 && item.signed == null && item.tags.any { it.size >= 2 && it[0] == "k" && it[1] == "2110" }) return now - item.createdAt > SET_MAX_AGE_S
         if (item.target != Target.API || now - item.createdAt <= SET_MAX_AGE_S) return false
         if (item.path == "/group-meta") return true
         val key = item.callKey ?: return false
@@ -160,7 +162,7 @@ object Outbox {
     /** Said by a person: older than a day they never go by themselves. (14, 15, 1301: inside a private message.) */
     val SAID = setOf(1, 9, 11, 12, 14, 15, 1111, 1301)
     /** Made rather than set, or about my own message: they go whatever their age. */
-    private val MADE = setOf(5, 7, 1010, 1068, 2100, 2103, 9007)
+    private val MADE = setOf(5, 7, 1010, 1068, 2100, 2103, 2110, 9007)
 
     /**
      * The same account signs in again after the belfry had signed this phone out (docs/encrypted.md §16.6; the lead,

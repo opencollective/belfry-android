@@ -25,6 +25,8 @@ fun NavGraphBuilder.infoRoutes() {
         ChannelPlaceScreen(entry.arg("id"), key)
     }
     screen(Routes.CHANNEL_PLACE) { entry -> ChannelPlaceScreen(entry.arg("id"), entry.arg("key")) }
+    screen(Routes.EXPENSES) { entry -> sh.belfry.app.ui.expenses.ExpensesScreen(entry.arg("id")) }
+    screen(Routes.EXPENSE) { entry -> sh.belfry.app.ui.expenses.ExpenseScreen(entry.arg("id"), entry.arg("expense")) }
     screen(Routes.TODO) { entry -> TodoScreen(entry.arg("id"), entry.arg("task")) }
     screen(Routes.TODO_MOVE) { entry -> sh.belfry.app.ui.people.TodoMoveScreen(entry.arg("id"), entry.arg("task")) }
     screen(Routes.TODO_GIVE) { entry -> sh.belfry.app.ui.people.TodoGiveScreen(entry.arg("id"), entry.arg("task")) }

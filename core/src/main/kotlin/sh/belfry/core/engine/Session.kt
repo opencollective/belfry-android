@@ -2074,7 +2074,17 @@ class Session(
             // absence counts only against the member's whole view, never a public-only answer
             launchSafely { checkPresence() }
             launchSafely { catchUpNewGroups() }
+            launchSafely { readExpenses() }
         }
+    }
+
+    /** The version that knows expenses asks for them once from the beginning: the reading mark has moved past them (docs/expenses.md §8). */
+    private suspend fun readExpenses() {
+        val r = groupsRelay ?: return
+        if (store.get(K_EXPENSES) != null) return
+        val got = Paging.all { f -> r.queryKnown(listOf(f), PAGE_MS) }(Filters.of(kinds = listOf(sh.belfry.core.model.Expenses.RECORD)))
+        addToLog(got.events)
+        if (got.complete) store.set(K_EXPENSES, "1")
     }
 
     /**
@@ -2898,7 +2908,7 @@ class Session(
                     store.putBlob(key, a.bytes)
                     Attachment(key, a.name, a.mime.ifEmpty { "application/octet-stream" }, a.bytes.size.toLong(), a.width, a.height)
                 } else emptyList()
-                lastCreatedAt = Outbox.nextCreatedAt(lastCreatedAt, clock())
+                lastCreatedAt = Outbox.nextCreatedAt(maxOf(lastCreatedAt, d.notBefore - 1), clock())
                 val item = OutboxItem(
                     localId = newLocalId(), target = d.target, kind = d.kind, content = d.content,
                     tags = d.tags + listOf(Actions.CLIENT_TAG), createdAt = lastCreatedAt, attachments = atts,
@@ -3311,6 +3321,8 @@ class Session(
             if (a.width != null && a.height != null) imeta.add("dim ${a.width}x${a.height}")
             imeta.add("alt ${a.name}")
             tags.add(imeta)
+            // an expense's content is its title, its photos are only in the imeta (docs/expenses.md §2)
+            if (!sh.belfry.core.model.Expenses.isRecord(Event("", "", 0, item.kind, item.tags, "")))
             content = if (content.isNotEmpty()) content + "\n" + url else url
         }
         if (item.attachments.isNotEmpty()) still()?.let { return SendOutcome.Error(it) }
@@ -5054,7 +5066,7 @@ class Session(
         /** The receipts subscription is looked at again at most this often. */
         const val RECEIPT_WATCH_MS = 1_000L
         /** Today's kinds on the groups relay (the web chat's KINDS_GROUPS). */
-        val KINDS_GROUPS = listOf(0, 39000, 39001, 39002, 9, 1111, 1010, 7, 9007, 9002, 9008, 9000, 9001, 9005, 9021, 9022, 1068, 1018, 5, 1985, 30078, 2100, 2101, 2102, 2103, 31925, 8534, 8535, 8536, 8538)
+        val KINDS_GROUPS = listOf(0, 39000, 39001, 39002, 9, 1111, 1010, 7, 9007, 9002, 9008, 9000, 9001, 9005, 9021, 9022, 1068, 1018, 5, 1985, 30078, 2100, 2101, 2102, 2103, 2110, 31925, 8534, 8535, 8536, 8538)
         val KINDS_MAIN = listOf(0, 31922, 31923, 31925, 30023, 30402, 5)
         /** Demo-only picture addresses: `https://blob.local/<blob key>` (see [localBlob]). */
         const val LOCAL_BLOB = "https://blob.local/"
@@ -5065,6 +5077,7 @@ class Session(
         const val K_MADE = "outbox-made-groups"
         const val K_GROUPS_KEY = "groups-key"
         /** Set once the groups relay sent everything it shows a member (see [GroupFilters]). */
+        const val K_EXPENSES = "expenses-read"
         const val K_GROUPS_FULL = "groups-full-1"
         /** The groups relay's catch-up mark: the newest event this device had at an authenticated EOSE. */
         const val K_GROUPS_MARK = "groups-mark"

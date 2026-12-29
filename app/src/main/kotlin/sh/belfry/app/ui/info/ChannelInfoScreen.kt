@@ -363,6 +363,8 @@ fun ChannelSettingsForm(g: Group, onClose: () -> Unit, askPublicAtOnce: Boolean 
     var saveError by remember { mutableStateOf<String?>(null) }
     val busy = rememberBusy()
     val kind = if (g.isPod) "group" else "channel"
+    val money = remember(g.id) { sh.belfry.core.model.ExpenseWords.settingNow(g) }
+    var newMoney by remember(g.id) { mutableStateOf(money) }
 
     BelfryTextField(name, { name = it }, label = "Name", enabled = !busy.busy)
     Spacer(Modifier.height(12.dp))
@@ -502,6 +504,7 @@ fun ChannelSettingsForm(g: Group, onClose: () -> Unit, askPublicAtOnce: Boolean 
     }
     if (g.type == ChannelType.CHANNEL) MailForwardRow(g.id)
     }
+    sh.belfry.app.ui.expenses.ExpenseSettingRows(g, newMoney, { newMoney = it }, enabled = !busy.busy)
     if (pin != null) {
         Spacer(Modifier.height(14.dp))
         pin()
@@ -525,6 +528,7 @@ fun ChannelSettingsForm(g: Group, onClose: () -> Unit, askPublicAtOnce: Boolean 
                 // one web-settings event for who reads it and its type of post
                 Actions.webSettings(g, world, session.now(), public, world.webPage(g)?.posts, accepts = takes)?.let { session.send(it) }
             }
+            val moneyTag = if (sh.belfry.core.model.ExpenseWords.same(money, newMoney)) null else listOf("expenses", if (newMoney.on) newMoney.who else "off", newMoney.unit)
             if (g.isPod) {
                 // its page: members only / public as before 0.8; a Private group's page is members only
                 Actions.webSettings(g, world, session.now(), public && join != GroupJoin.PRIVATE, world.webPage(g)?.posts)?.let { session.send(it) }
@@ -534,26 +538,26 @@ fun ChannelSettingsForm(g: Group, onClose: () -> Unit, askPublicAtOnce: Boolean 
                 // a tag typed and not yet added counts too
                 val newTags = sh.belfry.core.model.GroupTags.clean(tags + listOfNotNull(sh.belfry.core.model.GroupTags.word(tagTyped)))
                 val tagsChanged = tagged && newTags != g.tags
-                if (n != raw || a != g.about || joinChanged || closedRules || tagsChanged) {
+                if (n != raw || a != g.about || joinChanged || closedRules || tagsChanged || moneyTag != null) {
                     session.members.saveGroupMeta(
                         g, name = n, about = a,
                         closed = if (joinChanged) join.closed else null,
                         prompt = if (join == GroupJoin.CLOSED) prompt.trim() else null,
                         vouches = if (join == GroupJoin.CLOSED) vouches else null,
                         isPrivate = if (joinChanged) join.isPrivate else null,
-                        tags = if (tagsChanged) newTags else null,
+                        tags = if (tagsChanged) newTags else null, expenses = moneyTag,
                     )
                 }
             } else {
             val closed = access == ChannelAccess.CLOSED
             val closedChanged = g.type == ChannelType.CHANNEL && access != wasAccess && closed != g.closed
-            if (n != raw || a != g.about || closedChanged) {
+            if (n != raw || a != g.about || closedChanged || moneyTag != null) {
                 // one 9002 keeping every other setting (picture, archived: SPEC 19.30)
                 session.members.saveGroupMeta(
                     g, name = n, about = a,
                     closed = if (closedChanged) closed else null,
                     prompt = if (closed && closedChanged) g.prompt ?: "" else null,
-                    vouches = if (closedChanged) 0 else null,
+                    vouches = if (closedChanged) 0 else null, expenses = moneyTag,
                 )
             }
             }

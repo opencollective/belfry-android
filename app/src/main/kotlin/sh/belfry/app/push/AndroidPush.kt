@@ -291,6 +291,7 @@ object AndroidPush {
                 is PushOpen.Channel -> { putExtra(EXTRA_KIND, "channel"); putExtra(EXTRA_CHANNEL, open.channel); open.message?.let { putExtra(EXTRA_MESSAGE, it) } }
                 is PushOpen.Thread -> { putExtra(EXTRA_KIND, "thread"); putExtra(EXTRA_CHANNEL, open.channel); putExtra(EXTRA_MESSAGE, open.root) }
                 is PushOpen.Todo -> { putExtra(EXTRA_KIND, "todo"); putExtra(EXTRA_CHANNEL, open.channel); putExtra(EXTRA_MESSAGE, open.task) }
+                is PushOpen.Expense -> { putExtra(EXTRA_KIND, "expense"); putExtra(EXTRA_CHANNEL, open.channel); putExtra(EXTRA_MESSAGE, open.id) }
                 is PushOpen.Event -> { putExtra(EXTRA_KIND, "event"); putExtra(EXTRA_LINK, open.link) }
                 PushOpen.Dms -> putExtra(EXTRA_KIND, "dms")
                 PushOpen.Home -> putExtra(EXTRA_KIND, "home")
@@ -351,10 +352,10 @@ object AndroidPush {
                 val root = intent.getStringExtra(EXTRA_MESSAGE)?.takeIf { Regex("^[0-9a-f]{64}$").matches(it) } ?: return PushOpen.Channel(ch, null)
                 PushOpen.Thread(ch, root)
             }
-            "todo" -> {
+            "todo", "expense" -> {
                 val ch = intent.getStringExtra(EXTRA_CHANNEL)?.takeIf { Regex("^[A-Za-z0-9_.-]{1,64}$").matches(it) } ?: return PushOpen.Home
                 val task = intent.getStringExtra(EXTRA_MESSAGE)?.takeIf { Regex("^[0-9a-f]{64}$").matches(it) } ?: return PushOpen.Channel(ch, null)
-                PushOpen.Todo(ch, task)
+                if (intent.getStringExtra(EXTRA_KIND) == "expense") PushOpen.Expense(ch, task) else PushOpen.Todo(ch, task)
             }
             "event" -> intent.getStringExtra(EXTRA_LINK)?.takeIf(sh.belfry.core.model.EventLinks::isLink)?.let { PushOpen.Event(it) } ?: PushOpen.Home
             "dms" -> PushOpen.Dms

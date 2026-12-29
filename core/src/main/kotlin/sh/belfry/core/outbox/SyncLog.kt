@@ -180,6 +180,7 @@ object SyncWords {
         1985 -> "labels"
         30078 -> "settings"
         2100, 2101, 2102, 2103 -> "to-dos"
+        2110 -> "expenses"
         31922, 31923, 31925 -> "events"
         9000, 9001, 9002, 9007, 9008, 9021, 9022 -> "group changes"
         in 39000..39003 -> "group details"

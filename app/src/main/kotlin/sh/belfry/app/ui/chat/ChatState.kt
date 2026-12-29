@@ -51,6 +51,8 @@ class ChatState(val groupId: String) {
     var plusOpen by mutableStateOf(false)
     /** ＋ → Audio recording: the recorder's sheet. */
     var recorderOpen by mutableStateOf(false)
+    /** An expense is being recorded where a message is written: its kind. */
+    var expense by mutableStateOf<sh.belfry.core.model.Expenses.Type?>(null)
     /** The "New to-do" sheet. */
     var newTodo by mutableStateOf(false)
     /** What the "New to-do" sheet starts from: a message too long to become a to-do as it is. */

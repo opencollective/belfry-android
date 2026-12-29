@@ -20,6 +20,8 @@ data class Draft(
     val target: Target, val kind: Int, val content: String = "", val tags: List<Tag> = emptyList(),
     /** It replaces something whole ([sh.belfry.core.outbox.Rebase]): what it was changed from, the fields only filled in, whose copies count. */
     val base: String? = null, val fills: List<String> = emptyList(), val authors: List<String> = emptyList(),
+    /** Dated no earlier than this: it changes something of that date. */
+    val notBefore: Long = 0,
 ) {
     fun template(createdAt: Long = 0): EventTemplate = EventTemplate(kind, content, tags, createdAt)
 }

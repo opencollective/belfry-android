@@ -13,6 +13,8 @@ sealed interface RefTarget {
     data class Proposal(val coord: String) : RefTarget
     /** A to-do of a channel: `#/c/<group>/todo/<task>`. */
     data class Todo(val group: String, val task: String) : RefTarget
+    /** An expense: `#/c/<group>/expense/<id>`. */
+    data class Expense(val group: String, val id: String) : RefTarget
     /** A message (or thread reply) by its event id, in a channel (`#/c/<group>/m|thread/<id>`) or an event's chat (`#/events/<link>/m/<id>`). */
     data class Message(val id: String, val group: String? = null, val link: String? = null) : RefTarget
     /** A person: `#/u/<npub or hex>`. */
@@ -91,6 +93,7 @@ object References {
         if (a == "c" && b != null && b.length <= 120) {
             if (c == null) return RefTarget.Group(b)
             if (c == "todo" && dd != null && more.isEmpty() && TASK.matches(dd)) return RefTarget.Todo(b, dd)
+            if (c == "expense" && dd != null && HEX.matches(dd) && (more.isEmpty() || more.size == 2 && more[0] == "c")) return RefTarget.Expense(b, dd)
             if ((c == "m" || c == "thread") && dd != null && HEX.matches(dd) && (more.isEmpty() || more == listOf("reply"))) return RefTarget.Message(dd, group = b)
             if (c in GROUP_PAGES && (dd == null || (c == "info" && dd == "members" && more.isEmpty()))) return RefTarget.Group(b)
             if (c == "t" && dd != null && more.isEmpty()) return RefTarget.Group(b)
@@ -158,6 +161,7 @@ object References {
         is RefTarget.Event -> "event:" + (t.coord ?: t.link)
         is RefTarget.Proposal -> "proposal:" + t.coord
         is RefTarget.Todo -> "todo:${t.group}/${t.task}"
+        is RefTarget.Expense -> "expense:${t.group}/${t.id}"
         is RefTarget.Message -> "message:" + t.id
         is RefTarget.Person -> "person:" + t.pubkey
         is RefTarget.Drop -> "drop:" + t.token
@@ -169,6 +173,7 @@ object References {
         is RefTarget.Event -> "an event"
         is RefTarget.Proposal -> "a proposal"
         is RefTarget.Todo -> "a to-do"
+        is RefTarget.Expense -> "an expense"
         is RefTarget.Message -> "a message"
         is RefTarget.Person -> "someone"
         is RefTarget.Drop -> "a drop box"
@@ -210,6 +215,7 @@ enum class RefKind(val word: String, val locked: String, val deleted: String) {
     EVENT("Event", "a members-only event", "a deleted event"),
     PROPOSAL("Proposal", "a members-only proposal", "a deleted proposal"),
     TODO("To-do", "a to-do in a closed channel", "a deleted to-do"),
+    EXPENSE("Expense", "an expense in a closed channel", "a removed expense"),
     MESSAGE("Message", "a message in a closed channel", "a deleted message"),
     PERSON("Someone", "someone", "someone"),
     DROP("Drop box", "a drop box", "an ended drop box"),
@@ -223,6 +229,7 @@ sealed interface RefSeen {
     data class GroupSeen(val group: Group) : RefSeen { override val kind get() = if (group.isPod) RefKind.GROUP else RefKind.CHANNEL }
     data class EventSeen(val event: CalEvent) : RefSeen { override val kind get() = RefKind.EVENT }
     data class ProposalSeen(val proposal: Proposal) : RefSeen { override val kind get() = RefKind.PROPOSAL }
+    data class ExpenseSeen(val group: Group, val x: Expenses.Expense) : RefSeen { override val kind get() = RefKind.EXPENSE }
     data class TodoSeen(val group: Group, val task: Task) : RefSeen { override val kind get() = RefKind.TODO }
     /** A message: its channel (an event's chat: [event] too) and the message as it reads now. */
     data class MessageSeen(val group: Group, val message: Message, val event: CalEvent? = null) : RefSeen { override val kind get() = RefKind.MESSAGE }
@@ -276,6 +283,14 @@ fun World.refSeen(t: RefTarget, now: Long = System.currentTimeMillis() / 1000): 
             else -> tasks(g.id).firstOrNull { it.id == t.task }?.let { RefSeen.TodoSeen(g, it) } ?: RefSeen.Loading(RefKind.TODO)
         }
     }
+    is RefTarget.Expense -> {
+        val g = group(t.group)
+        when {
+            g == null -> if (t.group in groupIndex.deleted) RefSeen.Deleted(RefKind.EXPENSE) else RefSeen.Loading(RefKind.EXPENSE)
+            !canOpenRef(g) -> RefSeen.Locked(RefKind.EXPENSE)
+            else -> expenses(g.id).firstOrNull { it.id == t.id }?.let { RefSeen.ExpenseSeen(g, it) } ?: RefSeen.Loading(RefKind.EXPENSE)
+        }
+    }
     is RefTarget.Message -> {
         val ev = t.link?.let { eventByLink(it) }
         val gid = t.group ?: ev?.groupId
@@ -324,6 +339,7 @@ fun World.plainName(t: RefTarget): String? = when (val s = refSeen(t)) {
     is RefSeen.Loading -> null
     is RefSeen.PersonSeen -> "@" + displayName(s.pubkey)
     is RefSeen.TodoSeen -> (if (s.task.done) "☑ " else "☐ ") + s.task.title
+    is RefSeen.ExpenseSeen -> expenseName(s.x.now)
     is RefSeen.MessageSeen -> "a message from " + displayName(s.message.ev.pubkey)
     is RefSeen.DropSeen -> s.group?.takeIf { it.named }?.let { "the drop box of #${it.name}" }
     is RefSeen.EventSeen -> s.event.title.ifEmpty { null }

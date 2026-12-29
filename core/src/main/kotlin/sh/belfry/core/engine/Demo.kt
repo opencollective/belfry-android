@@ -122,7 +122,7 @@ object Demo {
 
     /** The demo community: Maya and the person using the demo are its admins. */
     fun community(me: String): Community = Community.defaults(DOMAIN).copy(name = NAME, admins = listOf(maya.pubkey, me), agents = mapOf(wren.pubkey to kofi.pubkey, pip.pubkey to maya.pubkey),
-        agentsRun = sh.belfry.core.model.AgentsRun(emptySet()))
+        agentsRun = sh.belfry.core.model.AgentsRun(emptySet()), expenses = true)
 
     private class Person(val key: LocalSigner, val name: String, val about: String, val tags: List<String>, val place: Int)
 

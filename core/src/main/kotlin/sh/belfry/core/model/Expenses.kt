@@ -64,6 +64,9 @@ object Expenses {
     /** A 2110, or a 1010 that carries a whole version of one (a 1010 also edits messages and to-dos). */
     fun isRecord(e: Event): Boolean = e.kind == RECORD || (e.kind == EDIT && vals(e, "payer").isNotEmpty() && vals(e, "share").isNotEmpty())
 
+    /** A record, a version of one, or a comment on one. */
+    fun concerns(e: Event): Boolean = isRecord(e) || (e.kind == COMMENT && one(e, "k") == RECORD.toString())
+
     /** A real calendar day, YYYY-MM-DD. */
     fun isDay(s: String?): Boolean {
         val m = DAY.matchEntire(s ?: return false) ?: return false
@@ -205,6 +208,9 @@ object Expenses {
         x.shares.map { listOf("share", it.who, it.amount.toString()) + when (x.split) { Split.EQUAL -> listOf("1"); Split.PARTS -> listOf((it.weight ?: 1).toString()); Split.AMOUNTS -> emptyList() } } +
         listOf(listOf("split", x.split.key), listOf("alt", "${x.type.alt} of ${x.unit.uppercase()} ${amountText(x.amount, x.unit)}" + if (x.title.isBlank()) "" else ": " + x.title.trim())) +
         x.files + if (x.removed) listOf(listOf("removed", "1")) else emptyList()
+
+    /** Its title, else its kind: where nobody's name can be said. */
+    fun shortName(v: Version): String = v.title.trim().ifEmpty { ExpenseWords.kind(v.type) }
 
     fun draftOf(v: Version) = Draft(v.type, v.title, v.amount, v.unit, v.date, v.payers, v.shares, v.split, v.files)
 

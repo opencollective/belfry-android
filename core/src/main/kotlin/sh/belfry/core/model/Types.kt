@@ -110,6 +110,8 @@ data class Group(
     val tags: List<String> = emptyList(),
     /** What the relay's copy of its metadata (39000) holds that this app doesn't model, whole: every 9002 says it again ([KeepTags.ofGroup]). */
     val kept: List<sh.belfry.core.nostr.Tag> = emptyList(),
+    /** Its expenses (docs/expenses.md §5): on or off, who may add, the currency; null: never set. */
+    val expenses: Expenses.Setting? = null,
 ) {
     val isEvent get() = type == ChannelType.EVENT
     /** Where it lives, null when not known (CH-124, EV-97; iOS knownParent). */
@@ -305,6 +307,16 @@ sealed interface FeedItem {
     data class Joins(val rows: List<FeedItem>) : FeedItem {
         override val at get() = rows.first().at
         override val key get() = "run:" + rows.first().key
+    }
+    /** An expense recorded here: a card at its time (EXP; the web's ExpenseBits). */
+    data class Money(val x: Expenses.Expense) : FeedItem {
+        override val at get() = x.at
+        override val key get() = "exp:" + x.id
+    }
+    /** A change of one, as a line; [was] null: it was added, and is removed by now. */
+    data class MoneyLine(val x: Expenses.Expense, val was: Expenses.Version?, val v: Expenses.Version) : FeedItem {
+        override val at get() = v.at
+        override val key get() = "expv:" + v.id
     }
     /** In an event's chat: someone's answer to the event, at its time ("Lina Moreau is going"; one shape). */
     data class Answer(val pubkey: String, val status: Rsvp, override val at: Long) : FeedItem {

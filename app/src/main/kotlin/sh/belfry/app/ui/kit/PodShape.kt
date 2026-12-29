@@ -74,6 +74,16 @@ object MoreIcons {
 
     /** A to-do: a ticked box. */
     val Todo by lazy { icon("todo", "M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z", "M8.5 12.5l2.5 2.5 4.5-5.5") }
+    /** A receipt with a torn lower edge, the currency's sign in it (EXP-5): €, $ and £; else two lines. */
+    fun receipt(unit: String): ImageVector = when (sh.belfry.core.model.ExpenseWords.sign(unit)) { "€" -> receiptEuro; "$" -> receiptDollar; "£" -> receiptPound; else -> receiptPlain }
+    private const val PAPER = "M5.5 2.8h13v18.4l-2.17-1.6-2.16 1.6-2.17-1.6-2.17 1.6-2.16-1.6-2.17 1.6Z"
+    private val receiptEuro by lazy { icon("receipt-eur", PAPER, "M14.6 8.2a3.3 3.3 0 1 0 0 5.2M8.4 10.1h4M8.4 11.6h4") }
+    private val receiptDollar by lazy { icon("receipt-usd", PAPER, "M14 8.8c-.6-1.2-4-1.4-4 .5 0 2 4.1 1 4.1 3.1 0 1.9-3.6 1.7-4.2.4M12 6.8v8") }
+    private val receiptPound by lazy { icon("receipt-gbp", PAPER, "M14.2 8.2c-.7-1.4-3.4-1.1-3.3 1 .1 1.7.5 3.3-1 4.6h4.4M9.5 11h3.6") }
+    private val receiptPlain by lazy { icon("receipt", PAPER, "M9 8.5h6M9 12h6") }
+    /** Somebody paid somebody: two arrows. */
+    val Swap by lazy { icon("swap", "M4 8.5h15M15.5 5l3.5 3.5-3.5 3.5", "M20 15.5H5M8.5 12L5 15.5 8.5 19") }
+    val Camera by lazy { icon("camera", "M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z", "M12 10a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4Z") }
     /** A microphone (audio recording). */
     val Mic by lazy { icon("mic", "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z", "M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6") }
     /** An agent: a little robot head (one-shape/townsquare-join). */

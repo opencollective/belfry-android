@@ -62,6 +62,11 @@ object Routes {
     const val CHANNEL_PLACE = "place/{id}/{key}"
     fun channelPlace(channel: String, key: String) = "place/${enc(channel)}/${enc(key)}"
     /** One to-do of a channel: tick it, claim / assign / unassign it, discuss it (SPEC 19.40). */
+    /** Expenses of a channel or group, and one of them (docs/expenses.md §7). */
+    const val EXPENSES = "expenses/{id}"
+    fun expenses(group: String) = "expenses/${enc(group)}"
+    const val EXPENSE = "expense/{id}/{expense}"
+    fun expense(group: String, id: String) = "expense/${enc(group)}/${enc(id)}"
     const val TODO = "todo/{id}/{task}"
     fun todo(channel: String, taskId: String) = "todo/${enc(channel)}/${enc(taskId)}"
     /** CH-112's Other…: Give to, everyone (todo-column/swipe-other-android). */

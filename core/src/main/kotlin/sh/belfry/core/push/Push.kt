@@ -49,6 +49,8 @@ sealed interface PushOpen {
     data class Thread(val channel: String, val root: String) : PushOpen
     /** A mention in a to-do comment (CH-101, server ff57680): the to-do's screen, never the channel (`#/c/<id>/todo/<to-do id>`). */
     data class Todo(val channel: String, val task: String) : PushOpen
+    /** An expense, or a comment on one (`#/c/<id>/expense/<id>`, `…/c/<comment>`). */
+    data class Expense(val channel: String, val id: String) : PushOpen
     /** An event (`#/events/<link>`: cohost_invite, event_invite, docs/push.md §4): its screen, with Accept / Decline when I'm invited to co-host. */
     data class Event(val link: String) : PushOpen
     data object Dms : PushOpen
@@ -101,6 +103,7 @@ object Push {
     private val TO_MESSAGE = Regex("^/c/($ID)/m/([0-9a-f]{64})$")
     private val TO_THREAD = Regex("^/c/($ID)/thread/([0-9a-f]{64})$")
     private val TO_TODO = Regex("^/c/($ID)/todo/([0-9a-f]{64})$")
+    private val TO_EXPENSE = Regex("^/c/($ID)/expense/([0-9a-f]{64})(?:/c/[0-9a-f]{64})?$")
     private val TO_CHANNEL = Regex("^/c/($ID)/?$")
     private val TO_EVENT = Regex("^/events/([a-z0-9-]{1,40})/?$")
 
@@ -120,6 +123,7 @@ object Push {
         if (frag == "/dm" || frag.startsWith("/dm/")) return PushOpen.Dms
         TO_THREAD.matchEntire(frag)?.let { return PushOpen.Thread(it.groupValues[1], it.groupValues[2]) }
         TO_TODO.matchEntire(frag)?.let { return PushOpen.Todo(it.groupValues[1], it.groupValues[2]) }
+        TO_EXPENSE.matchEntire(frag)?.let { return PushOpen.Expense(it.groupValues[1], it.groupValues[2]) }
         TO_MESSAGE.matchEntire(frag)?.let { return PushOpen.Channel(it.groupValues[1], it.groupValues[2]) }
         TO_CHANNEL.matchEntire(frag)?.let { return PushOpen.Channel(it.groupValues[1], null) }
         TO_EVENT.matchEntire(frag)?.let { m -> m.groupValues[1].takeIf(sh.belfry.core.model.EventLinks::isLink)?.let { return PushOpen.Event(it) } }

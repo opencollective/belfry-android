@@ -333,6 +333,8 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         var picture: String? = null
         var tags: List<String> = emptyList()
         var kept: List<sh.belfry.core.nostr.Tag> = emptyList()
+        var expenses: sh.belfry.core.nostr.Tag? = null
+        var expensesFrom: Event? = null
         var createdAt = at
         var lastActivity = at
         var members = LinkedHashSet<String>()
@@ -490,6 +492,12 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
                     g.tags = if (AppGroups.isAppGroup(id)) emptyList() else GroupTags.read(e.tags)
                     g.metaAt["tags"] = e.createdAt
                 }
+                // read like `archived`: the newest that carries a valid tag (the same second: the lowest id), whichever kind; an older app's
+                // 9002 without it changes nothing
+                e.tags.filter { it.firstOrNull() == "expenses" }.singleOrNull()?.takeIf { Expenses.settingTag(it) != null }?.let { t ->
+                    val was = g.expensesFrom
+                    if (was == null || e.createdAt > was.createdAt || (e.createdAt == was.createdAt && e.id < was.id)) { g.expenses = t; g.expensesFrom = e }
+                }
                 if (e.kind == 39000 && (g.metaAt["kept"] ?: 0) <= e.createdAt) { g.kept = KeepTags.ofGroup(e.tags); g.metaAt["kept"] = e.createdAt }
                 val access = if (e.tags.any { it.firstOrNull() == "closed" }) true else if (e.tags.any { it.firstOrNull() == "open" } || e.kind == 39000) false else null // (the relay's own copy without `closed` is an open group: it lets anyone in)
                 if (access != null && (g.metaAt["closed"] ?: 0) <= e.createdAt) { g.closed = access; g.metaAt["closed"] = e.createdAt }
@@ -619,7 +627,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
                     lastActivity = it.lastActivity, members = it.members, admins = it.admins, type = typeOfId(it.id),
                     parent = it.parent, parentAssumed = it.parentAssumed, sharedIn = it.sharedIn, closed = it.closed, prompt = it.prompt, applications = it.applications, pending = it.pending,
                     reading = it.reading, archived = it.archived, vouches = it.vouches, rawName = it.rawName,
-                    relayAdmins = it.relayAdmins, creator = it.creator, isPrivate = it.isPrivate, tags = it.tags, kept = it.kept,
+                    relayAdmins = it.relayAdmins, creator = it.creator, isPrivate = it.isPrivate, tags = it.tags, kept = it.kept + listOfNotNull(it.expenses), expenses = Expenses.settingTag(it.expenses),
                     // MOD-9…11: a closed group's own stewards = who made it (the 9007's author, or the `by` key when the groups
                     // key signed it) + admins by role; never the relay's 39001 (it lists every belfry admin)
                     ownStewards = (listOfNotNull(it.maker?.takeIf { m -> m != ctx.groupsKey && m != ctx.groupsRelayKey }, it.creator) + it.roleAdmins).toSet(),
@@ -871,7 +879,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
      * in another channel redraws nothing here.
      */
     fun feedKey(groupId: String): FeedKey =
-        FeedKey(arrayOf(epoch, messages(groupId), allReplies(groupId), reactions(groupId), threadsOf(groupId), guestJoins(groupId), belfryJoins(groupId), previews(groupId), calEventFor(groupId)?.rsvpEvents ?: emptyMap<String, Event>(), mailDeletes))
+        FeedKey(arrayOf(epoch, expenses(groupId).toSet(), messages(groupId), allReplies(groupId), reactions(groupId), threadsOf(groupId), guestJoins(groupId), belfryJoins(groupId), previews(groupId), calEventFor(groupId)?.rsvpEvents ?: emptyMap<String, Event>(), mailDeletes))
 
     /** Compared part by part, by identity (the activity previews by value: they are made anew per snapshot). */
     class FeedKey internal constructor(private val parts: Array<Any>) {
@@ -895,6 +903,10 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
             for (t in mt.shown) if (t.id !in mailDeletes) items.add(FeedItem.MailThread(t)) // CH-96: never an unverified sender's; nor one being deleted
             for (j in guestJoins(groupId)) items.add(FeedItem.Join(j))
             for (j in belfryJoins(groupId)) items.add(FeedItem.BelfryJoined(j))
+            for (x in expenses(groupId)) {
+                items.add(if (x.now.removed) FeedItem.MoneyLine(x, null, x.versions.first()) else FeedItem.Money(x))
+                x.versions.zipWithNext { a, b -> if (Expenses.changed(a, b).isNotEmpty()) items.add(FeedItem.MoneyLine(x, a, b)) }
+            }
             // an event's chat: each person's latest answer, where they gave it (one shape)
             calEventFor(groupId)?.let { e -> for ((pk, ev) in e.rsvpEvents) e.rsvps[pk]?.let { items.add(FeedItem.Answer(pk, it, ev.createdAt)) } }
             val byIdIdx = HashMap<String, Int>(list.size * 2)
@@ -1567,6 +1579,19 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
             MemberRow(it, displayName(it), extras[it]?.place, invited[it], labels[it] ?: emptyList(), g != null && it in g.admins)
         }
     }
+
+    // ---- expenses (docs/expenses.md) ----
+
+    private val expensesByGroup: ConcurrentHashMap<String, List<Expenses.Expense>> = ConcurrentHashMap()
+    /** A channel's or group's expense events: its 2110s, and what edits or comments on one. */
+    private val expenseEvents: Map<String, List<Event>> by lazy {
+        (ofKind(Expenses.RECORD) + ofKind(Expenses.EDIT).filter(Expenses::isRecord) + ofKind(Expenses.COMMENT).filter { it.t("k") == Expenses.RECORD.toString() }).groupBy { it.t("h") ?: "" }
+    }
+    /** Every record of a channel or group, removed ones too, newest day first. */
+    fun expenses(groupId: String): List<Expenses.Expense> = expensesByGroup.getOrPut(groupId) { Expenses.of(expenseEvents[groupId].orEmpty().map { Expenses.Seen(it) }, null) }
+    /** The setting that stood in GROUP_ID at AT. */
+    fun expensesAt(groupId: String, at: Long): Expenses.Setting? =
+        Expenses.settingOf((ofKind(9007) + ofKind(9002)).filter { it.t("h") == groupId && it.createdAt <= at }.map { Expenses.Seen(it) } + ofKind(39000).filter { it.t("d") == groupId && it.createdAt <= at }.map { Expenses.Seen(it) }, null)
 
     // ---- task list (tasklist.sh protocol, kinds 2100-2103) -------------------------------------
 

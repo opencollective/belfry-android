@@ -35,6 +35,7 @@ import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.model.CardStatus
 import sh.belfry.core.model.Message
 import sh.belfry.core.model.World
+import sh.belfry.core.model.countedExpenses
 import sh.belfry.core.model.mailShown
 import sh.belfry.core.model.agentsIn
 import sh.belfry.core.model.channelCounts
@@ -65,6 +66,10 @@ fun channelRowItems(world: World, groupId: String, now: Long): List<RowItem> {
     if (agents > 0) out.add(RowItem("agents", MoreIcons.Bot, "$agents", count(agents, "agent")))
     val open = n.todos - n.todosDone
     if (open > 0) out.add(RowItem("todos", MoreIcons.Todo, "$open", count(open, "open to-do")))
+    g.expenses?.takeIf { it.on }?.let { s ->
+        val money = world.countedExpenses(groupId).size
+        if (money > 0) out.add(RowItem("expenses", MoreIcons.receipt(s.unit), "$money", count(money, "expense")))
+    }
     return out
 }
 

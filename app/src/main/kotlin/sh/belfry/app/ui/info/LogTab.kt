@@ -174,6 +174,7 @@ fun LogTab(g: Group, modifier: Modifier = Modifier, onTab: (Int) -> Unit = {}, d
                                                 when (go) {
                                                     is LogGo.Message -> nav.openChannel(g.id, go.id)
                                                     is LogGo.Thread -> nav.go(Routes.thread(g.id, go.root))
+                                                    is LogGo.Expense -> nav.go(Routes.expense(g.id, go.id))
                                                     LogGo.Todos -> onTab(InfoTab.TODOS)
                                                     LogGo.Members -> onTab(InfoTab.MEMBERS)
                                                 }

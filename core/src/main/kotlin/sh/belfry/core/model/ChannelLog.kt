@@ -9,6 +9,7 @@ sealed interface LogGo {
     data class Thread(val root: String) : LogGo
     data object Todos : LogGo
     data object Members : LogGo
+    data class Expense(val id: String) : LogGo
 }
 
 /** One line of a channel's log: an icon for the kind of thing, what was done, and more about it. */
@@ -69,7 +70,9 @@ object ChannelLog {
                 }
             }
             1111 -> LogItem(e, "↩️", "replied in a thread", short(e.content, 200), LogGo.Thread(t("E") ?: e.id))
-            1010 -> if (t("k") == "2100") LogItem(e, "✏️", "edited a to-do", short(e.content, 200), LogGo.Todos)
+            2110 -> Expenses.readVersion(Expenses.Seen(e), null)?.let { LogItem(e, "🧾", if (it.type == Expenses.Type.EXPENSE) "added an expense" else if (it.type == Expenses.Type.INCOME) "added an income" else "added a transaction", short(it.title, 200), LogGo.Expense(e.id)) }
+            1010 -> if (Expenses.isRecord(e)) LogItem(e, "🧾", if (t("removed") == "1") "removed an expense" else "edited an expense", short(e.content, 200), t("e")?.let(LogGo::Expense))
+                else if (t("k") == "2100") LogItem(e, "✏️", "edited a to-do", short(e.content, 200), LogGo.Todos)
                 else LogItem(e, "✏️", "edited a message", short(e.content, 200), toMessage)
             7 -> LogItem(e, if (e.content.isNotEmpty() && e.content.length <= 4 && e.content != "+") e.content else "👍", "reacted", go = toMessage)
             5, 9005 -> null // [deletionLine]'s
@@ -78,7 +81,8 @@ object ChannelLog {
                 val w = TASK_WORDS[t("action") ?: ""] ?: return null
                 LogItem(e, if (t("action") == "done") "✅" else "☑️", w, titles[t("e") ?: ""], LogGo.Todos)
             }
-            2103 -> LogItem(e, "💬", "commented on a to-do", short(e.content, 200), LogGo.Todos)
+            2103 -> if (t("k") == "2110") LogItem(e, "💬", "commented on an expense", short(e.content, 200), t("e")?.let(LogGo::Expense))
+                else LogItem(e, "💬", "commented on a to-do", short(e.content, 200), LogGo.Todos)
             9000 -> LogItem(
                 e, "👋", if (e.tags.any { it.size >= 3 && it[0] == "p" && it[2] == "admin" }) "made someone an admin" else "added someone",
                 t("p")?.let(name), LogGo.Members,

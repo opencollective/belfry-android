@@ -77,6 +77,7 @@ object FormDrafts {
     fun event(visibility: String): String = "event:$visibility"
     fun proposal(parent: String): String = "proposal:$parent"
     fun todo(groupId: String): String = "todo:$groupId"
+    fun expense(groupId: String): String = "expense:$groupId"
     const val CHANNEL = "channel"
     fun meeting(channel: String): String = "meeting:$channel"
     /** New code for the event whose d is EVENT (EV-73). */

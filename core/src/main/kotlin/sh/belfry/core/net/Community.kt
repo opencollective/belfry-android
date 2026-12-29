@@ -92,6 +92,8 @@ data class Community(
     val outsideMessages: Boolean = false,
     /** belfry.json `"imap": {…}` (docs/imap.md §4): this belfry offers mail clients (IMAP and SMTP). Absent: no Mail client row. */
     val mailClients: Boolean = false,
+    /** belfry.json `"expenses": true`: expenses can be turned on here (docs/expenses.md §5). It guards only turning them on. */
+    val expenses: Boolean = false,
     /** `POST /apply/status {"peek": true}` tells the state and makes no session (belfry.json `apply_peek`); an older belfry would hand it out. */
     val applyPeek: Boolean = false,
     /** belfry.json `agents_run` (+ `agents_run_models`): the agents the belfry runs; null = not known from this copy (the defaults, an older build's). */
@@ -144,6 +146,8 @@ data class Community(
         if (eventLink != null) chatUrl + "#/events/" + encodeURIComponent(eventLink) + "/m/" + id else channelLink(groupId) + "/m/" + id
 
     /** A channel's to-do's address (SPEC 19.44): `#/c/<group>/todo/<id>`. */
+    /** An expense's address: `#/c/<group>/expense/<id>`. */
+    fun expenseLink(groupId: String, id: String): String = channelLink(groupId) + "/expense/" + encodeURIComponent(id)
     fun todoLink(groupId: String, id: String): String = channelLink(groupId) + "/todo/" + encodeURIComponent(id)
 
     /** A conversation's to-do's address, as the web copies it: only its people can open it. */
@@ -179,6 +183,7 @@ data class Community(
         if (otherDomains.isNotEmpty()) put("otherDomains", buildJsonArray { otherDomains.forEach { add(JsonPrimitive(it)) } })
         if (outsideMessages) put("outsideMessages", JsonPrimitive(true))
         if (mailClients) put("mailClients", JsonPrimitive(true))
+        if (expenses) put("expenses", JsonPrimitive(true))
         if (applyPeek) put("applyPeek", JsonPrimitive(true))
         if (agentsRun != null) put("agentsRun", agentsRun.toJson())
         // kept so the colours and the logo are there before the belfry answers (and offline)
@@ -300,6 +305,7 @@ data class Community(
             val om = (doc["outside"] as? JsonObject)?.get("messages") as? JsonPrimitive
             c = c.copy(outsideMessages = om != null && !om.isString && om.content == "true")
             c = c.copy(mailClients = doc["imap"] is JsonObject)
+            c = c.copy(expenses = (doc["expenses"] as? JsonPrimitive)?.content == "true")
             c = c.copy(applyPeek = (doc["apply_peek"] as? JsonPrimitive)?.let { !it.isString && it.content == "true" } == true)
             c = c.copy(agentsRun = sh.belfry.core.model.AgentsRun.of(doc["agents_run"], doc["agents_run_models"]))
             return c
@@ -341,6 +347,7 @@ data class Community(
                 otherDomains = list("otherDomains")?.map(::cleanDomain)?.filter(::isDomain)?.distinct()?.take(MAX_DOMAINS) ?: emptyList(),
                 outsideMessages = o["outsideMessages"].bool() == true,
                 mailClients = o["mailClients"].bool() == true,
+                expenses = o["expenses"].bool() == true,
                 applyPeek = o["applyPeek"].bool() == true,
                 agentsRun = sh.belfry.core.model.AgentsRun.kept(o["agentsRun"].obj()),
             ).withBranding(Branding.clean(o["branding"].obj()))

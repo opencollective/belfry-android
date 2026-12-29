@@ -57,6 +57,8 @@ import sh.belfry.core.model.isLocked
 import sh.belfry.core.model.lineDay
 import sh.belfry.core.model.pinned
 import sh.belfry.core.model.showsRow
+import sh.belfry.core.model.countedExpenses
+import sh.belfry.core.model.expenseUnit
 
 /**
  * The channel's pull-down (iOS 2026-11-17, web ChannelLine.tsx at r3): from the top, under the
@@ -112,6 +114,7 @@ fun ChannelMenu(groupId: String, chat: ChatState, now: Long, onShowMessage: (Str
         if (!g.isEvent && n.showsRow("events")) MenuRow(BelfryIcons.Calendar, "Events", n.events, "pd-events") { go(Routes.events(groupId)) }
         if (!g.isEvent && !g.isProposal && n.showsRow("decide")) MenuRow(BelfryIcons.Proposal, "To decide", n.proposals, "pd-decide") { place(ChannelPlaceKey.DECIDE) }
         if (n.showsRow("todos")) MenuRow(MoreIcons.Todo, "To-dos", n.todos - n.todosDone, "pd-todos", sub = world.todoParts(groupId, now)?.parts) { place(ChannelPlaceKey.TODOS) }
+        if (g.expenses?.on == true || world.expenses(groupId).isNotEmpty()) MenuRow(MoreIcons.receipt(world.expenseUnit(groupId)), "Expenses", world.countedExpenses(groupId).size, "pd-expenses") { go(Routes.expenses(groupId)) }
         if (n.showsRow("photos")) MenuRow(Icons.Outlined.Image, "Photos", n.photos, "pd-photos") { place(ChannelPlaceKey.PHOTOS) }
         if (n.showsRow("files")) MenuRow(Icons.Outlined.AttachFile, "Files", n.files, "pd-files") { go(Routes.files(groupId)) }
         if (!g.isEvent && !g.isProposal && n.showsRow("groups")) MenuRow(null, "Groups", n.groups, "pd-groups", pod = true) { place(ChannelPlaceKey.GROUPS) }

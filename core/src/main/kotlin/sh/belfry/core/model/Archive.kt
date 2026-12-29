@@ -168,6 +168,8 @@ fun Actions.groupMeta(
     isPrivate: Boolean? = null,
     /** CH-123: its hashtags; null keeps G's (every 9002 carries them: the relay replaces the whole metadata). */
     tagsNew: List<String>? = null,
+    /** `["expenses", who | "off", unit]`; null keeps G's. */
+    expenses: List<String>? = null,
 ): Draft {
     val raw = name ?: g.rawName.ifEmpty { g.name }
     val tags = arrayListOf(listOf("h", g.id), listOf("name", PlaceNames.wire(g.id, raw)), listOf("about", about ?: g.about))
@@ -185,7 +187,7 @@ fun Actions.groupMeta(
     if (isClosed && !priv && v > 0) tags.add(listOf("vouches", v.coerceIn(1, 5).toString()))
     if (archived != null) tags.add(listOf("archived", if (archived) "1" else "0")) else if (g.archived) tags.add(listOf("archived", "1"))
     if (!AppGroups.isAppGroup(g.id)) for (t in GroupTags.clean(tagsNew ?: g.tags)) tags.add(listOf("t", t))
-    tags.addAll(g.kept) // what this app doesn't know stays as it is
+    tags.addAll(if (expenses == null) g.kept else g.kept.filter { it[0] != "expenses" } + listOf(expenses)) // what this app doesn't know stays as it is
     return Draft(sh.belfry.core.outbox.Target.GROUPS, 9002, tags = tags)
 }
 

@@ -1,0 +1,105 @@
+package sh.belfry.app
+
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import sh.belfry.app.ui.chat.ChannelScreen
+import sh.belfry.app.ui.expenses.ExpenseScreen
+import sh.belfry.app.ui.expenses.ExpensesScreen
+import sh.belfry.app.ui.nav.Routes
+import sh.belfry.app.ui.theme.BelfryTheme
+import sh.belfry.core.engine.Demo
+import sh.belfry.core.engine.addExpense
+import sh.belfry.core.engine.setExpenses
+import sh.belfry.core.model.Expenses
+
+/** Expenses (docs/expenses.md; the web's hand-over of 29 Dec 2026): recording where a message is written, the account, one record. */
+class ExpensesTest : DemoShots() {
+    private val pod = Demo.POD_OPEN
+    private fun on(who: String = "everyone") {
+        runBlocking { session.setExpenses(pod, who, "eur") }
+        until { world.group(pod)?.expenses?.on == true }
+    }
+    private fun until(what: () -> Boolean) = compose.waitUntil(10_000) { settle(); what() }
+    private fun shows(text: String) = assertTrue("\"$text\" is not shown", compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty())
+    private fun dinner(): Expenses.Expense {
+        val all = world.group(pod)!!.members.toList()
+        runBlocking { session.addExpense(pod, Expenses.Draft(Expenses.Type.EXPENSE, "Dinner", 4200, "eur", "2026-11-10", listOf(Expenses.Part(session.me, 4200)), Expenses.splitEqually(4200, all, session.me)!!, Expenses.Split.EQUAL)) }
+        until { world.expenses(pod).any { !world.isPending(it.id) } }
+        return world.expenses(pod).first()
+    }
+
+    @Test fun offNothingOfItShows() {
+        compose.setContent { BelfryTheme { InDemo { ChannelScreen(pod) } } }
+        assertTrue(compose.onAllNodesWithTag("quick-expense").fetchSemanticsNodes().isEmpty())
+        assertTrue(world.expenses(pod).isEmpty())
+    }
+
+    /** You paid, for everyone: only the amount is needed. */
+    @Test fun firstRecordIt() {
+        on()
+        compose.setContent { BelfryTheme { InDemo { ExpensesScreen(pod) } } }
+        shows("No expenses yet")
+        compose.onNodeWithTag("expenses-add").performClick()
+        compose.onNodeWithTag("quick-send").assertIsNotEnabled()
+        compose.onNodeWithTag("quick-amount").performTextInput("42")
+        shows("each")
+        compose.onNodeWithTag("quick-title").performTextInput("Dinner")
+        compose.onNodeWithTag("quick-send").assertIsEnabled().performClick()
+        until { world.expenses(pod).size == 1 }
+        val v = world.expenses(pod).single().now
+        assertEquals(listOf(session.me to 4200L), v.payers.map { it.who to it.amount })
+        assertEquals(4200, v.shares.sumOf { it.amount })
+        assertEquals("Dinner", v.title)
+        compose.waitForIdle()
+        shows("You are owed")
+    }
+
+    @Test fun oneClearAmountOrNone() {
+        on()
+        compose.setContent { BelfryTheme { InDemo { ExpensesScreen(pod) } } }
+        compose.onNodeWithTag("expenses-add").performClick()
+        compose.onNodeWithTag("quick-amount").performTextInput("1.250")
+        shows("Write the amount as")
+        compose.onNodeWithTag("quick-send").assertIsNotEnabled()
+    }
+
+    @Test fun theCardInTheConversationOpensIt() {
+        on()
+        val x = dinner()
+        compose.setContent { BelfryTheme { InDemo { ChannelScreen(pod) } } }
+        compose.onNodeWithTag("expense-card").assertExists()
+        shows("You paid for everyone")
+        compose.onNodeWithText("Dinner").performClick()
+        assertEquals(Routes.expense(pod, x.id), nav.went.last())
+    }
+
+    @Test fun editedAndRemoved() {
+        on()
+        val x = dinner()
+        compose.setContent { BelfryTheme { InDemo { ExpenseScreen(pod, x.id) } } }
+        compose.onNodeWithTag("expense-more").performClick()
+        compose.onNodeWithTag("expense-menu-edit").performClick()
+        compose.onNodeWithTag("expense-amount").performTextReplacement("60")
+        compose.onNodeWithTag("expense-save").performScrollTo().performClick()
+        until { world.expenses(pod).single().now.amount == 6000L && !world.isPending(world.expenses(pod).single().now.id) }
+        shows("changed the amount: €42.00 → €60.00")
+        compose.onNodeWithTag("expense-more").performClick()
+        compose.onNodeWithTag("expense-menu-remove").performClick()
+        compose.onNodeWithTag("expense-remove").performClick()
+        until { world.expenses(pod).single().now.removed }
+        compose.waitForIdle()
+        shows("It no longer counts")
+    }
+}

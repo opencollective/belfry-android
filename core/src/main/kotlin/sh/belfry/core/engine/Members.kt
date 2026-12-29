@@ -783,8 +783,8 @@ class MembersService internal constructor(private val s: Session) {
      * `POST /group-meta` in the outbox. Both show the change at once; a final refusal shows in
      * the channel's header ([World.failedSettings]).
      */
-    suspend fun saveGroupMeta(g: Group, name: String? = null, about: String? = null, closed: Boolean? = null, prompt: String? = null, vouches: Int? = null, isPrivate: Boolean? = null, tags: List<String>? = null) {
-        val d = Actions.groupMeta(g, name = name, about = about, closed = closed, prompt = prompt, vouches = vouches, isPrivate = isPrivate, tagsNew = tags)
+    suspend fun saveGroupMeta(g: Group, name: String? = null, about: String? = null, closed: Boolean? = null, prompt: String? = null, vouches: Int? = null, isPrivate: Boolean? = null, tags: List<String>? = null, expenses: List<String>? = null) {
+        val d = Actions.groupMeta(g, name = name, about = about, closed = closed, prompt = prompt, vouches = vouches, isPrivate = isPrivate, tagsNew = tags, expenses = expenses)
         if (world.mayModerate(g) || demo) { s.send(d); return }
         val body = kotlinx.serialization.json.buildJsonObject {
             put("channel", kotlinx.serialization.json.JsonPrimitive(g.id))
@@ -795,6 +795,7 @@ class MembersService internal constructor(private val s: Session) {
             // SPEC 19.59: `private` next to `closed`
             if (isPrivate != null && (isPrivate || !g.isPrivate)) put("private", kotlinx.serialization.json.JsonPrimitive(isPrivate))
             // CH-123: a group's hashtags
+            if (expenses != null) put("expenses", kotlinx.serialization.json.buildJsonObject { put("who", kotlinx.serialization.json.JsonPrimitive(expenses[1])); put("unit", kotlinx.serialization.json.JsonPrimitive(expenses[2])) })
             if (tags != null) put("tags", kotlinx.serialization.json.JsonArray(sh.belfry.core.model.GroupTags.clean(tags).map { kotlinx.serialization.json.JsonPrimitive(it) }))
         }
         s.queueApi("/group-meta", body, d.kind, d.tags)

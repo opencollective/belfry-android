@@ -43,7 +43,9 @@ import sh.belfry.app.ui.nav.LocalWorld
 import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.model.plainLine
 import sh.belfry.core.model.RefKind
+import sh.belfry.core.model.ExpenseWords
 import sh.belfry.core.model.RefSeen
+import sh.belfry.core.model.expenseName
 import sh.belfry.core.model.RefTarget
 import sh.belfry.core.model.refSeen
 
@@ -133,6 +135,11 @@ fun RefBox(target: RefTarget, modifier: Modifier = Modifier) {
                         }
                         Line("To-do" + (seen.group.takeIf { it.named }?.let { " in #${it.name}" } ?: "") + " · " + who)
                     }
+                    is RefSeen.ExpenseSeen -> {
+                        val v = seen.x.now
+                        Title(world.expenseName(v))
+                        Line(ExpenseWords.money(v.amount, v.unit) + (seen.group.takeIf { it.named }?.let { " · " + it.name } ?: "") + if (v.removed) " · removed" else "")
+                    }
                     is RefSeen.MessageSeen -> {
                         val m = seen.message
                         Title(world.displayName(m.ev.pubkey))
@@ -176,6 +183,7 @@ private fun iconOf(seen: RefSeen, guest: Boolean): ImageVector = when {
         RefKind.EVENT -> BelfryIcons.Calendar
         RefKind.PROPOSAL -> BelfryIcons.Proposal
         RefKind.TODO -> BelfryIcons.Check
+        RefKind.EXPENSE -> MoreIcons.receipt("eur")
         RefKind.MESSAGE -> BelfryIcons.Thread
         RefKind.PERSON -> BelfryIcons.User
         RefKind.DROP -> BelfryIcons.Upload

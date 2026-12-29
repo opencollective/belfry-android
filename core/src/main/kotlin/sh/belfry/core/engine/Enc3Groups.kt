@@ -284,6 +284,8 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
                 }
                 settle(id)
                 if (privileged(o.rumor)) continue
+                // dated ahead of the 8572 it came in, an expense would win over every later edit (docs/expenses.md §2)
+                if (sh.belfry.core.model.Expenses.concerns(o.rumor) && o.rumor.createdAt > e.createdAt + sh.belfry.core.model.Expenses.AHEAD_MAX) continue
                 e3.noteEncrypted(Enc3.groupConv(h), k.at)
                 rumorOf[id] = o.rumor.id
                 out += o.rumor.copy(sig = "") // the group's event (mentions from the rumor only, §18.8)
