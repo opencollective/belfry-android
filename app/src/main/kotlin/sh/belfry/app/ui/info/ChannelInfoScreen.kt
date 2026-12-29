@@ -1,5 +1,8 @@
 package sh.belfry.app.ui.info
 
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import sh.belfry.app.ui.kit.*
 import sh.belfry.core.model.runs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable

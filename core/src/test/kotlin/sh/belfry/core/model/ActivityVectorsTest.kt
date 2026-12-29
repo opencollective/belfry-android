@@ -70,7 +70,7 @@ class ActivityVectorsTest {
     @Test fun theWordsOfARun() {
         for (c in cases("run_words")) {
             if (c.s("kind") == "join") {
-                val (count, rest) = ActivityRuns.joined(FeedItem.Joins((1..c["n"]!!.jsonPrimitive.int).map(::join)))
+                val (count, rest) = ActivityRuns.joined(World(emptyList(), emptyList(), WorldContext(me = "a".repeat(64), domain = "example.org", communityName = "", zone = java.time.ZoneId.of("UTC"))), FeedItem.Joins((1..c["n"]!!.jsonPrimitive.int).map(::join)))
                 assertEquals(c.s("bold"), count)
                 assertEquals(c.s("line"), count + rest)
                 continue
