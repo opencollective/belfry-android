@@ -125,6 +125,38 @@ class NewestFirstTest : PrivateGroupSessions() {
         assertEquals(with(full, "name" to "Samira", "display_name" to "Samira", "about" to "Honey"), Rebase.fields(out(0).last().content))
     }
 
+    /** A relay put back from a backup gives an older copy than the one held here: mine goes on what it gives, dated after both. */
+    @Test fun anOlderCopyThanTheOneHere() = runBlocking<Unit> {
+        m.stored.add(theirs(0, full, at = t0 + 100))
+        val s = started(private = false)
+        until("my profile is here") { s.world.value.profiles[account.pubkey]?.name == "Sam" }
+        val ahead = now() + 60
+        store.addEvents(listOf(theirs(0, with(full, "about" to "Lost").toString(), at = ahead)).also { s.arrivedForTests(it) })
+        s.saveProfile("Samira", "Lost")
+        until("out") { out(0).size == 1 && store.outbox().none { it.kind == 0 } }
+        assertTrue(out(0).single().createdAt > ahead)
+        assertEquals(with(full, "name" to "Samira", "display_name" to "Samira"), Rebase.fields(out(0).single().content))
+        until("it shows") { s.world.value.profiles[account.pubkey]?.name == "Samira" }
+    }
+
+    /** A channel's settings, each host with their own event: the relay has mine, and a later one of Bob's that didn't know it. */
+    @Test fun mineIsThereAndSomebodysLaterOne() = runBlocking<Unit> {
+        val admins = relayKey.signNow(EventTemplate(39001, "", listOf(listOf("d", gid), listOf("p", account.pubkey, "admin"), listOf("p", bob.pubkey, "admin")), t0))
+        store.addEvents(listOf(admins)); g.stored.add(admins)
+        val s = started(private = false)
+        until("I run it") { account.pubkey in s.world.value.group(gid)!!.admins }
+        val w = s.world.value; val d = World.WEB_D + gid
+        val once = java.util.concurrent.atomic.AtomicBoolean()
+        g.onPublished = { _, e -> if (e.tag("d") == d && once.compareAndSet(false, true)) g.stored.add(bob.signNow(EventTemplate(30078, """{"on":true,"visibility":"public","slug":"our-garden"}""",
+            listOf(listOf("d", d), listOf("h", gid), listOf("alt", "a page")), e.createdAt + 5))) }
+        s.send(Actions.webSettings(w.group(gid)!!, w, now(), public = false, posts = null, accepts = setOf(PostKind.EVENT))!!)
+        until("out") { g.published.count { it.tag("d") == d } == 2 && store.outbox().isEmpty() }
+        val e = g.published.last { it.tag("d") == d }
+        val said = Rebase.fields(e.content)
+        assertEquals(listOf("our-garden", "event"), listOf(said.s("slug"), said.s("posts")))
+        assertTrue(listOf("alt", "a page") in e.tags, "a tag this write doesn't set stays")
+    }
+
     /** What isn't merged, a read state here: a newer one is there, so it is out, and never tried again. */
     @Test fun aReadStateBehindANewerOne() = runBlocking<Unit> {
         val s = started(private = false)

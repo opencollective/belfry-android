@@ -1553,8 +1553,12 @@ class Session(
 
     private class NotNow(val said: String) : Exception(said)
 
-    /** What is there now: the newest copy (null: none), its CONTENT opened, and the ids of all the relay gave. */
-    private class There(val copy: Event?, val content: String?, val ids: Set<String>)
+    /**
+     * What is there now: the relay's newest COPY (null: none) and the ids of all it gave. What a write is put on: that copy, or the
+     * newest one held here when the relay gives none: its CONTENT opened, and its TAGS. DATE: of the newest of both, for the new one
+     * must be later than a copy held here too (else that one hides it, after a relay was put back from a backup).
+     */
+    private class There(val copy: Event?, val ids: Set<String>, val content: String?, val tags: List<Tag>, val date: Long?)
 
     /**
      * The newest copy of what ITEM replaces, as its relay gives it, read now, signed in and to the end (one that came live proves
@@ -1571,11 +1575,14 @@ class Session(
             r.queryAuthed(listOf(f), GroupsHere.READ_MS, tries = 1) { why -> refused = why.takeIf { it.startsWith("restricted") || it.startsWith("blocked") } }
                 ?.also { addToLog(it) } ?: throw NotNow(refused ?: MINE_NOT_READ)
         }
-        val there = newestCopy(got, item)
-        return There(there, there?.let { if (Rebase.toMe(item)) signer.nip44Decrypt(me, it.content) else it.content }, if (encrypted) emptySet() else got.mapTo(HashSet()) { it.id })
+        val copy = newestCopy(got, item)
+        val held = if (encrypted) copy else newestCopy(synchronized(logLock) { ArrayList(log) }, item)
+        val on = copy ?: held
+        return There(copy, if (encrypted) emptySet() else got.mapTo(HashSet()) { it.id }, on?.let { if (Rebase.toMe(item)) signer.nip44Decrypt(me, it.content) else it.content },
+            on?.tags.orEmpty(), listOfNotNull(copy, held).maxOfOrNull { it.createdAt })
     }
 
-    private fun dateAfter(item: OutboxItem, there: There): Long = Rebase.date(item.createdAt, there.copy?.createdAt, clock()) ?: throw NotNow(DATED_AHEAD)
+    private fun dateAfter(item: OutboxItem, there: There): Long = Rebase.date(item.createdAt, there.date, clock()) ?: throw NotNow(DATED_AHEAD)
 
     /** What a whole item is by now, as [sendWhole] left it: written back with it at the end of the pass. */
     private val wholeNow = java.util.concurrent.ConcurrentHashMap<String, OutboxItem>()
@@ -1587,7 +1594,7 @@ class Session(
 
     /**
      * ITEM, replaced whole and written in the clear ([Rebase]): what it changed is put on the newest copy, sent, and read again. Somebody
-     * may have written between the read and the write: then the relay keeps the newer one, and says "duplicate:" or even OK.
+     * may have written between the read and the write: then the relay keeps the newer one, and says "replaced:", "duplicate:" or even OK.
      * What changed there since the copy this was put on is newer than this change and stands ([Rebase.left]); only what is left of
      * this one goes on it, [WHOLE_ROUNDS] times, and then it waits. Out: the relay has it, or nothing is left.
      *
@@ -1605,31 +1612,31 @@ class Session(
             for (round in 0..WHOLE_ROUNDS) {
                 step(SendState.STEP_SIGN)
                 val there = newestThere(item, encrypted = false)
-                val before = item.written.takeIf { last == null } // of an earlier try
-                val earlier = there.copy == null || there.copy.createdAt < item.writtenAt
-                if (before != null && before in there.ids) { wholeNow.remove(item.localId); return SendOutcome.Ok(null) }
-                last?.let { ev ->
-                    // (OK, and it isn't readable yet: no newer one is there)
-                    if (there.copy?.id == ev.id || (accepted && earlier)) {
-                        signedNow[item.localId] = ev; noteOutId(item.localId, ev.id); wholeNow.remove(item.localId)
-                        return SendOutcome.Ok(ev)
+                val on = item.onto?.let(Rebase::fields)
+                val sentAs = item.written
+                val base = Rebase.fields(item.base); val mine = Rebase.fields(item.content)
+                if (on != null) {
+                    val copy = there.copy?.let { Rebase.Copy(it.id, it.createdAt, Rebase.fields(there.content)) }
+                    val next = if (sentAs != null) Rebase.next(base, mine, on, sentAs, item.writtenAt, copy, ok = accepted, later = last == null, given = sentAs in there.ids, own = Rebase.toMe(item), fills = item.fills)
+                        // (it is known that it isn't there: [WHOLE_ROUNDS] were up)
+                        else Rebase.rest(base, mine, on, Rebase.fields(there.content), item.fills)?.let { Rebase.Next.On(it) } ?: Rebase.Next.Out
+                    when (next) {
+                        Rebase.Next.Out -> {
+                            wholeNow.remove(item.localId)
+                            // (a newer one of somebody's: nothing of mine to keep here)
+                            val ev = last?.takeIf { there.copy == null || there.copy.id == it.id || there.copy.createdAt < it.createdAt } ?: return SendOutcome.Ok(null)
+                            signedNow[item.localId] = ev; noteOutId(item.localId, ev.id)
+                            return SendOutcome.Ok(ev)
+                        }
+                        Rebase.Next.First -> item = item.copy(onto = null, written = null)
+                        is Rebase.Next.On -> { item = item.copy(content = next.left.toString(), base = item.base ?: "{}", onto = there.content ?: "{}", written = null); keepWhole(item) }
+                        is Rebase.Next.NotSent -> { keepWhole(item.copy(content = next.left.toString(), base = item.base ?: "{}", onto = null, written = null)); return SendOutcome.Error(CHANGED_MEANWHILE) }
                     }
-                }
-                if (before != null && earlier) item = item.copy(onto = null) // it never arrived, and nothing newer did: as the first time
-                item.onto?.let { onto ->
-                    val left = Rebase.left(Rebase.fields(item.base), Rebase.fields(item.content), Rebase.fields(onto), Rebase.fields(there.content))
-                    if (left == null || (there.content != null && Rebase.fields(Rebase.content(item.base, left.toString(), there.content, item.fills)) == Rebase.fields(there.content))) {
-                        wholeNow.remove(item.localId)
-                        return SendOutcome.Ok(null)
-                    }
-                    item = item.copy(content = left.toString(), base = item.base ?: "{}", onto = there.content ?: "{}", written = null)
-                    if (before != null && !Rebase.toMe(item)) { keepWhole(item.copy(onto = null)); return SendOutcome.Error(CHANGED_MEANWHILE) }
-                    keepWhole(item)
                 }
                 if (round == WHOLE_ROUNDS) break
                 val at = dateAfter(item, there)
                 val made = Rebase.content(item.base, item.content, there.content, item.fills).let { if (Rebase.toMe(item)) signer.nip44Encrypt(me, it) else it }
-                val ev = signer.sign(EventTemplate(item.kind, made, relinked(item.tags), at)).also { setStatus { s -> if (s.signerTrouble) s.copy(signerTrouble = false) else s } }
+                val ev = signer.sign(EventTemplate(item.kind, made, Rebase.tags(relinked(item.tags), there.tags), at)).also { setStatus { s -> if (s.signerTrouble) s.copy(signerTrouble = false) else s } }
                 item = item.copy(onto = there.content ?: "{}", written = ev.id, writtenAt = ev.createdAt)
                 keepWhole(item) // before it goes: the app may be closed before the answer is read
                 val out = publish(item.target, ev, step, still)
@@ -3190,11 +3197,13 @@ class Session(
         if (whole && plan == null) return sendWhole(item, signedNow, still, step)
         var content = item.content
         var at = item.createdAt
+        var tagsThere: List<Tag> = emptyList()
         if (whole) try {
             step(SendState.STEP_SIGN)
             val there = newestThere(item, encrypted = true)
             content = Rebase.content(item.base, item.content, there.content, item.fills)
             at = dateAfter(item, there)
+            tagsThere = there.tags
         } catch (e: NotNow) {
             return SendOutcome.Error(e.said)
         } catch (e: SignerTimeout) {
@@ -3205,7 +3214,7 @@ class Session(
         } catch (e: Exception) {
             return SendOutcome.Error(MINE_NOT_READ) // the copy there can't be opened now: never written over
         }
-        val tags = ArrayList<Tag>(relinked(item.tags))
+        val tags = ArrayList<Tag>(Rebase.tags(relinked(item.tags), tagsThere))
         for (a in item.attachments) {
             val bytes = store.blob(a.blobKey) ?: continue
             still()?.let { return SendOutcome.Error(it) } // the file before this one may have taken minutes
@@ -5002,7 +5011,7 @@ class Session(
         internal const val NEWER_THERE = "waiting: something newer was written meanwhile"
         private const val WHOLE_ROUNDS = 3
         /** An earlier try may have arrived and been undone, or not ([sendWhole]). */
-        internal const val CHANGED_MEANWHILE = "invalid: This was changed on another device meanwhile. Try again puts your change on it."
+        internal const val CHANGED_MEANWHILE = "invalid: This was changed elsewhere meanwhile. Try again puts your change on it."
         internal const val MINE_NOT_READ = "waiting: the relay did not say what is there now"
         internal const val DATED_AHEAD = "waiting: what is there now carries a later date than the relay takes yet"
         internal const val GROUP_ABSENT = "invalid: the server says this group isn't there"

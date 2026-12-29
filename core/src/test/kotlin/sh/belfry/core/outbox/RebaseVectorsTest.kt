@@ -49,6 +49,28 @@ class RebaseVectorsTest {
         }
     }
 
+    @Test fun again() {
+        fun yes(c: JsonObject, k: String) = (c[k] as? JsonPrimitive)?.content == "true"
+        for (c in cases("again")) {
+            val base = Rebase.fields(text(c, "base")); val sent = c["sent"].obj()!!; val a = c["answer"].obj()
+            val got = Rebase.next(base, c["mine"].obj()!!, Rebase.fields(text(c, "on")), sent.s("id")!!, sent["at"].long()!!,
+                a?.let { Rebase.Copy(it.s("id")!!, it["at"].long()!!, it["content"].obj()!!) }, ok = yes(c, "ok"), later = yes(c, "later"), given = yes(c, "given"), own = yes(c, "own"))
+            val (next, left) = when (got) {
+                Rebase.Next.Out -> "out" to null
+                Rebase.Next.First -> "first" to null
+                is Rebase.Next.On -> "on" to got.left
+                is Rebase.Next.NotSent -> "not sent" to got.left
+            }
+            assertEquals(c.s("next"), next, c.s("name"))
+            c["write"].obj()?.let { assertEquals(it, Rebase.merge(base, left!!, a!!["content"].obj()!!), c.s("name")) }
+        }
+    }
+
+    @Test fun tags() {
+        fun list(c: JsonObject, k: String) = (c[k] as JsonArray).map { t -> (t as JsonArray).map { (it as JsonPrimitive).content } }
+        for (c in cases("tags")) assertEquals(list(c, "expected"), Rebase.tags(list(c, "mine"), list(c, "current")), c.s("name"))
+    }
+
     @Test fun keptInTheStore() {
         val i = OutboxItem("local-1", Target.GROUPS, 30078, "{}", listOf(listOf("d", "belfry:web:garden")), 5, base = "{\"on\":true}", fills = listOf("slug"), authors = listOf("a"))
         assertEquals(i, OutboxItem.fromJson(i.toJson()))

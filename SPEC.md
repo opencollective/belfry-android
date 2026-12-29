@@ -4230,10 +4230,11 @@ each write replaces the whole event. `core/outbox/Rebase.kt`, `vectors/rebase.js
 - Right before it is signed (`Session.newestThere`) the newest copy is asked for at its relay, signed in, to the end of the answer. "None" is
   an answer. No answer: nothing is written, it waits. A relay that refuses the account: as a refused write (19.79). Whose copies count: mine;
   the belfry's admins for the channel order; the channel's admins and the relay's key for its settings. What the relay gives
-  counts, not what came live; in a private group, where it can't tell the events apart, the held copy.
+  counts, not what came live; it gives none: the one held here; in a private group, where it can't tell the events apart, the held copy.
 - Only the fields that differ from FROM go on that copy; lists by what was added, taken away or moved; `outside_people` person by person, the
   later `at`. Values the app only filled in (`OutboxItem.fills`; `share` "city") give way. Queued by an earlier build: what stands in it counts.
-- Dated at least a second after the copy it replaces; more than 300 s ahead of now it waits. Each try is written and signed anew (never
+- The tags of that copy whose name the write doesn't set stay (`Rebase.tags`).
+- Dated at least a second after the copy it replaces, and after a newer one held here; more than 300 s ahead of now it waits. Each try is written and signed anew (never
   `signedOnce`).
 - Read again after the relay's answer, OK, "duplicate:" or "replaced:" (`Session.sendWhole`): somebody may have written in between, and the relay keeps
   the newer one (the groups relay then says OK too, and may send mine round all the same). The copy it was put on, the event's id and date
@@ -4241,6 +4242,7 @@ each write replaces the whole event. `core/outbox/Rebase.kt`, `vectors/rebase.js
   one: out. Another of the same second or later: what changed there since `onto` stands, what is left of mine (`Rebase.left`) goes on it;
   nothing left: out. 3 rounds, then it waits.
 - What isn't merged (the read state, a receipt): "replaced:" = a newer one is there, so it is out, as "duplicate:".
+- (`Rebase.next`, vectors "again"; a profile's `name` and `display_name` are one field in what is left.)
 - An earlier try whose end isn't known: the relay gives that event: out. A newer one with something of mine missing: "Not sent", nothing goes
   by itself; Try again puts it on what is there. Pins and my own settings (`belfry:pins`, `belfry:settings`): what is left goes by itself.
 - While it waits, the screens show it on the newest copy held here (`Session.onNewest`). Pins and settings keep the last copy seen and put

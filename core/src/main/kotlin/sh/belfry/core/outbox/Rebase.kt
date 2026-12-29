@@ -21,6 +21,7 @@ object Rebase {
     /** A form's own first value, not a choice: it gives way to what is there. */
     private val FIRST = mapOf("share" to JsonPrimitive("city"))
     private const val PEOPLE = "outside_people"
+    private val NAMES = setOf("name", "display_name")
 
     /**
      * The content to write: BASE → NEW, done on CURRENT. CURRENT null: there is none, NEW goes as it is. BASE null (queued by an
@@ -60,12 +61,12 @@ object Rebase {
     /**
      * A newer change (NEWER_BASE → NEWER) went out: what is left of an OLDER one that still waits or was refused, as its new content;
      * null: nothing. A field the newer one is about is taken out of it. Of a list, what the newer one still holds stays added and what
-     * it does not hold stays taken away; of `outside_people`, the others.
+     * it does not hold stays taken away; of `outside_people`, the others. A profile's two names are one field.
      */
     fun left(olderBase: JsonObject, older: JsonObject, newerBase: JsonObject, newer: JsonObject, fills: Collection<String> = emptyList()): JsonObject? {
         val out = LinkedHashMap<String, JsonElement>(older)
         fun set(m: MutableMap<String, JsonElement>, k: String, v: JsonElement?) { if (v == null) m.remove(k) else m[k] = v }
-        for (k in changed(newerBase, newer, fills)) {
+        for (k in changed(newerBase, newer, fills).let { if (it.any(NAMES::contains)) it + NAMES else it }) {
             val b = olderBase[k]; val o = older[k]
             val ol = names(o); val nl = names(newer[k])
             if (k == PEOPLE && o is JsonObject) {
@@ -80,6 +81,41 @@ object Rebase {
             } else set(out, k, b)
         }
         return JsonObject(out).takeIf { changed(olderBase, it).isNotEmpty() }
+    }
+
+    /** What becomes of a write once its relay was asked what it has. */
+    sealed interface Next {
+        /** Done. */
+        data object Out : Next
+        /** Never arrived, and nothing newer did: written as the first time. */
+        data object First : Next
+        /** LEFT, what is left of the change, goes on what is there. */
+        data class On(val left: JsonObject) : Next
+        /** It can't be known whether it arrived: LEFT waits for the person ("Not sent"; Try again puts it on what is there). */
+        data class NotSent(val left: JsonObject) : Next
+    }
+
+    /**
+     * MINE (changed from BASE) was put on the copy ON and went out as event ID, dated AT. The relay was asked since, and its newest copy
+     * is ANSWER (null: none). OK: it took it on this try; false: "duplicate:", "replaced:", or no answer. LATER: this is a later try
+     * than the one that sent it. GIVEN: that very event was among what it gave. OWN: only I write and read it.
+     * What changed there since ON is newer than this change and stands.
+     */
+    fun next(base: JsonObject, mine: JsonObject, on: JsonObject, id: String, at: Long, answer: Copy?, ok: Boolean, later: Boolean, given: Boolean, own: Boolean, fills: Collection<String> = emptyList()): Next {
+        if (answer?.id == id || (later && given)) return Next.Out
+        if (answer == null || answer.at < at) return if (ok) Next.Out else Next.First // (OK: it isn't readable yet)
+        return rest(base, mine, on, answer.content, fills)?.let { if (later && !own) Next.NotSent(it) else Next.On(it) } ?: Next.Out
+    }
+    class Copy(val id: String, val at: Long, val content: JsonObject)
+
+    /** What is left of BASE → MINE, put on ON before, now that NOW is there; null: nothing. */
+    fun rest(base: JsonObject, mine: JsonObject, on: JsonObject, now: JsonObject, fills: Collection<String> = emptyList()): JsonObject? =
+        left(base, mine, on, now)?.takeIf { merge(base, it, now, fills) != now }
+
+    /** The tags of a write put on a copy with CURRENT: those whose name MINE doesn't set are kept. */
+    fun tags(mine: List<List<String>>, current: List<List<String>>): List<List<String>> {
+        val set = mine.mapNotNullTo(HashSet()) { it.firstOrNull() }
+        return mine + current.filter { it.isNotEmpty() && it[0] !in set }
     }
 
     /** Person by person; a later decision (`at`) stands. What an entry holds beside is kept. */
