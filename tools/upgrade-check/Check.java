@@ -280,7 +280,7 @@ public class Check extends Instrumentation {
     }
     private static boolean phase(Object state, String name) throws Exception { return call(call(state, "getPhase"), "getValue").getClass().getSimpleName().equals(name); }
 
-    /** One account is closed by the belfry, then removed by its owner; the other, the open one, is closed. Nobody opened the first. */
+    /** One account is closed by the belfry, then removed by its owner; the other, the one in front, is closed. */
     private void ended(Context c) throws Exception {
         ClassLoader l = c.getClassLoader();
         String id = ME + "@" + DOMAIN;
@@ -302,7 +302,8 @@ public class Check extends Instrumentation {
         must(!read(c, "accounts").contains("\"closed\""), "no answer: nothing is closed");
 
         SAYS.put(DOMAIN2, "{\"removed\":true,\"at\":1766000100,\"why\":\"belfry\",\"list\":" + call(l2, "toJsonString") + "}");
-        until(state, 30, "the second account is closed, and nobody opened it", () -> read(c, "accounts").contains("\"closed\":\"belfry\""));
+        // (all accounts are open together since 0.30; an open one asks its belfry at most every 30 s)
+        until(state, 90, "the second account, not in front, is closed", () -> read(c, "accounts").contains("\"closed\":\"belfry\""));
         must(read(c, "session@a2").contains(SECRET2) && read(c, "enc-keys@a2").contains(KSECRET2) && read(c, "enc-keys@a2").contains(KSECRETPACK), "its session and its keys are kept");
         waits(c, "belfry-a2.db", UNSENT2, UNSENT);
         must(new java.io.File(new java.io.File(c.getFilesDir(), "recordings"), REC2 + ".aac").exists(), "and its recording");
