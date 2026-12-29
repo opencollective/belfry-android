@@ -188,6 +188,10 @@ Every write is saved locally **before** anything goes on the network, and shows 
   the send that asked for it. Nothing counts for a group while a 39000 of it came in that isn't
   kept yet (from its receipt on) or that the phone couldn't keep, and an answer older than the
   newest one kept counts for nothing. The same for typing, and for the look right before it goes.
+- Whether a group is private: of two 39000s of one second the one with `private` counts; `private`
+  in a 9007 / 9002 counts at once, and over a `public` of the same second. Once the newest 39000
+  says `private`, only a later 39000 undoes it, never a 9002 / 9007 (sent, waiting or refused; its
+  name still shows). For the rest, within a second the 39000 comes after the 9007 / 9002.
 - Attachments (Blossom BUD-02): `PUT <blossom>/upload` with the bytes, `Content-Type`, and
   `Authorization: Nostr base64(kind 24242 {content:"Upload <name>", tags:[["t","upload"],
   ["x",sha256hex],["expiration",now+600]]})`. Then add

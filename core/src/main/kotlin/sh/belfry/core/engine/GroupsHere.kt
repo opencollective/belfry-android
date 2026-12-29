@@ -163,8 +163,8 @@ internal class GroupsHere(
             val ids = said.mapTo(HashSet()) { id(it) }
             kept().filter { id(it) in ids }.groupBy { id(it) }.mapValues { (_, l) -> l.maxOf { it.createdAt }.let { t -> l.filter { it.createdAt == t } } }
         }
-        // two of the same second: which one is the later isn't known, so they must agree on who can read the group
-        val current = said.filter { e -> newest[id(e)].orEmpty().let { l -> l.any { it.id == e.id } && l.all { private(it) == private(e) } } }
+        // (of two of one second either may be the relay's: the group is private when one of them says so)
+        val current = said.filter { e -> newest[id(e)].orEmpty().any { it.id == e.id } }
         val wake = synchronized(lock) {
             if (at < conn) return
             if (at > conn) { conn = at; all = false; read.clear(); absentAt.clear() }
@@ -175,8 +175,6 @@ internal class GroupsHere(
         }
         if (wake) go()
     }
-
-    private fun private(e: Event) = e.tags.any { it.firstOrNull() == "private" }
 
     /** EVENTS came in from the relay; [stored], [refused] or [dropped] says what became of them. */
     fun arrived(events: List<Event>) = synchronized(lock) {

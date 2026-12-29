@@ -70,14 +70,20 @@ class GroupsHereMarkTest {
         assertEquals(n + 1, questions(), "and no other")
     }
 
-    /** Two of one second that don't agree on who can read the group: which one is the later isn't known. */
+    /** Two of one second: either may be the relay's, and it was read. */
     @Test fun twoOfTheSameSecond() = runBlocking<Unit> {
-        val open = meta(100, "public"); val closed = meta(100, "private")
-        log.add(closed)
-        g.stored.add(open)
+        log.add(meta(100, "private"))
+        g.stored.add(meta(100, "public"))
+        relay.connect()
+        assertEquals(GroupsHere.Look.READ, look())
+    }
+
+    @Test fun olderThanTheNewestKept() = runBlocking<Unit> {
+        log.add(meta(101, "public"))
+        g.stored.add(meta(100, "public"))
         relay.connect()
         assertEquals(GroupsHere.Look.WAIT, look())
-        g.stored.clear(); g.stored.add(meta(101, "public"))
+        g.stored.add(meta(102, "public"))
         assertEquals(GroupsHere.Look.READ, look())
     }
 }

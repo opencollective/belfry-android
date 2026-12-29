@@ -118,6 +118,23 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
     private fun <T : Any> kept(prev: World?, pick: (World) -> Lazy<T>): T? =
         if (delta != null && prev != null) pick(prev).takeIf { it.isInitialized() }?.value else null
 
+    /**
+     * Whether a group is private, from what is said of it in order of time. "Private" counts at once, whoever says it, and over
+     * "public" of the same second. Once the relay's own copy (39000) says it, only a later 39000 says otherwise: never a change
+     * somebody asked for (9002, 9007), sent, waiting or refused.
+     */
+    private class Privacy {
+        private var at = Long.MIN_VALUE
+        private var now = false
+        private var byRelay = false
+        fun said(private: Boolean, e: Event): Boolean {
+            val relay = e.kind == 39000
+            if (private) { now = true; at = maxOf(at, e.createdAt); if (relay) byRelay = true }
+            else if (e.createdAt > at && (relay || !byRelay)) { now = false; byRelay = false }
+            return now
+        }
+    }
+
     /** [all] by `created_at`, ties by id. */
     val sorted: List<Event> by lazy { all.sortedWith(BY_TIME) }
 
@@ -423,7 +440,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
                 }
             }
         }
-        structural.sortWith(BY_TIME)
+        structural.sortWith(BY_TIME_RELAY_LAST)
 
         val map = LinkedHashMap<String, G>(earliest.size * 2)
         for ((id, minEv) in earliest.entries.sortedWith(compareBy(BY_TIME) { it.value })) {
@@ -439,6 +456,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         val removed = HashMap<String, Long>()
         val removedMe = HashMap<String, Boolean>()
         val last39002 = HashMap<String, Event>()
+        val privacy = HashMap<String, Privacy>()
         val lastRemoved = HashMap<Pair<String, String>, Event>()
 
         for (e in structural) {
@@ -477,7 +495,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
                 if (access != null && (g.metaAt["closed"] ?: 0) <= e.createdAt) { g.closed = access; g.metaAt["closed"] = e.createdAt }
                 // SPEC 19.59: `private` / `public` (NIP-29); a 9002 that says neither keeps what was said
                 val priv = if (e.tags.any { it.firstOrNull() == "private" }) true else if (e.tags.any { it.firstOrNull() == "public" }) false else null
-                if (priv != null && (g.metaAt["private"] ?: 0) <= e.createdAt) { g.isPrivate = priv; g.metaAt["private"] = e.createdAt }
+                if (priv != null) g.isPrivate = privacy.getOrPut(id) { Privacy() }.said(priv, e)
                 val prompt = e.t("prompt")
                 if (prompt != null && (g.metaAt["prompt"] ?: 0) <= e.createdAt) { g.prompt = prompt; g.metaAt["prompt"] = e.createdAt }
                 // the vouches rule goes with the access tags: open / closed without it = admins accept
@@ -1953,6 +1971,8 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
     }
 
     companion object {
+        /** [BY_TIME]; within a second the relay's own word on a group (39000) after what people asked for (9007, 9002). */
+        private val BY_TIME_RELAY_LAST: Comparator<Event> = compareBy<Event> { it.createdAt }.thenBy { it.kind == 39000 }.thenBy { it.id }
         val BY_TIME: Comparator<Event> = compareBy<Event> { it.createdAt }.thenBy { it.id }
 
         const val EDIT_KIND = 1010
@@ -2028,7 +2048,9 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
                 val cur = map[key]
                 if (cur == null) { map[key] = e; continue }
                 if (cur.id == e.id) continue
-                val eWins = e.createdAt > cur.createdAt || (e.createdAt == cur.createdAt && e.id < cur.id)
+                // two 39000s of one second: the relay may have kept either, so the one that says private counts
+                val says = if (e.kind == 39000 && e.createdAt == cur.createdAt) saysPrivate(e).compareTo(saysPrivate(cur)) else 0
+                val eWins = e.createdAt > cur.createdAt || (e.createdAt == cur.createdAt && (says > 0 || (says == 0 && e.id < cur.id)))
                 val loser = if (eWins) cur else e
                 if (eWins) map[key] = e
                 (lost ?: HashSet<String>().also { lost = it }).add(loser.id)
@@ -2036,6 +2058,8 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
             val gone = lost ?: return events
             return events.filter { it.id !in gone }
         }
+
+        private fun saysPrivate(e: Event): Boolean = e.tags.any { it.firstOrNull() == "private" }
 
         private val KEEP_VERSIONS = setOf(31922, 31923, 30023, 31925)
 

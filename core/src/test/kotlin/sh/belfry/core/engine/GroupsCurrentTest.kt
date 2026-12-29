@@ -179,6 +179,44 @@ class GroupsCurrentTest : PrivateGroupSessions() {
         assertEquals(emptyList(), inClear())
     }
 
+    private val ways = listOf(listOf("private"), listOf("closed"))
+    private fun one(i: Int, at: Long, vararg tags: List<String>) = relayKey.signNow(sh.belfry.core.nostr.EventTemplate(39000, "", listOf(listOf("d", gid), listOf("name", "Garden"), listOf("n", "$i")) + tags, at))
+
+    /** Two of one second, whichever has the lower id and whichever the relay says when asked, and after the app started again. */
+    @Test fun twoOfOneSecond() = runBlocking<Unit> {
+        val s = started(private = false)
+        val at = now()
+        val open = one(0, at, listOf("public"), listOf("open"))
+        val closed = (1..200).firstNotNullOf { i -> one(i, at, *ways.toTypedArray()).takeIf { it.id > open.id } }
+        arrives(closed)
+        arrives(open)
+        quietly(open)
+        s.groupsAgain()
+        s.postMessage(gid, "for the group only")
+        outEncrypted()
+        assertEquals(emptyList(), inClear())
+        s.stop()
+        val again = phoneStarts()
+        again.start()
+        until("the group") { again.world.value.groupMetaTrusted && again.world.value.group(gid) != null }
+        assertTrue(again.world.value.group(gid)!!.isPrivate)
+    }
+
+    /** A change of mine from before, still here and refused, doesn't say how the group is now. */
+    @Test fun aRefusedChangeOfMine() = runBlocking<Unit> {
+        val s = session(private = false)
+        g.refuseEvent = { if (it.kind == 9002) "blocked: not possible" else null }
+        store.putOutbox(sh.belfry.core.outbox.OutboxItem("local-name", sh.belfry.core.outbox.Target.GROUPS, 9002, "", listOf(listOf("h", gid), listOf("name", "Orchard"), listOf("open"), listOf("public")), now()))
+        quietly(meta(true, now() - 60))
+        s.start()
+        until("Not sent") { store.outbox().singleOrNull { it.kind == 9002 }?.status == sh.belfry.core.outbox.OutboxStatus.FAILED }
+        s.postMessage(gid, "for the group only")
+        until("out, encrypted") { g.published.any { it.kind == Enc.MSG } && store.outbox().none { it.kind == 9 } }
+        assertEquals(emptyList(), inClear())
+        assertEquals("Orchard", s.world.value.group(gid)?.name, "its name still shows")
+        assertEquals(1, store.outbox().count { it.kind == 9002 }, "and it is still Not sent")
+    }
+
     /** The live subscription asks for every group's settings, whatever the group and however old. */
     @Test fun theLiveSubscriptionCoversEveryGroup() {
         for (full in listOf(true, false)) assertTrue(GroupFilters.of(Session.KINDS_GROUPS, now(), full).any { it["kinds"].toString() == "[39000]" && it.keys == setOf("kinds", "limit") })
