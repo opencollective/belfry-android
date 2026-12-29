@@ -233,10 +233,12 @@ fun World.personActivity(pk: String, limit: Int? = null, skip: Set<String> = emp
         }
         // to-dos made and marked done
         val titles = HashMap<String, String>()
+        val ended = goneTodos(g.id)
         for (e in taskEventsOf(g.id)) {
+            if (e.id in gone || e.id in ended) continue
             if (e.kind == 2100) {
                 titles[e.id] = e.content.trim()
-                if (realAuthor(e) == pk && e.id !in gone && e.id !in skip && e.content.isNotBlank()) {
+                if (realAuthor(e) == pk && e.id !in skip && e.content.isNotBlank()) {
                     out.add(PersonActivity(e.id, e.createdAt, PersonActivity.What.CreatedTodo(e.content.trim().sliceUnits(140)), g.id, e.id))
                 }
             } else if (e.kind == 2101 && e.t("action") == "done" && realAuthor(e) == pk) {

@@ -181,6 +181,16 @@ abstract class PrivateGroupSessions {
         return s
     }
 
+    /** Another device of mine, with KEPT as its storage (not connected yet). */
+    protected fun otherDevice(kept: sh.belfry.core.store.Store): Session {
+        val c = Community.defaults("example.org").copy(groupsRelay = g.url, mainRelay = m.url, belfryPubkey = Enc.pub(belfrySecret),
+            apiBase = api.url("/api").toString().trimEnd('/'), blossom = api.url("/").toString().trimEnd('/'))
+        val s = Session(c, kept, signer, http, scope, false, { System.currentTimeMillis() / 1000 }, null, ZoneOffset.UTC, testDevice = LocalSigner.random(), vault = MemoryVault()).also { it.formatKnownForTests(EncFormatState.DOC_3) }
+        s.relayInfoRead = { RelayInfo.Read.Key(relayKey.pubkey) }
+        sessions.add(s)
+        return s
+    }
+
     protected suspend fun started(private: Boolean, guest: GuestInfo? = null): Session = session(private, guest).also { s ->
         s.start()
         until("the group as the relay's key says it") { s.world.value.groupMetaTrusted && s.world.value.group(gid)?.isPrivate == private }

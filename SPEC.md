@@ -1174,6 +1174,8 @@ For the iPhone app to port; the web's code is the reference for each.
   the channel's admins answer as the channel."); "Public | Members only · web page:
   <domain>/<slug>"; "Channel id <id>".
 - **Log.** Every event with the channel's `h`, newest first, at most 1000, a section per day,
+  (MSG-24) what was deleted, by its author's kind 5 or a 9005, keeps its line without its words, detail or "Go there"; so
+  do a deleted to-do's steps and comments and the edits of a deleted message (`World.wordless`);
   the days as chips that jump. A line: an icon, **who** what, a short detail, the time; a tap
   unfolds the whole detail, the full date and "Go there". Who = the member's name, or the
   community's name for the key that signed the channel's 39000 (the relay). Words by kind
@@ -1182,7 +1184,8 @@ For the iPhone app to port; the web's code is the reference for each.
   imeta `m audio/…`: "posted a recording" 🎙; `image/…`: "posted a photo" / "posted N photos"
   🖼; other imeta: "posted a file" 📎; `mail-from`: "an e-mail came in" ✉️); 1111 "replied in a
   thread" ↩️; 1010 "edited a message" ✏️; 7 "reacted" (its emoji when ≤ 4 UTF-16 units and not
-  "+", else 👍); 5 / 9005 "deleted something" 🗑 (`k` = 7: "took back a reaction"); 2100 "made a
+  "+", else 👍); 5 "deleted their message" 🗑 (`k` = 7: "took back a reaction"); 9005 "deleted a message by Ana" 🗑
+  (docs/moderation.md "The Activity log"; `World.deletionLine`); 2100 "made a
   todo" ☑️; 2101 by `action`: claim "took a todo", unclaim "let go of a todo", done "marked a
   todo done" ✅, undone "reopened a todo", delete "deleted a todo" (working / idle: no line);
   2103 "commented on a todo"; 9000 "added someone" 👋 (a `p` with role admin: "made someone an
@@ -4231,3 +4234,30 @@ Tests `CatchUpTest`, `CatchUpSessionTest` (a relay that answers after 7 s, one t
   notifications, the files it opened or played (`PrivateFiles`: decrypted, a folder per account and per file; opened ones an hour
   at most), and its recordings not posted yet, which the sign-out question counts (`LeavingText`). The first slot is given again:
   a new account's slot is emptied under every name (`Slots.NAMES`), and a closed database never writes to its file again.
+
+### 19.107 What is replaced whole is written on the newest copy (UI-74; the lead and belfry-ios, 28 Dec 2026; iOS SPEC 19.121)
+
+Kind 0, 30078 `belfry:profile`, `belfry:pins`, `belfry:settings`, `belfry:channel-order`, a channel's `belfry:web:<id>` and `belfry:inbox:<id>`:
+each write replaces the whole event. `core/outbox/Rebase.kt`, `vectors/rebase.json` (the three apps').
+
+- A change is queued with what it was changed FROM (`OutboxItem.base`: what this phone held, `{}` when nothing).
+- Right before it is signed (`Session.newestThere`) the newest copy is asked for at its relay, signed in, to the end of the answer. "None" is
+  an answer. No answer: nothing is written, it waits. A relay that refuses the account: as a refused write (19.79). Whose copies count: mine;
+  the belfry's admins for the channel order; the channel's admins and the relay's key for its settings. What the relay gives
+  counts, not what came live; in a private group, where it can't tell the events apart, the held copy.
+- Only the fields that differ from FROM go on that copy; lists by what was added, taken away or moved; `outside_people` person by person, the
+  later `at`. Values the app only filled in (`OutboxItem.fills`; `share` "city") give way. Queued by an earlier build: what stands in it counts.
+- Dated at least a second after the copy it replaces; more than 300 s ahead of now it waits. Each try is written and signed anew (never
+  `signedOnce`).
+- Read again after the relay's answer, OK, "duplicate:" or "replaced:" (`Session.sendWhole`): somebody may have written in between, and the relay keeps
+  the newer one (the groups relay then says OK too, and may send mine round all the same). The copy it was put on, the event's id and date
+  are kept with the item before it goes (`onto`, `written`, `written_at`). The relay gives mine: out. After an OK nothing, or an earlier
+  one: out. Another of the same second or later: what changed there since `onto` stands, what is left of mine (`Rebase.left`) goes on it;
+  nothing left: out. 3 rounds, then it waits.
+- What isn't merged (the read state, a receipt): "replaced:" = a newer one is there, so it is out, as "duplicate:".
+- An earlier try whose end isn't known: the relay gives that event: out. A newer one with something of mine missing: "Not sent", nothing goes
+  by itself; Try again puts it on what is there. Pins and my own settings (`belfry:pins`, `belfry:settings`): what is left goes by itself.
+- While it waits, the screens show it on the newest copy held here (`Session.onNewest`). Pins and settings keep the last copy seen and put
+  what was changed since on every newer one that arrives.
+- Out: its fields leave every older change of the same event that waits or was refused (`Rebase.left`).
+- Forms fill in, as they arrive, the fields nobody touched.

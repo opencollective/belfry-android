@@ -24,7 +24,7 @@ object RelayRefusal {
         // ENC-114: the groups relay's own word for an edit that would open a private group
         if (m.contains("a private group stays private", ignoreCase = true)) return sh.belfry.core.model.GroupJoin.STAYS
         return when (PREFIX.find(m)?.groupValues?.get(1)) {
-            "duplicate" -> DUPLICATE
+            "duplicate", "replaced" -> DUPLICATE
             "restricted", "auth-required" -> NOT_ALLOWED_HERE
             "invalid" -> INVALID
             "rate-limited" -> RATE_LIMITED
@@ -35,5 +35,5 @@ object RelayRefusal {
 
     /** RAW starts with one of the relay's standard prefixes (or `error:` / `pow:`, which NIP-01 also allows). */
     fun fromRelay(raw: String?): Boolean =
-        PREFIX.find(raw?.trim().orEmpty())?.groupValues?.get(1) in setOf("duplicate", "restricted", "auth-required", "invalid", "rate-limited", "blocked", "pow", "error")
+        PREFIX.find(raw?.trim().orEmpty())?.groupValues?.get(1) in setOf("duplicate", "replaced", "restricted", "auth-required", "invalid", "rate-limited", "blocked", "pow", "error")
 }

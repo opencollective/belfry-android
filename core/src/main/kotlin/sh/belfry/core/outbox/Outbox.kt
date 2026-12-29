@@ -8,7 +8,7 @@ import java.util.regex.Pattern
 // relays and writes the result to the store.
 
 enum class ErrorClass(val key: String) {
-    /** The relay has it already: counts as sent. */
+    /** The relay has it already (`duplicate:`), or a newer one of what is replaced whole (rnostr: `replaced: have newer event`): counts as sent. */
     DUPLICATE("duplicate"),
     /** Refused for good: kept as failed with its reason, does not block later items. */
     FAILED("failed"),
@@ -45,7 +45,7 @@ object Outbox {
 
     /** ITEM and NOW (seconds): given, the community relay's whitelist refusal is a retry for its 10 minutes. */
     fun classify(message: String, item: OutboxItem? = null, now: Long = 0): ErrorClass = when {
-        message.startsWith("duplicate:") -> ErrorClass.DUPLICATE
+        message.startsWith("duplicate:") || message.startsWith("replaced:") -> ErrorClass.DUPLICATE
         item != null && notListedYet(message, item, now) -> ErrorClass.RETRY
         PERMANENT_PREFIX.matcher(message).find() || PERMANENT_WORDS.matcher(message).find() || refusedUpload(message) -> ErrorClass.FAILED
         else -> ErrorClass.RETRY

@@ -181,7 +181,7 @@ fun LogTab(g: Group, modifier: Modifier = Modifier, onTab: (Int) -> Unit = {}, d
                                             small = true, modifier = Modifier.testTag("log-go"),
                                         )
                                     }
-                                    if (dev) BusyButton("Inspect the Nostr event", onClick = { raw = line.ev }, kind = ButtonKind.Ghost, small = true, modifier = Modifier.testTag("log-inspect"))
+                                    if (dev && !line.gone) BusyButton("Inspect the Nostr event", onClick = { raw = line.ev }, kind = ButtonKind.Ghost, small = true, modifier = Modifier.testTag("log-inspect"))
                                 }
                             }
                         }

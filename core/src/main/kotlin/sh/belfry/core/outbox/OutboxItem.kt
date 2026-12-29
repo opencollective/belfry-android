@@ -103,6 +103,17 @@ data class OutboxItem(
     val queuedAt: Long = 0,
     /** Grows with every wrapped copy queued ([Outbox.nextSeq]): the order within one second. */
     val seq: Long = 0,
+    /** Of what is replaced whole ([Rebase]): the content it was changed from, `{}` when this phone held none. */
+    val base: String? = null,
+    /** Fields the app only filled in where it saw none. */
+    val fills: List<String> = emptyList(),
+    /** Whose copies count besides mine (a channel's web settings: its stewards'). */
+    val authors: List<String> = emptyList(),
+    /** The copy it was put on when it was written last (`{}`: there was none). What came after that one is newer than this change. */
+    val onto: String? = null,
+    /** The event it went out as then, and its date, while it isn't known what became of it. */
+    val written: String? = null,
+    val writtenAt: Long = 0,
 ) {
     /**
      * Accept / Decline on a request to join, queued (UI-71): a belfry request, an agent's, or a group's (that one shows
@@ -153,6 +164,11 @@ data class OutboxItem(
         if (signedOnce != null) put("signed_once", signedOnce.toJson())
         if (queuedAt != 0L) put("queued_at", JsonPrimitive(queuedAt))
         if (seq != 0L) put("seq", JsonPrimitive(seq))
+        if (base != null) put("base", JsonPrimitive(base))
+        if (fills.isNotEmpty()) put("fills", buildJsonArray { fills.forEach { add(JsonPrimitive(it)) } })
+        if (authors.isNotEmpty()) put("authors", buildJsonArray { authors.forEach { add(JsonPrimitive(it)) } })
+        if (onto != null) put("onto", JsonPrimitive(onto))
+        if (written != null) { put("written", JsonPrimitive(written)); put("written_at", JsonPrimitive(writtenAt)) }
     }
 
     companion object {
@@ -177,6 +193,12 @@ data class OutboxItem(
             signedOnce = o["signed_once"]?.let { Event.fromJson(it) },
             queuedAt = o["queued_at"].long() ?: 0,
             seq = o["seq"].long() ?: 0,
+            base = o.s("base"),
+            fills = o["fills"].arr()?.mapNotNull { (it as? JsonPrimitive)?.content } ?: emptyList(),
+            authors = o["authors"].arr()?.mapNotNull { (it as? JsonPrimitive)?.content } ?: emptyList(),
+            onto = o.s("onto"),
+            written = o.s("written"),
+            writtenAt = o["written_at"].long() ?: 0,
         )
     }
 }

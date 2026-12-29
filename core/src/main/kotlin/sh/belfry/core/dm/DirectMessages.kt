@@ -324,13 +324,12 @@ data class DmReaction(val rid: String, val target: String, val from: String, val
 
         /**
          * Reads a kind 7 (a reaction) or kind 5 (one taken back: only by its author) rumor into
-         * REACTS (by reaction id) and GONE (taken back: id → author; a kind 5 may come first).
+         * REACTS (by reaction id) and GONE (taken back: id → who said so; a kind 5 may come first).
          */
         fun apply(reacts: MutableMap<String, DmReaction>, gone: MutableMap<String, String>, r: Event, plain: Boolean = false) {
             if (r.kind == 7) {
                 val x = (of(r) ?: return).copy(plain = plain)
-                val g = gone[x.rid]
-                if (g == x.from || (plain && g == "p:${x.from}")) return
+                if (takenBack(gone, x.rid, x.from, plain)) return
                 reacts[x.rid] = x
                 return
             }
@@ -339,12 +338,34 @@ data class DmReaction(val rid: String, val target: String, val from: String, val
                 if (t.size < 2 || t[0] != "e") continue
                 val had = reacts[t[1]]
                 if (had == null) {
-                    if (gone[t[1]] != r.pubkey) gone[t[1]] = if (plain) "p:${r.pubkey}" else r.pubkey
+                    note(gone, t[1], r.pubkey, plain)
                 } else if (had.from == r.pubkey && (!plain || had.plain)) {
                     reacts.remove(t[1])
-                    gone[t[1]] = if (plain) "p:${r.pubkey}" else r.pubkey
+                    note(gone, t[1], r.pubkey, plain)
                 }
             }
+        }
+
+        // GONE keeps everyone who took RID back, separated by spaces ("p:" before one that came unencrypted): until RID
+        // itself is here nobody knows whose it is, and one person's word never replaces another's
+
+        /** Did FROM take RID back? PLAIN: what came unencrypted counts too. */
+        fun takenBack(gone: Map<String, String>, rid: String, from: String, plain: Boolean): Boolean {
+            val said = gone[rid]?.split(' ') ?: return false
+            return from in said || (plain && "p:$from" in said)
+        }
+
+        /** BY took RID back. */
+        fun note(gone: MutableMap<String, String>, rid: String, by: String, plain: Boolean = false) {
+            val said = gone[rid]?.split(' ').orEmpty()
+            if (by in said || (plain && "p:$by" in said)) return
+            gone[rid] = (said - "p:$by" + (if (plain) "p:$by" else by)).joinToString(" ")
+        }
+
+        /** BY's word on RID didn't go out: away again, the others' stay. */
+        fun unnote(gone: MutableMap<String, String>, rid: String, by: String) {
+            val left = gone[rid]?.split(' ').orEmpty() - by
+            if (left.isEmpty()) gone.remove(rid) else gone[rid] = left.joinToString(" ")
         }
 
         /** A kind 7 rumor as a reaction (null when it isn't one we show). */
@@ -781,7 +802,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     private val seen = HashSet<String>() // event ids already read (gift wraps, kind 4)
     private val reports = HashMap<String, Report>() // by email-id
     private val reacts = LinkedHashMap<String, DmReaction>() // by the reaction rumor's id
-    /** Reactions taken back (rid → its author): wraps come in any order, a kind 5 may come first. */
+    /** Reactions taken back (rid → who said so, [DmReaction.note]): wraps come in any order, a kind 5 may come first. */
     private val gone = HashMap<String, String>()
     /** Early 8576 receipts whose conversation's messages haven't arrived yet (id → rumor, kept up to 30 days / 500). */
     private val waitingReceipts = LinkedHashMap<String, Event>()
@@ -1135,7 +1156,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                         val old = items[d.rid]
                         items[d.rid] = d.copy(mine = d.mine || old?.mine == true, pending = old?.pending ?: false, failed = old?.failed)
                         // looked at again (an older build had dropped it): in its place, unread as usual, and said once ([DmSnapshot.back])
-                        if (old == null && e.id in again && !d.mine && !d.isMail && gone[d.rid]?.removePrefix("p:") != d.from && back.add(d.rid))
+                        if (old == null && e.id in again && !d.mine && !d.isMail && !DmReaction.takenBack(gone, d.rid, d.from, plain = true) && back.add(d.rid))
                             store.set(K_BACK_COUNT, ((store.get(K_BACK_COUNT)?.toIntOrNull() ?: 0) + 1).toString())
                     }
                     seen.add(e.id); again.remove(e.id); failedOpen.remove(e.id)
@@ -2419,12 +2440,12 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val to = MailThreads.peers(d.conv)
         if (mine != null) {
             val rumor = GiftWrap.rumor(5, me, listOf(listOf("e", mine.rid), listOf("k", "7")) + sh.belfry.core.model.Notes.pTags(d.conv, me, to), "", host.now())
-            synchronized(lock) { reacts.remove(mine.rid); gone[mine.rid] = me }
+            synchronized(lock) { reacts.remove(mine.rid); DmReaction.note(gone, mine.rid, me) }
             publish()
             try {
                 deliver(rumor, to, conv = d.conv)
             } catch (e: Exception) {
-                synchronized(lock) { reacts[mine.rid] = mine; gone.remove(mine.rid) }
+                synchronized(lock) { reacts[mine.rid] = mine; DmReaction.unnote(gone, mine.rid, me) }
                 publish()
                 throw DmException(if (e is SignerTimeout) "Your signer did not answer. Check your connection and try again." else "The reaction could not be removed. Try again.")
             }

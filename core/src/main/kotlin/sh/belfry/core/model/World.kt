@@ -1310,6 +1310,9 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         return parseJsonOrNull(own.content.ifEmpty { "{}" }).obj() ?: empty
     }
 
+    /** Whose web settings of G count: its admins' and the relay's key. */
+    fun webAuthors(g: Group): List<String> = (g.admins + listOfNotNull(firstMetaAuthor[g.id])).toSortedSet().toList()
+
     /** A public channel: its page on the web is on and anyone may read it (a globe, not a hash). */
     fun isPublicChannel(g: Group?): Boolean = webPage(g)?.let { it.on && it.visibility == "public" } == true
 
@@ -1602,6 +1605,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         val beats = HashMap<String, Pair<String, Long>>() // per person: their latest heartbeat (task, at)
         for (e in taskEvents[listId] ?: emptyList()) {
             if (e.kind == 2100) {
+                if (e.id in deleted) continue // CH-107: a steward's 9005, or its author's kind 5
                 // CH-111: the files from its imeta, their addresses out of the title (TodoFiles.read)
                 val (title, files) = TodoFiles.read(e.content, e.tags)
                 if (title.isNotEmpty()) tasks[e.id] = T(e.id, title, e.pubkey, isPending(e.id), e.t("q")).also { it.history.add(TaskStep(e.createdAt, e.pubkey, "created", e.id, e.kind)); it.due = OneShape.due(e.tags); it.description = OneShape.description(e.tags); it.media = files; it.movedFrom = TodoMove.from(e.tags) }
@@ -1613,7 +1617,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
                     if (t.moved == null) TodoMove.to(e.tags)?.let { (place, id) -> t.moved = Moved(e.pubkey, e.createdAt, place, id) }
                     continue
                 }
-                if (e.kind == 2103) t.comments.add(TaskComment(e.pubkey, e.content.sliceUnits(2000), e.createdAt))
+                if (e.kind == 2103 && e.id !in deleted) t.comments.add(TaskComment(e.pubkey, e.content.sliceUnits(2000), e.createdAt))
                 // what the mover carried over (["moved","1"]) counts below, and makes no line
                 e.t("action")?.let { a -> if (!TodoMove.carried(e.tags) && a in setOf("claim", "working", "idle", "done", "undone", "assign", "unassign")) t.history.add(TaskStep(e.createdAt, e.pubkey, a, e.id, e.kind, e.t("p")?.takeIf { sh.belfry.core.crypto.Hex.isKey(it) && (a == "assign" || a == "unassign") }, e.t("each") == "1")) }
                 // CH-118 (vectors/todo-everybody.json): `assign` with ["each","1"] and no p = everybody's; each person's own

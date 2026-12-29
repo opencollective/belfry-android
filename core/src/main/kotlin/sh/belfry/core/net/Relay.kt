@@ -644,17 +644,18 @@ class Relay(
      * a REQ sent before NIP-42 AUTH is CLOSED "auth-required" on the belfries' relays, and that is never "nothing
      * there". It waits for AUTH first (a relay that never asks, within [AUTH_WAIT_MS], is read as it is), then takes
      * only an EOSE on the same socket, after AUTH. Tried [tries] times ([retryMs] × n apart). Null: no complete
-     * answer, so nothing is known (the caller asks again later and never takes it for empty).
+     * answer, so nothing is known (the caller asks again later and never takes it for empty). [refused]: the relay said it won't
+     * answer (its reason), signed in or not.
      */
-    suspend fun queryAuthed(filters: List<JsonObject>, timeoutMs: Long = 8_000, tries: Int = 3, retryMs: Long = 2_500): List<Event>? {
+    suspend fun queryAuthed(filters: List<JsonObject>, timeoutMs: Long = 8_000, tries: Int = 3, retryMs: Long = 2_500, refused: ((String) -> Unit)? = null): List<Event>? {
         for (i in 0 until tries) {
             if (i > 0) delay(retryMs * i)
-            readSignedIn(filters, timeoutMs)?.let { return it }
+            readSignedIn(filters, timeoutMs, refused)?.let { return it }
         }
         return null
     }
 
-    private suspend fun readSignedIn(filters: List<JsonObject>, timeoutMs: Long): List<Event>? {
+    private suspend fun readSignedIn(filters: List<JsonObject>, timeoutMs: Long, refused: ((String) -> Unit)? = null): List<Event>? {
         if (openSocket() == null) { try { connect(timeoutMs) } catch (e: RelayException) { return null } }
         val before = synchronized(lock) { socket } ?: return null
         val signedIn = awaitSignIn(minOf(timeoutMs, authWaitMs))
@@ -663,6 +664,7 @@ class Relay(
         if (authSigner != null && !signedIn && (asks || wantsSignIn)) return null
         val box = QueryBox()
         val a = ask(filters, timeoutMs, box) ?: return null
+        box.why?.let { refused?.invoke(it) }
         val same = synchronized(lock) { socket === before }
         if (!a.second || box.closed || !same) return null
         // the relay asked for AUTH after the REQ went out: the answer may hold only its public part
@@ -802,7 +804,7 @@ class Relay(
                 // it wants a sign-in and hasn't asked for one: its challenge may still come, but not for ever
                 if (authSigner != null && reason.startsWith("auth-required") && synchronized(lock) { !authed && !challenged }) watchSignIn(ws, null)
                 val q = synchronized(lock) { queries[sub] }
-                if (q != null) { q.closed = true; q.done.complete(Unit) } else if (synchronized(lock) { (wire[base(sub)] == sub).also { if (it) ended.add(sub) } }) onClosed?.invoke(base(sub), reason)
+                if (q != null) { q.why = reason; q.closed = true; q.done.complete(Unit) } else if (synchronized(lock) { (wire[base(sub)] == sub).also { if (it) ended.add(sub) } }) onClosed?.invoke(base(sub), reason)
             }
             "AUTH" -> {
                 val challenge = arr.getOrNull(1).str() ?: return
@@ -833,6 +835,8 @@ class Relay(
         val done = CompletableDeferred<Unit>()
         /** The relay CLOSED it: not an answer (sealed.md §5.1). */
         @Volatile var closed = false
+        /** What it said then. */
+        @Volatile var why: String? = null
         /** NIP-42 was done on this socket when the REQ went out. */
         @Volatile var authedAtSend = false
         @Synchronized fun add(e: Event) { list.add(e) }

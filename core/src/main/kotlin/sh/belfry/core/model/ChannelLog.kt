@@ -12,7 +12,13 @@ sealed interface LogGo {
 }
 
 /** One line of a channel's log: an icon for the kind of thing, what was done, and more about it. */
-class LogItem(val ev: Event, val icon: String, val text: String, val detail: String? = null, val go: LogGo? = null)
+class LogItem(
+    val ev: Event, val icon: String, val text: String, val detail: String? = null, val go: LogGo? = null,
+    /** Deleted (MSG-24): the line stays, without what it said; its event is not shown either. */
+    val gone: Boolean = false,
+) {
+    fun wordless() = LogItem(ev, icon, text, gone = true)
+}
 
 /**
  * A channel's log (web ChannelInfo.tsx `logItem`, c6579a0): one line per Nostr event carrying the
@@ -66,7 +72,7 @@ object ChannelLog {
             1010 -> if (t("k") == "2100") LogItem(e, "✏️", "edited a to-do", short(e.content, 200), LogGo.Todos)
                 else LogItem(e, "✏️", "edited a message", short(e.content, 200), toMessage)
             7 -> LogItem(e, if (e.content.isNotEmpty() && e.content.length <= 4 && e.content != "+") e.content else "👍", "reacted", go = toMessage)
-            5, 9005 -> LogItem(e, "🗑", if (t("k") == "7") "took back a reaction" else "deleted something")
+            5, 9005 -> null // [deletionLine]'s
             2100 -> LogItem(e, "☑️", "made a to-do", short(t("title")?.ifEmpty { null } ?: e.content, 200), LogGo.Todos)
             2101 -> {
                 val w = TASK_WORDS[t("action") ?: ""] ?: return null
@@ -104,16 +110,88 @@ object ChannelLog {
     }
 }
 
+/** The to-dos of a place that were deleted: a 9005, their author's kind 5, or their author's own 2101 `delete`. */
+fun World.goneTodos(groupId: String): Set<String> {
+    val steps = taskEventsOf(groupId)
+    val authors = steps.filter { it.kind == 2100 }.associate { it.id to it.pubkey }
+    return authors.keys.filter { it in deleted }.toSet() +
+        steps.filter { it.kind == 2101 && it.id !in deleted && it.t("action") == "delete" && authors[it.t("e")] == it.pubkey }.mapNotNull { it.t("e") }
+}
+
+/**
+ * MSG-24 (the web's `wordless`): the log says that something was posted, never what a deleted thing said. True for an event that was
+ * deleted (an event also by its address), for a deleted to-do, and for what edits or comments on one of those.
+ */
+fun World.wordless(groupId: String): (Event) -> Boolean {
+    val todos = goneTodos(groupId)
+    fun gone(id: String?) = id != null && (id in deleted || id in todos)
+    return { e ->
+        gone(e.id) || ((e.kind == World.EDIT_KIND || e.kind in 2101..2103) && gone(e.t("e"))) ||
+            (e.kind in 30000..39999 && "${e.kind}:${e.pubkey}:${e.t("d") ?: ""}" in deleted)
+    }
+}
+
 /** Everything that happened in a channel, newest first (at most LIMIT lines). */
 fun World.channelLog(groupId: String, limit: Int = 1000): List<LogItem> {
     val titles = tasks(groupId).associate { it.id to it.title }
     // a Private group takes no requests: its 9021s are never shown (SPEC 19.59)
     val noRequests = group(groupId)?.isPrivate == true
     val pod = World.typeOfId(groupId) == ChannelType.POD
+    val silent = wordless(groupId)
     return groupEventsSorted(groupId).asReversed().asSequence()
         .filter { !(noRequests && it.kind == 9021) }
-        .mapNotNull { ChannelLog.item(it, titles, pod) { pk -> displayName(pk) } }
+        .mapNotNull { (if (it.kind == 5 || it.kind == 9005) deletionLine(it) else ChannelLog.item(it, titles, pod) { pk -> displayName(pk) })?.let { l -> if (silent(it)) l.wordless() else l } }
         .take(limit).toList()
+}
+
+/**
+ * A 9005 as one line after who did it ([logWho]): "deleted a message by Ana" (the belfry's docs/moderation.md, "The Activity log";
+ * as iOS). Its `by` counts only from the groups key; any other 9005 names its own signer. Null: one `part` of a larger deletion, or
+ * the belfry's own housekeeping (the groups key without a `by`). An author's own kind 5 reads the same: "deleted their message".
+ */
+fun World.deletionLine(e: Event): LogItem? {
+    if (e.kind == 5) return ownDeletionLine(e)
+    if (e.tags.any { it.firstOrNull() == "part" }) return null
+    val key = ctx.groupsKey?.takeIf { it.isNotEmpty() }
+    val by = if (key != null && e.pubkey == key) CardAuthors.by(e, key) ?: return null else e.pubkey
+    val p = e.t("p")?.takeIf { sh.belfry.core.crypto.Hex.isKey(it) }
+    val thread = e.t("thread") == "1"
+    // a calendar event, a file link: no word for it
+    val what = if (thread) "thread" else thing(e.t("k") ?: "9") ?: return LogItem(e, "🗑", "deleted something")
+    val a = (if (what == "edit") "an " else "a ") + what
+    val text = when {
+        p == null -> "deleted $a"
+        p == by -> "deleted ${if (by == me) "your" else "their"} $what"
+        // an e-mail's card, or a line of the belfry's own: the event says which, while it is held here
+        p == key -> {
+            val held = e.t("e")?.let { id -> groupEventsSorted(e.t("h") ?: "").firstOrNull { it.id == id } }
+            val mail = held == null || held.t("mail-from") != null || held.t("client")?.startsWith("belfry-mail") == true
+            if (thread) "deleted a thread" else if (mail) "deleted an e-mail" else "deleted $a by ${ctx.communityName.ifEmpty { "the belfry" }}"
+        }
+        p == me -> "deleted your $what"
+        // "Somebody", "An agent", "Guest" for one without a name: small inside a sentence
+        else -> "deleted $a by " + displayName(p).let { n -> if (realName(p).isEmpty()) n.lowercase() else n }
+    }
+    return LogItem(e, "🗑", text)
+}
+
+/** What a deletion of kind K names; null for a kind the log has no word for. */
+private fun thing(k: String): String? = when (k) {
+    "9", "1111" -> "message"; "2100" -> "to-do"; "2103" -> "comment"; "7" -> "reaction"; "1010" -> "edit"; "30023" -> "note"
+    else -> null
+}
+
+/** A kind 5: its author's own thing, by its `k`, else by the event while it is held here. Somebody else's thing: it deleted nothing, no line. */
+private fun World.ownDeletionLine(e: Event): LogItem? {
+    val held = e.t("e")?.let { id -> groupEventsSorted(e.t("h") ?: "").firstOrNull { it.id == id } }
+    if (held != null && held.pubkey != e.pubkey) return null
+    val k = e.t("k") ?: held?.kind?.toString() ?: e.t("a")?.substringBefore(':')
+    val whose = if (e.pubkey == me) "your" else "their"
+    return LogItem(e, "🗑", when {
+        k == "7" -> "took back a reaction"
+        k == null -> "deleted $whose message"
+        else -> thing(k)?.let { "deleted $whose $it" } ?: "deleted something" // a file link, …
+    })
 }
 
 /** Who a log line is by ([realAuthor]: a printed card's claimer, not the groups key that signed for them). */
