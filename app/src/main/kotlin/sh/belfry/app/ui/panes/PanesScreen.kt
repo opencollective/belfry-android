@@ -186,11 +186,12 @@ private fun Body(place: ShellState.Place, chosen: Chosen, choices: PlaceChoices,
     // what is written new goes to the place's one community, or asks which; a guest of one can't start anything there
     val doing = rememberDoing(chosen.shown.filter { !it.guest }, choices.last) { choices.last = it }
     val anyMember = chosen.shown.any { !it.guest }
+    val from = chosen.one ?: homeOf(chosen.all)
     val header: @Composable (String?, @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) -> Unit = { alone, actions ->
         PlaceHeader(title(place), chosen, { choices[place] = it }, news, alone = alone, actions = {
             actions()
             // my face in every place: Me, in the community this place shows
-            val mine = chosen.one ?: homeOf(chosen.all)
+            val mine = from
             if (mine != null) Box(Modifier.padding(horizontal = 8.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = MeText.TITLE) { mine.nav.go(Routes.meAll(chosen.one?.id?.takeIf { chosen.several })) }.testTag("top-me")) {
                 Avatar(mine.world.face(mine.world.me), size = 34.dp)
             }
@@ -213,7 +214,7 @@ private fun Body(place: ShellState.Place, chosen: Chosen, choices: PlaceChoices,
             header(alone) {
                 if (chip == MessagesChip.GROUPS) IconAction(BelfryIcons.Plus, "New group", { doing(Doing("New group") { it.nav.go(Routes.createPod("general")) }) }, Modifier.testTag("messages-new"))
                 // of every community: who is picked says which (boards multi/new-message)
-                else if (anyMember) IconAction(BelfryIcons.Plus, "New message", { (chosen.one ?: homeOf(chosen.all))?.nav?.go(Routes.NEW_CONVERSATION) }, Modifier.testTag("messages-new"))
+                else if (anyMember) IconAction(BelfryIcons.Plus, "New message", { from?.nav?.go(Routes.NEW_CONVERSATION) }, Modifier.testTag("messages-new"))
             }
         })
         ShellState.Place.GROUPS -> GroupsAllPlace(chosen) {

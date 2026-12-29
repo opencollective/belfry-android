@@ -32,7 +32,7 @@ object TodoColumn {
     }
 
     /** A channel's empty column. */
-    const val EMPTY_CHANNEL = "Add one here, or from + in the channel."
+    const val EMPTY_CHANNEL = "Write one below, or from + in the channel."
 
     /** One person's empty column. */
     fun emptyOne(name: String): String = "Nothing on $name that you can see."
