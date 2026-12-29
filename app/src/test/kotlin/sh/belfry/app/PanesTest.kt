@@ -146,7 +146,7 @@ class PanesTest : TwoCommunities() {
         }
         // Town mixes both towns; every channel of both is one tap away
         compose.onNodeWithTag("town-feed").assertExists()
-        compose.onNodeWithTag("town-all-channels").performClick()
+        compose.onNodeWithTag("town-all-channels").performScrollTo().performClick()
         assertEquals(Routes.ALL_CHANNELS, went.last().second)
     }
 

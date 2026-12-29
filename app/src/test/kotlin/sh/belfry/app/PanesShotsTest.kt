@@ -60,5 +60,6 @@ class PanesShotsTest : TwoCommunities() {
     @Test fun mySettings() = shot("panes-my-settings") { InBoth { sh.belfry.app.ui.people.MySettingsScreen() } }
     @Test fun appSettings() = shot("panes-app-settings") { InBoth { sh.belfry.app.ui.panes.AppSettingsScreen() } }
     @Test fun town() = place("panes-town", Place.TOWN)
+    @Test fun townName() = place("panes-town-name", Place.TOWN) { compose.onNodeWithTag("town-chip-#garden").performScrollTo().performClick() }
     @Test fun townOne() = place("panes-town-one", Place.TOWN, one = true)
 }
