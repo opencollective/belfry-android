@@ -156,6 +156,8 @@ public class Check extends Instrumentation {
         Class<?> cont = l.loadClass("kotlin.coroutines.Continuation");
         Object none = l.loadClass("kotlin.coroutines.EmptyCoroutineContext").getField("INSTANCE").get(null);
         Object k = java.lang.reflect.Proxy.newProxyInstance(l, new Class<?>[]{cont}, (on, m, a) -> m.getName().equals("getContext") ? none : null);
+        // (nobody can tap one before the app is open)
+        for (int i = 0; i < 120 && call(call(state, "getSession"), "getValue") == null; i++) Thread.sleep(250);
         call(state, "switchTo", ID2, k);
         Object session = null;
         for (int i = 0; i < 120; i++) { session = call(call(state, "getSession"), "getValue"); if (session != null && ID2.equals(call(session, "getAccountId"))) break; Thread.sleep(250); }
