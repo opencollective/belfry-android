@@ -271,6 +271,7 @@ private fun TodoItself(groupId: String, t: Task, now: Long, open: Boolean, still
         }
         // (editing it, its date and the message it came from are in the menu; a file goes with a comment: Xavier, 29 Dec 2026)
         if (folded != null) Box(Modifier.padding(start = 12.dp, top = 2.dp)) { sh.belfry.app.ui.people.TodoMore(open, "todo-more", onOpen) }
+        else Spacer(Modifier.height(10.dp))
         Hairline()
     }
 }

@@ -267,7 +267,9 @@ fun ConvTodosColumn(
     val c = Belfry.colors
     val world = LocalWorld.current
     val ownOnly = remember { mutableStateOf<String?>(ConvTodoText.FIRST_PICK) }
-    var only by (onlyState ?: ownOnly)
+    var pick by (onlyState ?: ownOnly)
+    // without faces to tap (an agent's conversation, one person's list) nothing is left out: Nobody's alone hid all it had taken (Xavier, 29 Dec 2026)
+    val only = if (agent || one != null) null else pick
     val nowHere = LocalSession.current.now()
     val keep = { t: ConvTodo -> ConvTodoText.keeps(t, nowHere, world.ctx.zone) }
     val list = if (only == null) shown else ConvTodoText.only(all, only).filter(keep)
@@ -305,7 +307,7 @@ fun ConvTodosColumn(
                     val label = if (who == null) "Nobody" else if (who == world.me) "You" else world.shortName(who)
                     Column(
                         Modifier.width(64.dp).clip(RoundedCornerShape(12.dp))
-                            .clickable(role = androidx.compose.ui.semantics.Role.Tab, onClickLabel = if (picked) ConvTodoText.SHOW_ALL else "Show only these") { only = ConvTodoText.tap(only, key) }
+                            .clickable(role = androidx.compose.ui.semantics.Role.Tab, onClickLabel = if (picked) ConvTodoText.SHOW_ALL else "Show only these") { pick = ConvTodoText.tap(only, key) }
                             .then(if (faded) Modifier.alpha(0.45f) else Modifier)
                             .padding(vertical = 6.dp)
                             .semantics(mergeDescendants = true) {

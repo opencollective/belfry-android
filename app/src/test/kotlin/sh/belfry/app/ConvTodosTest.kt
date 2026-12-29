@@ -19,6 +19,7 @@ import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.onRoot
 import sh.belfry.app.ui.people.ConvTodoScreen
 import sh.belfry.app.ui.people.ConversationScreen
+import sh.belfry.app.ui.people.ConvTodosColumn
 import sh.belfry.app.ui.theme.BelfryTheme
 import sh.belfry.core.engine.Demo
 import sh.belfry.core.model.ConvTodoText
@@ -44,6 +45,17 @@ class ConvTodosTest : DemoShots() {
             .first { it.boundsInRoot.top < todos.bottom + 200 }.boundsInRoot
         assertTrue("the to-dos ($todos) are under the name ($name)", todos.top >= name.bottom - 1f)
         assertTrue("where the line begins", todos.left <= name.left + 40)
+    }
+
+    /** Xavier, 29 Dec 2026: in a conversation with an agent there is no face to tap, so its list shows what it has taken. */
+    @Test fun anAgentsListShowsWhatItHasTaken() {
+        runBlocking { session.addConvTodo(conv, "Answer the messages", to = Demo.lena.pubkey) }
+        settle()
+        compose.setContent { BelfryTheme { InDemo {
+            ConvTodosColumn(sh.belfry.app.ui.nav.LocalDms.current.convTodos[conv].orEmpty(), listOf(session.me, Demo.lena.pubkey), agent = true, onOpen = {})
+        } } }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Answer the messages", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(compose.onAllNodesWithTag("conv-todos-nobody-empty").fetchSemanticsNodes().isEmpty())
     }
 
     @Test fun theHeaderLineOpensTheMenu() {
