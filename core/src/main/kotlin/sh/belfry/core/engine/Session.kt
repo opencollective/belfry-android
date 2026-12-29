@@ -1593,7 +1593,7 @@ class Session(
      *
      * When it isn't known what became of an earlier try (no answer, the app closed): the relay gives that event, it had arrived. It
      * gives a newer one and something of mine is missing there: never arrived, or undone by somebody? Then nothing goes by itself:
-     * "Not sent", and Try again puts it on what is there.
+     * "Not sent", and Try again puts it on what is there. My pins and settings show no such words anywhere: what is left goes on it.
      */
     private suspend fun sendWhole(given: OutboxItem, signedNow: MutableMap<String, Event>, still: suspend () -> String?, step: (String) -> Unit): SendOutcome {
         var item = given
@@ -1623,7 +1623,7 @@ class Session(
                         return SendOutcome.Ok(null)
                     }
                     item = item.copy(content = left.toString(), base = item.base ?: "{}", onto = there.content ?: "{}", written = null)
-                    if (before != null) { keepWhole(item.copy(onto = null)); return SendOutcome.Error(CHANGED_MEANWHILE) }
+                    if (before != null && !Rebase.toMe(item)) { keepWhole(item.copy(onto = null)); return SendOutcome.Error(CHANGED_MEANWHILE) }
                     keepWhole(item)
                 }
                 if (round == WHOLE_ROUNDS) break

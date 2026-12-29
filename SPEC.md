@@ -4241,7 +4241,7 @@ each write replaces the whole event. `core/outbox/Rebase.kt`, `vectors/rebase.js
   one: out. Another of the same second or later: what changed there since `onto` stands, what is left of mine (`Rebase.left`) goes on it;
   nothing left: out. 3 rounds, then it waits.
 - An earlier try whose end isn't known: the relay gives that event: out. A newer one with something of mine missing: "Not sent", nothing goes
-  by itself; Try again puts it on what is there.
+  by itself; Try again puts it on what is there. Pins and my own settings (`belfry:pins`, `belfry:settings`): what is left goes by itself.
 - While it waits, the screens show it on the newest copy held here (`Session.onNewest`). Pins and settings keep the last copy seen and put
   what was changed since on every newer one that arrives.
 - Out: its fields leave every older change of the same event that waits or was refused (`Rebase.left`).

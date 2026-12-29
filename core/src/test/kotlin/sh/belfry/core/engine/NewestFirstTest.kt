@@ -199,6 +199,29 @@ class NewestFirstTest : PrivateGroupSessions() {
         assertEquals(with(full, "name" to "Samira", "display_name" to "Samira", "about" to "Honey"), Rebase.fields(out(0).last().content))
     }
 
+    /** The same with my own settings: what is left of mine goes on what is there, nobody is asked. */
+    @Test fun mySettingsGoByThemselves() = runBlocking<Unit> {
+        val d = ReceiptSettings.D
+        suspend fun said(e: sh.belfry.core.nostr.Event) = Rebase.fields(account.nip44Decrypt(account.pubkey, e.content))
+        m.stored.add(theirs(30078, account.nip44Encrypt(account.pubkey, """{"v":1,"read_receipts":true,"later":1}"""), d))
+        val s = started(private = false)
+        kotlinx.coroutines.delay(1_000)
+        val once = java.util.concurrent.atomic.AtomicBoolean()
+        m.onPublished = { _, e -> if (e.kind == 30078 && e.tag("d") == d && once.compareAndSet(false, true)) {
+            m.closeReqs = true
+            val other = runBlocking { account.nip44Encrypt(account.pubkey, """{"v":1,"read_receipts":true,"later":2}""") }
+            m.stored.removeAll { it.kind == 30078 && it.tag("d") == d }
+            m.stored.add(theirs(30078, other, d, at = e.createdAt + 1))
+        } }
+        s.setReadReceipts(false)
+        fun waiting() = store.outbox().filter { it.tags.any { t -> t == listOf("d", d) } }
+        until("it waits") { waiting().singleOrNull()?.let { it.written != null && it.tries > 0 } == true }
+        m.closeReqs = false
+        until("out") { out(30078, d).size == 2 && waiting().isEmpty() }
+        assertEquals(Rebase.fields("""{"v":1,"read_receipts":false,"later":2}"""), said(out(30078, d).last()))
+        assertEquals(false, s.readReceipts.value)
+    }
+
     /** The same, and the relay has it: it is out, and isn't sent again. */
     @Test fun itHadArrived() = runBlocking<Unit> {
         val s = afterMyWrite { mine -> m.closeReqs = true; mine }
