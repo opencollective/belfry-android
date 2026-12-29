@@ -71,6 +71,9 @@ class AccountsUi(
     /** The belfry where a request of mine waits, with its answer once known, and its screen. */
     val pendingAt: sh.belfry.app.PendingRequest? = null,
     val openPending: () -> Unit = {},
+    /** The community joined first (an account id). */
+    val home: String? = null,
+    val signOutAll: suspend () -> Unit = {},
 )
 
 val LocalAccounts = staticCompositionLocalOf { AccountsUi() }

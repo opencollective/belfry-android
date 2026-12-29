@@ -307,7 +307,7 @@ fun ChannelScreen(
             items = when {
                 g == null -> emptyList()
                 writers.isNotEmpty() -> writingItems(sh.belfry.core.typing.Typing.writing(writers.map { world.displayName(it) }).orEmpty())
-                else -> channelRowItems(world, groupId, now, session.community.shownDomain)
+                else -> channelRowItems(world, groupId, now)
             },
             onPull = { chat.pullLine() },
             onPush = { chat.closeLine() },
@@ -590,16 +590,11 @@ private fun GuestJoinRow(j: sh.belfry.core.model.GuestJoin) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val nav = LocalNav.current
-    // a member's own agent: "<owner>'s agent" (its owner, else who brought it)
-    val own = j.agent && j.member && j.by != null
-    val owner = world.agentOwner(j.pubkey) ?: j.by
-    val what = if (own) (if (owner == world.me) "your agent" else "${world.displayName(owner!!)}'s agent") else if (j.agent) "an agent" else "a guest"
-    val by = if (own) "" else j.by?.let { ", invited by ${world.displayName(it)}" } ?: ""
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(BelfryIcons.User, contentDescription = null, tint = c.faint, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(8.dp))
         Text(
-            "${world.displayName(j.pubkey)} joined as $what$by", fontSize = 13.sp, color = c.muted,
+            world.guestJoinLine(j).second, fontSize = 13.sp, color = c.muted,
             modifier = Modifier.weight(1f).clickable(role = Role.Button) { nav.go(Routes.profile(j.pubkey)) },
         )
         Text(ChatFormat.time(world, j.at), fontSize = 12.sp, color = c.faint)

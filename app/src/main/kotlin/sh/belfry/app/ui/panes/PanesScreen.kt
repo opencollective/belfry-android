@@ -73,11 +73,9 @@ import sh.belfry.app.ui.kit.Avatar
 import sh.belfry.app.ui.kit.BelfryIcons
 import sh.belfry.app.ui.kit.IconAction
 import sh.belfry.app.ui.nav.Routes
-import sh.belfry.app.ui.shell.AccountsSheet
 import sh.belfry.app.ui.shell.LocalShell
 import sh.belfry.app.ui.shell.PlaceCounts
 import sh.belfry.app.ui.shell.ShellState
-import sh.belfry.app.ui.shell.navColumnStays
 import sh.belfry.app.ui.shell.rememberPlaceCounts
 import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.model.PlaceNames
@@ -184,24 +182,25 @@ fun PanesScreen(shell: ShellState, choices: PlaceChoices = LocalContext.current.
 
 @Composable
 private fun Body(place: ShellState.Place, chosen: Chosen, choices: PlaceChoices, news: Map<String, Int>, counts: Map<String, PlaceCounts>, wide: Boolean) {
-    var accounts by remember { mutableStateOf(false) }
-    var me by remember { mutableStateOf(false) }
     var new by remember { mutableStateOf<OpenAccount?>(null) }
     // what is written new goes to the place's one community, or asks which; a guest of one can't start anything there
     val doing = rememberDoing(chosen.shown.filter { !it.guest }, choices.last) { choices.last = it }
     val anyMember = chosen.shown.any { !it.guest }
     val header: @Composable (String?, @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) -> Unit = { alone, actions ->
-        PlaceHeader(title(place), chosen, { choices[place] = it }, news, alone = alone, actions = actions)
+        PlaceHeader(title(place), chosen, { choices[place] = it }, news, alone = alone, actions = {
+            actions()
+            // my face in every place: Me, in the community this place shows
+            val mine = chosen.one ?: homeOf(chosen.all)
+            if (mine != null) Box(Modifier.padding(horizontal = 8.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = MeText.TITLE) { mine.nav.go(Routes.meAll(chosen.one?.id?.takeIf { chosen.several })) }.testTag("top-me")) {
+                Avatar(mine.world.face(mine.world.me), size = 34.dp)
+            }
+        })
     }
     if (sh.belfry.app.Measure.on) LaunchedEffect(place) { androidx.compose.runtime.withFrameNanos { }; sh.belfry.app.Measure.shown(place) }
     when (place) {
         ShellState.Place.HOME -> TodayPlace(chosen, counts, header = {
             header(chosen.one?.community) {
                 if (anyMember) IconAction(BelfryIcons.Search, "Search", { doing(Doing("Search") { it.nav.go(Routes.search()) }) }, modifier = Modifier.testTag("today-search"))
-                val mine = chosen.one ?: chosen.all.firstOrNull()
-                if (mine != null) Box(Modifier.padding(horizontal = 8.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "You and your accounts") { me = true }.testTag("today-me")) {
-                    Avatar(mine.world.face(mine.world.me), size = 34.dp)
-                }
             }
         }, last = choices.last, onUsed = { choices.last = it }, doing = doing)
         ShellState.Place.CALENDAR -> CalendarAllPlace(chosen, news) {
@@ -229,8 +228,6 @@ private fun Body(place: ShellState.Place, chosen: Chosen, choices: PlaceChoices,
         }
     }
     new?.let { NewInCalendar(it) { new = null } }
-    if (me) MeSheet(chosen, onDismiss = { me = false }, onAccounts = { accounts = true })
-    if (accounts) (chosen.one ?: chosen.all.firstOrNull())?.let { a -> InAccount(a) { AccountsSheet(onDismiss = { accounts = false }, go = { a.nav.go(it) }) } }
 }
 
 /** A new member's first minutes in a community (SPEC 19.32): its welcome, once, on a device that saw them as a guest there. */
@@ -315,4 +312,14 @@ private fun PlacesRail(
             modifier = Modifier.testTag("place-" + p.name.lowercase()).said(p, badges[p] ?: 0).held(holds(p)),
         )
     }
+}
+
+/**
+ * Whether the places stand at the left: 840 dp and wider, and any landscape window from 600 dp (Xavier, 2026-11-11: "in landscape
+ * mode, the left column should always stay there for navigation").
+ */
+@Composable
+fun navColumnStays(): Boolean {
+    val conf = androidx.compose.ui.platform.LocalConfiguration.current
+    return conf.screenWidthDp >= 840 || (conf.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE && conf.screenWidthDp >= 600)
 }

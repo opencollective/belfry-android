@@ -72,13 +72,14 @@ class Chosen(val all: List<OpenAccount>, id: String?) {
  * there is nothing to choose: [alone] under the name, no caret.
  */
 @Composable
-fun PlaceHeader(name: String, chosen: Chosen, onChoose: (String?) -> Unit, news: Map<String, Int>, alone: String? = null, actions: @Composable RowScope.() -> Unit = {}) {
-    if (!chosen.several && closedHere().isEmpty()) { TopBar(name, subtitle = alone, actions = actions); return }
+fun PlaceHeader(name: String, chosen: Chosen, onChoose: (String?) -> Unit, news: Map<String, Int>, alone: String? = null, navigation: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
+    if (!chosen.several && closedHere().isEmpty()) { TopBar(name, subtitle = alone, navigation = navigation, actions = actions); return }
     var open by remember { mutableStateOf(false) }
     val c = Belfry.colors
     Box(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().background(c.bg).windowInsetsPadding(WindowInsets.statusBars)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = if (navigation == null) 12.dp else 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                navigation?.invoke()
                 // the whole of the two lines takes the tap: the second line alone is too small for a finger
                 Column(
                     Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClickLabel = PanesText.CHOOSE) { open = true }

@@ -23,7 +23,7 @@ import sh.belfry.app.ui.people.ConversationScreen
 import sh.belfry.app.ui.people.EncryptionScreen
 import sh.belfry.app.ui.people.MessagesScreen
 import sh.belfry.app.ui.people.DevicesScreen
-import sh.belfry.app.ui.people.MeScreen
+import sh.belfry.app.ui.panes.MePlace
 import sh.belfry.app.ui.people.ShareHistoryContent
 import sh.belfry.app.ui.people.UnlockStepsScreen
 import sh.belfry.app.ui.shell.LinkDeviceScreen
@@ -397,9 +397,8 @@ class EncryptionShotsTest : DemoShots() {
 
     /** canvas v87: Me has a Devices row once this device has a device list. */
     @Test fun meDevicesRow() {
-        demoShot("encryption-me-devices") { MeScreen() }
+        demoShot("encryption-me-devices") { MePlace() }
         compose.onNodeWithTag("me-devices").assertExists()
-        compose.onNodeWithText("Where you're signed in").assertExists()
     }
 
     /** Messages canvas v34 (Xavier, 2026-12-07: "It should always be sealed. So remove that."): no "Not sealed" mark, even on a message that came the old way. */
@@ -456,7 +455,7 @@ class EncryptionShotsTest : DemoShots() {
     @Test fun onlyDeviceSignOut() {
         session.encryption.demoOnlyDevice()
         assertTrue(session.encryption.state.value.onlyDevice)
-        demoScreenShot("encryption-only-device", act = { compose.onNodeWithTag("me-signout").performScrollTo().performClick() }) { MeScreen() }
+        demoScreenShot("encryption-only-device", act = { compose.onNodeWithTag("me-signout").performScrollTo().performClick() }) { MePlace() }
         compose.onNodeWithTag("seal-only-device").assertExists()
         compose.onNodeWithText("This is your only device for sealed conversations").assertExists()
         compose.onNodeWithText("If you sign out, your sealed messages can't be opened again, here or on a new device. Only what the people you write with share again comes back.").assertExists()
@@ -473,7 +472,7 @@ class EncryptionShotsTest : DemoShots() {
             compose.onNodeWithTag("me-signout").performScrollTo().performClick()
             compose.waitForIdle()
             compose.onNodeWithTag("seal-only-link").performClick()
-        }) { MeScreen() }
+        }) { MePlace() }
         assertTrue(nav.went.contains(sh.belfry.app.ui.nav.Routes.LINK_DEVICE))
         compose.onNodeWithTag("seal-only-device").assertDoesNotExist()
     }
@@ -481,9 +480,9 @@ class EncryptionShotsTest : DemoShots() {
     /** With another device in my roster: the usual "Sign out?". */
     @Test fun twoDevicesPlainSignOut() {
         assertFalse(session.encryption.state.value.onlyDevice)
-        demoScreenShot("encryption-signout-two-devices", act = { compose.onNodeWithTag("me-signout").performScrollTo().performClick() }) { MeScreen() }
+        demoScreenShot("encryption-signout-two-devices", act = { compose.onNodeWithTag("me-signout").performScrollTo().performClick() }) { MePlace() }
         compose.onNodeWithTag("seal-only-device").assertDoesNotExist()
-        compose.onNodeWithText("Sign out?").assertExists()
+        compose.onNodeWithText("Log out of Riverside Commons?").assertExists()
     }
 
     /** Waiting to be allowed (no letterbox of mine on this device yet): no warning. */

@@ -15,7 +15,11 @@ fun NavGraphBuilder.peopleRoutes() {
     screen(Routes.PROFILE_ACTIVITY) { entry -> ProfileActivityScreen(entry.arg("pubkey")) }
     screen(Routes.PROFILE_CHANNELS) { entry -> ProfileChannelsScreen(entry.arg("pubkey")) }
     screen(Routes.USER) { entry -> ProfileByNameScreen(entry.arg("username")) }
-    screen(Routes.ME) { MeScreen() }
+    screen(Routes.ME) { MySettingsScreen() }
+    screen(Routes.EDIT_PROFILE, listOf(Routes.optional("copy"))) { entry ->
+        val nav = sh.belfry.app.ui.nav.LocalNav.current
+        EditProfileScreen(onClose = { nav.back() }, copy = entry.optArg("copy") != null)
+    }
     screen(Routes.SESSIONS) { SessionsScreen() }
     screen(Routes.DEVICES) { DevicesScreen() }
     screen(Routes.MAIL_CLIENT) { MailClientScreen() }

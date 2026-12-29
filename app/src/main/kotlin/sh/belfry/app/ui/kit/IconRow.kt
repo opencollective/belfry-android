@@ -81,7 +81,7 @@ fun IconRow(items: List<RowItem>, modifier: Modifier = Modifier, color: Color = 
                         if (it.text.isNotEmpty()) Spacer(Modifier.width(3.dp))
                     }
                     if (it.text.isNotEmpty()) Text(
-                        it.text, color = tint, fontSize = 13.sp, maxLines = 1, overflow = if (link != null) TextOverflow.Ellipsis else TextOverflow.Clip,
+                        it.text, color = tint, fontSize = 13.sp, maxLines = 1, overflow = if (link != null || it.key == "community") TextOverflow.Ellipsis else TextOverflow.Clip,
                         textDecoration = if (link != null) androidx.compose.ui.text.style.TextDecoration.Underline else null,
                         fontWeight = if (it.lead || it.tint != null) FontWeight.SemiBold else if (it.strong) FontWeight.Medium else FontWeight.Normal,
                     )
@@ -93,7 +93,7 @@ fun IconRow(items: List<RowItem>, modifier: Modifier = Modifier, color: Color = 
         val free = constraints.copy(minWidth = 0, maxWidth = androidx.compose.ui.unit.Constraints.Infinity)
         // a link (the public address) takes at most 60% of the row and is cut with "…" (CH-100)
         val linkMax = if (constraints.hasBoundedWidth) (constraints.maxWidth * 0.6f).toInt() else androidx.compose.ui.unit.Constraints.Infinity
-        val placeables = measurables.mapIndexed { i, m -> m.measure(if (items[i].href != null) free.copy(maxWidth = linkMax) else free) }
+        val placeables = measurables.mapIndexed { i, m -> m.measure(if (items[i].href != null || items[i].key == "community") free.copy(maxWidth = linkMax) else free) }
         val indexed = placeables.indices.toList()
         val budget = if (constraints.hasBoundedWidth) constraints.maxWidth else Int.MAX_VALUE
         val kept = OneShape.fitRow(indexed, { items[it].key }, { placeables[it].width }, gap, budget).toMutableList()
@@ -101,7 +101,7 @@ fun IconRow(items: List<RowItem>, modifier: Modifier = Modifier, color: Color = 
         // leaves next, so nothing is ever drawn past the row's end; lead and people still stay
         fun total() = kept.sumOf { placeables[it].width } + gap * (kept.size - 1).coerceAtLeast(0)
         while (total() > budget) {
-            val i = kept.indexOfLast { items[it].key != "lead" && items[it].key != "people" && items[it].key != "public" }
+            val i = kept.indexOfLast { items[it].key != "lead" && items[it].key != "people" && items[it].key != "public" && items[it].key != "community" }
             if (i < 0) break
             kept.removeAt(i)
         }

@@ -1,6 +1,5 @@
 package sh.belfry.app
 
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -10,8 +9,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.belfry.app.ui.chat.ChannelScreen
 import sh.belfry.app.ui.chat.ChatState
-import sh.belfry.app.ui.shell.HomeScreen
-import sh.belfry.app.ui.shell.ShellState
 import sh.belfry.app.ui.theme.BelfryTheme
 import sh.belfry.core.engine.Demo
 import sh.belfry.core.model.LineIcon
@@ -75,11 +72,6 @@ class LineShotsTest : DemoShots() {
     @Test fun newTodo() {
         val chat = ChatState(general).apply { newTodo = true }
         demoScreenShot("todo-new") { ChannelScreen(general, onMenu = {}, chat = chat) }
-    }
-
-    @Test fun drawerWithPodShapes() {
-        val shell = ShellState(general)
-        demoShot("drawer-pods") { HomeScreen(shell, drawerOpen = true) }
     }
 
     @Test fun seedHasWhatTheLineNeeds() {

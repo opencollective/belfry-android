@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AlternateEmail
 import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,7 +32,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import sh.belfry.app.ui.info.TodoListRow
 import sh.belfry.app.ui.kit.BelfryIcons
-import sh.belfry.app.ui.kit.BelfrySheet
 import sh.belfry.app.ui.nav.Routes
 import sh.belfry.app.ui.places.EventRow
 import sh.belfry.app.ui.places.GroupRow
@@ -142,23 +140,5 @@ fun TodayPlace(chosen: Chosen, counts: Map<String, PlaceCounts>, header: @Compos
 private fun MoreHere(words: String, tag: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp).testTag(tag)) {
         Text(words, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Belfry.colors.text)
-    }
-}
-
-/** Whose picture I tapped: my profile in each community, and everything about the accounts. */
-@Composable
-fun MeSheet(chosen: Chosen, onDismiss: () -> Unit, onAccounts: () -> Unit) {
-    BelfrySheet(onDismiss = onDismiss, title = "You", modifier = Modifier.testTag("me-sheet")) {
-        sh.belfry.app.ui.kit.ActionGroup {
-            for (a in chosen.all) sh.belfry.app.ui.kit.ActionRow(
-                a.community, onClick = { onDismiss(); a.nav.go(Routes.ME) }, sub = a.world.myAddress ?: "Guest", chevron = true,
-                leading = { CommunityMark(a, 24.dp) }, modifier = Modifier.testTag("me-in-" + a.id),
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        sh.belfry.app.ui.kit.ActionGroup {
-            sh.belfry.app.ui.kit.ActionRow("Accounts", onClick = { onDismiss(); onAccounts() }, icon = Icons.Outlined.PersonOutline, sub = "Add one, other belfries, this app", chevron = true, modifier = Modifier.testTag("me-accounts"))
-        }
-        Spacer(Modifier.height(8.dp))
     }
 }

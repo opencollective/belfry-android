@@ -4,6 +4,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -47,6 +48,12 @@ class PanesShotsTest : TwoCommunities() {
     @Test fun group() = shot("panes-group") { InDemo { sh.belfry.app.ui.chat.ChannelScreen(sh.belfry.core.engine.Demo.POD_CLOSED, onMenu = {}) } }
     @Test fun groupPlus() = shot("panes-group-plus") { InDemo { sh.belfry.app.ui.kit.SheetContent { sh.belfry.app.ui.chat.PlusSheetContent(sh.belfry.core.engine.Demo.POD_CLOSED, admin = true, composer = sh.belfry.app.ui.chat.rememberComposerState(sh.belfry.core.engine.Demo.POD_CLOSED), onClose = {}, go = {}, onTodo = {}, onRecord = {}) } } }
     @Test fun groupMembers() = shot("panes-group-members") { InDemo { sh.belfry.app.ui.info.ChannelPlaceScreen(sh.belfry.core.engine.Demo.GENERAL, sh.belfry.app.ui.nav.ChannelPlaceKey.MEMBERS) } }
+    @Test fun me() = shot("panes-me") { InBoth { sh.belfry.app.ui.panes.MePlace() } }
+    @Test fun meOne() = shot("panes-me-one") { InBoth { sh.belfry.app.ui.panes.MePlace(other.accountId) } }
+    @Test fun meLogOut() = screenShot("panes-me-logout", { compose.onNodeWithTag("me-signout").performScrollTo().performClick() }) { InBoth { sh.belfry.app.ui.panes.MePlace() } }
+    @Test fun meEdit() = shot("panes-me-edit") { InBoth { sh.belfry.app.ui.people.EditProfileScreen(onClose = {}) } }
+    @Test fun mySettings() = shot("panes-my-settings") { InBoth { sh.belfry.app.ui.people.MySettingsScreen() } }
+    @Test fun appSettings() = shot("panes-app-settings") { InBoth { sh.belfry.app.ui.panes.AppSettingsScreen() } }
     @Test fun town() = place("panes-town", Place.TOWN)
     @Test fun townOne() = place("panes-town-one", Place.TOWN, one = true)
 }

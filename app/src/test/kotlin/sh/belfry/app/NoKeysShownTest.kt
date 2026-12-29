@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithTag
 import org.junit.Test
 import sh.belfry.app.ui.kit.LinkText
 import sh.belfry.app.ui.kit.MarkdownText
@@ -45,7 +47,9 @@ class NoKeysShownTest : DemoShots() {
         val g = world.groups.first { it.isPod && Demo.maya.pubkey in it.members && session.me in it.members }
         val meta = world.all.last { it.kind == 39000 && it.tag("d") == g.id }
         session.demoAddEvents(listOf(Demo.relay.signNow(sh.belfry.core.nostr.EventTemplate(39000, "", meta.tags.filter { it[0] != "name" } + listOf(listOf("name", "Friends of $npub")), meta.createdAt + 1))))
-        compose.setContent { BelfryTheme { InDemo { sh.belfry.app.ui.places.GroupsPlace() } } }
+        compose.setContent { BelfryTheme { InDemo { sh.belfry.app.ui.panes.PanesScreen(sh.belfry.app.ui.shell.ShellState().also { it.place = sh.belfry.app.ui.shell.ShellState.Place.MESSAGES }, sh.belfry.app.ui.panes.PlaceChoices(null)) } } }
+        compose.waitForIdle()
+        compose.onNodeWithTag("chip-groups").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Friends of @${world.realName(Demo.maya.pubkey)}").assertExists()
         compose.onAllNodes(hasText(npub, substring = true)).assertCountEquals(0)

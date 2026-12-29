@@ -115,7 +115,7 @@ fun OneHeader(
                     }
                 }
                 val community = sh.belfry.app.ui.nav.LocalScreenCommunity.current
-                val row = if (community == null) items else listOf(RowItem("community", null, community, community, strong = true)) + items
+                val row = if (community == null) items else items + RowItem("community", null, if (items.isEmpty()) community else "· $community", community)
                 if (row.isNotEmpty()) {
                     Spacer(Modifier.height(2.dp))
                     IconRow(row, Modifier.fillMaxWidth())

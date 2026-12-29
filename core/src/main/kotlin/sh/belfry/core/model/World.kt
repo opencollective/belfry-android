@@ -1065,12 +1065,30 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
 
     /** The words of a [BelfryJoin] line: (the name, in bold, and the whole line). */
     fun belfryJoinLine(j: BelfryJoin): Pair<String, String> {
-        val name = if (j.pubkey == me) "You" else realName(j.pubkey).ifEmpty { j.name.trim() }.ifEmpty { displayName(j.pubkey) }
+        val known = realName(j.pubkey).ifEmpty { j.name.trim() }
+        val name = if (j.pubkey == me) "You" else known.ifEmpty { displayName(j.pubkey) }
         val place = ctx.communityName.ifEmpty { "the belfry" }
         if (!j.agent && !isAgent(j.pubkey)) return name to "$name joined $place"
-        val owner = agentOwner(j.pubkey)
-        val whose = when { owner == null -> "an agent"; owner == me -> "your agent"; else -> "${displayName(owner)}'s agent" }
-        return name to "$name, $whose, joined $place"
+        return agentJoinedLine(known, agentOwner(j.pubkey), " joined $place")
+    }
+
+    /** "Codex, your agent, joined", "Ana Silva’s agent joined" without a name, "Codex, an agent, joined" when nobody knows whose (UI-128). */
+    private fun agentJoinedLine(name: String, owner: String?, rest: String): Pair<String, String> {
+        val whose = when { owner == null -> "an agent"; owner == me -> "your agent"; else -> "${displayName(owner)}’s agent" }
+        if (name.isEmpty()) return whose.replaceFirstChar { it.uppercase() }.let { it to it + rest }
+        return name to "$name, $whose," + rest
+    }
+
+    internal fun agentJoined(j: GuestJoin): Boolean = j.agent || isAgent(j.pubkey)
+    /** Whose agent came in with J: its owner, else the member who brought it in as theirs. */
+    internal fun joinOwner(j: GuestJoin): String? = agentOwner(j.pubkey) ?: j.by.takeIf { j.member }
+
+    /** The words of a [GuestJoin] line: (the name, in bold, and the whole line). */
+    fun guestJoinLine(j: GuestJoin): Pair<String, String> {
+        val by = j.by?.let { ", invited by ${displayName(it)}" } ?: ""
+        if (!agentJoined(j)) return displayName(j.pubkey).let { it to "$it joined as a guest$by" }
+        val owner = joinOwner(j)
+        return agentJoinedLine(realName(j.pubkey), owner, " joined" + if (owner == null) by else "")
     }
 
     /** Everyone brought in by a guest link or as a member's agent (9000 with `invited-by`, belfry.json

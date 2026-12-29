@@ -32,19 +32,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import sh.belfry.app.ui.kit.ActionGroup
-import sh.belfry.app.ui.kit.ActionRow
 import sh.belfry.app.ui.kit.Avatar
 import sh.belfry.app.ui.kit.BelfryIcons
-import sh.belfry.app.ui.kit.BelfrySheet
 import sh.belfry.app.ui.kit.BusyState
 import sh.belfry.app.ui.kit.Spinner
-import sh.belfry.app.ui.kit.rememberBusy
-import sh.belfry.app.ui.nav.AccountsUi
-import sh.belfry.app.ui.nav.LocalAccounts
 import sh.belfry.app.ui.nav.LocalSession
 import sh.belfry.app.ui.nav.LocalWorld
-import sh.belfry.app.ui.nav.Routes
 import sh.belfry.app.ui.theme.Belfry
 
 /**
@@ -83,91 +76,6 @@ fun AccountRow(
             busy.busy && mine -> Spinner(size = 18.dp)
             current -> Icon(BelfryIcons.Check, contentDescription = "Open now", tint = c.text, modifier = Modifier.size(20.dp))
             unread -> Box(Modifier.size(10.dp).clip(CircleShape).background(c.badge).semantics { contentDescription = "Something new" })
-        }
-    }
-}
-
-/**
- * The list behind "you" at the drawer's bottom (Discord's account switcher): the accounts on this
- * device, Add an account, and Me (the open account's profile and settings).
- */
-@Composable
-fun AccountsSheet(onDismiss: () -> Unit, go: (String) -> Unit) {
-    BelfrySheet(onDismiss = onDismiss, title = "Accounts") { AccountsList(LocalAccounts.current, onDismiss, go) }
-}
-
-/** The sheet's rows (screenshot tests draw them in a [SheetContent]). */
-@Composable
-fun AccountsList(accounts: AccountsUi, onDismiss: () -> Unit, go: (String) -> Unit) {
-    val world = LocalWorld.current
-    val session = LocalSession.current
-    val busy = rememberBusy()
-    val me = world.profiles[world.me]
-    // "Link a phone or tablet" (canvas home/accounts + home/link-device): the open account's login link
-    val loginLink = myLoginLink()
-    Column {
-        ActionGroup {
-            AccountRow(
-                pubkey = world.me, name = world.realName(world.me).ifEmpty { "You" },
-                line = world.myAddress ?: if (session.localOnly) "Demo: nothing leaves this device" else world.ctx.communityName.ifEmpty { session.community.name },
-                picture = me?.picture, current = true, unread = false, busy = busy, onClick = { onDismiss() },
-                modifier = Modifier.testTag("account-current"),
-            )
-            for (a in accounts.others) {
-                AccountRow(
-                    pubkey = a.pubkey, name = a.shownName, line = a.line, picture = if (a.isClosed) null else a.picture,
-                    current = false, unread = a.id in accounts.unread, busy = busy,
-                    onClick = { accounts.switchTo(a.id) },
-                    modifier = Modifier.testTag("account-other"),
-                )
-            }
-            accounts.pendingAt?.let { d ->
-                ActionRow(d.domain, onClick = { onDismiss(); accounts.openPending() }, icon = BelfryIcons.Clock, sub = when (d.answer) {
-                    sh.belfry.core.model.WayIn.Peek.IN -> "You're in"
-                    sh.belfry.core.model.WayIn.Peek.DECLINED -> "Your request has an answer"
-                    else -> "Your request is pending"
-                }, chevron = true, enabled = !busy.busy, modifier = Modifier.testTag("account-pending"))
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        ActionGroup {
-            ActionRow(
-                "Add an account", onClick = { onDismiss(); accounts.add() }, icon = BelfryIcons.Plus,
-                sub = "Another identity here, or your account in another community", enabled = !busy.busy,
-                modifier = Modifier.testTag("account-add"),
-            )
-            if (loginLink != null) ActionRow(
-                "Link a phone or tablet", onClick = { onDismiss(); go(Routes.LINK_DEVICE) }, icon = BelfryIcons.Qr,
-                sub = "Scan a QR code there to log in as ${world.myAddress}", enabled = !busy.busy,
-                modifier = Modifier.testTag("account-link-device"),
-            )
-            // Sign in to another app (SPEC 19.47, canvas home/signer-entry-android): under "Link a phone
-            // or tablet"; a guest sees it too (scanning says guests can't yet). Connected apps · N once one exists.
-            ActionRow(
-                "Sign in to another app", onClick = { onDismiss(); go(Routes.REMOTE_APP_SCAN) }, icon = BelfryIcons.Qr,
-                sub = "Scan the code an app shows to sign in with your Belfry account", enabled = !busy.busy,
-                modifier = Modifier.testTag("account-remote-sign-in"),
-            )
-            val apps by session.remoteApps.apps.collectAsState()
-            if (!world.amGuest) androidx.compose.runtime.LaunchedEffect(Unit) { try { session.remoteApps.refresh() } catch (e: Exception) { } }
-            val n = apps?.size ?: 0
-            if (n > 0) ActionRow(
-                "Connected apps", onClick = { onDismiss(); go(Routes.REMOTE_APPS) }, icon = BelfryIcons.Globe, value = n.toString(), enabled = !busy.busy,
-                modifier = Modifier.testTag("account-remote-apps"),
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        ActionGroup {
-            ActionRow(
-                "Me", onClick = { onDismiss(); go(Routes.ME) }, icon = BelfryIcons.User,
-                sub = "Your profile, notifications, sessions, sign out", chevron = true, enabled = !busy.busy,
-                modifier = Modifier.testTag("account-me"),
-            )
-            ActionRow(
-                "About Belfry", onClick = { onDismiss(); go(Routes.ABOUT) }, icon = BelfryIcons.Shield,
-                sub = "Version ${sh.belfry.app.BuildConfig.VERSION_NAME}" + (sh.belfry.app.update.Updater.available.value?.let { " · ${it.version} is out" } ?: ""),
-                chevron = true, enabled = !busy.busy, modifier = Modifier.testTag("account-about"),
-            )
         }
     }
 }

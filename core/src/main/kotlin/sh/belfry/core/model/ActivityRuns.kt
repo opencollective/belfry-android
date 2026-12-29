@@ -42,8 +42,29 @@ object ActivityRuns {
     private fun sameRun(a: FeedItem, b: FeedItem): Boolean =
         if (a is FeedItem.Preview) b is FeedItem.Preview && similar(a.p, b.p) else isJoin(a) && isJoin(b)
 
-    /** A folded run of joins: "5 people", then " joined". */
-    fun joined(run: FeedItem.Joins): Pair<String, String> = "${run.rows.size} people" to " joined"
+    /**
+     * A folded run of joins (UI-128): "5 people", then " joined"; "1 person and 5 agents" " joined · yours". An agent is never counted
+     * as a person, and whose they are is said once it is known for all of them.
+     */
+    fun joined(world: World, run: FeedItem.Joins): Pair<String, String> {
+        val who = run.rows.mapNotNull { r -> when (r) { is FeedItem.Join -> r.j.pubkey to world.agentJoined(r.j); is FeedItem.BelfryJoined -> r.j.pubkey to (r.j.agent || world.isAgent(r.j.pubkey)); else -> null } }
+        val agents = who.filter { it.second }.map { it.first }.distinct()
+        val n = who.count { !it.second }
+        val counts = listOfNotNull(HeadCount.words(n).takeIf { n > 0 || agents.isEmpty() }, HeadCount.agents(agents.size).takeIf { agents.isNotEmpty() }).joinToString(" and ")
+        val whose = whoseAll(world, run.rows)
+        return counts to " joined" + if (whose.isEmpty()) "" else " · $whose"
+    }
+
+    private fun whoseAll(world: World, rows: List<FeedItem>): String {
+        val of = rows.mapNotNull { r ->
+            when (r) {
+                is FeedItem.Join -> if (world.agentJoined(r.j)) world.joinOwner(r.j) ?: return "" else null
+                is FeedItem.BelfryJoined -> if (r.j.agent || world.isAgent(r.j.pubkey)) world.agentOwner(r.j.pubkey) ?: return "" else null
+                else -> null
+            }
+        }.distinct().sortedBy { it != world.me }.map { if (it == world.me) "yours" else world.displayName(it) + "’s" }
+        return when { of.size > 3 -> "of ${of.size} people"; of.size > 1 -> of.dropLast(1).joinToString(", ") + " and " + of.last(); else -> of.firstOrNull() ?: "" }
+    }
 
     /** Does LINE answer to ID: its feed key (a card message's id) or its event (a link copied from its menu). */
     fun names(line: ActivityPreview, id: String): Boolean = line.key == id || (line.eventId.isNotEmpty() && line.eventId == id)

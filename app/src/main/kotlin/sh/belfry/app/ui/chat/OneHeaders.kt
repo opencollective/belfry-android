@@ -36,8 +36,8 @@ import sh.belfry.core.model.CardStatus
 import sh.belfry.core.model.Message
 import sh.belfry.core.model.World
 import sh.belfry.core.model.mailShown
+import sh.belfry.core.model.agentsIn
 import sh.belfry.core.model.channelCounts
-import sh.belfry.core.model.publicAddress
 import sh.belfry.core.push.PushLevel
 
 // The one-shape headers' rows (docs/one-shape.md 2, canvas one-shape/anatomy): each item left out
@@ -45,17 +45,11 @@ import sh.belfry.core.push.PushLevel
 
 private fun count(n: Int, one: String, many: String = one + "s") = "$n ${if (n == 1) one else many}"
 
-/** A channel's or group's row: (✉ N open · 👤 N on you on a channel that takes e-mails) · 👥 · 📌 · ✓ · 📁 · 📅. */
-fun channelRowItems(world: World, groupId: String, now: Long, publicHost: String = world.ctx.domain): List<RowItem> {
+/** A channel's or group's second line (UI-127): people, agents, open to-dos; on a channel that takes e-mails its open ones first. */
+fun channelRowItems(world: World, groupId: String, now: Long): List<RowItem> {
     val g = world.group(groupId) ?: return emptyList()
     val n = world.channelCounts(groupId, now)
     val out = ArrayList<RowItem>()
-    // CH-100 (channels/header-public): a public channel's line starts with the globe and its short public address,
-    // a link to the page (the browser, not the header); members only: unchanged
-    if (n.isPublic) {
-        val address = world.publicAddress(g, publicHost)?.ifEmpty { null }
-        out.add(RowItem("public", BelfryIcons.Globe, address ?: "Public", if (address != null) "Public: $address" else "Public", href = address?.let { "https://$it" }))
-    }
     if (world.isInbox(g)) {
         val threads = world.mailShown(groupId).filter { it.state.status == CardStatus.OPEN }
         val mine = threads.count { it.state.assignee == world.me }
@@ -66,11 +60,10 @@ fun channelRowItems(world: World, groupId: String, now: Long, publicHost: String
         }
     }
     if (n.members > 0) out.add(RowItem("people", BelfryIcons.Users, "${n.members}", count(n.members, "person", "people")))
-    if (n.pins > 0) out.add(RowItem("pinned", BelfryIcons.Pin, "${n.pins}", count(n.pins, "pinned message")))
+    val agents = world.agentsIn(g)
+    if (agents > 0) out.add(RowItem("agents", MoreIcons.Bot, "$agents", count(agents, "agent")))
     val open = n.todos - n.todosDone
     if (open > 0) out.add(RowItem("todos", MoreIcons.Todo, "$open", count(open, "open to-do")))
-    if (n.files > 0) out.add(RowItem("files", Icons.Outlined.Folder, "${n.files}", count(n.files, "file")))
-    if (n.events > 0) out.add(RowItem("events", BelfryIcons.Calendar, "${n.events}", count(n.events, "upcoming event")))
     return out
 }
 

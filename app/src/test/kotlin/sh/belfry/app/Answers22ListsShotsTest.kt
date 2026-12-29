@@ -10,7 +10,6 @@ import sh.belfry.app.ui.info.ChannelPlaceScreen
 import sh.belfry.app.ui.info.FilesScreen
 import sh.belfry.app.ui.nav.ChannelPlaceKey
 import sh.belfry.app.ui.people.MessagesScreen
-import sh.belfry.app.ui.places.GroupsPlace
 import sh.belfry.core.engine.Demo
 import sh.belfry.core.engine.NewAttachment
 import sh.belfry.core.model.AppGroup
@@ -23,7 +22,6 @@ class Answers22ListsShotsTest : DemoShots() {
     }.toByteArray()
 
     @Test fun messages() { demoShot("answers-messages") { MessagesScreen() } }
-    @Test fun groups() { demoShot("answers-groups") { GroupsPlace(onMenu = {}) } }
 
     @Test fun meetingWithACall() {
         demoShot("answers-meeting-call", act = {

@@ -79,7 +79,7 @@ fun TopBar(
                     }
                 }
                 val community = sh.belfry.app.ui.nav.LocalScreenCommunity.current
-                val under = listOfNotNull(community, subtitle?.takeIf { it.isNotEmpty() && it != community }).joinToString(" · ")
+                val under = listOfNotNull(subtitle?.takeIf { it.isNotEmpty() && it != community }, community).joinToString(" · ")
                 if (under.isNotEmpty()) {
                     Text(shownLine(under), fontSize = 12.sp, lineHeight = 15.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }

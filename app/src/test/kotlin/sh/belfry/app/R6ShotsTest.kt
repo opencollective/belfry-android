@@ -11,7 +11,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
@@ -148,13 +147,6 @@ class R6ShotsTest : DemoShots() {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("forward-state").fetchSemanticsNodes().isNotEmpty() }
         }) { ChannelPlaceScreen(Demo.GARDEN, ChannelPlaceKey.SETTINGS) }
         compose.onNodeWithTag("settings-posts").assertExists()
-    }
-
-    /** The account switcher's About Belfry: the version, updates (release builds), belfry.sh, the belfry of Belfry. */
-    @Test fun about() {
-        demoShot("about-belfry") { sh.belfry.app.ui.shell.AboutScreen() }
-        compose.onNodeWithTag("about-version").assertExists()
-        compose.onNodeWithTag("about-join").assertExists()
     }
 
     /** channels/composer-mention: a picked @mention and #channel marked in the box; the rest plain. */

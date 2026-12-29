@@ -142,7 +142,7 @@ fun ActivityRunRow(groupId: String, run: FeedItem.Run, lines: ActivityLinesState
 @Composable
 fun JoinsRunRow(run: FeedItem.Joins, lines: ActivityLinesState, row: @Composable (FeedItem) -> Unit) {
     val c = Belfry.colors
-    val (count, rest) = ActivityRuns.joined(run)
+    val (count, rest) = ActivityRuns.joined(LocalWorld.current, run)
     RunFold(
         run, lines, BelfryIcons.Users,
         buildAnnotatedString {

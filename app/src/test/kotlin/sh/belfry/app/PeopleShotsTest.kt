@@ -11,7 +11,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import org.junit.Test
 import sh.belfry.app.ui.people.ConversationScreen
-import sh.belfry.app.ui.people.MeScreen
+import sh.belfry.app.ui.people.MySettingsScreen
 import sh.belfry.app.ui.people.MembersScreen
 import sh.belfry.app.ui.people.MessagesScreen
 import sh.belfry.app.ui.people.NewConversationScreen
@@ -62,7 +62,7 @@ class PeopleShotsTest : DemoShots() {
     /** Promoted to member: no longer called a guest. */
     @Test fun profilePromoted() = demoShot("profile-promoted") { ProfileScreen(Demo.nora.pubkey) }
 
-    @Test fun me() = demoShot("me") { MeScreen() }
+    @Test fun me() = demoShot("my-settings") { MySettingsScreen() }
 
     /** Me → Notifications: permission missing (the "Turn on notifications" row), some levels set. */
     @Test fun notifications() = demoShot("notifications") {

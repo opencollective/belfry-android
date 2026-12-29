@@ -169,6 +169,7 @@ private fun SignedIn(state: AppState, session: Session) {
             applyTo = { c, e, w, a -> state.applyToJoin(c, e, w, a) },
             wayIn = { event, apply -> state.wayInFor(event, apply) },
             pendingAt = pendingAt, openPending = { state.openPending() },
+            home = view.list.accounts.firstOrNull { !it.isClosed }?.id, signOutAll = { state.signOutAll() },
         )
     }
     // A guest link just used: the loading screen stays until the relay has let this key in and sent

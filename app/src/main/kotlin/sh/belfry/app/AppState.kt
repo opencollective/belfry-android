@@ -1173,6 +1173,9 @@ class AppState(private val onboarding: Onboarding, private val scope: CoroutineS
         } }.await()
     }
 
+    /** Out of every account that is open, the one in front last. In the app's own scope: the screen that asked goes away meanwhile. */
+    suspend fun signOutAll() { scope.async { for (s in _sessions.value.sortedBy { it === _session.value }) signOut(who = s) }.await() }
+
     /** The app came to the foreground. */
     fun wake() {
         away = false

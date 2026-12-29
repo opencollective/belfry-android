@@ -15,7 +15,7 @@ class BelfryJoinShotsTest : DemoShots() {
     @Test fun townsquareLines() {
         demoShot("townsquare-join") { ChannelScreen(Demo.GENERAL, onMenu = {}) }
         compose.onNodeWithText("Rosa Lindgren joined Riverside Commons", useUnmergedTree = true).assertExists()
-        compose.onNodeWithText("Pip, Maya Okafor's agent, joined Riverside Commons", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Pip, Maya Okafor’s agent, joined Riverside Commons", useUnmergedTree = true).assertExists()
         assertEquals(2, compose.onAllNodesWithTag("belfry-join", useUnmergedTree = true).fetchSemanticsNodes().size)
         // the line opens the person's profile
         compose.onNodeWithText("Rosa Lindgren joined Riverside Commons", useUnmergedTree = true).performClick()

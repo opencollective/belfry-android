@@ -88,7 +88,7 @@ class BelfryJoinTest {
         assertEquals("Noor joined Riverside Commons", w.belfryJoinLine(js.getValue(noProfile)).second, "no profile: the name tag")
         val bob = "5".repeat(64)
         val w2 = World(events + name(bob, "Bob"), emptyList(), WorldContext(me = bob, groupsKey = gk, zone = ZoneId.of("UTC"), agents = mapOf(kit to alice)))
-        assertEquals("Kit, Ana Silva's agent, joined the belfry", w2.belfryJoinLine(w2.belfryJoins("general").single { it.pubkey == kit }).second)
+        assertEquals("Kit, Ana Silva’s agent, joined the belfry", w2.belfryJoinLine(w2.belfryJoins("general").single { it.pubkey == kit }).second)
     }
 
     @Test fun noGroupsKeyNoLines() {

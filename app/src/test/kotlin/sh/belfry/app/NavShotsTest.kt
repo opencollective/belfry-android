@@ -17,9 +17,6 @@ import sh.belfry.app.ui.info.ChannelPlaceScreen
 import sh.belfry.app.ui.nav.ChannelPlaceKey
 import sh.belfry.app.ui.nav.Routes
 import sh.belfry.app.ui.shell.AddChannelScreen
-import sh.belfry.app.ui.shell.ChannelDrawer
-import sh.belfry.app.ui.shell.DrawerActions
-import sh.belfry.app.ui.shell.HomeScreen
 import sh.belfry.app.ui.shell.ShellState
 import sh.belfry.app.ui.theme.BelfryTheme
 import sh.belfry.core.engine.Demo
@@ -33,31 +30,8 @@ class NavShotsTest : DemoShots() {
     private fun list() = world.townList(session.pins.value.c, session.now())
 
     // ---- the bar (nav2/channel) ----
-    @Test fun bar() = demoShot("nav-bar") { HomeScreen(shell(ShellState.Place.TOWN)) }
-    @Test fun messagesPlace() = demoShot("nav-messages") { HomeScreen(shell(ShellState.Place.MESSAGES)) }
-    @Test fun todayPlace() = demoShot("nav-today") { HomeScreen(shell(ShellState.Place.HOME)) }
-
-    @Test fun theBarHasMessagesAndNoCreate() {
-        val s = shell(ShellState.Place.HOME)
-        compose.setContent { BelfryTheme { InDemo { HomeScreen(s) } } }
-        assertTrue(compose.onAllNodes(hasTestTag("place-create")).fetchSemanticsNodes().isEmpty())
-        compose.onNodeWithTag("place-messages").performClick()
-        compose.waitForIdle()
-        assertEquals(ShellState.Place.MESSAGES, s.place)
-        compose.onNodeWithTag("place-groups").performClick()
-        compose.waitForIdle()
-        assertEquals(ShellState.Place.GROUPS, s.place)
-    }
 
     // ---- the menu (nav2/drawer, drawer-unread) ----
-    /** Everything read: plain rows, no counts. */
-    @Test fun drawer() {
-        for (g in world.groups) session.markChannelRead(g.id)
-        demoShot("nav-drawer") { HomeScreen(shell(ShellState.Place.TOWN), drawerOpen = true) }
-    }
-
-    /** The demo's last two hours unread: bold rows with counts, Mentions in red, ☰'s total. */
-    @Test fun drawerUnread() = demoShot("nav-drawer-unread") { ChannelDrawer(shell(ShellState.Place.TOWN), DrawerActions({}, {}, {}, {})) }
 
     /** Pins first (the main channel, everyone's, then mine), then the recent channels. */
     @Test fun theTownListOfTheDemo() {
@@ -66,18 +40,6 @@ class NavShotsTest : DemoShots() {
         assertTrue(Demo.KITCHEN in l.recent)
         assertTrue(world.isPreview(Demo.RANDOM, l))
         assertEquals(listOf(Demo.GENERAL, Demo.HELLO), world.everyonePins())
-    }
-
-    @Test fun theMenusRowsOpenTheirScreens() {
-        val s = shell(ShellState.Place.TOWN)
-        val went = ArrayList<String>()
-        compose.setContent { BelfryTheme { InDemo { ChannelDrawer(s, DrawerActions({ s.open(it) }, { s.place = ShellState.Place.HOME }, { s.place = it }, { went.add(it) })) } } }
-        compose.onNodeWithTag("drawer-mentions").performClick()
-        compose.onNodeWithTag("drawer-add-channel").performClick()
-        compose.onNodeWithTag("drawer-messages").performClick()
-        compose.waitForIdle()
-        assertEquals(listOf(Routes.MENTIONS, Routes.ADD_CHANNEL), went)
-        assertEquals(ShellState.Place.MESSAGES, s.place)
     }
 
     // ---- Add a channel (nav2/channel-new, -typing) ----

@@ -5,7 +5,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import sh.belfry.app.ui.places.CalendarPlace
 import sh.belfry.core.engine.Demo
 import sh.belfry.core.model.CohostInvite
 
@@ -23,10 +22,10 @@ class CohostShotsTest : DemoShots() {
     private fun openInvited() { compose.onNodeWithTag("calendar-tab-1").performClick(); waitFor("invited-list") }
 
     /** events/cohost-cal-many: no line; Invited's number. */
-    @Test fun calMany() { invite(Demo.SWAP_D, Demo.REPAIR_D, Demo.PLAN_D, Demo.CALL_D); demoShot("cohost-cal-many", act = { waitFor("calendar-invited-new") }) { CalendarPlace() } }
+    @Test fun calMany() { invite(Demo.SWAP_D, Demo.REPAIR_D, Demo.PLAN_D, Demo.CALL_D); demoShot("cohost-cal-many", act = { waitFor("calendar-invited-new") }) { sh.belfry.app.ui.panes.PanesScreen(sh.belfry.app.ui.shell.ShellState().also { it.place = sh.belfry.app.ui.shell.ShellState.Place.CALENDAR }, sh.belfry.app.ui.panes.PlaceChoices(null)) } }
 
     /** events/cohost-list: To co-host, then the event invitations. */
-    @Test fun list() { invite(Demo.SWAP_D, Demo.REPAIR_D, Demo.PLAN_D, Demo.CALL_D); demoShot("cohost-list", act = { openInvited(); waitFor("cohost-row-${Demo.SWAP_D}") }) { CalendarPlace() } }
+    @Test fun list() { invite(Demo.SWAP_D, Demo.REPAIR_D, Demo.PLAN_D, Demo.CALL_D); demoShot("cohost-list", act = { openInvited(); waitFor("cohost-row-${Demo.SWAP_D}") }) { sh.belfry.app.ui.panes.PanesScreen(sh.belfry.app.ui.shell.ShellState().also { it.place = sh.belfry.app.ui.shell.ShellState.Place.CALENDAR }, sh.belfry.app.ui.panes.PlaceChoices(null)) } }
 
     /** events/cohost-list-undo: after a swipe, the row gone and the Undo bar. */
     @Test fun undo() {
@@ -36,6 +35,6 @@ class CohostShotsTest : DemoShots() {
             waitFor("cohost-row-${Demo.SWAP_D}")
             session.events.holdCohost(session.events.cohostInvites.value.first { it.d == Demo.SWAP_D }, true)
             waitFor("cohost-undo-bar")
-        }) { CalendarPlace() }
+        }) { sh.belfry.app.ui.panes.PanesScreen(sh.belfry.app.ui.shell.ShellState().also { it.place = sh.belfry.app.ui.shell.ShellState.Place.CALENDAR }, sh.belfry.app.ui.panes.PlaceChoices(null)) }
     }
 }

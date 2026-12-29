@@ -13,7 +13,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.belfry.app.ui.cards.CohostIgnored
 import sh.belfry.app.ui.nav.Routes
-import sh.belfry.app.ui.places.CalendarPlace
 import sh.belfry.app.ui.theme.BelfryTheme
 import sh.belfry.core.engine.Demo
 import sh.belfry.core.model.CohostInvite
@@ -35,7 +34,7 @@ class CohostInvitesTest : DemoShots() {
     }
 
     private fun calendar() {
-        compose.setContent { BelfryTheme { InDemo { CalendarPlace() } } }
+        compose.setContent { BelfryTheme { InDemo { sh.belfry.app.ui.panes.PanesScreen(sh.belfry.app.ui.shell.ShellState().also { it.place = sh.belfry.app.ui.shell.ShellState.Place.CALENDAR }, sh.belfry.app.ui.panes.PlaceChoices(null)) } } }
         compose.waitForIdle()
     }
 

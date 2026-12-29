@@ -99,9 +99,16 @@ object Routes {
     /** UI-68: a profile link (`https://chat.<domain>/u/<username>`): the person found by username on this belfry. */
     const val USER = "user/{username}"
     fun user(username: String) = "user/${enc(username)}"
+    /** My settings in one community. */
     const val ME = "me"
-    /** The account switcher's "About Belfry": version, updates, belfry.sh, the belfry of Belfry. */
-    const val ABOUT = "about"
+    /** Me, over all my communities; of no single account. */
+    const val ME_ALL = "me-all?one={one}"
+    fun meAll(one: String? = null) = "me-all" + if (one != null) "?one=${enc(one)}" else ""
+    const val APP_SETTINGS = "app-settings"
+    const val ALL_DEVICES = "all-devices"
+    const val EDIT_PROFILE = "edit-profile?copy={copy}"
+    /** [copy]: with my home base's profile filled in. */
+    fun editProfile(copy: Boolean = false) = "edit-profile" + if (copy) "?copy=1" else ""
     /** canvas home/link-device: the open account's login QR, for another phone or tablet. */
     const val LINK_DEVICE = "link-device"
     /** Sign in to another app (SPEC 19.47): its code scanned or pasted, then Connect. */

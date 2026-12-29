@@ -24,8 +24,6 @@ import sh.belfry.app.ui.chat.ChatState
 import sh.belfry.app.ui.chat.ComposerState
 import sh.belfry.app.ui.chat.Photos
 import sh.belfry.app.ui.chat.ThreadScreen
-import sh.belfry.app.ui.shell.HomeScreen
-import sh.belfry.app.ui.shell.ShellState
 import sh.belfry.app.ui.signin.InviteUnusable
 import sh.belfry.app.ui.signin.OpeningScreen
 import sh.belfry.app.ui.signin.NoAccessScreen
@@ -111,11 +109,6 @@ class ShellShotsTest : DemoShots() {
     }
 
     @Test fun noAccess() = demoShot("no-access") { NoAccessScreen() }
-
-    @Test fun drawer() {
-        val shell = ShellState(general)
-        demoShot("drawer") { HomeScreen(shell, drawerOpen = true) }
-    }
 
     /** The end of #general: the latest messages, the queued and the refused one. */
     @Test fun feedEnd() = demoShot("feed") { ChannelScreen(general, onMenu = {}) }

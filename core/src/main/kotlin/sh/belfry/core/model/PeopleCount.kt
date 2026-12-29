@@ -12,8 +12,12 @@ fun World.peopleIn(g: Group): Int {
     return g.members.count { !isAgent(it) && (listed == null || it in listed) }
 }
 
+/** The agents among its members. */
+fun World.agentsIn(g: Group): Int = g.members.count { isAgent(it) }
+
 object HeadCount {
     fun words(n: Int): String = if (n == 1) "1 person" else "$n people"
     /** Over the list of members: "1 person · 6 agents". */
-    fun both(people: Int, agents: Int): String = words(people) + " · " + if (agents == 1) "1 agent" else "$agents agents"
+    fun both(people: Int, agents: Int): String = words(people) + " · " + agents(agents)
+    fun agents(n: Int): String = if (n == 1) "1 agent" else "$n agents"
 }

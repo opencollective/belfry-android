@@ -3,7 +3,6 @@ package sh.belfry.app.ui.info
 import sh.belfry.core.model.runs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -20,10 +19,8 @@ import sh.belfry.core.model.ChannelAccess
 import sh.belfry.core.model.ChannelType
 import sh.belfry.core.model.channelAccess
 import sh.belfry.core.model.mayClose
-import sh.belfry.core.model.setVisibility
 import sh.belfry.core.model.webSettings
 import kotlinx.coroutines.launch
-import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,7 +39,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import sh.belfry.app.ui.chat.face
-import sh.belfry.app.ui.kit.*
 import sh.belfry.app.ui.nav.LocalNav
 import sh.belfry.app.ui.nav.LocalSession
 import sh.belfry.app.ui.nav.LocalWorld
@@ -55,7 +51,6 @@ import sh.belfry.core.model.GroupJoin
 import sh.belfry.core.model.ChannelPosts
 import sh.belfry.core.model.PostKind
 import sh.belfry.app.ui.cards.GroupJoinChoices
-import sh.belfry.core.model.World
 import sh.belfry.core.model.whoReads
 
 /** The tabs of a channel's page, in the web's order (c6579a0). */
@@ -209,15 +204,7 @@ fun AboutBody(g: Group, compact: Boolean = false, onMembers: () -> Unit = {}, on
                     fontSize = 15.sp, color = c.text, maxLines = 1, modifier = Modifier.padding(vertical = 4.dp),
                 )
             }
-            Dot()
-            LinkWord("Invite", Modifier.testTag("info-invite")) { nav.go(Routes.invite(g.id)) }
-        } else {
-            LinkWord("Invite people", Modifier.testTag("info-invite")) { nav.go(Routes.invite(g.id)) }
-            if (admin) {
-                Dot()
-                LinkWord("Settings", onClick = onSettings)
-            }
-        }
+        } else if (admin) LinkWord("Settings", onClick = onSettings) // (inviting is the + on Members, UI-129)
     }
 
     if (g.isPod) {

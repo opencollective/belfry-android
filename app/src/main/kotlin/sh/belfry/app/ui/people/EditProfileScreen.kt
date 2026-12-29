@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
@@ -26,12 +27,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.imageLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import sh.belfry.app.ui.chat.Photos
@@ -55,6 +59,20 @@ internal object AvatarPhoto {
 
     suspend fun load(context: Context, uri: Uri, maxSide: Int = MAX_SIDE): ByteArray? =
         Photos.loadJpeg(context, uri, maxSide)
+
+    /**
+     * The picture at URL for another community, never the same file twice: one file in two communities would tell anybody who compares
+     * them that this is one person (UI-125, PRIV-56). So its size, its quality and a few of its dots differ, too little to be seen.
+     */
+    suspend fun anew(context: Context, url: String): ByteArray? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val got = context.imageLoader.execute(coil.request.ImageRequest.Builder(context).data(url).size(MAX_SIDE).allowHardware(false).build()).drawable
+        val b = (got as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return@withContext null
+        val any = java.security.SecureRandom()
+        val k = minOf(1f - any.nextInt(20) / 1000f, (MAX_SIDE - any.nextInt(12)).toFloat() / maxOf(b.width, b.height))
+        val out = android.graphics.Bitmap.createScaledBitmap(b, (b.width * k).toInt().coerceAtLeast(1), (b.height * k).toInt().coerceAtLeast(1), true).copy(android.graphics.Bitmap.Config.ARGB_8888, true)
+        repeat(400) { val x = any.nextInt(out.width); val y = any.nextInt(out.height); out.setPixel(x, y, out.getPixel(x, y) xor (2 shl (8 * any.nextInt(3)))) }
+        ByteArrayOutputStream().also { out.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82 + any.nextInt(6), it) }.toByteArray()
+    }
 }
 
 /**
@@ -63,7 +81,7 @@ internal object AvatarPhoto {
  * nothing). Never the device's location.
  */
 @Composable
-fun EditProfileScreen(onClose: () -> Unit) {
+fun EditProfileScreen(onClose: () -> Unit, copy: Boolean = false) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val session = LocalSession.current
@@ -98,6 +116,25 @@ fun EditProfileScreen(onClose: () -> Unit) {
         filled = now
     }
 
+    // my home base's profile can be filled in here, where mine was never edited; it is saved by Save, never by itself (UI-125)
+    val open = sh.belfry.app.ui.panes.rememberOpenAccounts()
+    val from = open.firstOrNull { it.id == session.accountId }?.let { sh.belfry.app.ui.panes.copyFrom(it, open) }
+    var copiedPicture by remember { mutableStateOf<ByteArray?>(null) }
+    var copied by remember { mutableStateOf(false) }
+    val copyNow: suspend () -> Unit = {
+        picError = null
+        if (from != null) {
+            val w = from.world
+            name = w.profiles[w.me]?.name ?: ""
+            about = w.aboutOf(w.me)
+            val url = w.profiles[w.me]?.picture
+            if (!url.isNullOrEmpty()) copiedPicture = AvatarPhoto.anew(context, url) ?: throw ActionException("photo", "The picture couldn’t be read just now. Try again.")
+            copied = true
+        }
+    }
+    val copyBusy = rememberBusy()
+    LaunchedEffect(Unit) { if (copy) copyBusy.run(onError = { picError = it.shown("The picture couldn’t be read just now. Try again.") }) { copyNow() } }
+
     BackHandler { onClose() }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -110,9 +147,11 @@ fun EditProfileScreen(onClose: () -> Unit) {
         }
     }
 
-    Page("Edit your profile", onBack = onClose) {
+    Page("Edit profile", onBack = onClose) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Avatar(world.face(me), size = 56.dp)
+            val shown = copiedPicture?.let { b -> remember(b) { android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap() } }
+            if (shown != null) androidx.compose.foundation.Image(shown, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(56.dp).clip(androidx.compose.foundation.shape.CircleShape))
+            else Avatar(world.face(me), size = 56.dp)
             Spacer(Modifier.width(12.dp))
             BusyButton(
                 if (picBusy.busy) "Uploading…" else "Change picture",
@@ -121,6 +160,11 @@ fun EditProfileScreen(onClose: () -> Unit) {
             )
         }
         ErrorLine(picError)
+        if (from != null && !copied) BusyButton(
+            if (copyBusy.busy) "Copying…" else sh.belfry.app.ui.panes.MeText.copy(from.community), onClick = copyNow, kind = ButtonKind.Ghost, small = true, busy = copyBusy,
+            onError = { picError = it.shown("The picture couldn’t be read just now. Try again.") }, modifier = Modifier.padding(top = 8.dp).testTag("edit-copy"),
+        )
+        if (open.size > 1) Hint("Changes in ${session.community.name} only.", Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(14.dp))
         BelfryTextField(
             name, { name = it.take(100) }, label = "Name",
@@ -155,6 +199,7 @@ fun EditProfileScreen(onClose: () -> Unit) {
                 try {
                     // UI-73: everything is saved at once; a new username is claimed on its own from the outbox and goes
                     // into the profile when the belfry takes it (a refusal shows here next time)
+                    copiedPicture?.let { session.setAvatar(it); copiedPicture = null }
                     val wanted = user.trim().lowercase()
                     if (own && wanted.isNotEmpty() && wanted != user0) session.claimUsername(wanted)
                     if (name.trim() != (p0?.name ?: "") || about.trim() != world.aboutOf(me)) {
