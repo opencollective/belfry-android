@@ -16,6 +16,8 @@ class ShellState(initialChannel: String = "general") {
     /** A large screen: the thread open in the third column (root message id), in [channel]. */
     var thread by mutableStateOf<String?>(null)
     /** Which of the five places is on screen (SPEC 19.31, Navigation v2): Today, Calendar, Messages, Groups or Town. */
+    /** A wide window: the lists stand at the left, what they open beside them. */
+    var beside by mutableStateOf(false)
     /** How often the tab of the place that shows was tapped again. */
     var again by androidx.compose.runtime.mutableIntStateOf(0)
     var place by mutableStateOf(Place.HOME)

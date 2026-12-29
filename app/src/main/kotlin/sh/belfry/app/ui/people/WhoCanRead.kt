@@ -82,7 +82,7 @@ internal fun Enc3Lock(onClick: () -> Unit) {
 
 /** Who can read this beside the conversation: only when there is room for both (a wide window); else the sheet. */
 @Composable
-internal fun whoBeside(): Boolean = LocalConfiguration.current.screenWidthDp >= 1000
+internal fun whoBeside(): Boolean = LocalConfiguration.current.screenWidthDp >= 1400 // (beside a conversation that stands beside the lists)
 
 /** Who can read this as a sheet (ModalBottomSheet). */
 @Composable

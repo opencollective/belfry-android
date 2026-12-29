@@ -1,7 +1,11 @@
 package sh.belfry.app.ui.nav
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
@@ -22,7 +26,12 @@ class AppNavigator(
     private val account: String,
 ) : Nav {
     override fun go(route: String) {
-        controller.navigate(AccountRoutes.of(route, account)) { launchSingleTop = true }
+        val to = AccountRoutes.of(route, account)
+        if (!shell.beside) { controller.navigate(to) { launchSingleTop = true }; return }
+        // beside the list the next one lies over the one that is open, and ‹ shows that again (docs/panes.md rule 3)
+        if (controller.currentBackStackEntry?.savedStateHandle?.get<String>(HERE) == to) return
+        controller.navigate(to)
+        controller.currentBackStackEntry?.savedStateHandle?.set(HERE, to)
     }
 
     override fun inAccount(id: String): Nav = if (id == account) this else AppNavigator(controller, shell, id)
@@ -40,6 +49,10 @@ class AppNavigator(
 }
 
 private const val SLIDE_MS = 250
+private const val HERE = "belfry:route"
+/** From this width the lists stand at the left and what they open beside them (PLAN: two panes; no third one, a known limit). */
+const val BESIDE_DP = 840
+private const val LISTS_DP = 440
 
 /** The navigation graph: one registration function per owner (see Routes.kt). */
 @Composable
@@ -51,9 +64,16 @@ fun AppNav(controller: NavHostController, shell: ShellState) {
 private fun AppNavBody(controller: NavHostController, shell: ShellState) {
     // the places' menu is the home's own (a bar, or a rail beside a wide window)
     // Xavier, 2026-12-26: a screen comes in from the right and goes back there (the library's own default is a fade)
+    val beside = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= BESIDE_DP
+    androidx.compose.runtime.SideEffect { shell.beside = beside }
     val move = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(SLIDE_MS)
+    androidx.compose.foundation.layout.Row(Modifier.fillMaxSize().background(Belfry.colors.bg)) {
+    if (beside) {
+        androidx.compose.foundation.layout.Box(Modifier.width(LISTS_DP.dp).fillMaxHeight().testTag("lists")) { sh.belfry.app.ui.panes.PanesScreen(shell) }
+        androidx.compose.foundation.layout.Box(Modifier.width(1.dp).fillMaxHeight().background(Belfry.colors.line))
+    }
     NavHost(
-        controller, startDestination = Routes.HOME, modifier = Modifier.fillMaxSize().background(Belfry.colors.bg),
+        controller, startDestination = Routes.HOME, modifier = Modifier.weight(1f).fillMaxHeight().background(Belfry.colors.bg),
         enterTransition = { androidx.compose.animation.slideInHorizontally(move) { it } },
         exitTransition = { androidx.compose.animation.slideOutHorizontally(move) { -it / 4 } },
         popEnterTransition = { androidx.compose.animation.slideInHorizontally(move) { -it / 4 } },
@@ -63,5 +83,6 @@ private fun AppNavBody(controller: NavHostController, shell: ShellState) {
         infoRoutes()
         peopleRoutes()
         cardsRoutes()
+    }
     }
 }

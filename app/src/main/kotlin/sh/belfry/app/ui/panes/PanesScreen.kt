@@ -1,5 +1,7 @@
 package sh.belfry.app.ui.panes
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Alignment
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -333,4 +335,12 @@ private fun PlacesRail(
 fun navColumnStays(): Boolean {
     val conf = androidx.compose.ui.platform.LocalConfiguration.current
     return conf.screenWidthDp >= 840 || (conf.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE && conf.screenWidthDp >= 600)
+}
+
+/** Beside the lists while nothing is open. */
+@Composable
+fun NothingOpen() {
+    Box(Modifier.fillMaxSize().background(Belfry.colors.bg).testTag("nothing-open"), contentAlignment = Alignment.Center) {
+        Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null, tint = Belfry.colors.line, modifier = Modifier.size(56.dp))
+    }
 }

@@ -1,51 +1,46 @@
 package sh.belfry.app
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.navigation.compose.rememberNavController
 import org.junit.Test
 import org.robolectric.annotation.Config
-import androidx.navigation.compose.rememberNavController
+import sh.belfry.app.ui.kit.LocalNetworkImages
 import sh.belfry.app.ui.nav.AppNav
+import sh.belfry.app.ui.nav.AppNavigator
+import sh.belfry.app.ui.nav.Routes
+import sh.belfry.app.ui.nav.SessionScope
 import sh.belfry.app.ui.shell.ShellState
 import sh.belfry.core.engine.Demo
 
-/**
- * Tablets (Xavier, 2026-11-11: "make it work for tablets as well"): the same APK, the layout
- * follows the window. A 10" tablet in landscape keeps the channel list at the left and opens a
- * thread in a third column; a 7" tablet in landscape keeps the list; in portrait a tablet is a
- * big phone (the drawer).
- */
+/** Tablets (Xavier, 2026-11-11: "make it work for tablets as well"): the same APK, the layout follows the window. By hand. */
 class TabletShotsTest : DemoShots() {
-    private val general = Demo.GENERAL
-
-    private fun busiest() = world.threadsOf(general).maxByOrNull { it.value.count }!!.key
-
-    @Config(qualifiers = "w1280dp-h800dp-land-240dpi")
-    @Test fun tenInchLandscapeWithThread() {
-        val shell = ShellState(general).apply { thread = busiest(); place = ShellState.Place.TOWN }
-        demoShot("tablet-10-landscape-thread") { AppNav(rememberNavController(), shell) }
+    private fun wide(name: String, place: ShellState.Place, open: ((AppNavigator) -> Unit)? = null) {
+        val shell = ShellState().also { it.place = place }
+        lateinit var go: AppNavigator
+        shot(name, open?.let { o -> { compose.runOnIdle { o(go) }; compose.waitForIdle() } }) {
+            val controller = rememberNavController()
+            go = AppNavigator(controller, shell, session.accountId)
+            CompositionLocalProvider(LocalNetworkImages provides false) { SessionScope(session, go) { AppNav(controller, shell) } }
+        }
     }
 
     @Config(qualifiers = "w1280dp-h800dp-land-240dpi")
-    @Test fun tenInchLandscape() {
-        val shell = ShellState(general)
-        demoShot("tablet-10-landscape") { AppNav(rememberNavController(), shell) }
-    }
+    @Test fun messages() = wide("tablet-10-messages", ShellState.Place.MESSAGES) { it.go(Routes.conversation("n:" + Demo.maya.pubkey)) }
+
+    @Config(qualifiers = "w1280dp-h800dp-land-240dpi")
+    @Test fun today() = wide("tablet-10-today", ShellState.Place.HOME)
+
+    @Config(qualifiers = "w1280dp-h800dp-land-240dpi")
+    @Test fun calendar() = wide("tablet-10-calendar", ShellState.Place.CALENDAR) { it.go(Routes.event(world.calendar.first { e -> e.groupId.isNotEmpty() }.coord)) }
 
     @Config(qualifiers = "w960dp-h600dp-land-240dpi")
-    @Test fun sevenInchLandscape() {
-        val shell = ShellState(general).apply { place = ShellState.Place.TOWN }
-        demoShot("tablet-7-landscape") { AppNav(rememberNavController(), shell) }
-    }
+    @Test fun seven() = wide("tablet-7-groups", ShellState.Place.GROUPS) { it.openChannel(Demo.POD_CLOSED) }
 
-    /** A phone on its side keeps the list too (Xavier, 2026-11-11). */
+    /** A phone on its side. */
     @Config(qualifiers = "w891dp-h411dp-land-420dpi")
-    @Test fun phoneLandscape() {
-        val shell = ShellState(general)
-        demoShot("phone-landscape") { AppNav(rememberNavController(), shell) }
-    }
+    @Test fun phoneLandscape() = wide("phone-landscape", ShellState.Place.TOWN) { it.openChannel(Demo.GARDEN) }
 
+    /** Upright a tablet of 800 dp is a big phone. */
     @Config(qualifiers = "w800dp-h1280dp-port-240dpi")
-    @Test fun tenInchPortrait() {
-        val shell = ShellState(general)
-        demoShot("tablet-10-portrait") { AppNav(rememberNavController(), shell) }
-    }
+    @Test fun portrait() = wide("tablet-10-portrait", ShellState.Place.MESSAGES)
 }
