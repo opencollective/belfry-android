@@ -100,6 +100,7 @@ fun TownPlace(chosen: Chosen, doing: (Doing) -> Unit, again: Int = 0, header: @C
         LaunchedEffect(again) { if (again != opened) picked = null }
         val chips = chipsOf(chosen)
         val name = if (one == null) picked?.takeIf { p -> chips.any { it.id == p } } else null
+        // (All channels is one screen of every community on show, each under its name)
         ChannelChips(chips, on?.id ?: name, onPick = { picked = if (it == picked) null else it }, onAll = { (one ?: chosen.shown.firstOrNull())?.nav?.go(Routes.ALL_CHANNELS) })
         if (one != null) InAccount(one) {
             val writeIn = on ?: remember(one.world, channels) { one.world.townWriteIn(channels) }
@@ -119,9 +120,9 @@ fun TownPlace(chosen: Chosen, doing: (Doing) -> Unit, again: Int = 0, header: @C
                 ToNewest(list, again)
                 Box(Modifier.weight(1f)) { MixedFeed(chosen.shown, list, name) }
             }
-            if (chosen.shown.any { !it.guest }) {
-                // under a name: only who has that channel, at once when it is one
-                val there = if (name == null) emptyList() else chosen.shown.filter { !it.guest }.mapNotNull { a -> a.world.townFeedChannels().firstOrNull { channelWord(it) == name }?.let { a to it.id } }
+            // under a name: only who has that channel, at once when it is one; a guest starts nothing there
+            val there = if (name == null) emptyList() else chosen.shown.filter { !it.guest }.mapNotNull { a -> a.world.townFeedChannels().firstOrNull { channelWord(it) == name }?.let { a to it.id } }
+            if (if (name == null) chosen.shown.any { !it.guest } else there.isNotEmpty()) {
                 WriteWhere(name) {
                     val single = there.singleOrNull()
                     if (single != null) single.first.nav.openChannel(single.second)

@@ -302,4 +302,34 @@ class PanesTest : TwoCommunities() {
         compose.waitForIdle()
         compose.onNodeWithText("Message a Town square").assertExists()
     }
+
+    /** Under a name the field writes only where that channel is: one community at once, several ask which, a guest's not at all. */
+    @Test
+    fun underANameItWritesWhereThatChannelIs() {
+        val garden = sh.belfry.core.engine.Demo.GARDEN
+        val word = "#" + session.world.value.group(garden)!!.name
+        show(Place.TOWN)
+        fun pick(chip: String) { compose.onNodeWithTag("town-chip-$chip").performScrollTo().performClick(); compose.waitForIdle() }
+        pick(word)
+        compose.onNodeWithTag("town-write").performClick()
+        compose.onNodeWithTag("in-community-" + session.accountId).assertExists()
+        compose.onNodeWithTag("in-community-" + other.accountId).performClick()
+        compose.waitForIdle()
+        assertEquals(other.accountId to "<channel:$garden>", went.last())
+        // the other community calls its garden something else: only there, so at once
+        val meta = other.world.value.all.last { it.kind == 39000 && it.tag("d") == garden }
+        other.demoAddEvents(listOf(sh.belfry.core.engine.Demo.relay.signNow(sh.belfry.core.nostr.EventTemplate(39000, "", meta.tags.filter { it[0] != "name" } + listOf(listOf("name", "orchard")), meta.createdAt + 1))))
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("town-chip-#orchard").fetchSemanticsNodes().isNotEmpty() }
+        went.clear()
+        pick("#orchard")
+        compose.onNodeWithTag("town-write").performClick()
+        compose.onAllNodesWithTag("which-community").assertCountEquals(0)
+        assertEquals(listOf(other.accountId to "<channel:$garden>"), went.toList())
+        // a guest there: nothing to write in
+        compose.runOnIdle { other.demoGuestMember(garden) }
+        compose.waitUntil(5_000) { other.world.value.amGuest }
+        compose.waitForIdle()
+        compose.onNodeWithTag("town-chip-#orchard").assertExists()
+        compose.onAllNodesWithTag("town-write").assertCountEquals(0)
+    }
 }
