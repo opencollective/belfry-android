@@ -135,7 +135,9 @@ class GroupMovedTest : PrivateGroupSessions() {
         for (i in 1..20) {
             val private = i % 2 == 1
             s.arrivedForTests(listOf(bob.signNow(EventTemplate(0, """{"name":"Bob $i"}""", emptyList(), t0 + i)))) // the world is drawn now, and not again for a while
-            s.arrivedForTests(listOf(meta(private, t0 + i)))
+            val now = meta(private, t0 + i)
+            g.stored.removeAll { it.kind == 39000 }; g.stored.add(now) // (the relay says the same when it is asked)
+            s.arrivedForTests(listOf(now))
             val w = s.encWriteGroup(gid, 9)
             assertEquals(!private, w is EncWrite.Clear, "$i: $w")
         }

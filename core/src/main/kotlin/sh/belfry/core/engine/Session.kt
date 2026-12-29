@@ -1714,14 +1714,17 @@ class Session(
     private fun putInLog(events: List<Event>) {
         if (events.isEmpty()) return
         val fresh = store.addEvents(events)
-        if (fresh.isEmpty()) { groupsSettled(events); return }
+        // the groups' settings also when the store has them and the log doesn't (yet: another thread is just putting them there)
+        val metas = events.filter { it.kind == 39000 }
+        val moved = synchronized(logLock) {
+            val added = (fresh + metas).filter { logIds.add(it.id) }
+            log.addAll(added)
+            added.any { it.kind in GROUP_STATE_KINDS }.also { if (it) groupsMoved.incrementAndGet() }
+        }
+        groupsHere.stored(metas)
+        if (fresh.isEmpty()) { if (moved) markDirty(); return }
         syncLog.received(fresh, clock())
         liveDiag.received(fresh)
-        synchronized(logLock) {
-            log.addAll(fresh); fresh.mapTo(logIds) { it.id }
-            if (fresh.any { it.kind in GROUP_STATE_KINDS }) groupsMoved.incrementAndGet()
-        }
-        groupsSettled(events)
         dm.offer(fresh)
         readSync.offer(fresh)
         pinSync.offer(fresh)
@@ -1747,12 +1750,6 @@ class Session(
             markDirty()
         }
         if (fresh.any { it.kind == 1059 || it.kind == 4 || it.kind == sh.belfry.core.enc.Enc.MSG }) launchSafely { dm.process(); resubscribeIfSealedGrew(); encPartners() }
-    }
-
-    /** The groups' settings among EVENTS that are in the log now no longer keep a write waiting (one another thread is still putting there does). */
-    private fun groupsSettled(events: List<Event>) {
-        val metas = events.filter { it.kind == 39000 }
-        if (metas.isNotEmpty()) groupsHere.stored(synchronized(logLock) { metas.filter { it.id in logIds } })
     }
 
     /** Background work that stop() cancels (the review's 9: a task asleep must not write after sign-out). */
