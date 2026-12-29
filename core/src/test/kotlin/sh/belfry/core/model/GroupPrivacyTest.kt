@@ -18,8 +18,10 @@ class GroupPrivacyTest {
     private fun ev(id: String, kind: Int, at: Long, vararg says: String, by: String = if (kind == 39000) relay else me, name: String = "Garden") =
         Event(id.repeat(64), by, at, kind, listOf(listOf(if (kind == 39000) "d" else "h", gid), listOf("name", name)) + says.map { listOf(it) }, "")
 
+    /** I'm in it (a private group I'm not in isn't shown at all). */
+    private val members = Event("9".repeat(64), relay, 1, 39002, listOf(listOf("d", gid), listOf("p", me)), "")
     private fun group(events: List<Event>, queued: List<OutboxItem> = emptyList()): Group =
-        World(events, queued, WorldContext(me = me, domain = "belfry.example", communityName = "Belfry", zone = ZoneId.of("UTC"), groupsRelayKey = relay), null).group(gid)!!
+        World(events + members, queued, WorldContext(me = me, domain = "belfry.example", communityName = "Belfry", zone = ZoneId.of("UTC"), groupsRelayKey = relay), null).group(gid)!!
 
     private fun both(private: Boolean, vararg e: Event) {
         assertEquals(private, group(e.toList()).isPrivate)

@@ -113,6 +113,8 @@ class GroupsCurrentTest : PrivateGroupSessions() {
         val s = started(private = false)
         val old = g.stored.last { it.kind == 39000 && it.tag("d") == gid }
         val e = meta(true, now())
+        delay(1_000)
+        until("nothing else is on its way") { store.outbox().isEmpty() }
         store.full = true
         g.inject(e)
         until("refused") { store.refused.any { it.id == e.id } }
