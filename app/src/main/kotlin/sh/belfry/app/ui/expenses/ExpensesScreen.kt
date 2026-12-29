@@ -54,7 +54,6 @@ import sh.belfry.app.ui.chat.rememberComposerState
 import sh.belfry.app.ui.kit.ActionGroup
 import sh.belfry.app.ui.kit.ActionRow
 import sh.belfry.app.ui.kit.Avatar
-import sh.belfry.app.ui.kit.AvatarStack
 import sh.belfry.app.ui.kit.BackButton
 import sh.belfry.app.ui.kit.BelfryIcons
 import sh.belfry.app.ui.kit.BelfrySheet
@@ -134,7 +133,7 @@ fun ExpensesScreen(place: String) {
                 EmptyState(
                     "No expenses yet", icon = MoreIcons.receipt(p.unit),
                     text = if (p.setting?.on != true) "Expenses are off here." else if (may) "Add what somebody paid for the others: everyone sees who owes whom." else "Only the stewards add them here.",
-                    action = if (may) ({ BusyButton("Add an expense", { adding = Expenses.Type.EXPENSE }, small = true) }) else null,
+                    action = if (may && adding == null) ({ BusyButton("Add an expense", { adding = Expenses.Type.EXPENSE }, small = true) }) else null,
                 )
             }
             if (gone.isNotEmpty()) item(key = "gone") {
@@ -225,7 +224,7 @@ private fun ExpenseRow(p: ExpensePlace, x: Expenses.Expense) {
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(shownLine(world.expenseName(v)), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (v.removed) c.muted else c.text, maxLines = 2, overflow = TextOverflow.Ellipsis, textDecoration = if (v.removed) TextDecoration.LineThrough else null)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AvatarStack((v.payers + v.shares).map { it.who }.distinct().map { world.face(it) }, Modifier.padding(end = 6.dp), size = 18.dp, max = 4)
+                Faces((v.payers + v.shares).map { it.who }.distinct(), 18.dp)
                 Text(world.expensePaid(v), fontSize = 14.sp, color = c.muted)
             }
             for (s in listOfNotNull(p.waits(v.id), ExpenseWords.NOT_BY.takeIf { p.notBySteward(x) })) Text(s, fontSize = 13.sp, color = c.muted)

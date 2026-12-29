@@ -67,8 +67,6 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import sh.belfry.app.ui.chat.Photos
 import sh.belfry.app.ui.chat.PickedPhoto
-import sh.belfry.app.ui.chat.face
-import sh.belfry.app.ui.kit.AvatarStack
 import sh.belfry.app.ui.kit.BelfryIcons
 import sh.belfry.app.ui.kit.BelfrySheet
 import sh.belfry.app.ui.kit.BusyButton
@@ -328,7 +326,7 @@ fun ExpenseSheet(p: ExpensePlace, edit: Expenses.Expense, onClose: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(label, fontSize = 16.sp, color = c.muted, modifier = Modifier.width(104.dp))
-                if (faces.isNotEmpty()) AvatarStack(faces.map { world.face(it) }, Modifier.padding(end = 8.dp), size = 26.dp, max = 4)
+                if (faces.isNotEmpty()) Faces(faces, 26.dp)
                 Text(value, fontSize = 16.sp, color = c.text, modifier = Modifier.weight(1f))
                 Icon(if (open == key) BelfryIcons.ChevronDown else BelfryIcons.Chevron, contentDescription = null, tint = c.faint, modifier = Modifier.size(18.dp))
             }

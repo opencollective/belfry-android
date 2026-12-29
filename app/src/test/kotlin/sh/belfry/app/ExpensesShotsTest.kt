@@ -44,4 +44,17 @@ class ExpensesShotsTest : DemoShots() {
     @Test fun settings() { on(false); demoShot("expenses-settings") {
         androidx.compose.foundation.layout.Column { sh.belfry.app.ui.expenses.ExpenseSettingRows(world.expensePlace(pod)!!, Expenses.Setting(true, "everyone", "eur"), {}, enabled = true) }
     } }
+    private val conv = "n:" + Demo.lena.pubkey
+    private fun privately() {
+        runBlocking {
+            session.setExpenses(conv, "everyone", "eur")
+            session.addExpense(conv, Expenses.Draft(Expenses.Type.EXPENSE, "Paint for the shed", 3000, "eur", "2026-11-10", listOf(Expenses.Part(Demo.lena.pubkey, 3000)), Expenses.splitEqually(3000, listOf(session.me, Demo.lena.pubkey), Demo.lena.pubkey)!!, Expenses.Split.EQUAL))
+        }
+        repeat(20) { settle(); Thread.sleep(25) }
+    }
+    @Test fun conversation() { privately(); demoShot("expenses-conversation") { sh.belfry.app.ui.people.ConversationScreen(conv) } }
+    @Test fun conversationSettings() { privately(); demoScreenShot("expenses-conversation-settings", act = { tap("expenses-settings") }) { ExpensesScreen(conv) } }
+    @Test fun plus() { on(false); demoShot("expenses-plus") {
+        androidx.compose.foundation.layout.Column { sh.belfry.app.ui.chat.PlusSheetContent(pod, true, sh.belfry.app.ui.chat.rememberComposerState(pod), {}, {}, {}, {}, {}) }
+    } }
 }

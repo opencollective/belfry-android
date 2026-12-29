@@ -457,7 +457,7 @@ fun ConversationScreen(conv: String) {
             if (outside) OutsideLockSheet { lockOpen = false } else MailLockSheet { lockOpen = false }
         }
         if (plusOpen) DmPlusSheet(conv, composer, onClose = { plusOpen = false }, onRecord = { recording = true }, onTodo = if (todosHere) ({ newTodoOpen = true }) else null,
-            onExpense = if (todosHere && purse?.mayAdd == true) ({ recordingExpense = it }) else null, onExpenses = if (todosHere && purse?.setting?.on != true && session.community.expenses && session.guest.value == null) ({ nav.go(Routes.expenses(conv)) }) else null)
+            onExpense = if (todosHere && purse?.mayAdd == true) ({ recordingExpense = it }) else null, onExpenses = if (todosHere && purse?.setting?.on != true && session.community.expenses && !world.amGuest) ({ nav.go(Routes.expenses(conv)) }) else null)
         if (newTodoOpen && todoPeople != null) NewConvTodoSheet(conv, todoPeople, newTodoFor) { newTodoOpen = false; newTodoFor = null }
         if (recording) DmRecorderSheet(conv) { recording = false }
         if (e2eOpen && agentsHere != null) AgentLockSheet(agentsHere, many = peers.count { it != world.me } > 1, onClose = { e2eOpen = false }, onWho = { e2eOpen = false; whoOpen = true })

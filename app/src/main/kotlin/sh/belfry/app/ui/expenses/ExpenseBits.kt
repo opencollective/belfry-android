@@ -83,6 +83,16 @@ import sh.belfry.core.model.expenseWho
 
 /* The small parts of expenses (docs/expenses.md §7; boards expenses/quick-*, account, record): the web's ExpenseBits / ExpenseSettings. */
 
+/** Up to four small faces, each over the one before, as wide as they look (the kit's stack keeps room for them side by side). */
+@Composable
+internal fun Faces(who: List<String>, size: androidx.compose.ui.unit.Dp) {
+    val c = Belfry.colors
+    val world = LocalWorld.current
+    Row(Modifier.padding(end = 8.dp), horizontalArrangement = Arrangement.spacedBy(-size * 0.25f)) {
+        for (k in who.take(4)) Box(Modifier.clip(CircleShape).background(c.bg).padding(1.5.dp)) { Avatar(world.face(k), size = size) }
+    }
+}
+
 /** A record's own emoji, else the receipt (two arrows for a transaction). */
 @Composable
 internal fun ExpenseMark(v: Expenses.Version, modifier: Modifier = Modifier) {
