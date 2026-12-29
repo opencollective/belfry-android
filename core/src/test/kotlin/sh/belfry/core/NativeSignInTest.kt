@@ -266,6 +266,9 @@ class NativeSignInTest {
         assertEquals(SessionFailure.NETWORK, assertFailsWith<SessionException> { flow.request(address, key.secretHex) }.failure)
     }
 
+    /** What the signers were asked: whose session, the method. */
+    private val signerAsked = java.util.concurrent.CopyOnWriteArrayList<Pair<String, String>>()
+
     /** The belfry's signer for one session: answers connect / get_public_key as MEMBER. */
     private fun signer(member: LocalSigner): String {
         val relay = FakeRelay().also { it.expect(4); relays.add(it) }
@@ -273,6 +276,7 @@ class NativeSignInTest {
         relay.onPublished = { ws: WebSocket, ev: Event ->
             if (ev.kind == 24133 && ev.tag("p") == remote.pubkey) {
                 val req = parseJsonOrNull(remote.nip44DecryptNow(ev.pubkey, ev.content)) as JsonObject
+                signerAsked += remote.pubkey to req.s("method")!!
                 val result = when (req.s("method")) {
                     "connect" -> "ack"
                     "get_public_key" -> member.pubkey
@@ -378,26 +382,33 @@ class NativeSignInTest {
     fun signedInAgainToTheOpenAccount() = runBlocking<Unit> {
         val vault = MemoryVault(); val store = MemoryStore(); val member = LocalSigner.random()
         val on = Onboarding(vault, store, http, scope, { 1_800_000_000L }, ZoneOffset.UTC) { community() }
-        suspend fun signIn(): Session {
+        val firstLink = signer(member)
+        suspend fun signIn(link: String): Session {
             server.enqueue(json(200, """{"state":"code_sent","to":"m•••@mail.example.org","nip05":"maya@example.org"}"""))
             on.requestCode("maya@example.org")
             server.enqueue(json(200, buildJsonObject {
-                put("state", JsonPrimitive("open")); put("bunker_url", JsonPrimitive(signer(member))); put("pubkey", JsonPrimitive(member.pubkey))
+                put("state", JsonPrimitive("open")); put("bunker_url", JsonPrimitive(link)); put("pubkey", JsonPrimitive(member.pubkey))
             }.toString()))
             return on.verifyCode("333333")
         }
-        val first = signIn().also { sessions.add(it) }
+        val first = signIn(firstLink).also { sessions.add(it) }
         on.takeAlreadySignedIn()
         val saved = vault.get(Onboarding.V_SESSION)
         on.running = { id -> first.takeIf { it.accountId == id } }
-        assertTrue(signIn() === first, "the open one goes on")
+        fun ends() = signerAsked.count { it.second == "sign_event" } // (the call that ends a session is signed first)
+        // the belfry gives the very session that is open again: never ended
+        assertTrue(signIn(firstLink) === first)
+        kotlinx.coroutines.delay(1_000)
+        assertEquals(0, ends(), "nothing is ended")
+        assertTrue(signIn(signer(member)) === first, "the open one goes on")
+        kotlinx.coroutines.withTimeout(10_000) { while (ends() == 0) kotlinx.coroutines.delay(20) } // the other one is
         assertEquals(saved, vault.get(Onboarding.V_SESSION), "with its own key")
         assertFalse(first.isStopped)
         assertNotNull(on.takeAlreadySignedIn())
         assertNull(on.pendingCode)
         // not connected: the new sign-in takes over, as before
         on.running = { null }
-        val next = signIn().also { sessions.add(it) }
+        val next = signIn(signer(member)).also { sessions.add(it) }
         assertTrue(next !== first && saved != vault.get(Onboarding.V_SESSION))
     }
 

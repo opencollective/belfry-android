@@ -437,11 +437,14 @@ class Onboarding(
         val had = alreadyHere(community, me)
         val old = had?.let { saved(it.slot) }?.takeIf { !it.demo }
         // it is open and works: "You're already signed in as …", and that one goes on. Beside it a new one would share its store, and what
-        // the old one was writing just then would be lost. The session made now is ended; its key was never kept
+        // the old one was writing just then would be lost. The session made now is ended, unless it is the open one's own (the same answer
+        // given again: a claim cut short, /apply/status within 15 minutes) or that isn't known: never the open one
         if (had != null && !had.isClosed && guest == null) running(had.id)?.takeIf { it.guest.value == null }?.let { r ->
             signer.disconnect()
             alreadySignedIn = shownName(community, had)
-            scope.launch { try { withTimeoutOrNull(10_000) { r.revokeSession(bunker.remotePubkey) } } catch (e: Exception) { /* it can be ended from Devices */ } }
+            val its = old?.let { BunkerUrl.parse(it.bunkerUrl)?.remotePubkey }
+            if (its != null && its != bunker.remotePubkey && old.clientSecret != clientSecret)
+                scope.launch { try { withTimeoutOrNull(10_000) { r.revokeSession(bunker.remotePubkey) } } catch (e: Exception) { /* it can be ended from Devices */ } }
             return r
         }
         // before the account opens again: cut short here, it is still closed, with everything
@@ -631,11 +634,12 @@ class Onboarding(
     fun takeAlreadySignedIn(): String? = alreadySignedIn.also { alreadySignedIn = null }
 
     /** This key's account in this belfry, under any of its names (its saved belfry.json `domains`, or the new one's). */
-    private fun shownName(c: Community, h: AccountRecord): String = c.shownAddress(h.address) ?: h.name.ifEmpty { null } ?: (h.pubkey.take(8) + "…")
     private fun alreadyHere(community: Community, me: String): AccountRecord? = accounts.accounts.firstOrNull { r ->
         !r.demo && r.pubkey.equals(me, ignoreCase = true) &&
             (r.domain == community.domain.lowercase() || community.isOwnDomain(r.domain) || saved(r.slot)?.community?.sameBelfry(community) == true)
     }
+
+    private fun shownName(c: Community, h: AccountRecord): String = c.shownAddress(h.address) ?: h.name.ifEmpty { null } ?: (h.pubkey.take(8) + "…")
 
     /**
      * Accounts that are one (same key, same belfry under two names, from an older build): merged into the first in the
