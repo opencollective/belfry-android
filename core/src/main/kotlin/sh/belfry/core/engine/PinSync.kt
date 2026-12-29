@@ -126,7 +126,7 @@ class PinSync(
                 if (got != null && e.createdAt > baseAt) {
                     val cur = _state.value
                     val unsent = cur.at > remoteAt
-                    val next = if (cur.c == base) got else Rebase.list(base, cur.c, got)
+                    val next = if (cur.c == base) got else Rebase.pins(base, cur.c, got)
                     base = got; baseAt = e.createdAt
                     if (e.createdAt > remoteAt) { remoteAt = e.createdAt; saveRemote() }
                     set(Pins(next, maxOf(cur.at, if (unsent && next != got) e.createdAt + 1 else e.createdAt)))

@@ -1093,6 +1093,8 @@ minSdk 26, JDK 17.
   `knownLink` takes only links the app knows (a community's plain address is no invitation).
 - **Town** (`ui/panes/TownFeed.kt`): one conversation of all channels. Of several communities the chips are NAMES, one for a name whoever has it, only where
   something was said (`chipsOf`); under a name the field stands only where I may write there. "All channels ›" shows every community on show.
+- **What is replaced whole** (SPEC 19.107, the web's rebase.ts, vectors/save.json): a clash is never merged: nothing is saved and the person is asked. A
+  rare case more is refused with its reason, never built for (the lead, 29 Dec 2026).
 - A test that waits for a screen after a tap: `waitOrSay` (DemoShots) says what is on the screen when it never comes.
 - **Expenses** (open-belfry/server docs/expenses.md, EXP-…; the web's hand-over of 29 Dec 2026). `core/model/Expenses.kt` = the web's `expenses.ts`
   line by line (vectors/expenses.json, its file as is): change both together. A record is a 2110, an edit a 1010 with the WHOLE new

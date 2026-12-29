@@ -7,112 +7,87 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import sh.belfry.core.model.OneShape
 import sh.belfry.core.model.World
+import sh.belfry.core.nostr.Tag
 import sh.belfry.core.nostr.long
 import sh.belfry.core.nostr.obj
 import sh.belfry.core.nostr.parseJsonOrNull
 
 /**
- * What is replaced whole (my profile, my pins and settings, the channels' order, a channel's web settings; SPEC 19.107,
- * vectors/rebase.json, one rule for the three apps): a write says what it CHANGED against what this phone showed ([OutboxItem.base]),
- * and only that is put on the newest copy its relay has, read right before it goes. Every other field stays, known to the app or not.
+ * What is replaced whole (my profile, my pins and settings, the channels' order, a channel's web settings; the web's rebase.ts,
+ * vectors/save.json: change both together). A write says what it was changed FROM ([OutboxItem.base], what the screen showed), and only
+ * what differs goes on the newest copy its relay has, read right before it is signed. Every other field stays, known to the app or not.
+ * Somebody changed the same field meanwhile: nothing is saved, and the person is asked.
  */
 object Rebase {
     private val NONE = JsonObject(emptyMap())
     /** A form's own first value, not a choice: it gives way to what is there. */
     private val FIRST = mapOf("share" to JsonPrimitive("city"))
     private const val PEOPLE = "outside_people"
+    /** My pins' list (`belfry:pins`): only I write it and nobody is asked, so of what was pinned elsewhere nothing goes. */
+    private const val PINS = "c"
 
     /**
-     * The content to write: BASE → NEW, done on CURRENT. CURRENT null: there is none, NEW goes as it is. BASE null (queued by an
-     * earlier build): what stands in NEW counts as changed, what is absent is no deletion. FILLS: fields the app only filled in
-     * where it saw none: they give way too.
+     * The fields I changed (BASE → NEW) that aren't in CURRENT as I want them; what the app only filled in gives way. BASE null (queued by an
+     * earlier build): what stands in NEW counts as changed, what is absent is no deletion.
      */
-    fun content(base: String?, new: String, current: String?, fills: Collection<String> = emptyList()): String =
-        if (current == null) new else merge(fields(base), fields(new), fields(current), fills).toString()
+    private fun mine(base: JsonObject, new: JsonObject, current: JsonObject, fills: Collection<String>): List<String> = (base.keys + new.keys).filter { k ->
+        val b = base[k]; val n = new[k]; val c = current[k]
+        !same(b, n) && !same(c, n) && !(b == null && c != null && (k in fills || (k in FIRST && FIRST[k] == n))) &&
+            // (when it was public: somebody opened or closed it just as I did)
+            !(k == "periods" && !same(b, c) && same(new["visibility"], current["visibility"]))
+    }
 
-    fun merge(base: JsonObject, new: JsonObject, onto: JsonObject, fills: Collection<String> = emptyList()): JsonObject {
-        val out = LinkedHashMap<String, JsonElement>(onto)
-        for (k in base.keys + new.keys) {
-            val b = base[k]; val n = new[k]
-            if (b == n) continue
-            if (n == null) { out.remove(k); continue }
-            // nothing was shown and nothing filled in: no change
-            if (b == null && blank(n)) { if (k !in out) out[k] = n; continue }
-            if (b == null && k in out && (k in fills || FIRST[k] == n)) continue
-            val nl = names(n)
-            out[k] = when {
-                k == PEOPLE && n is JsonObject -> decisions(b as? JsonObject ?: NONE, n, out[k] as? JsonObject ?: NONE)
-                nl != null && (b == null || names(b) != null) -> JsonArray(list(names(b).orEmpty(), nl, names(out[k]).orEmpty()).map { JsonPrimitive(it) })
-                // entries added without seeing those that are there
-                b == null && n is JsonArray && (out[k] as? JsonArray)?.isNotEmpty() == true -> JsonArray((out[k] as JsonArray) + n)
-                else -> n // a value, a place included: its parts belong together
+    /** Of these, the ones somebody else changed too: the person is asked. */
+    fun clashes(base: String?, new: String, current: String?, fills: Collection<String> = emptyList()): List<String> {
+        if (current == null) return emptyList()
+        val b = fields(base); val c = fields(current)
+        return mine(b, fields(new), c, fills).filter { it != PEOPLE && !same(b[it], c[it]) }
+    }
+
+    /** The content to write (CURRENT null: there is none, NEW goes as it is). Null: something clashes. ANYWAY: the person said that theirs goes over it. */
+    fun content(base: String?, new: String, current: String?, fills: Collection<String> = emptyList(), anyway: Boolean = false): String? = when {
+        current == null -> new
+        !anyway && clashes(base, new, current, fills).isNotEmpty() -> null
+        else -> over(fields(base), fields(new), fields(current), fills).toString()
+    }
+
+    /** What I changed (BASE → NEW) over CURRENT, nobody asked. */
+    fun over(base: JsonObject, new: JsonObject, current: JsonObject, fills: Collection<String> = emptyList()): JsonObject {
+        val out = LinkedHashMap<String, JsonElement>(current)
+        for (k in mine(base, new, current, fills)) {
+            val n = new[k]
+            when {
+                k == PEOPLE -> out[k] = people(base[k].obj() ?: NONE, n.obj() ?: NONE, out[k].obj() ?: NONE)
+                k == PINS && n is JsonArray -> out[k] = JsonArray(pins((base[k] as? JsonArray).orEmpty(), n, (out[k] as? JsonArray).orEmpty()))
+                n == null -> out.remove(k)
+                else -> out[k] = n // a value, a list or a place: its parts belong together
             }
         }
         return JsonObject(out)
     }
 
-    /** The fields a change (BASE → NEW) is about: the same rule as [merge]. */
-    private fun changed(base: JsonObject, new: JsonObject, fills: Collection<String> = emptyList()): Set<String> = (base.keys + new.keys).filterTo(HashSet()) { k ->
-        val b = base[k]; val n = new[k]
-        if (b == n) false else if (b != null || n == null) true else !blank(n) && k !in fills && FIRST[k] != n
-    }
+    /** What I pinned (BASE → NEW) is added to CURRENT, what I took away leaves it. */
+    fun <T> pins(base: List<T>, new: List<T>, current: List<T>): List<T> =
+        if (current == base) new else (current.filter { it in new || it !in base } + new.filter { it !in base }).distinct()
 
-    /**
-     * A newer change (NEWER_BASE → NEWER) went out: what is left of an OLDER one that still waits or was refused, as its new content;
-     * null: nothing. A field the newer one is about is taken out of it. Of a list, what the newer one still holds stays added and what
-     * it does not hold stays taken away; of `outside_people`, the others.
-     */
-    fun left(olderBase: JsonObject, older: JsonObject, newerBase: JsonObject, newer: JsonObject, fills: Collection<String> = emptyList()): JsonObject? {
-        val out = LinkedHashMap<String, JsonElement>(older)
-        fun set(m: MutableMap<String, JsonElement>, k: String, v: JsonElement?) { if (v == null) m.remove(k) else m[k] = v }
-        for (k in changed(newerBase, newer, fills)) {
-            val b = olderBase[k]; val o = older[k]
-            val ol = names(o); val nl = names(newer[k])
-            if (k == PEOPLE && o is JsonObject) {
-                val was = b as? JsonObject ?: NONE
-                val kept = LinkedHashMap<String, JsonElement>(o)
-                for (p in changed(newerBase[k] as? JsonObject ?: NONE, newer[k] as? JsonObject ?: NONE)) set(kept, p, was[p])
-                out[k] = JsonObject(kept)
-            } else if (ol != null && nl != null && (b == null || names(b) != null)) {
-                val was = names(b).orEmpty(); val seen = names(newerBase[k]).orEmpty()
-                val next = was.filter { it in ol || it in nl } + ol.filter { it !in was && (it in nl || it !in seen) }
-                out[k] = JsonArray(next.map { JsonPrimitive(it) })
-            } else set(out, k, b)
-        }
-        return JsonObject(out).takeIf { changed(olderBase, it).isNotEmpty() }
-    }
-
-    /** Person by person; a later decision (`at`) stands. What an entry holds beside is kept. */
-    private fun decisions(base: JsonObject, new: JsonObject, onto: JsonObject): JsonObject {
-        val out = LinkedHashMap<String, JsonElement>(onto)
-        for (k in base.keys + new.keys) {
-            if (base[k] == new[k]) continue
-            val n = new[k] as? JsonObject ?: run { out.remove(k); null } ?: continue
-            val there = out[k] as? JsonObject ?: NONE
-            val theirs = there["at"].long(); val mine = n["at"].long()
-            if (theirs != null && mine != null && theirs > mine) continue
-            out[k] = merge(base[k] as? JsonObject ?: NONE, n, there)
+    /** Whom I let write to me from outside: person by person, the later decision (`at`) stands. */
+    private fun people(base: JsonObject, new: JsonObject, current: JsonObject): JsonObject {
+        val out = LinkedHashMap<String, JsonElement>(current)
+        for ((p, n) in new) {
+            val there = out[p].obj() ?: NONE
+            if (base[p] != n && !((there["at"].long() ?: 0) > (n.obj()?.get("at").long() ?: 0))) out[p] = JsonObject(there + (n.obj() ?: NONE))
         }
         return JsonObject(out)
     }
 
-    /** What was added, taken away and moved (BASE → NEW), done on ONTO: what came there meanwhile stays, what was taken away there stays away. */
-    fun list(base: List<String>, new: List<String>, onto: List<String>): List<String> {
-        if (onto == base) return new
-        val was = base.toSet(); val now = new.toSet(); val there = onto.toSet()
-        // of the entries both lists had: was one moved?
-        if (base.filter { it in now } == new.filter { it in was }) {
-            val out = onto.filterTo(ArrayList()) { it !in was || it in now }
-            for (x in new) if (x !in was && x !in out) out.add(x)
-            return out
-        }
-        val out = new.filterTo(ArrayList()) { it in there || it !in was }
-        // what this phone did not know: behind the entry it stands behind there
-        onto.forEachIndexed { i, x ->
-            if (x !in was && x !in out) out.add(onto.subList(0, i).lastOrNull { it in out }?.let { out.indexOf(it) + 1 } ?: 0, x)
-        }
-        return out
+    /** NEWER, made while OLDER, a change of the same event, stood refused (it still shows): the two are one change, from what was there before. */
+    fun joined(older: OutboxItem, newer: OutboxItem): OutboxItem {
+        val from = fields(newer.base); val shown = JsonObject(from + fields(older.content))
+        return newer.copy(content = over(from, fields(newer.content), shown).toString(), base = JsonObject(from + fields(older.base)).toString(), fills = (older.fills + newer.fills).distinct())
     }
+
+    /** The tags of a write (MINE) put on a copy with the tags CURRENT: those whose name it doesn't set are kept. */
+    fun tags(mine: List<Tag>, current: List<Tag>): List<Tag> = mine + current.filter { t -> mine.none { it.firstOrNull() == t.firstOrNull() } }
 
     /** The relays refuse what is dated further ahead than this (seconds). */
     const val AHEAD_S = 300L
@@ -123,11 +98,11 @@ object Rebase {
     /** CONTENT's fields; none when it is no object. */
     fun fields(content: String?): JsonObject = parseJsonOrNull(content ?: "").obj() ?: NONE
 
-    /** A list of names (an empty one too); null: something else. */
-    private fun names(x: JsonElement?): List<String>? = (x as? JsonArray)?.map { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content ?: return null }
+    /** The same value; nothing and empty are the same too. */
+    private fun same(a: JsonElement?, b: JsonElement?): Boolean = a == b || (blank(a) && blank(b))
 
-    private fun blank(x: JsonElement): Boolean = when (x) {
-        is JsonNull -> true
+    private fun blank(x: JsonElement?): Boolean = when (x) {
+        null, is JsonNull -> true
         is JsonPrimitive -> x.isString && x.content.isEmpty()
         is JsonArray -> x.isEmpty()
         is JsonObject -> x.isEmpty()
@@ -142,7 +117,7 @@ object Rebase {
     /** Two changes of the same event. */
     fun same(a: OutboxItem, b: OutboxItem): Boolean = a.target == b.target && a.kind == b.kind && d(a) == d(b)
 
-    /** Encrypted to myself: my pins and settings (an earlier build queued them encrypted already). */
+    /** Encrypted to myself: my pins and settings (an earlier build queued them encrypted already). Only I write them: my last word stands. */
     fun toMe(i: OutboxItem): Boolean = i.kind == 30078 && i.target == Target.MAIN && d(i) in TO_ME
 
     private val TO_ME = setOf(OneShape.PINS_D, "belfry:settings")

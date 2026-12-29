@@ -88,7 +88,7 @@ class ReceiptSettings(private val store: Store, private val me: String, private 
                         fun withPeople(o: JsonObject): JsonObject = if (people.isEmpty()) o else JsonObject(o + (Outside.SETTINGS_KEY to Outside.peopleJson(people)))
                         if (e.createdAt > baseAt) {
                             val unsent = docAt > remoteAt
-                            val next = withPeople(if (doc == base) got else Rebase.merge(base, doc, got))
+                            val next = withPeople(if (doc == base) got else Rebase.over(base, doc, got))
                             base = got; baseAt = e.createdAt
                             remoteAt = maxOf(remoteAt, e.createdAt)
                             docAt = maxOf(docAt, if (unsent && next != got) e.createdAt + 1 else e.createdAt)

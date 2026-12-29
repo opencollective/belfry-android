@@ -25,6 +25,8 @@ class NewestFirstTest : PrivateGroupSessions() {
         by.signNow(EventTemplate(kind, content, if (d == null) emptyList() else listOf(listOf("d", d)), at))
     private fun out(kind: Int, d: String? = null) = m.published.filter { it.kind == kind && (d == null || it.tag("d") == d) }
     private fun with(o: String, vararg more: Pair<String, String>) = JsonObject(Rebase.fields(o) + more.associate { (k, v) -> k to kotlinx.serialization.json.JsonPrimitive(v) })
+    private fun mine(kind: Int = 0) = store.outbox().single { it.kind == kind }
+    private suspend fun asked(kind: Int = 0) = until("asked", 60_000) { store.outbox().singleOrNull { it.kind == kind }?.let { it.status == OutboxStatus.FAILED && it.error == Session.CHANGED_MEANWHILE } == true }
     private suspend fun tried(n: Int = 2) = until("tried") { store.outbox().any { it.tries >= n } }
 
     /** A new phone that holds nothing of mine: the community relay takes writes and answers no question. */
@@ -46,15 +48,21 @@ class NewestFirstTest : PrivateGroupSessions() {
         assertTrue(store.outbox().all { it.status == OutboxStatus.QUEUED }, "it waits, it isn't refused")
         assertEquals("Samira", s.world.value.profiles[account.pubkey]?.name)
         m.closeReqs = false
+        // this phone showed no name and no tags, and there are: the person is asked, nothing is emptied
+        asked(0); asked(30078)
+        assertEquals(0, m.published.count { it.kind == 0 || it.kind == 30078 })
+        s.saveAnyway(mine(0).localId); s.saveAnyway(mine(30078).localId)
         until("both out", 60_000) { out(0).size == 1 && out(30078, World.PROFILE_D).size == 1 && store.outbox().isEmpty() }
         assertEquals(with(full, "name" to "Samira", "display_name" to "Samira"), Rebase.fields(out(0).single().content))
-        assertEquals(Rebase.fields("""{"tags":["bees","honey"],"share":"country","place":{"country":"BE"},"later":1}"""), Rebase.fields(out(30078, World.PROFILE_D).single().content))
+        assertEquals(Rebase.fields("""{"tags":["honey"],"share":"country","place":{"country":"BE"},"later":1}"""), Rebase.fields(out(30078, World.PROFILE_D).single().content))
         assertTrue(out(0).single().createdAt > t0)
     }
 
     @Test fun aPictureAndAUsernameLeaveTheRest() = runBlocking<Unit> {
         m.stored.add(theirs(0, full))
-        val s = fresh()
+        val s = started(private = false)
+        until("my profile is here") { s.world.value.profiles[account.pubkey]?.name == "Sam" }
+        m.closeReqs = true
         s.send(Actions.setAvatar(s.world.value.myProfileJson, "https://files.example.org/new.jpg"))
         s.send(Actions.setNip05(s.world.value.myProfileJson, "samira@example.org"))
         tried(1)
@@ -108,8 +116,8 @@ class NewestFirstTest : PrivateGroupSessions() {
         assertEquals(Rebase.fields("""{"on":true,"visibility":"public","slug":"our-garden","periods":[{"from":1}],"later":1,"accepts":["event"],"posts":"event"}"""), said)
     }
 
-    /** Refused, then changed again: Try again brings back only what nothing newer replaced. */
-    @Test fun tryAgainUndoesNothingNewer() = runBlocking<Unit> {
+    /** Refused, then changed again: one change with it. */
+    @Test fun onTopOfARefusedOne() = runBlocking<Unit> {
         m.stored.add(theirs(0, full))
         val s = started(private = false)
         until("my profile is here") { s.world.value.profiles[account.pubkey]?.name == "Sam" }
@@ -117,12 +125,8 @@ class NewestFirstTest : PrivateGroupSessions() {
         s.saveProfile("Refused", "Honey")
         until("refused") { store.outbox().singleOrNull()?.status == OutboxStatus.FAILED }
         s.saveProfile("Samira", "Honey")
-        until("the second is out") { out(0).size == 1 }
-        until("the name is out of the first") { store.outbox().singleOrNull()?.let { "Refused" !in it.content } == true }
-        m.refuseEvent = null
-        s.tryAgain(store.outbox().single().localId)
-        until("the rest too") { out(0).size == 2 && store.outbox().isEmpty() }
-        assertEquals(with(full, "name" to "Samira", "display_name" to "Samira", "about" to "Honey"), Rebase.fields(out(0).last().content))
+        until("out") { out(0).size == 1 && store.outbox().isEmpty() }
+        assertEquals(with(full, "name" to "Samira", "display_name" to "Samira", "about" to "Honey"), Rebase.fields(out(0).single().content))
     }
 
     /** What isn't merged, a read state here: a newer one is there, so it is out, and never tried again. */
@@ -147,7 +151,7 @@ class NewestFirstTest : PrivateGroupSessions() {
         val once = java.util.concurrent.atomic.AtomicBoolean()
         m.refuseEvent = { e -> if (e.kind == 0 && once.compareAndSet(false, true)) { m.stored.add(theirs(0, with(full, "about" to "Honey").toString(), at = e.createdAt + 5)); says } else null }
         s.saveProfile("Samira", "I keep the bees")
-        until("out") { out(0).size == 1 && store.outbox().isEmpty() }
+        until("out", 60_000) { out(0).size == 1 && store.outbox().isEmpty() }
         assertEquals(with(full, "name" to "Samira", "display_name" to "Samira", "about" to "Honey"), Rebase.fields(out(0).single().content))
     }
 
@@ -162,54 +166,54 @@ class NewestFirstTest : PrivateGroupSessions() {
         return s
     }
 
-    /** Another device changes the same field a moment after mine was stored: the later one stands. */
+    /** Another device changes the same field a moment after mine was stored: the person is asked. Keep the other one = Discard. */
     @Test fun theSameFieldChangedAfterMine() = runBlocking<Unit> {
         val s = afterMyWrite { mine -> theirs(0, with(mine.content, "name" to "Samuel", "display_name" to "Samuel").toString(), at = mine.createdAt + 1) }
         s.saveProfile("Samira", "I keep the bees")
-        until("done") { out(0).size == 1 && store.outbox().none { it.kind == 0 } }
-        kotlinx.coroutines.delay(1_500)
+        asked()
         assertEquals(1, out(0).size, "nothing more is sent")
+        assertEquals("Samira", s.world.value.profiles[account.pubkey]?.name, "mine still shows")
+        s.discard(mine().localId)
         until("theirs is here") { s.world.value.profiles[account.pubkey]?.name == "Samuel" }
+        assertEquals(1, out(0).size)
     }
 
     /** Another device changes another field, on the copy from before mine: mine comes back, theirs stays. */
     @Test fun anotherFieldFromAnOldCopy() = runBlocking<Unit> {
         val s = afterMyWrite { mine -> theirs(0, with(full, "about" to "Honey").toString(), at = mine.createdAt + 1) }
         s.saveProfile("Samira", "I keep the bees")
-        until("out") { out(0).size == 2 && store.outbox().none { it.kind == 0 } }
+        until("out", 60_000) { out(0).size == 2 && store.outbox().none { it.kind == 0 } }
         assertEquals(with(full, "name" to "Samira", "display_name" to "Samira", "about" to "Honey"), Rebase.fields(out(0).last().content))
     }
 
-    /** (In the same second: what the relay gives counts, not the id.) Both at once, each in its own way: of the field both changed the later stands, what only I changed comes back. */
-    @Test fun oneFieldOfTwo() = runBlocking<Unit> {
-        val s = afterMyWrite { mine -> theirs(0, with(full, "name" to "Samuel", "display_name" to "Samuel").toString(), at = mine.createdAt) }
+    /** (In the same second: what the relay gives counts, not the id.) One of my two fields was changed there: nothing of mine is saved; Keep mine puts both over it, the rest stays. */
+    @Test fun keepMine() = runBlocking<Unit> {
+        val s = afterMyWrite { mine -> theirs(0, with(full, "name" to "Samuel", "display_name" to "Samuel", "nip05" to "samuel@example.org").toString(), at = mine.createdAt) }
         s.saveProfile("Samira", "Honey")
-        until("out") { out(0).size == 2 && store.outbox().none { it.kind == 0 } }
-        assertEquals(with(full, "name" to "Samuel", "display_name" to "Samuel", "about" to "Honey"), Rebase.fields(out(0).last().content))
+        asked()
+        assertEquals(1, out(0).size)
+        s.saveAnyway(mine().localId)
+        until("out", 60_000) { out(0).size == 2 && store.outbox().none { it.kind == 0 } }
+        assertEquals(with(full, "name" to "Samira", "display_name" to "Samira", "about" to "Honey", "nip05" to "samuel@example.org"), Rebase.fields(out(0).last().content))
     }
 
-    /** The same when the answer to the second read comes only later: what was there when it was written is kept with it. */
-    @Test fun theLaterOneStandsAfterAWait() = runBlocking<Unit> {
+    /** The same when the answer to the second read comes only later. */
+    @Test fun askedAfterAWait() = runBlocking<Unit> {
         val s = afterMyWrite { mine -> m.closeReqs = true; theirs(0, with(mine.content, "name" to "Samuel", "display_name" to "Samuel").toString(), at = mine.createdAt + 1) }
         s.saveProfile("Samira", "I keep the bees")
-        until("it waits") { store.outbox().singleOrNull { it.kind == 0 }?.let { it.tries > 0 && it.onto != null } == true }
-        assertEquals(full.let { Rebase.fields(it) }, Rebase.fields(sh.belfry.core.outbox.OutboxItem.fromJson(store.outbox().single { it.kind == 0 }.toJson()).onto))
+        until("it waits") { out(0).size == 1 && store.outbox().singleOrNull { it.kind == 0 }?.let { it.tries > 0 } == true }
         m.closeReqs = false
-        until("done", 60_000) { store.outbox().none { it.kind == 0 } }
+        asked()
         assertEquals(1, out(0).size)
     }
 
-    /** An OK, no answer to the second read, and later somebody's copy without mine: did it arrive? Nothing goes by itself. */
+    /** An OK, no answer to the second read, and later somebody's copy without mine that changed something else: mine goes on it. */
     @Test fun notKnownWhetherItArrived() = runBlocking<Unit> {
         val s = afterMyWrite { mine -> m.closeReqs = true; theirs(0, with(full, "about" to "Honey").toString(), at = mine.createdAt + 1) }
         s.saveProfile("Samira", "I keep the bees")
-        until("it waits") { store.outbox().singleOrNull { it.kind == 0 }?.let { it.written != null && it.tries > 0 } == true }
+        until("it waits") { out(0).size == 1 && store.outbox().singleOrNull { it.kind == 0 }?.let { it.tries > 0 } == true }
         m.closeReqs = false
-        until("Not sent", 60_000) { store.outbox().singleOrNull { it.kind == 0 }?.status == OutboxStatus.FAILED }
-        assertEquals(Session.CHANGED_MEANWHILE, store.outbox().single { it.kind == 0 }.error)
-        assertEquals(1, out(0).size)
-        s.tryAgain(store.outbox().single { it.kind == 0 }.localId)
-        until("out") { out(0).size == 2 && store.outbox().none { it.kind == 0 } }
+        until("out", 60_000) { out(0).size == 2 && store.outbox().none { it.kind == 0 } }
         assertEquals(with(full, "name" to "Samira", "display_name" to "Samira", "about" to "Honey"), Rebase.fields(out(0).last().content))
     }
 
@@ -229,9 +233,9 @@ class NewestFirstTest : PrivateGroupSessions() {
         } }
         s.setReadReceipts(false)
         fun waiting() = store.outbox().filter { it.tags.any { t -> t == listOf("d", d) } }
-        until("it waits") { waiting().singleOrNull()?.let { it.written != null && it.tries > 0 } == true }
+        until("it waits") { out(30078, d).size == 1 && waiting().singleOrNull()?.let { it.tries > 0 } == true }
         m.closeReqs = false
-        until("out") { out(30078, d).size == 2 && waiting().isEmpty() }
+        until("out", 60_000) { out(30078, d).size == 2 && waiting().isEmpty() }
         assertEquals(Rebase.fields("""{"v":1,"read_receipts":false,"later":2}"""), said(out(30078, d).last()))
         assertEquals(false, s.readReceipts.value)
     }
@@ -240,13 +244,13 @@ class NewestFirstTest : PrivateGroupSessions() {
     @Test fun itHadArrived() = runBlocking<Unit> {
         val s = afterMyWrite { mine -> m.closeReqs = true; mine }
         s.saveProfile("Samira", "I keep the bees")
-        until("it waits") { store.outbox().singleOrNull { it.kind == 0 }?.let { it.written != null && it.tries > 0 } == true }
+        until("it waits") { out(0).size == 1 && store.outbox().singleOrNull { it.kind == 0 }?.let { it.tries > 0 } == true }
         m.closeReqs = false
         until("done", 60_000) { store.outbox().none { it.kind == 0 } }
         assertEquals(1, out(0).size)
     }
 
-    /** Two devices change one field at the same time: one value in the end, the later one's, and both are done. */
+    /** Two devices change one field at the same time: one value in the end, and at most one of them is asked. */
     @Test fun twoDevicesAtOnce() = runBlocking<Unit> {
         m.stored.add(theirs(0, full))
         val s = started(private = false)
@@ -256,12 +260,15 @@ class NewestFirstTest : PrivateGroupSessions() {
         fun newest() = m.stored.filter { it.kind == 0 }.maxWithOrNull(compareBy<sh.belfry.core.nostr.Event> { it.createdAt }.thenByDescending { it.id })!!
         s.saveProfile("Samira", "I keep the bees")
         other.saveProfile("Samuel", "I keep the bees")
-        until("both done") { store.outbox().none { it.kind == 0 } && otherStore.outbox().none { it.kind == 0 } }
+        fun left() = store.outbox().filter { it.kind == 0 } + otherStore.outbox().filter { it.kind == 0 }
+        until("both decided", 60_000) { left().all { it.status == OutboxStatus.FAILED && it.error == Session.CHANGED_MEANWHILE } }
         val n = out(0).size
         kotlinx.coroutines.delay(1_500)
         assertEquals(n, out(0).size, "nothing goes on")
-        assertTrue(n <= 3, "$n writes")
+        assertTrue(n <= 2 && left().size <= 1, "$n writes, ${left().size} asked")
         val name = Rebase.fields(newest().content).s("name")
+        if (store.outbox().any { it.kind == 0 }) s.discard(mine().localId)
+        otherStore.outbox().singleOrNull { it.kind == 0 }?.let { other.discard(it.localId) }
         for (x in listOf(s, other)) until("the same here") { x.world.value.profiles[account.pubkey]?.name == name }
     }
 
@@ -277,7 +284,7 @@ class NewestFirstTest : PrivateGroupSessions() {
         g.refuseEvent = { e -> if (e.kind == 30078 && e.tag("d") == d && once.compareAndSet(false, true)) g.stored.add(bob.signNow(EventTemplate(30078, """{"on":true,"visibility":"public","slug":"our-garden"}""",
             listOf(listOf("d", d), listOf("h", gid)), e.createdAt + 5))); null }
         s.send(Actions.webSettings(w.group(gid)!!, w, now(), public = false, posts = null, accepts = setOf(PostKind.EVENT))!!)
-        until("out") { g.published.count { it.tag("d") == d } == 2 && store.outbox().isEmpty() }
+        until("out", 60_000) { g.published.count { it.tag("d") == d } == 2 && store.outbox().isEmpty() }
         val said = Rebase.fields(g.published.last { it.tag("d") == d }.content)
         assertEquals("our-garden", said.s("slug"))
         assertEquals("public", said.s("visibility"))

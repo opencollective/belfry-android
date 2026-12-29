@@ -1554,7 +1554,7 @@ class Session(
             if (o.base == null || Rebase.toMe(o)) { made.add(o); continue }
             val (before, at) = made.lastOrNull { Rebase.same(it, o) && it.base != null }?.let { it.content to it.createdAt } ?: newestCopy(here, o)?.let { it.content to it.createdAt } ?: (null to 0L)
             // (dated after what it is put on, as it will be when it goes: else a copy written meanwhile would hide it)
-            made.add(o.copy(content = Rebase.content(o.base, o.content, before, o.fills), createdAt = maxOf(o.createdAt, at + 1)))
+            made.add(o.copy(content = Rebase.content(o.base, o.content, before, o.fills, anyway = true) ?: o.content, createdAt = maxOf(o.createdAt, at + 1)))
         }
         return made
     }
@@ -1592,99 +1592,59 @@ class Session(
 
     private fun dateAfter(item: OutboxItem, there: There): Long = Rebase.date(item.createdAt, there.copy?.createdAt, clock()) ?: throw NotNow(DATED_AHEAD)
 
-    /** What a whole item is by now, as [sendWhole] left it: written back with it at the end of the pass. */
-    private val wholeNow = java.util.concurrent.ConcurrentHashMap<String, OutboxItem>()
-    private fun asWhole(o: OutboxItem, now: OutboxItem) = o.copy(content = now.content, base = now.base, onto = now.onto, written = now.written, writtenAt = now.writtenAt)
-    private suspend fun keepWhole(item: OutboxItem) {
-        wholeNow[item.localId] = item
-        enqueueLock.withLock { store.getOutbox(item.localId)?.let { store.putOutbox(asWhole(it, item)) } }
+    /** ITEM's change on what is THERE; null: somebody changed the same meanwhile. */
+    private suspend fun onThere(item: OutboxItem, there: There): String? {
+        val mine = Rebase.toMe(item)
+        // (an earlier build queued mine encrypted)
+        val new = if (mine && item.base == null) signer.nip44Decrypt(me, item.content) else item.content
+        return Rebase.content(item.base, new, there.content, item.fills, anyway = item.anyway || mine)
     }
 
     /**
-     * ITEM, replaced whole and written in the clear ([Rebase]): what it changed is put on the newest copy, sent, and read again. Somebody
-     * may have written between the read and the write: then the relay keeps the newer one, and says "duplicate:" or even OK.
-     * What changed there since the copy this was put on is newer than this change and stands ([Rebase.left]); only what is left of
-     * this one goes on it, [WHOLE_ROUNDS] times, and then it waits. Out: the relay has it, or nothing is left.
-     *
-     * When it isn't known what became of an earlier try (no answer, the app closed): the relay gives that event, it had arrived. It
-     * gives a newer one and something of mine is missing there: never arrived, or undone by somebody? Then nothing goes by itself:
-     * "Not sent", and Try again puts it on what is there. My pins and settings show no such words anywhere: what is left goes on it.
+     * ITEM, replaced whole and written in the clear ([Rebase]): what it changed is put on the newest copy, sent, and the relay is asked once
+     * what it has: the groups relay says OK also when it kept a newer one. A newer one without my change: the person is asked if it clashes
+     * ([CHANGED_MEANWHILE]), else mine goes again as anything that waits. After a try of which nothing is known: what I want is there, or it goes.
      */
-    private suspend fun sendWhole(given: OutboxItem, signedNow: MutableMap<String, Event>, still: suspend () -> String?, step: (String) -> Unit): SendOutcome {
-        var item = given
-        var last: Event? = null
-        var accepted = false
-        try {
-            // (an earlier build queued it encrypted)
-            if (item.base == null && Rebase.toMe(item)) item = item.copy(content = signer.nip44Decrypt(me, item.content), base = "{}")
-            for (round in 0..WHOLE_ROUNDS) {
-                step(SendState.STEP_SIGN)
-                val there = newestThere(item, encrypted = false)
-                val before = item.written.takeIf { last == null } // of an earlier try
-                val earlier = there.copy == null || there.copy.createdAt < item.writtenAt
-                if (before != null && before in there.ids) { wholeNow.remove(item.localId); return SendOutcome.Ok(null) }
-                last?.let { ev ->
-                    // (OK, and it isn't readable yet: no newer one is there)
-                    if (there.copy?.id == ev.id || (accepted && earlier)) {
-                        signedNow[item.localId] = ev; noteOutId(item.localId, ev.id); wholeNow.remove(item.localId)
-                        return SendOutcome.Ok(ev)
-                    }
+    private suspend fun sendWhole(item: OutboxItem, signedNow: MutableMap<String, Event>, still: suspend () -> String?, step: (String) -> Unit): SendOutcome = try {
+        step(SendState.STEP_SIGN)
+        val there = newestThere(item, encrypted = false)
+        val made = onThere(item, there)
+        if (made == null) SendOutcome.Error(CHANGED_MEANWHILE)
+        else if (there.content != null && Rebase.fields(made) == Rebase.fields(there.content)) SendOutcome.Ok(null)
+        else {
+            val content = if (Rebase.toMe(item)) signer.nip44Encrypt(me, made) else made
+            val ev = signer.sign(EventTemplate(item.kind, content, Rebase.tags(relinked(item.tags), there.copy?.tags.orEmpty()), dateAfter(item, there)))
+            setStatus { s -> if (s.signerTrouble) s.copy(signerTrouble = false) else s }
+            val out = publish(item.target, ev, step, still)
+            if (out is SendOutcome.Error && Outbox.classify(out.message) != ErrorClass.DUPLICATE) out
+            else {
+                val now = newestThere(item, encrypted = false)
+                val newer = now.copy != null && now.copy.id != ev.id && now.copy.createdAt >= ev.createdAt
+                val left = if (newer) onThere(item, now) else null
+                when {
+                    now.copy?.id == ev.id || (!newer && out is SendOutcome.Ok) -> { signedNow[item.localId] = ev; noteOutId(item.localId, ev.id); SendOutcome.Ok(ev) }
+                    !newer -> SendOutcome.Error(NEWER_THERE) // it has something newer and didn't give it yet
+                    left == null -> SendOutcome.Error(CHANGED_MEANWHILE)
+                    Rebase.fields(left) == Rebase.fields(now.content) -> SendOutcome.Ok(null)
+                    else -> SendOutcome.Error(NEWER_THERE)
                 }
-                if (before != null && earlier) item = item.copy(onto = null) // it never arrived, and nothing newer did: as the first time
-                item.onto?.let { onto ->
-                    val left = Rebase.left(Rebase.fields(item.base), Rebase.fields(item.content), Rebase.fields(onto), Rebase.fields(there.content))
-                    if (left == null || (there.content != null && Rebase.fields(Rebase.content(item.base, left.toString(), there.content, item.fills)) == Rebase.fields(there.content))) {
-                        wholeNow.remove(item.localId)
-                        return SendOutcome.Ok(null)
-                    }
-                    item = item.copy(content = left.toString(), base = item.base ?: "{}", onto = there.content ?: "{}", written = null)
-                    if (before != null && !Rebase.toMe(item)) { keepWhole(item.copy(onto = null)); return SendOutcome.Error(CHANGED_MEANWHILE) }
-                    keepWhole(item)
-                }
-                if (round == WHOLE_ROUNDS) break
-                val at = dateAfter(item, there)
-                val made = Rebase.content(item.base, item.content, there.content, item.fills).let { if (Rebase.toMe(item)) signer.nip44Encrypt(me, it) else it }
-                val ev = signer.sign(EventTemplate(item.kind, made, relinked(item.tags), at)).also { setStatus { s -> if (s.signerTrouble) s.copy(signerTrouble = false) else s } }
-                item = item.copy(onto = there.content ?: "{}", written = ev.id, writtenAt = ev.createdAt)
-                keepWhole(item) // before it goes: the app may be closed before the answer is read
-                val out = publish(item.target, ev, step, still)
-                if (out is SendOutcome.Error && Outbox.classify(out.message) != ErrorClass.DUPLICATE) {
-                    // refused, or it never left: it isn't there
-                    if (out.message != "connection closed" && out.message != "timeout: the relay did not answer") keepWhole(item.copy(onto = null, written = null))
-                    return out
-                }
-                last = ev
-                accepted = out is SendOutcome.Ok
             }
-            keepWhole(item)
-            return SendOutcome.Error(NEWER_THERE)
-        } catch (e: NotNow) {
-            return SendOutcome.Error(e.said)
-        } catch (e: SignerTimeout) {
-            setStatus { it.copy(signerTrouble = true) }
-            return SendOutcome.Error("timeout: the signer did not answer")
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            return SendOutcome.Error(MINE_NOT_READ) // the copy there can't be opened now: never written over
         }
+    } catch (e: NotNow) {
+        SendOutcome.Error(e.said)
+    } catch (e: SignerTimeout) {
+        setStatus { it.copy(signerTrouble = true) }
+        SendOutcome.Error("timeout: the signer did not answer")
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        SendOutcome.Error(MINE_NOT_READ) // the copy there can't be opened now: never written over
     }
 
-    /**
-     * ITEM went out: its fields leave every older change of the same event that waits or was refused, so that Try again brings back
-     * only what nothing newer replaced. One with nothing left is dropped, without a word.
-     */
-    private suspend fun replacedBy(item: OutboxItem) {
-        val base = item.base ?: return
-        val dropped = enqueueLock.withLock {
-            store.outbox().filter { it.localId != item.localId && it.createdAt < item.createdAt && it.base != null && it.signed == null && Rebase.same(it, item) }.filter { old ->
-                val was = Rebase.fields(old.content)
-                val left = Rebase.left(Rebase.fields(old.base), was, Rebase.fields(base), Rebase.fields(item.content), item.fills)
-                if (left == null) store.dropOutbox(old.localId) else if (left != was) store.putOutbox(old.copy(content = left.toString()))
-                left == null
-            }
-        }
-        for (o in dropped) { syncLog.cancelled(o, clock()); trace.forget(o.localId) }
+    /** Keep mine: the change LOCAL_ID goes over what somebody else saved meanwhile. */
+    suspend fun saveAnyway(localId: String) = withContext(Dispatchers.Default) {
+        enqueueLock.withLock { store.getOutbox(localId)?.let { store.putOutbox(it.copy(anyway = true)) } }
+        retry(localId)
     }
 
     /**
@@ -2909,12 +2869,16 @@ class Session(
                     Attachment(key, a.name, a.mime.ifEmpty { "application/octet-stream" }, a.bytes.size.toLong(), a.width, a.height)
                 } else emptyList()
                 lastCreatedAt = Outbox.nextCreatedAt(maxOf(lastCreatedAt, d.notBefore - 1), clock())
-                val item = OutboxItem(
+                val new = OutboxItem(
                     localId = newLocalId(), target = d.target, kind = d.kind, content = d.content,
                     tags = d.tags + listOf(Actions.CLIENT_TAG), createdAt = lastCreatedAt, attachments = atts,
                     base = d.base, fills = d.fills, authors = d.authors,
                 )
+                // one of mine that was refused still shows: what is changed on top of it is one change with it
+                val was = if (new.base == null) null else store.outbox().firstOrNull { it.status == OutboxStatus.FAILED && it.base != null && it.signed == null && Rebase.same(it, new) }
+                val item = if (was == null) new else Rebase.joined(was, new)
                 store.putOutbox(item)
+                was?.let { store.dropOutbox(it.localId); trace.forget(it.localId) }
                 ids.add(item.localId)
             }
         }
@@ -3104,7 +3068,7 @@ class Session(
                     val id = item.dm ?: item.localId
                     val label = SendTrace.label(item)
                     var outcome = outNotKept[item.localId] ?: sendOne(item, signedNow, signedPlain) { step -> trace.step(id, label, step) }
-                    if (outcome is SendOutcome.Ok) { handled.add(item.localId); outcome = keepSent(item, outcome); if (outcome is SendOutcome.Ok) replacedBy(item) }
+                    if (outcome is SendOutcome.Ok) { handled.add(item.localId); outcome = keepSent(item, outcome) }
                     val cls = (outcome as? SendOutcome.Error)?.let { Outbox.classify(it.message, item, clock()) }
                     val said = when (cls) {
                         null, ErrorClass.DUPLICATE -> "OK"
@@ -3122,11 +3086,9 @@ class Session(
                     val stored = store.outbox().associateBy { it.localId }
                     val present = stored.keys.toSet()
                     for (tried in result.items) {
-                        // (a newer change that went out in this pass took its fields out of this one: [replacedBy])
-                        val left0 = (stored[tried.localId] ?: continue).let { if (it.base != null) tried.copy(content = it.content) else tried }
+                        if (tried.localId !in stored) continue
                         // a plain item signed in this pass keeps that event for its next tries (never signed again, UI-66)
-                        val left = signedPlain[left0.localId]?.takeIf { left0.signedOnce == null && left0.signed == null }?.let { left0.copy(signedOnce = it) }
-                            ?: wholeNow.remove(left0.localId)?.let { asWhole(left0, it) } ?: left0
+                        val left = signedPlain[tried.localId]?.takeIf { tried.signedOnce == null && tried.signed == null }?.let { tried.copy(signedOnce = it) } ?: tried
                         if (before[left.localId] != left) store.putOutbox(left)
                     }
                     present
@@ -3278,7 +3240,7 @@ class Session(
         if (whole) try {
             step(SendState.STEP_SIGN)
             val there = newestThere(item, encrypted = true)
-            content = Rebase.content(item.base, item.content, there.content, item.fills)
+            content = onThere(item, there) ?: return SendOutcome.Error(CHANGED_MEANWHILE)
             at = dateAfter(item, there)
         } catch (e: NotNow) {
             return SendOutcome.Error(e.said)
@@ -5110,12 +5072,11 @@ class Session(
         internal const val NOT_KEPT = "waiting: sent, but this phone could not keep it (is its storage full?)"
         internal const val GROUP_NOT_READ = "waiting: the group's settings weren't read on this connection yet"
         /** Something of mine that is replaced whole: what is there now isn't known, so nothing is written over it ([Rebase]). */
-        /** Something newer was there each time ([sendWhole]). */
-        internal const val NEWER_THERE = "waiting: something newer was written meanwhile"
-        private const val WHOLE_ROUNDS = 3
-        /** An earlier try may have arrived and been undone, or not ([sendWhole]). */
-        internal const val CHANGED_MEANWHILE = "invalid: This was changed on another device meanwhile. Try again puts your change on it."
         internal const val MINE_NOT_READ = "waiting: the relay did not say what is there now"
+        /** Something newer was there when it was sent ([sendWhole]): it goes again. */
+        internal const val NEWER_THERE = "waiting: something newer was written meanwhile"
+        /** Somebody changed what I changed, and mine isn't saved: the person says what becomes of it ([saveAnyway], or [discard]). */
+        const val CHANGED_MEANWHILE = "invalid: Somebody changed this meanwhile."
         internal const val DATED_AHEAD = "waiting: what is there now carries a later date than the relay takes yet"
         internal const val GROUP_ABSENT = "invalid: the server says this group isn't there"
         internal const val GROUP_MOVED = "waiting: who can read this group changed"
