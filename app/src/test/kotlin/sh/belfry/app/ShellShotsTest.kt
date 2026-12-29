@@ -27,7 +27,6 @@ import sh.belfry.app.ui.chat.ThreadScreen
 import sh.belfry.app.ui.signin.InviteUnusable
 import sh.belfry.app.ui.signin.OpeningScreen
 import sh.belfry.app.ui.signin.NoAccessScreen
-import sh.belfry.app.ui.signin.SignInContent
 import sh.belfry.app.ui.signin.CodeContent
 import sh.belfry.core.net.NativeSignIn
 import sh.belfry.core.engine.Demo
@@ -39,8 +38,6 @@ import sh.belfry.core.net.InviteInfo
 class ShellShotsTest : DemoShots() {
     private val general = Demo.GENERAL
 
-    @Test fun signIn() = shot("signin") { SignInContent("", {}, null, false, false, {}, {}, {}, onScan = {}) }
-
     /** The scanner while another QR code is in view (the camera is a grey box here). */
     @Test fun scanOtherCode() = shot("scan-not-an-invitation") {
         sh.belfry.app.scan.ScanContent(sh.belfry.app.scan.ScanUi.SCANNING, sh.belfry.core.net.InviteScan.NOT_AN_INVITE, {}, {}, {}, {}) {
@@ -51,15 +48,6 @@ class ShellShotsTest : DemoShots() {
     @Test fun scanDenied() = shot("scan-denied") { sh.belfry.app.scan.ScanContent(sh.belfry.app.scan.ScanUi.DENIED, null, {}, {}, {}, {}) {} }
 
     @Test fun scanNoCamera() = shot("scan-no-camera") { sh.belfry.app.scan.ScanContent(sh.belfry.app.scan.ScanUi.NO_CAMERA, null, {}, {}, {}, {}) {} }
-
-    @Test fun signInError() = shot("signin-error") {
-        SignInContent("maya@belfry.exmaple", {}, "There is no belfry at belfry.exmaple. Check the address and your connection.", false, false, {}, {}, {})
-    }
-
-    /** An older belfry (no /session API): the main button becomes the browser sign-in. */
-    @Test fun signInOlderBelfry() = shot("signin-browser") {
-        SignInContent("maya@example.org", {}, "This belfry can’t sign you in here yet. Sign in with the browser instead.", false, true, {}, {}, {})
-    }
 
     @Test fun signInCode() = shot("signin-code") {
         CodeContent("m•••@example.org", "maya@yourcommunity.tld", "", {}, false, null, null, 24, null, {}, {})

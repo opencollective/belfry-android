@@ -7,7 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -17,40 +16,32 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import sh.belfry.app.AppState
 import sh.belfry.app.ui.kit.*
 import sh.belfry.app.ui.theme.Belfry
-import sh.belfry.core.engine.OnboardingException
 import sh.belfry.core.net.ApiException
 import sh.belfry.core.net.ApplyForm
 import sh.belfry.core.net.Community
-import sh.belfry.core.net.InviteLink
-import sh.belfry.core.net.MemberAddress
 import sh.belfry.core.net.PublicAgreement
 
 /** Where the signed-out flow is (round 6 no-link boards): find a belfry, its Welcome, log in, apply, sent. */
 sealed interface NoLinkStep {
     data object Find : NoLinkStep
-    data class Welcome(val c: Community) : NoLinkStep
-    data class LogIn(val c: Community) : NoLinkStep
+    data class Who(val c: Community) : NoLinkStep
     data class Apply(val c: Community) : NoLinkStep
     data class Sent(val c: Community) : NoLinkStep
-    /** The older ways, for a belfry without the new calls (409 unsupported, 404). */
-    data class NativeLogIn(val c: Community) : NoLinkStep
+    /** The older way, for a belfry without the new calls (409 unsupported, 404). */
     data class OldApply(val c: Community) : NoLinkStep
     /** A request waiting at this belfry, shown again on open. */
     data class Pending(val c: Community) : NoLinkStep
@@ -61,11 +52,8 @@ sealed interface NoLinkStep {
 }
 
 /**
- * Signed out with no link (boards onboarding/no-link-belfry, no-link, apply-form, apply-sent): the
- * app asks for a belfry's address (a `name@address` goes straight to the code), then shows that
- * belfry's Welcome: Log in · Apply to join · I have an invite code. Applying sends `POST /apply`
- * (no account; the answer comes by e-mail). A code on its way or a sign-in finishing shows the
- * sign-in screen as before.
+ * Signed out: a community in two steps ([AddCommunity]); no account there yet: applying (`POST /apply`, no account; the answer comes
+ * by e-mail). An event's address, a printed card and a request that waits have their own screens first.
  */
 @Composable
 fun SignedOutFlow(state: AppState) {
@@ -93,16 +81,11 @@ fun SignedOutFlow(state: AppState) {
     // a printed card's address (SPEC 19.72, 19.73): its screen, with no account
     val card by state.card.collectAsState()
     card?.let { sh.belfry.app.ui.printed.VisitorCard(state, it); return }
-    var scanning by rememberSaveable { mutableStateOf(false) }
-    // "Sign in instead" from guest mode, a code on its way, a sign-in finishing: the sign-in screen as before
+    // a code on its way, a sign-in finishing, "Sign in instead" from guest mode: the two steps, wherever this was
     val prefilled = remember { state.hasPrefill() }
-    if (pending != null || finishing || prefilled) { SignInScreen(state); return }
-    if (scanning) {
-        sh.belfry.app.scan.ScanScreen(onInvite = { scanning = false; state.onInviteLink(it) }, onClose = { scanning = false }, onLogin = { scanning = false; state.onLoginLink(it) }, onCard = { scanning = false; state.onCardLink(it) }, onHome = { scanning = false; step = NoLinkStep.Find; state.onHomeLink(it) })
-        return
-    }
+    val shown = if ((pending != null || finishing || prefilled) && step !is NoLinkStep.Who) NoLinkStep.Find else step
     if (asking && step == NoLinkStep.Find) { OpeningEvent(); return }
-    when (val s = step) {
+    when (val s = shown) {
         is NoLinkStep.MembersOnly -> {
             // nothing is under this screen: back leaves the event and shows the first screen
             BackHandler { state.forgetEventLink(); step = NoLinkStep.Find }
@@ -110,165 +93,35 @@ fun SignedOutFlow(state: AppState) {
         }
         // the event's address stays kept (AppState.eventLink): the event opens once signed in to its belfry
         is NoLinkStep.EventWayIn -> MemberWayIn(state, s.c, s.apply, onBack = { step = NoLinkStep.MembersOnly(s.c) })
-        NoLinkStep.Find -> FindScreen(state, onCommunity = { step = NoLinkStep.Welcome(it) }, onScan = { scanning = true })
-        is NoLinkStep.Welcome -> {
-            BackHandler { step = NoLinkStep.Find }
-            var inviting by remember { mutableStateOf(false) }
-            WelcomeContent(s.c, onBack = { step = NoLinkStep.Find }, onLogIn = { step = NoLinkStep.LogIn(s.c) }, onApply = { step = NoLinkStep.Apply(s.c) }, onInviteCode = { inviting = true })
-            if (inviting) InviteCodeSheet(s.c, onLink = { inviting = false; state.onInviteLink(it) }, onScan = { inviting = false; scanning = true }, onDismiss = { inviting = false }, onCard = { inviting = false; state.onCardLink(it) })
-        }
-        // the web's way in (membership.md 2026-11-19): e-mail → code → the chat, pending, or apply with the proof
-        is NoLinkStep.LogIn, is NoLinkStep.Pending -> {
-            val c = if (s is NoLinkStep.LogIn) s.c else (s as NoLinkStep.Pending).c
-            WayInFlow(
-                c, if (s is NoLinkStep.Pending) WayInStart.PENDING else WayInStart.LOGIN, remember(c.domain) { state.wayIn(c) },
-                charter = { state.publicCharter(c) },
-                onSigned = { signed -> state.finishWayIn(c, signed) },
-                onOlder = { step = NoLinkStep.NativeLogIn(c) },
-                onSignInInstead = { step = NoLinkStep.NativeLogIn(c) },
-                onPending = { on -> state.setPendingApplication(if (on) c.domain else null) },
-                onBack = { step = NoLinkStep.Welcome(c) },
-            )
-        }
-        is NoLinkStep.NativeLogIn -> SignInScreen(state, community = s.c, onLeave = { step = NoLinkStep.Welcome(s.c) })
+        NoLinkStep.Find -> AddCommunity(state, first = true) { step = NoLinkStep.Apply(it) }
+        is NoLinkStep.Who -> androidx.compose.runtime.key(s.c.domain) { AddCommunity(state, first = true, start = ChosenCommunity(s.c), onBack = { step = NoLinkStep.Find }) { step = NoLinkStep.Apply(it) } }
+        is NoLinkStep.Pending -> WayInFlow(
+            s.c, WayInStart.PENDING, remember(s.c.domain) { state.wayIn(s.c) },
+            charter = { state.publicCharter(s.c) },
+            onSigned = { signed -> state.finishWayIn(s.c, signed) },
+            onOlder = { step = NoLinkStep.Who(s.c) },
+            onSignInInstead = { step = NoLinkStep.Who(s.c) },
+            onPending = { on -> state.setPendingApplication(if (on) s.c.domain else null) },
+            onBack = { step = NoLinkStep.Who(s.c) },
+        )
         is NoLinkStep.Apply -> WayInFlow(
             s.c, WayInStart.APPLY, remember(s.c.domain) { state.wayIn(s.c) },
             charter = { state.publicCharter(s.c) },
             onSigned = { signed -> state.finishWayIn(s.c, signed) },
             onOlder = { step = NoLinkStep.OldApply(s.c) },
-            onSignInInstead = { step = NoLinkStep.NativeLogIn(s.c) },
+            onSignInInstead = { step = NoLinkStep.Who(s.c) },
             onPending = { on -> state.setPendingApplication(if (on) s.c.domain else null) },
-            onBack = { step = NoLinkStep.Welcome(s.c) },
+            onBack = { step = NoLinkStep.Who(s.c) },
         )
         is NoLinkStep.OldApply -> {
-            BackHandler { step = NoLinkStep.Welcome(s.c) }
+            BackHandler { step = NoLinkStep.Who(s.c) }
             ApplyFlow(s.c, charter = { state.publicCharter(s.c) }, apply = { e, w, a -> state.applyToJoin(s.c, e, w, a) },
-                onBack = { step = NoLinkStep.Welcome(s.c) }, onLogIn = { step = NoLinkStep.LogIn(s.c) }, onSent = { step = NoLinkStep.Sent(s.c) })
+                onBack = { step = NoLinkStep.Who(s.c) }, onLogIn = { step = NoLinkStep.Who(s.c) }, onSent = { step = NoLinkStep.Sent(s.c) })
         }
         is NoLinkStep.Sent -> {
-            BackHandler { step = NoLinkStep.Welcome(s.c) }
-            SentContent(onDone = { step = NoLinkStep.Welcome(s.c) })
+            BackHandler { step = NoLinkStep.Who(s.c) }
+            SentContent(onDone = { step = NoLinkStep.Who(s.c) })
         }
-    }
-}
-
-@Composable
-private fun FindScreen(state: AppState, onCommunity: (Community) -> Unit, onScan: () -> Unit) {
-    var address by rememberSaveable { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    suspend fun go(typed: String) {
-        error = null
-        try {
-            // a member's address goes straight to the code; a belfry's address to its Welcome
-            if (MemberAddress.parse(typed) != null) state.requestCode(typed)
-            else onCommunity(state.discover(typed))
-        } catch (e: CancellationException) { throw e } catch (e: OnboardingException) {
-            error = e.message
-        } catch (e: Exception) {
-            error = sh.belfry.app.AppState.FIND_FAILED
-        }
-    }
-    // a belfry's homepage QR code: its domain, typed in and looked up the same way (the lead, 2026-12-14)
-    val home by state.homeLink.collectAsState()
-    LaunchedEffect(home) {
-        val d = home ?: return@LaunchedEffect
-        state.takeHomeLink()
-        address = d
-        go(d)
-    }
-    val trouble by state.vaultTrouble.collectAsState()
-    FindContent(
-        why = SignInText.vault(trouble),
-        address = address,
-        onAddress = { address = it.take(320); error = null },
-        error = error,
-        onContinue = { go(address.trim()) },
-        onScan = onScan,
-        onDemo = { state.demo() },
-    )
-}
-
-/** onboarding/no-link-belfry: the belfry's address (or name@address), Scan a QR code, Try the demo. */
-@Composable
-fun FindContent(address: String, onAddress: (String) -> Unit, error: String?, onContinue: suspend () -> Unit, onScan: () -> Unit, onDemo: suspend () -> Unit, why: String? = null) {
-    val c = Belfry.colors
-    val busy = rememberBusy()
-    SignedOutPage {
-        BelfryMark()
-        Spacer(Modifier.height(28.dp))
-        if (why != null) {
-            Text(why, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, color = c.text, modifier = Modifier.testTag("vault-trouble"))
-            Spacer(Modifier.height(24.dp))
-        }
-        Text("Find your community", fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, color = c.text)
-        Spacer(Modifier.height(8.dp))
-        Text("A belfry is your community’s own place. Type its address, or scan the QR code someone shows you.", fontSize = 16.sp, lineHeight = 22.sp, color = c.muted)
-        Spacer(Modifier.height(24.dp))
-        BelfryTextField(
-            address, onAddress, Modifier.fillMaxWidth().testTag("find-address"),
-            label = "Belfry address", placeholder = "yourcommunity.tld", error = error,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-            keyboardActions = KeyboardActions(onGo = { if (address.isNotBlank()) busy.run(block = onContinue) }),
-        )
-        Spacer(Modifier.height(16.dp))
-        BusyButton("Continue", onClick = onContinue, modifier = Modifier.fillMaxWidth().testTag("find-continue"), enabled = address.isNotBlank(), busy = busy)
-        Spacer(Modifier.height(28.dp))
-        ActionGroup {
-            ActionRow(SignInText.SCAN, onClick = onScan, icon = BelfryIcons.Qr, sub = SignInText.SCAN_SUB, modifier = Modifier.testTag("signin-scan"))
-            BusyRow("Try the demo", onClick = onDemo, icon = BelfryIcons.Users, sub = "A made-up community, kept on this device")
-        }
-        Spacer(Modifier.height(16.dp))
-        Text("Got an invitation link? Open it on this phone.", fontSize = 14.sp, color = c.muted)
-    }
-}
-
-/** onboarding/no-link: the belfry's Welcome. */
-@Composable
-fun WelcomeContent(c: Community, onBack: () -> Unit, onLogIn: () -> Unit, onApply: () -> Unit, onInviteCode: () -> Unit) {
-    val col = Belfry.colors
-    SignedOutPage {
-        Box(Modifier.padding(bottom = 12.dp).testTag("welcome-back")) { BackButton(onBack) }
-        Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            val logo = c.brandLogo?.takeIf { it.startsWith("https://") }
-            if (logo != null && LocalNetworkImages.current) {
-                AsyncImage(model = logo, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(72.dp).clip(RoundedCornerShape(16.dp)))
-            } else BelfryMark(64)
-            Spacer(Modifier.height(20.dp))
-            Text(c.name, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, color = col.text, textAlign = TextAlign.Center, modifier = Modifier.testTag("welcome-name"))
-            Spacer(Modifier.height(8.dp))
-            Text("Channels, events and files for its members. No password: a 6-digit code by e-mail.", fontSize = 16.sp, lineHeight = 22.sp, color = col.muted, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(28.dp))
-            BusyButton("Log in", onClick = onLogIn, modifier = Modifier.fillMaxWidth().testTag("welcome-login"))
-            Spacer(Modifier.height(10.dp))
-            BusyButton("Apply to join", onClick = onApply, kind = ButtonKind.Ghost, modifier = Modifier.fillMaxWidth().testTag("welcome-apply"))
-            Spacer(Modifier.height(18.dp))
-            TextButton(onClick = onInviteCode, modifier = Modifier.testTag("welcome-code")) { Text("I have an invite code", fontSize = 16.sp, color = col.text, fontWeight = FontWeight.SemiBold) }
-        }
-    }
-}
-
-/** "I have an invite code": the invitation's link or its code, or scan it. Only what [InviteLink] takes goes on. */
-@Composable
-internal fun InviteCodeSheet(c: Community, onLink: (InviteLink) -> Unit, onScan: () -> Unit, onDismiss: () -> Unit, onCard: (sh.belfry.core.model.CardLink) -> Unit = {}) {
-    var text by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    BelfrySheet(onDismiss = onDismiss, title = "Your invitation") {
-        BelfryTextField(
-            text, { text = it.take(400); error = null }, Modifier.fillMaxWidth().testTag("invite-code"),
-            label = "Invitation link or code", placeholder = "https://chat.${c.domain}/join/…", error = error,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri),
-            autoFocus = true,
-        )
-        Spacer(Modifier.height(12.dp))
-        BusyButton("Open the invitation", onClick = {
-            val t = text.trim()
-            val link = InviteLink.parse(t) ?: if (InviteLink.isToken(t)) InviteLink(c.domain, t) else null
-            // a printed card's address pasted here goes where its QR code goes (SPEC 19.72)
-            val card = if (link == null) sh.belfry.core.model.CardLink.parse(t)?.card else null
-            if (card != null) onCard(card) else if (link == null) error = "That isn’t an invitation. Check the link or the code." else onLink(link)
-        }, modifier = Modifier.fillMaxWidth(), enabled = text.isNotBlank())
-        Spacer(Modifier.height(12.dp))
-        ActionGroup { ActionRow("Scan its QR code", onClick = onScan, icon = BelfryIcons.Qr) }
     }
 }
 
@@ -406,25 +259,17 @@ internal fun BelfryMark(size: Int = 52) {
     }
 }
 
-/**
- * Signed in, a belfry's homepage QR code scanned for a belfry with no account here (the lead, 2026-12-14): while it
- * is looked up, a line; then its Welcome over the app (Log in · Apply to join · I have an invite code), as from Find.
- */
+/** Signed in, a community's own QR code scanned for one with no account here: while it is looked up, a line; then step 2. */
 @Composable
 fun ScannedHome(state: sh.belfry.app.AppState, domain: String, c: Community?, onBack: () -> Unit) {
+    if (c != null) { AddCommunity(state, first = false, start = ChosenCommunity(c), onBack = onBack) { state.homeWayIn(it, apply = true) }; return }
     BackHandler { onBack() }
-    if (c == null) {
-        val colors = sh.belfry.app.ui.theme.Belfry.colors
-        Box(Modifier.fillMaxSize().background(colors.bg).systemBarsPadding().testTag("home-looking"), contentAlignment = Alignment.Center) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                sh.belfry.app.ui.kit.Spinner()
-                Spacer(Modifier.width(10.dp))
-                Text("Looking for $domain…", fontSize = 16.sp, color = colors.muted)
-            }
+    val colors = sh.belfry.app.ui.theme.Belfry.colors
+    Box(Modifier.fillMaxSize().background(colors.bg).systemBarsPadding().testTag("home-looking"), contentAlignment = Alignment.Center) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            sh.belfry.app.ui.kit.Spinner()
+            Spacer(Modifier.width(10.dp))
+            Text("Looking for $domain…", fontSize = 16.sp, color = colors.muted)
         }
-        return
     }
-    var inviting by remember { mutableStateOf(false) }
-    WelcomeContent(c, onBack = onBack, onLogIn = { state.homeWayIn(c, apply = false) }, onApply = { state.homeWayIn(c, apply = true) }, onInviteCode = { inviting = true })
-    if (inviting) InviteCodeSheet(c, onLink = { inviting = false; state.onInviteLink(it) }, onScan = { inviting = false; state.addAccount() }, onDismiss = { inviting = false }, onCard = { inviting = false; state.onCardLink(it) })
 }

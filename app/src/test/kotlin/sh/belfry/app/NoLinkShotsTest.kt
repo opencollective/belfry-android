@@ -4,9 +4,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.assertIsNotEnabled
 import org.junit.Test
 import sh.belfry.app.ui.signin.ApplyContent
-import sh.belfry.app.ui.signin.FindContent
+import sh.belfry.app.ui.signin.FindStep
 import sh.belfry.app.ui.signin.SentContent
-import sh.belfry.app.ui.signin.WelcomeContent
+import sh.belfry.app.ui.signin.UserNameStep
 import sh.belfry.core.net.ApplyForm
 import sh.belfry.core.net.Community
 import sh.belfry.core.net.PublicAgreement
@@ -20,11 +20,11 @@ class NoLinkShotsTest : Shots() {
         PublicAgreement("c".repeat(64), "Leave it better than you found it", "Tidy the hall and the kitchen after use, take your rubbish home, put the chairs back, and tell a steward when something is broken or running out.", 3, 0, 0),
     )
 
-    @Test fun findVaultWaiting() = shot("nolink-find-vault-waiting") { FindContent("", {}, null, {}, {}, {}, why = sh.belfry.app.ui.signin.SignInText.VAULT_WAITING) }
-    @Test fun findVaultReplaced() = shot("nolink-find-vault-replaced") { FindContent("", {}, null, {}, {}, {}, why = sh.belfry.app.ui.signin.SignInText.VAULT_REPLACED) }
-    @Test fun find() = shot("nolink-find") { FindContent("", {}, null, {}, {}, {}) }
-
-    @Test fun welcome() = shot("nolink-welcome") { WelcomeContent(riverside, {}, {}, {}, {}) }
+    @Test fun findVaultWaiting() = shot("start-vault-waiting") { FindStep("", {}, null, null, true, {}, {}, {}, why = sh.belfry.app.ui.signin.SignInText.VAULT_WAITING) }
+    @Test fun find() = shot("start-find") { FindStep("", {}, null, null, true, {}, {}, {}, onDemo = {}) }
+    @Test fun found() = shot("start-found") { FindStep("sam@belfry.example", {}, riverside, null, true, {}, {}, {}, onDemo = {}) }
+    @Test fun nobody() = shot("start-nobody") { FindStep("belfry.exmaple", {}, null, sh.belfry.app.ui.signin.AddText.NOBODY, false, {}, {}, {}, onBack = {}) }
+    @Test fun username() = shot("start-username") { UserNameStep(riverside, "", onBack = {}, onNone = {}) {} }
 
     @Test fun applyForm() {
         shot("nolink-apply") {

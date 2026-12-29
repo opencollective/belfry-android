@@ -10,7 +10,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.focus.FocusRequester
@@ -30,7 +29,6 @@ import sh.belfry.app.ui.kit.BusyRow
 import sh.belfry.app.ui.kit.rememberBusy
 import sh.belfry.core.engine.PendingCode
 import sh.belfry.core.net.Community
-import sh.belfry.core.net.MemberAddress
 import sh.belfry.core.net.NativeSignIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -50,7 +48,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -62,18 +59,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import sh.belfry.app.AppState
 import sh.belfry.app.ui.kit.BelfryIcons
-import sh.belfry.app.ui.kit.BelfryTextField
 import sh.belfry.app.ui.kit.BusyButton
-import sh.belfry.app.ui.kit.ButtonKind
 import sh.belfry.app.ui.kit.Spinner
 import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.engine.OnboardingException
@@ -114,92 +107,9 @@ fun openWebPage(context: Context, url: String) {
     }
 }
 
-/**
- * Signed out. Screen 1: the member's address (`name@domain`); the app finds the belfry at that
- * domain and asks it to mail a 6-digit code. Screen 2 ([CodeScreen]): the code. No browser. The
- * browser sign-in (the belfry's own page) stays as a second way, and is what an older belfry gets.
- */
-@Composable
-fun SignInScreen(
-    state: AppState,
-    onBack: (() -> Unit)? = null,
-    /** From a belfry's Welcome (onboarding/no-link): its name in the title, `name@<domain>` as the example, a back arrow to the Welcome. */
-    community: Community? = null,
-    onLeave: (() -> Unit)? = null,
-) {
-    val context = LocalContext.current
-    var address by rememberSaveable { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    var offerBrowser by remember { mutableStateOf(false) }
-    val message by state.message.collectAsState()
-    val finishing by state.finishing.collectAsState()
-    val pending by state.pendingCode.collectAsState()
-    val waiting = pending
-    var scanning by rememberSaveable { mutableStateOf(false) }
-    // "Sign in instead" from guest mode: the address when it is one of this belfry, else a hint
-    var hint by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { state.takePrefill()?.let { p -> if (p.address.isNotEmpty()) address = p.address; hint = p.hint } }
-    if (scanning) {
-        // a valid invitation goes where a link the app is opened with goes: the guest-join flow
-        sh.belfry.app.scan.ScanScreen(onInvite = { scanning = false; state.onInviteLink(it) }, onClose = { scanning = false }, onLogin = { scanning = false; state.onLoginLink(it) }, onCard = { scanning = false; state.onCardLink(it) }, onHome = { scanning = false; state.onHomeLink(it) })
-        return
-    }
-    // reopened while a code was on its way: the address comes back with it
-    LaunchedEffect(waiting) { if (waiting != null && address.isBlank()) address = waiting.address }
-    if (waiting != null) {
-        CodeScreen(state, waiting)
-        return
-    }
-    if (onBack != null) BackHandler(onBack = onBack)
-    if (onLeave != null) BackHandler(onBack = onLeave)
-    val browser: suspend () -> Unit = {
-        error = null
-        val typed = MemberAddress.complete(address.trim(), community?.domain)
-        val domain = MemberAddress.parse(typed)?.domain ?: Community.cleanDomain(typed).takeIf(Community::isDomain) ?: community?.domain
-        if (domain == null) {
-            error = "Type your address first, like username@yourcommunity.tld."
-        } else {
-            try {
-                openInBrowser(context, state.beginSignIn(state.discover(domain)))
-            } catch (e: OnboardingException) {
-                error = e.message
-            }
-        }
-    }
-    SignInContent(
-        address = address,
-        onAddress = { address = it.take(320); error = null; offerBrowser = false; state.clearMessage() },
-        error = error ?: message,
-        hint = hint,
-        finishing = finishing,
-        offerBrowser = offerBrowser,
-        onContinue = {
-            error = null
-            // ONB-91: the field takes an invitation link too (the same links the scanner takes)
-            if (!openTypedLink(state, address)) try {
-                // ONB-103: here the belfry is known, a username alone is enough
-                state.requestCode(MemberAddress.complete(address, community?.domain))
-            } catch (e: OnboardingException) {
-                error = e.message
-                offerBrowser = e.code == "browser"
-            } catch (e: Exception) {
-                error = "Not signed in. Try again."
-            }
-        },
-        onBrowser = browser,
-        onDemo = { state.demo() },
-        onScan = { scanning = true },
-        onBack = onBack ?: onLeave,
-        title = community?.let { "Log in to ${it.name}" },
-        explain = community?.let { "Type your username or your address in ${it.name}. A 6-digit code goes to your e-mail; no password." },
-        placeholder = community?.let { "username" } ?: "username@yourcommunity.tld",
-        showDemo = community == null,
-    )
-}
-
 /** Screen 2 with its state: the digits typed, the 30 s lock of "Send a new code", what went wrong. */
 @Composable
-private fun CodeScreen(state: AppState, pending: PendingCode) {
+internal fun CodeScreen(state: AppState, pending: PendingCode) {
     var digits by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
@@ -263,17 +173,7 @@ private fun CodeScreen(state: AppState, pending: PendingCode) {
 
 private const val RESEND_SECONDS = 30
 
-/** A link typed or pasted in the address field: an invitation, a login or a card link goes where a scanned one goes. */
-private fun openTypedLink(state: AppState, text: String): Boolean {
-    val t = text.trim()
-    if (!t.startsWith("https://")) return false
-    sh.belfry.core.net.InviteScan.read(t)?.let { state.onInviteLink(it); return true }
-    sh.belfry.core.net.LoginLink.parse(t)?.let { state.onLoginLink(it); return true }
-    sh.belfry.core.net.InviteScan.card(t)?.let { state.onCardLink(it); return true }
-    return false
-}
-
-/** The start screen's and Add an account's words (ONB-91, Xavier's own, 2026-12-14). */
+/** Said on the first screen when the phone's secure storage is why nobody is signed in. */
 object SignInText {
     /** The first screen's line when the phone's secure storage is why nobody is signed in (the lead, 2026-12-25). */
     const val VAULT_WAITING = "This phone’s secure storage can’t be read right now. Your accounts are still here. Restart your phone, then open Belfry again."
@@ -284,110 +184,14 @@ object SignInText {
         sh.belfry.core.engine.VaultTrouble.WAITING -> VAULT_WAITING
         sh.belfry.core.engine.VaultTrouble.REPLACED -> VAULT_REPLACED
     }
-    const val LOGO_TITLE = "Open Belfry"
-    const val LOGO_SUB = "Connect with your community"
-    const val ADD_TITLE = "Add an account"
-    const val ADD_TEXT = "Scan the QR code to add your account or enter your address in your community or invitation link. A 6-digit code will be sent to the email associated with your account."
-    const val ADD_FIELD = "Address or invitation link"
-    const val ADD_BUTTON = "Send me a code"
-    const val SCAN = "Scan a QR code"
-    const val SCAN_SUB = "Scan a QR code to join a community or connect an existing account"
-}
-
-@Composable
-fun Logo(sub: String = SignInText.LOGO_SUB) {
-    val c = Belfry.colors
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(c.accent), contentAlignment = Alignment.Center) {
-            Icon(BelfryIcons.Shield, contentDescription = null, tint = c.onAccent, modifier = Modifier.size(24.dp))
-        }
-        Spacer(Modifier.width(12.dp))
-        Column {
-            Text(SignInText.LOGO_TITLE, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.text)
-            Text(sub, fontSize = 13.sp, color = c.muted)
-        }
-    }
 }
 
 /** The page frame of the signed-out screens: scrolls, keeps a readable width on tablets. */
 @Composable
-fun SignedOutPage(content: @Composable () -> Unit) {
+fun SignedOutPage(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize().background(Belfry.colors.bg).systemBarsPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 32.dp)) {
             content()
-        }
-    }
-}
-
-@Composable
-fun SignInContent(
-    address: String,
-    onAddress: (String) -> Unit,
-    error: String?,
-    finishing: Boolean,
-    offerBrowser: Boolean,
-    onContinue: suspend () -> Unit,
-    onBrowser: suspend () -> Unit,
-    onDemo: suspend () -> Unit,
-    onScan: (() -> Unit)? = null,
-    /** Given while adding an account to a device that has one: a back arrow that returns to it. */
-    onBack: (() -> Unit)? = null,
-    /** A fixed line under the explanation (after "Sign in instead" in guest mode). */
-    hint: String? = null,
-    title: String? = null,
-    explain: String? = null,
-    placeholder: String = "username@yourcommunity.tld",
-    showDemo: Boolean = true,
-    /** Add an account over the app (onboarding/add-account): its field and button words, no logo, no demo. */
-    adding: Boolean = onBack != null && title == null,
-) {
-    val c = Belfry.colors
-    val busy = rememberBusy()
-    SignedOutPage {
-        if (onBack != null) {
-            Box(Modifier.padding(bottom = 12.dp).testTag("signin-back")) { sh.belfry.app.ui.kit.BackButton(onBack) }
-        }
-        if (!adding) {
-            Logo()
-            Spacer(Modifier.height(40.dp))
-        }
-        Text(title ?: if (onBack != null) SignInText.ADD_TITLE else "Sign in to your community", fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, color = c.text)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            explain ?: if (onBack != null) SignInText.ADD_TEXT
-            else "Type your address in your community. A 6-digit code goes to your e-mail; no password.",
-            fontSize = 15.sp, color = c.muted,
-        )
-        if (hint != null) {
-            Spacer(Modifier.height(8.dp))
-            Text(hint, fontSize = 15.sp, color = c.text, modifier = Modifier.testTag("signin-hint"))
-        }
-        Spacer(Modifier.height(24.dp))
-        if (finishing) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Spinner()
-                Spacer(Modifier.width(10.dp))
-                Text("Signing you in…", fontSize = 15.sp, color = c.text)
-            }
-        } else {
-            val main = if (offerBrowser) onBrowser else onContinue
-            BelfryTextField(
-                address, onAddress, Modifier.fillMaxWidth(),
-                label = if (adding) SignInText.ADD_FIELD else "Your address", placeholder = placeholder, error = error,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Email, imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { if (address.isNotBlank()) busy.run(block = main) }),
-            )
-            Spacer(Modifier.height(16.dp))
-            BusyButton(
-                if (offerBrowser) "Sign in with the browser" else if (adding) SignInText.ADD_BUTTON else "Continue",
-                onClick = main, modifier = Modifier.fillMaxWidth(), enabled = address.isNotBlank(), busy = busy,
-            )
-            Spacer(Modifier.height(32.dp))
-            ActionGroup {
-                if (!offerBrowser) BusyRow("Sign in with the browser instead", onClick = onBrowser, icon = BelfryIcons.Globe, sub = "On your community’s own sign-in page")
-                if (onScan != null) ActionRow(SignInText.SCAN, onClick = onScan, icon = BelfryIcons.Qr, sub = SignInText.SCAN_SUB, modifier = Modifier.testTag("signin-scan"))
-                if (showDemo && !adding) BusyRow("Try the demo", onClick = onDemo, icon = BelfryIcons.Users, sub = "A made-up community. Everything in it stays on this device.")
-            }
         }
     }
 }

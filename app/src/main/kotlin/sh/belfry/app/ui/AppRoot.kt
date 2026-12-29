@@ -29,8 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.compose.rememberNavController
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import sh.belfry.app.AppState
 import sh.belfry.app.Phase
 import sh.belfry.app.ui.kit.BelfrySheet
@@ -51,7 +49,6 @@ import sh.belfry.app.ui.signin.JoinScreen
 import sh.belfry.app.ui.signin.OpeningScreen
 import sh.belfry.app.ui.people.GuestJoinHost
 import sh.belfry.app.ui.signin.NoAccessScreen
-import sh.belfry.app.ui.signin.SignInScreen
 import sh.belfry.app.ui.signin.Splash
 import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.engine.AccessState
@@ -131,7 +128,7 @@ private fun Closed(state: AppState, a: sh.belfry.core.engine.AccountRecord, onBa
 private fun AddingOver(state: AppState, adding: Adding?) {
     when (val a = adding) {
         null -> Unit
-        is Adding.SignIn -> Over { SignInScreen(state, onBack = { state.cancelAdd() }) }
+        is Adding.SignIn -> Over { sh.belfry.app.ui.signin.AddCommunity(state, first = false, onBack = { state.cancelAdd() }) { state.homeWayIn(it, apply = true) } }
         is Adding.Join -> Over { JoinScreen(state, a.link) }
         // a guest told "This event is for members" (SPEC 19.71): this belfry's e-mail log-in or application
         is Adding.WayIn -> Over {

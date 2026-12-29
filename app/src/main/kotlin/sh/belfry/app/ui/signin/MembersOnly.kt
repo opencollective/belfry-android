@@ -117,7 +117,7 @@ fun MemberWayIn(
             onPending = { on -> state.setPendingApplication(if (on) c.domain else null) },
             onBack = onBack, onLeavePending = onLeavePending,
         )
-        Way.NATIVE -> SignInScreen(state, community = c, onLeave = onBack)
+        Way.NATIVE -> AddCommunity(state, first = false, start = remember(c.domain) { ChosenCommunity(c) }, onBack = onBack) { state.homeWayIn(it, apply = true) }
         Way.OLD_APPLY -> {
             BackHandler(onBack = onBack)
             ApplyFlow(c, charter = { state.publicCharter(c) }, apply = { e, w, a -> state.applyToJoin(c, e, w, a) },

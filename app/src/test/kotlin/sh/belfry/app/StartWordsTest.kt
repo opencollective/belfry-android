@@ -1,52 +1,62 @@
 package sh.belfry.app
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
-import sh.belfry.app.ui.signin.FindContent
-import sh.belfry.app.ui.signin.SignInContent
+import sh.belfry.app.ui.signin.AddText
+import sh.belfry.app.ui.signin.FindStep
+import sh.belfry.app.ui.signin.UserNameStep
+import sh.belfry.app.ui.signin.addressIn
 import sh.belfry.app.ui.theme.BelfryTheme
+import sh.belfry.core.net.Community
 
-/**
- * ONB-90 / ONB-91 (Xavier, 2026-12-14): the start screen says "Open Belfry" / "Connect with your community"; Add an
- * account has his title, text and "Scan a QR code" row; no example address names belfry.sh or any real belfry.
- */
+/** A community in two steps (the web's hand-over, 29 Dec 2026): its words, and what can be typed. */
 class StartWordsTest : DemoShots() {
-    @Test fun theStartScreenSaysOpenBelfry() {
-        compose.setContent { BelfryTheme { SignInContent("", {}, null, false, false, {}, {}, {}, onScan = {}) } }
-        compose.waitForIdle()
-        compose.onNodeWithText("Open Belfry").assertExists()
-        compose.onNodeWithText("Connect with your community").assertExists()
-        compose.onNodeWithText("Scan a QR code").assertExists()
-        compose.onNodeWithText("Scan a QR code to join a community or connect an existing account").assertExists()
-        compose.onNodeWithText("username@yourcommunity.tld").assertExists()
-        assertEquals("no old words", 0, compose.onAllNodesWithText("Your community's own chat").fetchSemanticsNodes().size)
-        assertEquals("no old row", 0, compose.onAllNodesWithText("Scan an invitation").fetchSemanticsNodes().size)
+    private val riverside = Community.defaults("riverside.example").copy(name = "Riverside Commons")
+    private fun gone(text: String) = assertEquals(text, 0, compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().size)
+
+    @Test fun theFirstCommunity() {
+        compose.setContent { BelfryTheme { FindStep("", {}, null, null, first = true, onContinue = {}, onFound = {}, onScan = {}) } }
+        for (t in listOf(AddText.HERO, AddText.INTRO, AddText.SCAN, AddText.TRUST, AddText.LATER)) compose.onNodeWithText(t).assertExists()
+        gone("browser"); gone("belfry.sh")
     }
 
-    @Test fun addAnAccountHasXaviersWords() {
-        compose.setContent { BelfryTheme { SignInContent("", {}, null, false, false, {}, {}, {}, onScan = {}, onBack = {}) } }
-        compose.waitForIdle()
-        compose.onNodeWithText("Add an account").assertExists()
-        compose.onNodeWithText(
-            "Scan the QR code to add your account or enter your address in your community or invitation link. " +
-                "A 6-digit code will be sent to the email associated with your account."
-        ).assertExists()
-        compose.onNodeWithText("Scan a QR code").assertExists()
-        compose.onNodeWithText("Scan a QR code to join a community or connect an existing account").assertExists()
-        // onboarding/add-account: its field and button, no logo, no demo
-        compose.onNodeWithText("Address or invitation link").assertExists()
-        compose.onNodeWithText("Send me a code").assertExists()
-        assertEquals("no logo", 0, compose.onAllNodesWithText("Open Belfry").fetchSemanticsNodes().size)
-        assertEquals("no demo", 0, compose.onAllNodesWithText("Try the demo").fetchSemanticsNodes().size)
+    @Test fun oneMore() {
+        compose.setContent { BelfryTheme { FindStep("", {}, null, null, first = false, onContinue = {}, onFound = {}, onScan = {}, onBack = {}) } }
+        compose.onNodeWithText(AddText.WHICH).assertExists()
+        gone(AddText.HERO); gone(AddText.LATER); gone("Try the demo")
     }
 
-    @Test fun findingABelfryNamesNoRealOne() {
-        compose.setContent { BelfryTheme { FindContent("", {}, null, {}, {}, {}) } }
+    @Test fun whatIsAnAddress() {
+        assertEquals("riverside.example" to "", addressIn(" https://Riverside.example/ "))
+        assertEquals("riverside.example" to "sam", addressIn("Sam@riverside.example"))
+        assertNull(addressIn("sam"))
+        assertNull(addressIn(""))
+    }
+
+    @Test fun theUsername() {
+        val asked = ArrayList<String>(); var none by mutableStateOf(false)
+        compose.setContent { BelfryTheme { UserNameStep(riverside, "", onBack = {}, onNone = { none = true }) { asked.add(it) } } }
+        fun type(t: String) { compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("who-username"))).performTextReplacement(t); compose.onNodeWithTag("who-continue").performScrollTo().performClick(); compose.waitForIdle() }
+        type("sam rivera")
+        compose.onNodeWithText(AddText.bad("riverside.example")).assertExists()
+        type("Sam")
+        type("sam@riverside.example")
+        assertEquals("the whole address there is fine too", listOf("sam", "sam"), asked)
+        compose.onNodeWithTag("who-none").performScrollTo().performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("yourcommunity.tld").assertExists()
-        compose.onNodeWithText("Scan a QR code").assertExists()
-        assertEquals("no belfry.sh", 0, compose.onAllNodesWithText("belfry.sh", substring = true).fetchSemanticsNodes().size)
+        assertEquals(true, none)
     }
 }
