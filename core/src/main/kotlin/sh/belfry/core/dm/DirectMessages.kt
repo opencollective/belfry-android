@@ -1625,7 +1625,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         } catch (e: Exception) {
             synchronized(lock) { todoRumors.remove(rumor.id) }
             publish()
-            throw if (e is DmException) e else DmException(if (e is SignerTimeout) "Your signer did not answer. Check your connection and try again." else "The to-do could not be saved. Try again.")
+            throw if (e is DmException) e else DmException(if (e is SignerTimeout) "Your signer did not answer. Check your connection and try again." else "It could not be saved. Try again.")
         }
         publish()
         return rumor.id
@@ -1638,7 +1638,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
      */
     suspend fun sendConvTodo(conv: String, kind: Int, tags: List<List<String>>, content: String, replaces: String? = null): String {
         val me = host.me
-        sh.belfry.core.model.ConvTodos.people(conv, me) ?: throw DmException("To-dos are for conversations with other people.")
+        sh.belfry.core.model.ConvTodos.people(conv, me) ?: throw DmException("This is for conversations with other people.")
         // a new version is dated after the one it changes: in the same second it could lose (docs/expenses.md §2)
         val money = synchronized(lock) { moneyNow()[conv] }
         val after = if (kind == sh.belfry.core.model.Expenses.SETTING) money?.switches?.lastOrNull()?.first?.createdAt
@@ -1659,7 +1659,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             synchronized(lock) { rumors.remove(rumor.id); sendingTodos.remove(rumor.id) }
             replaces?.let { replacedTodoItems.remove(it) }
             publish()
-            throw if (e is DmException) e else DmException(if (e is SignerTimeout) "Your signer did not answer. Check your connection and try again." else "The to-do could not be saved. Try again.")
+            throw if (e is DmException) e else DmException(if (e is SignerTimeout) "Your signer did not answer. Check your connection and try again." else "It could not be saved. Try again.")
         }
         publish()
         return rumor.id
@@ -2913,7 +2913,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         const val K_CONV_TODOS_REREAD = "dm-conv-todos-reread"
         /** CH-106 / CH-109: the edits (1010) builds before this one dropped. */
         const val K_TODO_EDITS_REREAD = "dm-todo-edits-reread"
-        const val TODOS_NEED_ENC = "To-dos need an encrypted conversation."
+        const val TODOS_NEED_ENC = "This needs an encrypted conversation."
         const val K_REFUSED = "dm-refused"
         const val K_KEPT3 = "dm-enc3-kept"
         const val K_ENCOUT = "dm-enc3-out"

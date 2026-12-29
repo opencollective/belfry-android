@@ -96,7 +96,7 @@ import java.time.LocalDate
 
 private const val PHOTOS_MAX = 4
 private val TITLE = Expenses.TITLE_MAX - 12
-internal fun plain(e: Throwable): String = (e as? sh.belfry.core.engine.ActionException)?.message ?: "That did not work. Try again."
+internal fun plain(e: Throwable): String = e.message?.takeIf { _ -> e is sh.belfry.core.engine.ActionException || e is sh.belfry.core.dm.DmException } ?: "That did not work. Try again."
 
 /** Photos of a receipt: picked, drawn again without what the camera wrote in them (the place, the time: §7). Returns what opens the picker. */
 @Composable

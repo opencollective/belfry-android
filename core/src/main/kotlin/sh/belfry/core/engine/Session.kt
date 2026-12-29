@@ -4005,7 +4005,7 @@ class Session(
     suspend fun convTodosHere(conv: String): Boolean = dm.todosHere(conv)
 
     private fun convPeople(conv: String): List<String> =
-        sh.belfry.core.model.ConvTodos.people(conv, me) ?: throw sh.belfry.core.dm.DmException("To-dos are for conversations with other people.")
+        sh.belfry.core.model.ConvTodos.people(conv, me) ?: throw sh.belfry.core.dm.DmException("This is for conversations with other people.")
 
     /**
      * CH-111 (vectors/dm-todos.json "files"): a conversation's to-do or comment with FILES is queued at once (an outbox item
