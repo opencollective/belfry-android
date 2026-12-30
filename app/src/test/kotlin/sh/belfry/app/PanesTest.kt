@@ -333,4 +333,19 @@ class PanesTest : TwoCommunities() {
         compose.onNodeWithTag("town-chip-#orchard").assertExists()
         compose.onAllNodesWithTag("town-write").assertCountEquals(0)
     }
+
+    /** A guest reads in Town how long they are in; a member never, and with every community shown nobody does. */
+    @Test
+    fun aGuestSeesTheDaysLeft() {
+        val until = java.time.Instant.ofEpochSecond(NOW).atZone(java.time.ZoneOffset.UTC).toLocalDate().plusDays(7)
+        other.demoAddEvents(listOf(sh.belfry.core.engine.Demo.relay.signNow(sh.belfry.core.nostr.EventTemplate(9000, "",
+            listOf(listOf("h", sh.belfry.core.engine.Demo.GARDEN), listOf("p", other.me), listOf("invited-by", sh.belfry.core.engine.Demo.maya.pubkey), listOf("guest", until.toString())), NOW))))
+        fun line() = compose.onAllNodes(hasText("Guest · 7 days left", substring = true)).fetchSemanticsNodes().size
+        show(Place.TOWN)
+        assertEquals("all of them", 0, line())
+        compose.onNodeWithText(PanesText.ALL).performClick(); pick(session.accountId)
+        assertEquals("a member", 0, line())
+        compose.onNodeWithTag("place-header").performClick(); pick(other.accountId)
+        assertTrue("the guest", line() > 0)
+    }
 }

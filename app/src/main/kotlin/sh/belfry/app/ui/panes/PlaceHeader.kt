@@ -72,7 +72,7 @@ class Chosen(val all: List<OpenAccount>, id: String?) {
  * there is nothing to choose: [alone] under the name, no caret.
  */
 @Composable
-fun PlaceHeader(name: String, chosen: Chosen, onChoose: (String?) -> Unit, news: Map<String, Int>, alone: String? = null, navigation: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
+fun PlaceHeader(name: String, chosen: Chosen, onChoose: (String?) -> Unit, news: Map<String, Int>, alone: String? = null, note: String? = null, navigation: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
     if (!chosen.several && closedHere().isEmpty()) { TopBar(name, subtitle = alone, navigation = navigation, actions = actions); return }
     var open by remember { mutableStateOf(false) }
     val c = Belfry.colors
@@ -90,7 +90,7 @@ fun PlaceHeader(name: String, chosen: Chosen, onChoose: (String?) -> Unit, news:
                     // phone's font and text size (Xavier, 2026-12-27)
                     val half = with(androidx.compose.ui.platform.LocalDensity.current) { (14.sp.toPx() * 0.355f).toInt() }
                     Row {
-                        Text(chosen.one?.community ?: PanesText.ALL, fontSize = 14.sp, lineHeight = 18.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).alignByBaseline().testTag("place-shows"))
+                        Text(listOfNotNull(chosen.one?.community ?: PanesText.ALL, note).joinToString(" · "), fontSize = 14.sp, lineHeight = 18.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).alignByBaseline().testTag("place-shows"))
                         Icon(BelfryIcons.ChevronDown, contentDescription = null, tint = c.muted, modifier = Modifier.alignBy { it.measuredHeight / 2 + half }.padding(start = 4.dp).size(16.dp).testTag("place-caret"))
                     }
                 }

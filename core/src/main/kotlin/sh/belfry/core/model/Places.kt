@@ -118,12 +118,11 @@ fun World.guestUntil(): LocalDate? {
     return try { LocalDate.parse(s) } catch (e: Exception) { null }
 }
 
-/** "7 days left" / "1 day left" / "Last day" (null: unknown). */
-fun World.guestDaysLeft(now: Long): String? {
-    val u = guestUntil() ?: return null
-    val days = java.time.temporal.ChronoUnit.DAYS.between(Instant.ofEpochSecond(now).atZone(ctx.zone).toLocalDate(), u)
-    return when { days <= 0 -> "Last day"; days == 1L -> "1 day left"; else -> "$days days left" }
-}
+/** Under Town's title, for the guest alone (never a member, never a badge for others): "Guest · 7 days left", "Guest · last day"; the end not known: "Guest". */
+fun World.guestLine(now: Long): String? = if (!amGuest) null else guestWords(guestUntil()?.let { java.time.temporal.ChronoUnit.DAYS.between(Instant.ofEpochSecond(now).atZone(ctx.zone).toLocalDate(), it) })
+
+/** [days] until the last day; null or past: only "Guest". */
+fun guestWords(days: Long?): String = PlaceNames.GUEST + when { days == null || days < 0 -> ""; days == 0L -> " · last day"; days == 1L -> " · 1 day left"; else -> " · $days days left" }
 
 /** The channels a guest was let into. */
 fun World.guestChannels(): List<Group> = groups.filter { (me in it.members || me in it.reading) && !it.isEvent && !Charter.hidden(it.id) }

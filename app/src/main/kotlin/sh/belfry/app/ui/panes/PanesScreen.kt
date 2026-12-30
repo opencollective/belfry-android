@@ -2,6 +2,7 @@ package sh.belfry.app.ui.panes
 
 import sh.belfry.app.ui.people.ConflictDot
 import sh.belfry.core.model.conflicts
+import sh.belfry.core.model.guestLine
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Alignment
 import android.content.Context
@@ -199,8 +200,10 @@ private fun Body(place: ShellState.Place, chosen: Chosen, choices: PlaceChoices,
     val doing = rememberDoing(chosen.shown.filter { !it.guest }, choices.last) { choices.last = it }
     val anyMember = chosen.shown.any { !it.guest }
     val from = chosen.one ?: homeOf(chosen.all)
+    // a guest sees in Town how long they are in (0.30.0 had lost it); of several communities only in the one chosen
+    val guest = if (place == ShellState.Place.TOWN) chosen.one?.let { it.world.guestLine(it.session.now()) } else null
     val header: @Composable (String?, @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) -> Unit = { alone, actions ->
-        PlaceHeader(title(place), chosen, { choices[place] = it }, news, alone = alone, navigation = onBack?.let { b -> { BackButton(b) } }, actions = {
+        PlaceHeader(title(place), chosen, { choices[place] = it }, news, alone = guest ?: alone, note = guest, navigation = onBack?.let { b -> { BackButton(b) } }, actions = {
             actions()
             // my face in every place: Me, in the community this place shows
             val mine = from
