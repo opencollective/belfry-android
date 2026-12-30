@@ -164,7 +164,7 @@ fun PanesScreen(shell: ShellState, choices: PlaceChoices = LocalContext.current.
     val toMessages: (() -> Unit)? = if (over) ({ shell.place = ShellState.Place.MESSAGES }) else null
     androidx.activity.compose.BackHandler(enabled = over) { toMessages?.invoke() }
     // the place's own tab tapped again: Town goes to its newest message
-    val go: (ShellState.Place) -> Unit = { if (it == shell.place) shell.again++ ; sh.belfry.app.Measure.tapped(it); shell.place = it }
+    val go: (ShellState.Place) -> Unit = { if (it == shell.place) shell.again++; shell.place = it }
     fun whoHas(p: ShellState.Place) = if (p == ShellState.Place.CONTACTS || p == ShellState.Place.MESSAGES || p == ShellState.Place.GROUPS) all.filter { !it.guest } else all
     fun chosen(p: ShellState.Place) = Chosen(whoHas(p), choices[p])
     fun news(p: ShellState.Place) = whoHas(p).associate { a -> a.id to (counts[a.id]?.let { newsOf(p, it) } ?: 0) }
@@ -176,7 +176,7 @@ fun PanesScreen(shell: ShellState, choices: PlaceChoices = LocalContext.current.
     }
     sh.belfry.app.update.UnderUpdateBar {
         androidx.compose.runtime.CompositionLocalProvider(LocalShell provides shell) {
-            val body: @Composable (Modifier) -> Unit = { m -> Box(m.watchingScroll(title(place), sh.belfry.app.BuildConfig.TEST_APP)) { kept.SaveableStateProvider(place.name) { Body(place, chosen(place), choices, news(place), counts, shell.again, toMessages, if (wide) null else ({ shell.place = ShellState.Place.CONTACTS })) } } }
+            val body: @Composable (Modifier) -> Unit = { m -> Box(m) { kept.SaveableStateProvider(place.name) { Body(place, chosen(place), choices, news(place), counts, shell.again, toMessages, if (wide) null else ({ shell.place = ShellState.Place.CONTACTS })) } } }
             if (wide) Row(Modifier.fillMaxSize().background(c.bg)) {
                 PlacesRail(places, lit, badges, holds, tab, go)
                 Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
@@ -210,7 +210,6 @@ private fun Body(place: ShellState.Place, chosen: Chosen, choices: PlaceChoices,
             }
         })
     }
-    if (sh.belfry.app.Measure.on) LaunchedEffect(place) { androidx.compose.runtime.withFrameNanos { }; sh.belfry.app.Measure.shown(place) }
     when (place) {
         ShellState.Place.HOME -> TodayPlace(chosen, counts, header = {
             header(chosen.one?.community) {

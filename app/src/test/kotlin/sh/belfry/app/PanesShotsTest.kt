@@ -38,7 +38,7 @@ class PanesShotsTest : TwoCommunities() {
         }
         compose.onNodeWithTag("today-list").performTouchInput { swipeUp() }
     }
-    @Test fun privacy() = shot("panes-privacy") { InDemo { sh.belfry.app.ui.people.PrivacyScreen(testApp = true) } }
+    @Test fun privacy() = shot("panes-privacy") { InDemo { sh.belfry.app.ui.people.PrivacyScreen() } }
     @Test fun calendar() = place("panes-calendar", Place.CALENDAR)
     @Test fun calendarOne() = place("panes-calendar-one", Place.CALENDAR, one = true)
     private fun going() = world.calendar.let { l -> l.firstOrNull { it.groupId.isNotEmpty() && !it.remote && it.rsvps[world.me] == sh.belfry.core.model.Rsvp.ACCEPTED } ?: l.first { it.groupId.isNotEmpty() } }

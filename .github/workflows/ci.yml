@@ -116,20 +116,7 @@ jobs:
       - name: What isn't finished is off in a build like the release
         run: |
           f=$(find app/build/generated/source/buildConfig/minified -name BuildConfig.java)
-          for x in HOST_APPLICATIONS TEST_APP MEASURE; do grep -q " $x = false;" "$f" || { echo "::error::$x must be off in this build"; exit 1; }; done
-      - name: Build the test app "Belfry panes" (its own id, beside the real app)
-        run: |
-          ./gradlew :app:assemblePanes --stacktrace
-          a=$(find app/build/outputs/apk/panes -name '*.apk'); t=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)
-          "$t" dump badging "$a" | grep -E "^package|application-label:"
-          "$t" dump badging "$a" | grep -q "package: name='sh.belfry.app.panes'" || { echo "::error::the test app must have its own id"; exit 1; }
-          grep -q "MEASURE = false" $(find app/build/generated/source/buildConfig/panes -name BuildConfig.java) || { echo "::error::MEASURE must be off"; exit 1; }
-          if "$t" dump xmltree --file AndroidManifest.xml "$a" | grep -E '"https"|"sh.belfry.app"$|android:host'; then echo "::error::the test app must take no links"; exit 1; fi
-      - name: Upload the test app
-        uses: actions/upload-artifact@v4
-        with:
-          name: belfry-panes-apk
-          path: app/build/outputs/apk/panes/*.apk
+          grep -q " HOST_APPLICATIONS = false;" "$f" || { echo "::error::HOST_APPLICATIONS must be off in this build"; exit 1; }
       # Xavier, 2026-11-24: no full screenshot suite. The app's tests run without recording pictures
       # (the *ShotsTest classes, which only take pictures, are left out by app/build.gradle.kts).
       - name: App tests (Robolectric, demo mode; no screenshots)

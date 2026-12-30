@@ -20,7 +20,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) handle(intent)
-        if (Measure.on) Measure.take(intent, state) { f -> kotlinx.coroutines.MainScope().launch { f() } }
         state.boot()
         setContent {
             BelfryTheme { AppRoot(state) }

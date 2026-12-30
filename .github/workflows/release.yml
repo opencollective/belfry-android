@@ -90,7 +90,7 @@ jobs:
       - name: What isn't finished is off
         run: |
           f=$(find app/build/generated/source/buildConfig/release -name BuildConfig.java)
-          for x in HOST_APPLICATIONS TEST_APP MEASURE; do grep -q " $x = false;" "$f" || { echo "::error::$x must be off in this build"; exit 1; }; done
+          grep -q " HOST_APPLICATIONS = false;" "$f" || { echo "::error::HOST_APPLICATIONS must be off in this build"; exit 1; }
           grep -q " PUSH = true;" "$f" || { echo "::error::a release without notifications"; exit 1; }
       - name: Check the signature
         run: |
