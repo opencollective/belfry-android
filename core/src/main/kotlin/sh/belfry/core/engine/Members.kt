@@ -118,9 +118,6 @@ class MembersService internal constructor(private val s: Session) {
     /** The belfry's public events (a guest's Calendar). */
     val publicEvents: StateFlow<List<ApiEvent>> = _publicEvents
 
-    /** The agreements to show: the group's own when I can read it, else the public copy. */
-    fun charterRules(): List<Agreement> = world.charter().ifEmpty { _publicCharter.value }
-
     // ---- roles and membership (docs/roles.md, docs/membership.md) ----
 
     suspend fun refreshRoles(): RolesInfo {

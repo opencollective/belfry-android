@@ -115,9 +115,6 @@ object Actions {
             Draft(Target.GROUPS, 9, "⬡ New pod: $name" + (if (about.isNotEmpty()) " · $about" else ""), listOf(listOf("h", parent), listOf("pod", id))),
         )
 
-    fun editPod(id: String, name: String, about: String, access: PodAccess): Draft =
-        Draft(Target.GROUPS, 9002, tags = listOf(listOf("h", id), listOf("name", name), listOf("about", about)) + accessTags(access))
-
     /** Join (open group) or apply (closed group: the content answers its prompt). */
     fun join(id: String, answer: String = ""): Draft = Draft(Target.GROUPS, 9021, answer.sliceUnits(2000), listOf(listOf("h", id)))
     fun leave(id: String): Draft = Draft(Target.GROUPS, 9022, tags = listOf(listOf("h", id)))

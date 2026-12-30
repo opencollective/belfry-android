@@ -34,9 +34,6 @@ object TodoColumn {
     /** A channel's empty column. */
     const val EMPTY_CHANNEL = "Write one below, or from + in the channel."
 
-    /** One person's empty column. */
-    fun emptyOne(name: String): String = "Nothing on $name that you can see."
-
     const val ONLY_YOU_SEE = "only what you can see"
 
     /** Under one person's face: "1 of 3 done today · only what you can see". */
@@ -46,9 +43,6 @@ object TodoColumn {
     const val ALL = "All to-dos"
 
     fun addFor(name: String): String = "Add a to-do for $name…"
-
-    /** Under one person's Add (todo-column/one-person); the board's "already on her" said without a pronoun. */
-    fun addHint(name: String): String = "It goes in your DM with $name, already on $name."
 
     const val DM_WITH_YOU = "DM with you"
 
@@ -67,21 +61,6 @@ object TodoColumn {
         r.conv != null -> DM_WITH_YOU
         r.group != null -> Profiles.where(w, r.group)
         else -> ""
-    }
-
-    /**
-     * One person's to-dos (todo-column/one-person): every channel and group to-do on PK that I can read ([readableForActivity]:
-     * never a closed or private group I'm not in), and the ones on them in my DM with them (CONV_TODOS = that conversation's).
-     */
-    fun personRows(w: World, pk: String, convTodos: List<ConvTodo>): List<ColumnTodo> {
-        val out = ArrayList<ColumnTodo>()
-        for (g in w.groups) {
-            if (Charter.hidden(g.id) || !w.readableForActivity(g.id)) continue
-            for (t in w.tasks(g.id)) if (t.assignee == pk) out += ColumnTodo(of(t), group = g.id)
-        }
-        val dm = dmWith(pk)
-        for (t in convTodos) if (t.assignee == pk) out += ColumnTodo(t, conv = dm)
-        return out
     }
 
     /** My DM with PK: the people conversation whose only other person is them. */

@@ -39,15 +39,6 @@ class ShellState(initialChannel: String = "general") {
     var newestTick by mutableIntStateOf(0)
         private set
 
-    /**
-     * The Town tab (Xavier, 19 Nov): it always opens the belfry's main channel (group `general`),
-     * never the last open one; a second tap there goes to the newest message.
-     */
-    fun townTapped() {
-        if (place == Place.TOWN && channel == MAIN_CHANNEL && thread == null) { newestTick++; return }
-        open(MAIN_CHANNEL)
-    }
-
     /** The channel open last time, loaded from the store at start. */
     fun restore(id: String) {
         if (!touched) channel = id

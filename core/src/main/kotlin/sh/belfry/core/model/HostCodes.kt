@@ -359,8 +359,6 @@ object HostCodes {
     fun dayTime(at: Long, zone: ZoneId): String = DAY_TIME.format(Instant.ofEpochSecond(at).atZone(zone))
     /** "Sun 14 Dec" (a use's day). */
     fun weekday(at: Long, zone: ZoneId): String = WEEKDAY.format(Instant.ofEpochSecond(at).atZone(zone))
-    /** "Fri 16 Jan, 18:00" (the form's end). */
-    fun weekdayTime(at: Long, zone: ZoneId): String = WEEKDAY_TIME.format(Instant.ofEpochSecond(at).atZone(zone))
 
     /** "All tickets", "Stay, Day visit". TITLES: ticket d → its title. */
     fun which(c: EventCode, titles: Map<String, String>): String {

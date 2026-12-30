@@ -2690,12 +2690,6 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         publish()
     }
 
-    /** Where a message stands in the outbox: waiting, and why after a failed try. */
-    fun queueState(rid: String): Pair<Boolean, String?> {
-        val mine = host.outbox().filter { it.dm == rid }
-        return mine.isNotEmpty() to mine.firstOrNull { it.error != null && it.status == OutboxStatus.FAILED }?.error
-    }
-
     /** The bridge's delivery reports (kind 7679) for my e-mails that have none yet. */
     suspend fun checkReports() {
         if (host.localOnly) return

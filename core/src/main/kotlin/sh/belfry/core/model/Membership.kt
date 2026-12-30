@@ -56,6 +56,3 @@ fun World.myPods(): List<Group> = groups.filter { it.isPod && (me in it.members 
 
 /** Every listed pod (the Groups place: "All"). */
 fun World.allPods(): List<Group> = groups.filter { it.isPod }
-
-/** Mine with a message in the last 30 days ("Active"). */
-fun World.activePods(now: Long): List<Group> = myPods().filter { now - it.lastActivity < 30 * 86400L }

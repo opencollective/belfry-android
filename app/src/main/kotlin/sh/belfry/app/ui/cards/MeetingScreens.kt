@@ -461,44 +461,6 @@ internal fun StatusFace(pubkey: String, status: MeetingStatus, size: Int) {
     }
 }
 
-/**
- * A meeting's people at a glance (mid): one row of faces, each with its status mark (a clock:
- * invited, a tick: confirmed, a filled tick: checked in), then the counts in words. A tap opens
- * the whole page, where the list is.
- */
-@Composable
-internal fun MeetingFaces(e: CalEvent, onOpen: () -> Unit) {
-    val c = Belfry.colors
-    val world = LocalWorld.current
-    val there = world.attendance(e)
-    val people = world.meetingPeople(e).map { it to world.meetingStatus(e, it, there) }
-    // those checked in first, then confirmed, then the rest
-    val order = listOf(MeetingStatus.CHECKED_IN, MeetingStatus.CONFIRMED, MeetingStatus.MAYBE, MeetingStatus.INVITED, MeetingStatus.DECLINED)
-    val sorted = people.sortedBy { order.indexOf(it.second) }
-    val words = order.mapNotNull { st -> people.count { it.second == st }.takeIf { it > 0 }?.let { "$it ${st.label.lowercase()}" } }.joinToString(" · ")
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClickLabel = "See the people", onClick = onOpen)
-            .semantics(mergeDescendants = true) { contentDescription = "People: $words" }.padding(vertical = 4.dp).testTag("meeting-faces"),
-    ) {
-        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-            // as many faces as fit in one row (never a sideways scroll), then +N
-            val fit = ((maxWidth.value + 6f) / 50f).toInt().coerceAtLeast(1)
-            val shown = if (sorted.size > fit) sorted.take(fit - 1) else sorted
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                for ((k, st) in shown) StatusFace(k, st, 40)
-                if (sorted.size > shown.size) Box(Modifier.size(40.dp).clip(CircleShape).border(1.dp, c.line, CircleShape), contentAlignment = Alignment.Center) {
-                    Text("+${sorted.size - shown.size}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.text)
-                }
-            }
-        }
-        Gap(6)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(words, Modifier.weight(1f), fontSize = 14.sp, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Icon(BelfryIcons.Chevron, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
-        }
-    }
-}
-
 /** EV-93: a meeting's video link is any https address (the belfry's Jitsi link is only proposed). */
 internal fun videoOk(link: String): Boolean = link.trim().let { it.startsWith("https://") && it.length > "https://".length && it.none(Char::isWhitespace) }
 internal const val VIDEO_OWN = "You can put your own Zoom or Google Meet link here."

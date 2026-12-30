@@ -239,8 +239,6 @@ object CohostText {
     fun rowLabel(p: PendingCohost, day: String) = "${listOf(p.title.ifBlank { "An event" }, day).filter { it.isNotBlank() }.joinToString(", ")}: ${p.byName.ifBlank { "A host" }} invited you to co-host. Open the event"
     /** An event invitation's row: "Solstice walk, Mon 21 Dec: Emma Lind invited you. Open the event". */
     fun invitedLabel(title: String, day: String, byName: String) = "${listOf(title.ifBlank { "An event" }, day).filter { it.isNotBlank() }.joinToString(", ")}: ${byName.ifBlank { "Someone" }} invited you. Open the event"
-    /** The Invited filter's number (new since Invited was last opened). */
-    fun newLabel(n: Int) = "$n new"
     /** The Undo bar's line after a swipe: "Co-host of Repair café" / "Declined Repair café". */
     fun undoLine(title: String, accept: Boolean) = (if (accept) "Co-host of " else "Declined ") + title.ifBlank { "the event" }
     fun acceptLabel(title: String) = "Accept: co-host ${title.ifBlank { "the event" }}"

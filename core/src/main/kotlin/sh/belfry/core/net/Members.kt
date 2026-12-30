@@ -327,10 +327,6 @@ class MembersApi(private val api: BelfryApi, private val signer: Signer) {
     suspend fun agentRequests(): List<AgentRequest> =
         parseAgentRequests(post("/agent-requests", buildJsonObject { put("list", JsonPrimitive(true)) }, REQUEST_ERRORS, "That did not work. Try again.")["requests"].arr())
 
-    suspend fun decideAgentRequest(id: Int, approve: Boolean) {
-        post("/agent-requests", decideBody(id, approve), REQUEST_ERRORS, "That did not work. Try again.")
-    }
-
     /** Ask the belfry to count a group's vouches at once (it also does every few minutes). Best effort. */
     suspend fun checkGroupRequests(channel: String) {
         try { api.signedFetch(signer, "$base/group-requests/check", "POST", buildJsonObject { put("channel", JsonPrimitive(channel)) }) } catch (e: Exception) { }

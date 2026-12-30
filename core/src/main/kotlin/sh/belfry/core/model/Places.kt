@@ -112,18 +112,6 @@ fun World.eventStatus(e: CalEvent, now: Long): String {
     return if (going > 0) "$going going" else "not answered yet"
 }
 
-/** Where an event is: its place, else "Online meeting" / "Meeting". */
-fun World.eventWhere(e: CalEvent): String? {
-    val l = e.location
-    if (!l.isNullOrEmpty()) return l
-    if (e.meeting) return if (e.links.isEmpty()) "Meeting" else "Online meeting"
-    return null
-}
-
-/** The listed channels and groups with something unread (by the caller's count), newest activity first. */
-fun World.unreadPlaces(unread: (String) -> Int): List<Group> =
-    groups.filter { !Charter.hidden(it.id) && !it.isEvent && unread(it.id) > 0 }.sortedByDescending { it.lastActivity }
-
 /** A guest's last day (the `guest` tag of the newest 9000 that let me in), null if unknown. */
 fun World.guestUntil(): LocalDate? {
     val s = all.filter { it.kind == 9000 && it.t("p") == me && (it.t("guest") ?: "").length == 10 }.maxWithOrNull(World.BY_TIME)?.t("guest") ?: return null

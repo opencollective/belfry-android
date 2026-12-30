@@ -3947,13 +3947,6 @@ class Session(
         dmCall { dm.sendTodo(k, t, c) }
     }
 
-    /** Deletes personal to-do ID: a 2101 delete. */
-    suspend fun deletePersonalTodo(id: String) {
-        guard()
-        val (k, t, c) = sh.belfry.core.model.PersonalTodos.action(me, id, "delete")
-        dmCall { dm.sendTodo(k, t, c) }
-    }
-
     /** A comment TEXT on personal to-do ID: a 2103. */
     suspend fun commentPersonalTodo(id: String, text: String) {
         guard()
@@ -4485,8 +4478,6 @@ class Session(
     /** belfry.json, my decisions or a profile changed: the Messages screens get the outside view again. */
     // read and handed over in one go: a view read before a decision, handed over after it, brought an accepted request back
     internal fun outsideChanged() { synchronized(dm) { dm.setOutside(outside.view(receipts.settings.outsidePeople.value)) } }
-    /** An answer to someone outside, or a message to them (New message): the usual send ([sendDm]) on `x:<key>`. */
-    fun outsideConv(key: String): String = sh.belfry.core.dm.Outside.conv(key)
 
     /** Demo only (tests): outside messages on; the demo's people known. */
     fun demoOutsideOn() { if (!localOnly) return; outside.demoOn(); outsideChanged() }

@@ -58,22 +58,6 @@ fun InfoPage(
     }
 }
 
-/** The web's `.card`: a bordered box with a small muted label. */
-@Composable
-fun InfoCard(modifier: Modifier = Modifier, label: String? = null, content: @Composable ColumnScope.() -> Unit) {
-    val c = Belfry.colors
-    Column(
-        modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .border(1.dp, c.line, RoundedCornerShape(12.dp))
-            .padding(12.dp),
-    ) {
-        if (label != null) Text(label, fontSize = 13.sp, color = c.muted, modifier = Modifier.padding(bottom = 4.dp))
-        content()
-    }
-}
-
 @Composable
 fun Hint(text: String, modifier: Modifier = Modifier) {
     Text(text, fontSize = 13.sp, lineHeight = 18.sp, color = Belfry.colors.muted, modifier = modifier)

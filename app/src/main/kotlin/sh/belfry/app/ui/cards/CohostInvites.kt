@@ -105,39 +105,6 @@ fun rememberInvitedNew(): Int {
     }
 }
 
-/**
- * Calendar's Invited (Events canvas v24, Xavier 2026-12-15: events/cohost-list, -list-swipe, -list-undo, -list-open): "To co-host"
- * first, then the event invitations, each soonest first; one row per event (date chip, title, who invited, when), no buttons
- * (UI-78): a tap opens the event (a co-host one with its banner). A co-host row swipes: right = Accept, left = Decline, the row
- * leaves at once and Undo stays 8 s before anything is sent; a long press gives both. Shown = no longer new.
- */
-@Composable
-fun InvitedList(events: List<CalEvent>, modifier: Modifier = Modifier) {
-    val c = Belfry.colors
-    val session = LocalSession.current
-    val world = LocalWorld.current
-    val nav = LocalNav.current
-    val cohost = rememberShownCohost()
-    val keys = remember(cohost, events) { InvitedNew.keys(cohost, events) }
-    LaunchedEffect(keys) { session.events.markInvitedSeen(keys) }
-    Column(modifier.fillMaxWidth().testTag("invited-list")) {
-        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-            if (cohost.isEmpty() && events.isEmpty()) item(key = "<none>") {
-                Text(CohostText.NONE, fontSize = 15.sp, color = c.muted, modifier = Modifier.padding(16.dp).testTag("invited-none"))
-            }
-            if (cohost.isNotEmpty()) {
-                item(key = "<cohost>") { SectionHead(CohostText.section(CohostText.TO_COHOST, cohost.size), "invited-cohost-head") }
-                items(cohost, key = { "c:" + it.d }) { p -> CohostRow(p) }
-            }
-            if (events.isNotEmpty()) {
-                item(key = "<events>") { SectionHead(CohostText.section(CohostText.INVITED, events.size), "invited-events-head") }
-                items(events.sortedBy { it.start }, key = { "e:" + it.coord }) { e -> InvitedEventRow(world, e) { nav.go(Routes.event(if (e.remote) e.link else e.coord)) } }
-            }
-        }
-        CohostUndoBar(Modifier.navigationBarsPadding())
-    }
-}
-
 /** One account's invitations, not scrolling by itself: a place that mixes communities puts these under one another. */
 @Composable
 internal fun InvitedPart(events: List<CalEvent>) {
