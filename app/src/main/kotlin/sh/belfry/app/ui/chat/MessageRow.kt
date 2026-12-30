@@ -100,10 +100,8 @@ fun MessageRow(
     chat: ChatState,
     modifier: Modifier = Modifier,
     announcement: Boolean = false,
-    compact: Boolean = false,
     highlight: Boolean = false,
     thread: ThreadInfo? = null,
-    threadOpen: Boolean = false,
     onToggleThread: (() -> Unit)? = null,
     /** In a channel's feed (MSG-113): a tap anywhere on the message opens it, and its buttons wait there. Null: it is opened. */
     onOpenThread: (() -> Unit)? = null,
@@ -122,7 +120,7 @@ fun MessageRow(
     // MSG-80: one mark after the time of my message (clock, one tick, red !); it alone opens the send details
     val markFacts = rememberChannelMark(groupId, m, pending)
     val author = world.authorName(groupId, m)
-    val avatar: Dp = if (compact) 24.dp else 36.dp
+    val avatar: Dp = 36.dp
     val bg = when {
         // the flash of a message a link opened: yellow (canvas channels/message-link)
         highlight -> if (c.isDark) Color(0xFF4A3B10) else Color(0xFFFFF1C9)
@@ -142,7 +140,7 @@ fun MessageRow(
                 onClickLabel = if (onOpenThread != null && pending == null) "Open the message" else null,
                 onClick = { if (pending == null) onOpenThread?.invoke() },
             )
-            .padding(start = if (compact) 0.dp else 16.dp, end = if (compact) 0.dp else 16.dp, top = if (first) 8.dp else 1.dp, bottom = 1.dp)
+            .padding(start = 16.dp, end = 16.dp, top = if (first) 8.dp else 1.dp, bottom = 1.dp)
             .testTag("msg-" + m.id),
     ) {
         Box(Modifier.width(avatar)) {
@@ -151,7 +149,7 @@ fun MessageRow(
                 Avatar(face, size = avatar, modifier = Modifier.clip(RoundedCornerShape(50)).clickable(enabled = m.hasProfile()) { nav.go(Routes.profile(m.author)) })
             }
         }
-        Spacer(Modifier.width(if (compact) 8.dp else 10.dp))
+        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             if (first) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -223,7 +221,7 @@ fun MessageRow(
             // no to-do mark here any more (web 2026-11-12): the ⏳ / ☑️ reactions say it
             if (reactions.isNotEmpty()) Reactions(groupId, m, reactions, chat)
             if (thread != null && thread.count > 0 && onToggleThread != null) {
-                ThreadLine(groupId, m.id, thread, threadOpen, onToggleThread)
+                ThreadLine(groupId, m.id, thread, onToggleThread)
             }
             val held = pending?.let { sh.belfry.app.ui.people.heldOf(it) }
             if (pending != null && held != null) {
@@ -266,19 +264,17 @@ private fun Reactions(groupId: String, m: Message, reactions: List<Reaction>, ch
 
 /**
  * Under a message with replies, one line (web proposal A): the repliers' faces, how many, when,
- * and the start of the last reply. Tap unfolds the replies (their "Open thread" goes further).
+ * and the start of the last reply. A tap opens the thread.
  */
 @Composable
-private fun ThreadLine(groupId: String, rootId: String, thread: ThreadInfo, open: Boolean, onToggle: () -> Unit) {
+private fun ThreadLine(groupId: String, rootId: String, thread: ThreadInfo, onToggle: () -> Unit) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val session = sh.belfry.app.ui.nav.LocalSession.current
-    val last = if (open) null else world.threadReplies(groupId, rootId).lastOrNull()
-    // read state (SPEC 19.27): replies I have not read, in a thread I am in; unfolded = read
+    val last = world.threadReplies(groupId, rootId).lastOrNull()
+    // read state (SPEC 19.27): replies I have not read, in a thread I am in
     val read by session.readState.collectAsState()
-    val fresh = if (open) 0 else sh.belfry.core.read.Unread.thread(world, read, groupId, rootId, session.now())
-    val reads = open && sh.belfry.app.ui.kit.rememberReading()
-    androidx.compose.runtime.LaunchedEffect(thread.last, reads) { if (reads) session.markThreadRead(groupId, rootId) }
+    val fresh = sh.belfry.core.read.Unread.thread(world, read, groupId, rootId, session.now())
     val said = last?.let { replyPreview(it.text) { pk -> world.knownName(pk) }.ifEmpty { if (it.media.isNotEmpty()) "a photo" else "" } }.orEmpty()
     Row(
         Modifier.padding(top = 4.dp, bottom = 2.dp).fillMaxWidth().clip(RoundedCornerShape(6.dp))
@@ -288,26 +284,24 @@ private fun ThreadLine(groupId: String, rootId: String, thread: ThreadInfo, open
         AvatarStack(thread.who.take(3).map { world.face(it) }, size = 18.dp)
         Spacer(Modifier.width(6.dp))
         Text(
-            if (open) "Hide replies" else "${thread.count} ${if (thread.count == 1) "reply" else "replies"}" + if (fresh > 0) " · $fresh new" else "",
+            "${thread.count} ${if (thread.count == 1) "reply" else "replies"}" + if (fresh > 0) " · $fresh new" else "",
             fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (c.isDark) Color(0xFF60A5FA) else Color(0xFF2563EB), maxLines = 1,
         )
-        if (!open) {
+        Spacer(Modifier.width(6.dp))
+        Text(ChatFormat.time(world, thread.last), fontSize = 12.sp, color = c.faint, maxLines = 1)
+        if (last != null && said.isNotEmpty()) {
             Spacer(Modifier.width(6.dp))
-            Text(ChatFormat.time(world, thread.last), fontSize = 12.sp, color = c.faint, maxLines = 1)
-            if (last != null && said.isNotEmpty()) {
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    buildAnnotatedString {
-                        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(world.displayName(last.pubkey)) }
-                        append(": ")
-                        append(said)
-                    },
-                    fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
-                )
-            }
-            Spacer(Modifier.width(2.dp))
-            Icon(BelfryIcons.Chevron, contentDescription = null, tint = c.faint, modifier = Modifier.size(14.dp))
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(world.displayName(last.pubkey)) }
+                    append(": ")
+                    append(said)
+                },
+                fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+            )
         }
+        Spacer(Modifier.width(2.dp))
+        Icon(BelfryIcons.Chevron, contentDescription = null, tint = c.faint, modifier = Modifier.size(14.dp))
     }
 }
 

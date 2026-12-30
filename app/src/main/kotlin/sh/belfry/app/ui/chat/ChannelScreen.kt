@@ -195,7 +195,6 @@ fun ChannelScreen(
         }
     }
 
-    val openRoots = chat.openThreads.keys.filter { !it.startsWith("act:") }.toSet()
     // The feed is drawn from the snapshot it was last drawn from until something its rows show
     // changes (World.feedKey): a message arriving in another channel redraws nothing here.
     val feedWorld = rememberFeedWorld(world, groupId)
@@ -203,7 +202,7 @@ fun ChannelScreen(
     // format 3, a private group (SPEC 19.88): who joined, was removed, can read from here or no longer can
     val encLines = remember(feedWorld, groupId) { sh.belfry.app.ui.people.groupFeedLines(session, feedWorld, groupId) }
     // CH-85: four or more similar activity lines in a row by one author are one line (core ActivityRuns)
-    val rows = remember(feedWorld, groupId, chat.topic, openRoots, encLines) { sh.belfry.core.model.ActivityRuns.fold(feedWorld.feedRowsWithPreviews(groupId, chat.topic, openRoots, encLines)) }
+    val rows = remember(feedWorld, groupId, chat.topic, encLines) { sh.belfry.core.model.ActivityRuns.fold(feedWorld.feedRowsWithPreviews(groupId, chat.topic, emptySet(), encLines)) }
     // which runs are open while the channel shows (folded again once it is left) and the activity line held
     val activityLines = rememberActivityLines(groupId)
     val threads = feedWorld.threadsOf(groupId)
@@ -294,7 +293,7 @@ fun ChannelScreen(
     // a tap in the feed or the menu under the bar opened: the keyboard goes and a new expense is put away, what is in it kept (Xavier, 29 Dec 2026)
     val expenseInput = remember(groupId) { sh.belfry.app.ui.expenses.ExpenseInput() }
     val keyboard = androidx.compose.ui.platform.LocalFocusManager.current
-    val putAway: () -> Unit = { if (chat.openThreads.isEmpty()) keyboard.clearFocus(); if (chat.expense != null && !expenseInput.sending) { chat.expense = null; chat.handBack() } }
+    val putAway: () -> Unit = { keyboard.clearFocus(); if (chat.expense != null && !expenseInput.sending) { chat.expense = null; chat.handBack() } }
     LaunchedEffect(chat.lineOpen) { if (chat.lineOpen) putAway() }
 
     val pinnedIds = remember(world, groupId) { world.pinned(groupId).map { it.id }.toSet() }
@@ -566,17 +565,13 @@ private fun FeedRowView(groupId: String, row: FeedRow, chat: ChatState, thread: 
                 if (invited != null) { sh.belfry.app.ui.cards.InvitedLine(m.pubkey, invited, m.at); return@Column }
                 // a printed card's first line, signed by the groups key: an activity line in our words (SPEC 19.75)
                 world.cardLine(groupId, m)?.let { (who, line) -> sh.belfry.app.ui.cards.CardStartedLine(who, line, m.at); return@Column }
-                val open = chat.openThreads.containsKey(m.id)
                 MessageRow(
                     groupId, m, row.first || ownBlock, chat,
-                    announcement = row.announcement, highlight = highlight, thread = thread, threadOpen = open,
+                    announcement = row.announcement, highlight = highlight, thread = thread,
                     onToggleThread = { openThread(m.id) }, // no replies unfolded in the channel (web 2026-11-11)
                     onOpenThread = { openThread(m.id) },
                     pinned = pinned, todo = todo,
                 )
-                if (open) {
-                    InlineThread(groupId, m, chat, focus = chat.openThreads[m.id] == true, onHide = { chat.openThreads.remove(m.id) }, onOpen = { openThread(m.id) })
-                }
             }
             is FeedItem.Join -> GuestJoinRow(item.j)
             is FeedItem.BelfryJoined -> BelfryJoinRow(item.j)
@@ -595,15 +590,10 @@ private fun FeedRowView(groupId: String, row: FeedRow, chat: ChatState, thread: 
             is FeedItem.MoneyLine -> sh.belfry.app.ui.expenses.InPlace(groupId) { sh.belfry.app.ui.expenses.ExpenseLine(it, item) }
             is FeedItem.EncLine -> sh.belfry.app.ui.people.GroupLineRow(groupId, item.line)
             is FeedItem.Activity -> {
-                val key = item.key
-                val open = chat.openThreads.containsKey(key)
                 // channels/reply-row (web aa4a9a5, as on iOS): the message it answers on one grey line
                 // with an elbow (opens the thread), then the reply as a normal message with its own menu
-                ReplyQuote(item.root, open) { openThread(item.root.id) }
+                ReplyQuote(item.root) { openThread(item.root.id) }
                 MessageRow(groupId, item.last, true, chat, onOpenThread = { openThread(item.root.id) })
-                if (open) {
-                    InlineThread(groupId, item.root, chat, focus = chat.openThreads[key] == true, onHide = { chat.openThreads.remove(key) }, onOpen = { openThread(item.root.id) })
-                }
             }
         }
     }
@@ -827,13 +817,12 @@ private val WS_CH = Regex("\\s+")
 
 /** The answered message on one grey line: an elbow, its author's face and name, the start of its text. A tap opens the thread. */
 @Composable
-private fun ReplyQuote(root: Message, open: Boolean, onOpen: () -> Unit) {
+private fun ReplyQuote(root: Message, onOpen: () -> Unit) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val text = world.activitySnippet(root).replace(WS_CH, " ").trim().ifEmpty { if (root.media.isNotEmpty()) "a photo" else "" }
     Row(
         Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp).clip(RoundedCornerShape(8.dp))
-            .background(if (open) c.surface else Color.Transparent)
             .clickable(role = Role.Button, onClickLabel = "Open the thread") { onOpen() }
             .padding(start = 22.dp, end = 4.dp, top = 2.dp).heightIn(min = 24.dp).testTag("reply-quote"),
         verticalAlignment = Alignment.CenterVertically,

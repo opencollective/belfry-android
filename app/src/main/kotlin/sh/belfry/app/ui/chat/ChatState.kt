@@ -3,7 +3,6 @@ package sh.belfry.app.ui.chat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -35,8 +34,6 @@ class ViewerImage(val pictures: List<ViewerPicture>, val index: Int = 0) {
 /** What is open in one channel (or one thread screen): unfolded threads, sheets, the edit in progress. */
 @Stable
 class ChatState(val groupId: String) {
-    /** Unfolded inline threads by feed key (a message id, or "act:<root id>" for a resurfaced line) → focus its reply box. */
-    val openThreads = mutableStateMapOf<String, Boolean>()
     /** The topic the channel is filtered by (null: everything). */
     var topic by mutableStateOf<String?>(null)
     /** The message whose menu is open. */

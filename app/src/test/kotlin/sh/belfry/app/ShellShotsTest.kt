@@ -115,12 +115,6 @@ class ShellShotsTest : DemoShots() {
 
     @Test fun inbox() = demoShot("feed-inbox") { ChannelScreen(Demo.HELLO, onBack = {}) }
 
-    @Test fun inlineThread() {
-        val root = world.threadsOf(general).maxByOrNull { it.value.count }!!.key
-        val chat = ChatState(general).apply { openThreads[root] = false }
-        demoShot("thread-inline") { ChannelScreen(general, onBack = {}, focusMessage = root, chat = chat) }
-    }
-
     @Test fun threadScreen() {
         val root = world.threadsOf(general).maxByOrNull { it.value.count }!!.key
         demoShot("thread") { ThreadScreen(general, root) }

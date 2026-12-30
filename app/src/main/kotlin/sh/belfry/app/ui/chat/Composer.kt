@@ -189,9 +189,7 @@ fun Composer(
     placeholder: String,
     onSend: suspend (text: String, files: List<NewAttachment>, picked: List<Pair<String, String>>, announce: Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    compact: Boolean = false,
     photos: Boolean = true,
-    autoFocus: Boolean = false,
     onPlus: (() -> Unit)? = null,
     groupId: String? = null,
     onInvite: (suspend (pubkey: String) -> String)? = null,
@@ -297,7 +295,6 @@ fun Composer(
         state.pickPhotos = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
         state.focus = { runCatching { focusRequester.requestFocus() } }
     }
-    if (autoFocus) LaunchedEffect(Unit) { yield(); runCatching { focusRequester.requestFocus() } }
 
     val v = state.value
     val caret = v.selection.end.coerceIn(0, v.text.length)
@@ -318,7 +315,7 @@ fun Composer(
 
     Column(modifier.fillMaxWidth()) {
         if (query != null && candidates.isNotEmpty()) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = if (compact) 0.dp else 12.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(c.surface)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(c.surface)) {
                 candidates.forEachIndexed { i, (pubkey, name) ->
                     if (i > 0) Hairline()
                     Row(
@@ -341,7 +338,7 @@ fun Composer(
             }
         }
         if (chanQuery != null && chans.isNotEmpty()) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = if (compact) 0.dp else 12.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(c.surface).testTag("channel-picker")) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(c.surface).testTag("channel-picker")) {
                 chans.forEachIndexed { i, pick ->
                     if (i > 0) Hairline()
                     Row(
@@ -375,7 +372,7 @@ fun Composer(
         val tall = focused || v.text.isNotEmpty() || state.photos.isNotEmpty() || state.loadingPhotos > 0
         val shape = RoundedCornerShape(28.dp)
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = if (compact) 0.dp else 12.dp, vertical = 6.dp)
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
                 .clip(shape).background(c.bg).border(if (tint != null) 2.dp else 1.dp, tint ?: if (focused) c.text else c.line, shape)
                 // anywhere in the box writes
                 .pointerInput(Unit) { detectTapGestures { runCatching { focusRequester.requestFocus() } } }
