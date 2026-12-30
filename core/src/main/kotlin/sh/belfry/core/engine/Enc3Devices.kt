@@ -21,7 +21,6 @@ import sh.belfry.core.enc.EncDeviceText
 import sh.belfry.core.enc.EncKeys
 import sh.belfry.core.enc.EncLists
 import sh.belfry.core.enc.EncPacks
-import sh.belfry.core.enc.FirstRow
 import sh.belfry.core.enc.KeyPerson
 import sh.belfry.core.enc.InGroup
 import sh.belfry.core.enc.PackKey
@@ -67,7 +66,7 @@ interface Enc3DevicePorts {
 /**
  * Format 3, part 5 on this device (SPEC 19.85; docs/encrypted.md §7, §11, §16.3, §16.6, §16.12, §17.6, §17.7, §18.3,
  * §20, §26; the web's `runtime.ts` on enc-v3): the Ask (8574), key packs (8573) taken and made, answers (8575), the
- * card on my other devices, the warnings, the first screen, the removed device. Its notes are kept in the account's
+ * card on my other devices, the warnings, the removed device. Its notes are kept in the account's
  * key store beside the keys ([Enc3.note]), wiped with it.
  *
  * Everything this device sends here is signed by the DEVICE key ([Enc3.device]), never by the signer: the ask, the
@@ -93,14 +92,6 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
     /** Cards shown on this device in this run: one answered by another device leaves a line ("… shared … with …"). */
     private val shown = java.util.Collections.synchronizedSet(HashSet<String>())
     private val notices = java.util.Collections.synchronizedList(ArrayList<String>())
-    private val firstScreenSeen: Boolean
-    @Volatile private var firstScreenDone = false
-
-    init {
-        // the first screen once per device: a device that had seen its first list in an earlier run is past it (as the web)
-        firstScreenSeen = note(N_FIRST_SCREEN) == "1" || (note(N_FIRST_N)?.toIntOrNull() ?: 0) > 0
-    }
-
     private fun note(n: String) = enc3.note(n)
     private fun setNote(n: String, v: String) = enc3.setNote(n, v)
 
@@ -228,16 +219,6 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
         m.forEach { (d, a) -> put(d, buildJsonObject { put("by", JsonPrimitive(a.first)); put("answer", JsonPrimitive(a.second.wire)) }) }
     }.toString())
 
-    private fun noteSet(n: String): Set<String> = note(n)?.split(',')?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
-
-    /** Who answered DEVICE's card (another of my devices or this one), and how; null when nobody yet. */
-    fun answerFor(d: String): Pair<String, AnswerWord>? {
-        answeredHere()[d]?.let { return it }
-        val c = chain() ?: return null
-        val a = EncDevice.answers(answers.values, me, c, EncDevice.asks(asks.values, me, c).values)[d] ?: return null
-        return a.by to a.answer
-    }
-
     /**
      * §7.5 Share: every key this device can open (its store, after a whole read of the envelopes for my account on the
      * relay) and its version-1 letterbox secrets, in key packs ([EncPacks.packs], at most 40 000 bytes each, the seal
@@ -327,7 +308,6 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
         revokeKey(key)
         val listed = chain()?.current?.devices?.contains(device.pubkey) == true
         _state.value.cards.firstOrNull { !it.reader && it.device == key }?.let { if (listed) answer(it, AnswerWord.REMOVED) }
-        removedFirst += key
         refresh()
     }
 
@@ -341,19 +321,6 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
     fun noticeSeen(text: String) { notices.remove(text); refresh() }
 
     fun lostOk() { setNote(N_LOST_OK, "1"); refresh() }
-
-    // ---- the first screen (§18.3) ------------------------------------------------------------------
-
-    fun firstScreenOk() { firstScreenDone = true; setNote(N_FIRST_SCREEN, "1"); refresh() }
-
-    /** Remove on the first screen: a device's session revoked (by = this device), or my agent's access off. */
-    suspend fun removeFirst(row: FirstRow) {
-        if (row.device == device.pubkey) throw ActionException("this_device", EncDeviceText.FAILED)
-        if (row.reader) ports.agentReads(row.device, false) else revokeKey(row.device)
-        removedFirst += row.device
-        refresh()
-    }
-    private val removedFirst = java.util.Collections.synchronizedSet(HashSet<String>())
 
     // ---- the removed device (§16.6, §26) ------------------------------------------------------------
 
@@ -480,8 +447,6 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
             cards.filter { !it.reader }.forEach { shown += it.device }
         }
         val older = EncDevice.older(c, device.pubkey).filter { it !in site }.map { DeviceName(it, nameOf(it)) }
-        val first = if (firstScreenSeen || firstScreenDone) emptyList() else EncDevice.firstScreen(c, device.pubkey)
-            .filter { it.device !in removedFirst }.map { it.copy(name = nameOf(it.device), lastActive = EncDeviceText.isoSeconds(sessionRows[it.device]?.lastActivity)) }
         // part 6: the devices whose card was answered "shared" (here or by another device of mine)
         val sharedWith = HashSet<String>()
         answeredHere().forEach { (d, a) -> if (a.second == AnswerWord.SHARED) sharedWith += d }
@@ -498,7 +463,6 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
             notices = synchronized(notices) { notices.distinct() },
             fork = fork,
             strange = enc3.strangeCount > 0,
-            firstScreen = first,
             onlyDevice = EncDevice.onlyDevice(c, device.pubkey, enc3.keyCount, site.keys),
             since3 = ports.since3(),
             devices = c?.current?.devices.orEmpty(),
@@ -519,7 +483,6 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
         private const val N_SITES = "p5-sites"
         private const val N_ASKED = "p5-asked"
         private const val N_FIRST_N = "p5-first-n"
-        private const val N_FIRST_SCREEN = "p5-first-screen"
         private const val N_ANSWERED = "p5-answered"
         private const val N_SHARED_BY = "p5-shared-by"
         private const val N_LOST_OK = "p5-lost-ok"

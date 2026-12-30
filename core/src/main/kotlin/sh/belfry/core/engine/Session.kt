@@ -546,16 +546,6 @@ class Session(
         withContext(Dispatchers.Default) { (enc3Devices ?: throw ActionException("not_set_up", sh.belfry.core.enc.EncDeviceText.FAILED)).remove(card) }
     }
 
-    /** Remove on the first screen (§18.3). */
-    suspend fun enc3RemoveFirst(row: sh.belfry.core.enc.FirstRow) {
-        if (localOnly) {
-            demoRemovals++
-            demoEnc3.value = demoEnc3.value.let { it.copy(firstScreen = it.firstScreen.filter { r -> r.device != row.device }) }
-            return
-        }
-        withContext(Dispatchers.Default) { (enc3Devices ?: throw ActionException("not_set_up", sh.belfry.core.enc.EncDeviceText.FAILED)).removeFirst(row) }
-    }
-
     // ---- format 3, part 6 (SPEC 19.86): Me › Devices, my agent's access, the reader card ------------------------
 
     /** Demo records for the behaviour tests: who was revoked (by this device), and each access call (agent, reads). */
@@ -609,9 +599,7 @@ class Session(
 
     fun enc3LostOk() { if (localOnly) demoEnc3.value = demoEnc3.value.copy(lostOk = true) else enc3Devices?.lostOk() }
 
-    fun enc3FirstScreenOk() { if (localOnly) demoEnc3.value = demoEnc3.value.copy(firstScreen = emptyList()) else enc3Devices?.firstScreenOk() }
-
-    /** My devices' names again (the cards, the earlier line, the first screen). */
+    /** My devices' names again (the cards, the earlier line). */
     suspend fun enc3Names() = withContext(Dispatchers.Default) { enc3Devices?.readNames(); Unit }
 
     @Volatile private var removedLookMs = 0L

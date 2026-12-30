@@ -259,14 +259,6 @@ class SendTrace(private val nowMs: () -> Long, private val wallMs: () -> Long = 
         if (id in _progress.value) _progress.value = _progress.value - id
     }
 
-    /** Keeps only the sends in IDS (what is left in the outbox). */
-    fun keepOnly(ids: Set<String>) = synchronized(lock) {
-        ended.keys.retainAll(ids)
-        byYou.keys.retainAll(ids)
-        val p = _progress.value
-        if (p.keys.any { it !in ids }) _progress.value = p.filterKeys { it in ids }
-    }
-
     /**
      * Everything that waits starts counting again (Try again, back online): a fresh limit, "Not sent"
      * cleared, the tries since the last Try again back to 0 (the total and the first try's facts kept).

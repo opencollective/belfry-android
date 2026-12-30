@@ -13,7 +13,6 @@ import sh.belfry.core.enc.Asked
 import sh.belfry.core.enc.Enc
 import sh.belfry.core.enc.EncDevice
 import sh.belfry.core.enc.EncDeviceText
-import sh.belfry.core.enc.FirstRow
 import sh.belfry.core.enc.EncKeys
 import sh.belfry.core.enc.EncLists
 import sh.belfry.core.enc.EncPacks
@@ -472,7 +471,6 @@ class Enc3DevicesTest {
         assertEquals("removed", Enc.one(ph.dp.queued.single(), "answer"))
         assertTrue(ph.d.state.value.cards.isEmpty())
         assertFailsWith<ActionException> { runBlocking { ph.d.removeListed(phone.pubkey, reader = false) } }
-        assertFailsWith<ActionException> { runBlocking { ph.d.removeFirst(FirstRow(phone.pubkey, 0)) } }
         assertEquals(1, ph.dp.revoked.size, "This device is never revoked from here")
     }
 
@@ -521,26 +519,19 @@ class Enc3DevicesTest {
         assertTrue(ph.d.state.value.notices.contains(EncDeviceText.agentOff("Errand helper")))
     }
 
-    // ---- the first screen, the warnings, the only device (§17.7, §18.3) ---------------------------------
+    // ---- the warnings, the only device (§17.7) ---------------------------------
 
-    @Test fun theFirstScreenListsTheOthersOnceAndWarningsStay() {
+    @Test fun theWarningsStay() {
         val l4 = list(4, l3, listOf(phone.pubkey, laptop.pubkey, tablet.pubkey), readers = listOf(agent.pubkey))
         val vault = MemoryVault()
         val tab = Dev(tablet, EncKeyStore(vault, "enc-keys", alice.pubkey))
         tab.lists(l1, l2, l3, l4)
-        val rows = tab.d.state.value.firstScreen
-        assertEquals(listOf(phone.pubkey, laptop.pubkey, agent.pubkey), rows.map { it.device })
-        assertEquals(l1.createdAt, rows[0].addedAt)
-        assertTrue(rows[2].reader)
-        tab.d.firstScreenOk()
-        assertTrue(tab.d.state.value.firstScreen.isEmpty())
         // §17.7: an entry for a key never on my lists → the warning that stays, across restarts
         tab.e3.strangeEntry(stranger.pubkey)
         assertTrue(tab.d.state.value.strange)
         val again = Dev(tablet, EncKeyStore(vault, "enc-keys", alice.pubkey))
         again.lists(l1, l2, l3, l4)
         assertTrue(again.d.state.value.strange)
-        assertTrue(again.d.state.value.firstScreen.isEmpty(), "once per device")
         // a fork: warned, and still warned when the fork is no longer in view
         val fork = list(4, l3, listOf(phone.pubkey, tablet.pubkey))
         again.lists(fork)

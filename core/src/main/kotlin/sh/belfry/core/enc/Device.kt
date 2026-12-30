@@ -12,9 +12,9 @@ import java.util.Locale
 
 /*
  * Format 3, part 5 (SPEC 19.85; docs/encrypted.md §7, §11, §16.3, §16.6, §16.12, §17.6, §17.7, §18.3, §20, §26):
- * a new device and its earlier messages, the card on my other devices, the warnings, the first screen, the
+ * a new device and its earlier messages, the card on my other devices, the warnings, the
  * removed device. The pure rules: a port of the web's `src/core/enc/runtime.ts` (askForEarlier, addedDevices,
- * listWarnings, firstScreenDevices, checkRemoved, encOnlyDevice; branch enc-v3): change both together.
+ * listWarnings, checkRemoved, encOnlyDevice; branch enc-v3): change both together.
  */
 
 /** My last ask (8574): when, the devices on my list then, its id. */
@@ -37,9 +37,6 @@ data class DeviceCard(
     /** ENC-112: false = the belfry's answers name no such device of mine (yet): Remove only, nothing is shared with it. */
     val known: Boolean = true,
 )
-
-/** A row of the first screen after sign-in (§18.3): a device (or my agent, a reader) already on my list, since ADDED_AT. */
-data class FirstRow(val device: String, val addedAt: Long, val reader: Boolean = false, val name: String? = null, /** When /me/sessions says it was last active (seconds), so rows with one name can be told apart. */ val lastActive: Long? = null)
 
 /**
  * §16.6: what `GET /api/v1/sessions/removed` said. LIST: my account's newest 8570 as the belfry signed it, when it doesn't
@@ -101,8 +98,6 @@ data class Enc3DeviceState(
     val fork: Boolean = false,
     /** §17.7: an envelope for my account had an entry for a key never on my lists. */
     val strange: Boolean = false,
-    /** §18.3: the first screen after sign-in, until Continue (empty: nothing to show). */
-    val firstScreen: List<FirstRow> = emptyList(),
     /** encrypted/signout-only: this device is alone on my list and holds keys. */
     val onlyDevice: Boolean = false,
     /** The first read that said this belfry writes format 3 (Unix seconds; 0 unknown): "Messages from before ‹date›". */
@@ -197,14 +192,6 @@ object EncDevice {
             for (d in ch.readersAdded) if (d in cur.readers && d !in answered && seen.add(d)) out += DeviceCard(d, l.createdAt, reader = true)
         }
         return out
-    }
-
-    /** §18.3: on the first list of mine this device sees, the other devices and readers already on it, with their dates. */
-    fun firstScreen(c: Chain?, device: String): List<FirstRow> {
-        if (c == null || device !in c.current.devices) return emptyList()
-        val since = since(c)
-        return c.current.devices.filter { it != device }.map { FirstRow(it, since[it] ?: c.current.createdAt) } +
-            c.current.readers.map { FirstRow(it, since[it] ?: c.current.createdAt, reader = true) }
     }
 
     /**
