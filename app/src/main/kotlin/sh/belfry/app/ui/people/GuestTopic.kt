@@ -101,6 +101,7 @@ fun GuestTopicComposer(groupId: String, modifier: Modifier = Modifier) {
             onSend = { text, files, _, _ -> session.postGuestMessage(groupId, text, files) },
             draftKey = ComposerDraft.channel(groupId),
             photos = true,
+            files = false,
             plain = true,
             publicIn = groupId,
         )

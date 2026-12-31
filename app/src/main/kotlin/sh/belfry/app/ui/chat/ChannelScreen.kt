@@ -284,12 +284,16 @@ fun ChannelScreen(
     }
     val toExpense: (sh.belfry.core.model.Expenses.Type) -> Unit = {
         // (with a picture attached the message stays where it is)
-        val along = chat.expense == null && composer.photos.isEmpty()
+        val along = chat.expense == null && composer.photos.isEmpty() && composer.files.isEmpty()
         chat.expenseTitle = if (along) composer.value.text.trim().replace(Regex("\\s+"), " ").take(sh.belfry.core.model.Expenses.TITLE_MAX - 12) else ""
         if (along) takeText()
         chat.expense = it
     }
 
+    val toTodo: () -> Unit = {
+        if (composer.photos.isEmpty() && composer.files.isEmpty()) { chat.todoText = composer.value.text; takeText() }
+        chat.newTodo = true
+    }
     // a tap in the feed or the menu under the bar opened: the keyboard goes and a new expense is put away, what is in it kept (Xavier, 29 Dec 2026)
     val expenseInput = remember(groupId) { sh.belfry.app.ui.expenses.ExpenseInput() }
     val keyboard = androidx.compose.ui.platform.LocalFocusManager.current
@@ -467,9 +471,10 @@ fun ChannelScreen(
         // Navigation v2: a channel not in my menu is a preview (nav2/channel-preview)
         if (!readOnly && !embedded) sh.belfry.app.ui.shell.PreviewBar(groupId)
         if (!readOnly && kinds.isEmpty() && (chat.topic != Topics.ANNOUNCE || admin)) {
+            if (feed == null) AddHere.Offer(groupId) { chat.closeLine(); chat.plusOpen = true }
             val purse = if (chat.expense == null) null else world.expensePlace(groupId)?.takeIf { it.mayAdd }
             val money = chat.expense
-            if (money != null && purse != null) sh.belfry.app.ui.expenses.QuickExpense(purse, expenseInput, money, onType = { chat.expense = it }, onPlus = { chat.plusOpen = true }, onClose = { chat.expense = null; chat.handBack() }, onDone = { chat.expense = null; chat.giveBack = null; onSent() }, title = chat.expenseTitle, onMessage = { chat.expense = null; chat.handBack(it) }, modifier = Modifier.navigationBarsPadding())
+            if (money != null && purse != null) sh.belfry.app.ui.expenses.QuickExpense(purse, expenseInput, money, onType = { chat.expense = it }, onClose = { chat.expense = null; chat.handBack() }, onDone = { chat.expense = null; chat.giveBack = null; onSent() }, title = chat.expenseTitle, onMessage = { chat.expense = null; chat.handBack(it) }, modifier = Modifier.navigationBarsPadding())
             else {
             if (editing != null) EditingBar(onCancel = { chat.editing = null; composer.clear() })
             Composer(
@@ -501,17 +506,11 @@ fun ChannelScreen(
                 draftPaused = { chat.editing != null },
                 linkPreview = if (editing == null) session.previewModeForGroup(groupId) else null,
                 photos = editing == null,
-                onPlus = if (editing == null) ({ chat.plusOpen = true }) else null,
                 groupId = groupId,
                 publicIn = groupId,
                 onInvite = { pk -> inviteSaid(session.inviteMember(groupId, pk)) },
                 typingPlace = sh.belfry.core.typing.TypingPlace.channel(groupId),
                 onRecord = if (editing == null) ({ chat.recorderOpen = true }) else null,
-                chip = if (editing != null || g == null) null else ComposerChip("Message", placeWord(g), buildList {
-                    if (composer.photos.isNotEmpty() || composer.loadingPhotos > 0) return@buildList // (an attached picture has nowhere to go there)
-                    add("To-do" to { chat.todoText = composer.value.text; takeText(); chat.newTodo = true })
-                    if (world.expensePlace(groupId)?.mayAdd == true) for (t in sh.belfry.core.model.Expenses.Type.entries) add(sh.belfry.core.model.ExpenseWords.kind(t) to { toExpense(t) })
-                }),
             )
             }
         } else if (!guestReading) {
@@ -543,7 +542,7 @@ fun ChannelScreen(
         }
         composer.focus?.invoke()
     }
-    if (chat.plusOpen) PlusSheet(groupId, admin, composer, onClose = { chat.plusOpen = false }, onTodo = { chat.newTodo = true }, onRecord = { chat.recorderOpen = true }, onExpense = toExpense)
+    if (chat.plusOpen) PlusSheet(groupId, admin, composer, onClose = { chat.plusOpen = false }, onTodo = toTodo, onRecord = { chat.recorderOpen = true }, onExpense = toExpense)
     if (chat.recorderOpen) RecorderSheet(groupId, onClose = { chat.recorderOpen = false })
     if (chat.newTodo) {
         val close = { chat.newTodo = false; chat.todoText = ""; chat.todoFrom = null }
@@ -616,7 +615,7 @@ private fun GuestJoinRow(j: sh.belfry.core.model.GuestJoin) {
     }
 }
 
-/** ＋ : what can be added to the conversation, as a Discord-style list. */
+/** "Add…" of the menu under the bar: what can be made here. */
 @Composable
 private fun PlusSheet(groupId: String, admin: Boolean, composer: ComposerState, onClose: () -> Unit, onTodo: () -> Unit, onRecord: () -> Unit, onExpense: (sh.belfry.core.model.Expenses.Type) -> Unit) {
     val nav = LocalNav.current
@@ -624,56 +623,18 @@ private fun PlusSheet(groupId: String, admin: Boolean, composer: ComposerState, 
 }
 
 /**
- * The composer's ＋ (nav2/plus): Photos, File, Audio recording (and Announcement for admins), then
- * what can be made here, in the web's order. A message to someone is the Messages
- * place's ＋; a group, the ＋ on GROUPS in the menu.
+ * What can be made in a channel or a group, in the web's order (Xavier, 31 Dec 2026: photos and files are the paper clip's, a drop box
+ * is made where the photos are, no proposals for now; an announcement for stewards only).
  */
 @Composable
 fun PlusSheetContent(groupId: String, admin: Boolean, composer: ComposerState, onClose: () -> Unit, go: (String) -> Unit, onTodo: (() -> Unit)? = null, onRecord: (() -> Unit)? = null, onExpense: ((sh.belfry.core.model.Expenses.Type) -> Unit)? = null) {
-    val c = Belfry.colors
     val world = LocalWorld.current
     val session = LocalSession.current
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val scope = rememberCoroutineScope()
-    var reading by remember { mutableStateOf(false) }
-    // the sheet stays open under the system picker, so the answer comes back here
-    val pickFile = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        reading = true
-        scope.launch {
-            try {
-                val f = sh.belfry.app.ui.kit.readPickedFile(context, uri, sh.belfry.core.dm.DmFiles.MAX)
-                if (f == null) composer.error = sh.belfry.core.dm.DmFiles.tooLarge(false)
-                else session.postMessage(groupId, composer.outgoing(composer.value.text).trim(), listOf(sh.belfry.core.engine.NewAttachment(f.name, f.mime, f.bytes)), picked = composer.picked.toList()).also { composer.clear() }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: sh.belfry.core.engine.ActionException) {
-                composer.error = e.message
-            } catch (e: Exception) {
-                composer.error = "This file could not be read."
-            } finally {
-                reading = false
-                onClose()
-            }
-        }
-    }
     // Xavier, 2026-12-26: in a group a meeting, an event, a to-do; no announcement, no proposal
     val group = world.group(groupId)?.isPod == true
-    ActionGroup {
-        ActionRow("Photos", onClick = { onClose(); composer.pickPhotos?.invoke() }, icon = BelfryIcons.Image, sub = "Pictures from this device", modifier = Modifier.testTag("plus-photos"))
-        ActionRow(
-            "File", onClick = { if (!reading) pickFile.launch(arrayOf("*/*")) }, icon = MoreIcons.File, sub = "A document or a video", modifier = Modifier.testTag("plus-file"),
-            enabled = !reading, trailing = if (reading) ({ sh.belfry.app.ui.kit.Spinner(size = 16.dp) }) else null,
-        )
-        if (onRecord != null) {
-            ActionRow("Audio recording", onClick = { onClose(); onRecord() }, icon = MoreIcons.Mic, sub = "Kept on this device until it is sent", modifier = Modifier.testTag("plus-record"))
-        }
-        if (!world.amGuest) ActionRow("Drop-box link", onClick = { onClose(); go(Routes.drop(groupId)) }, icon = BelfryIcons.Link, sub = "A link anyone can send photos and files to", modifier = Modifier.testTag("plus-drop"))
-    }
-    // §26 (SPEC 19.88): events, meetings and proposals can't be made in a private group yet: said, not offered
+    // §26 (SPEC 19.88): events and meetings can't be made in a private group yet: said, not offered
     val noExtras = session.privateNow(groupId)
     val no = sh.belfry.core.model.GroupEncText.NO_EXTRAS
-    Spacer(Modifier.height(12.dp))
     // the web's order (hand-over of 29 Dec 2026, picture 14)
     ActionGroup {
         if (admin && !group) ActionRow("Announcement", onClick = { onClose(); composer.announce = true; composer.focus?.invoke() }, icon = BelfryIcons.Megaphone, sub = "Stands out; followers get it by e-mail")
@@ -690,86 +651,7 @@ fun PlusSheetContent(groupId: String, admin: Boolean, composer: ComposerState, o
             ActionRow("Meeting", onClick = { onClose(); go(Routes.createMeeting(groupId)) }, icon = BelfryIcons.Users, sub = if (noExtras) no else "Members only: a topic, people, a time", enabled = !noExtras, modifier = Modifier.testTag("plus-meeting"))
         }
         ActionRow("Event", onClick = { onClose(); go(Routes.createEvent(groupId)) }, icon = BelfryIcons.Calendar, sub = if (noExtras) no else null, enabled = !noExtras, modifier = Modifier.testTag("plus-event"))
-        if (!group) ActionRow("Proposal", onClick = { onClose(); go(Routes.createProposal(groupId)) }, icon = BelfryIcons.Proposal, sub = if (noExtras) no else "A text to discuss and vote on", enabled = !noExtras, modifier = Modifier.testTag("plus-proposal"))
-    }
-}
-
-/** The ＋ sheet inside a channel or mail thread: Photos, File, and Audio recording. */
-@Composable
-fun ThreadPlusSheet(groupId: String, root: sh.belfry.core.nostr.Event, composer: ComposerState, onClose: () -> Unit, onRecord: () -> Unit) {
-    val session = LocalSession.current
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val scope = rememberCoroutineScope()
-    var reading by remember { mutableStateOf(false) }
-    val pickFile = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        reading = true
-        scope.launch {
-            try {
-                val f = sh.belfry.app.ui.kit.readPickedFile(context, uri, sh.belfry.core.dm.DmFiles.MAX)
-                if (f == null) composer.error = sh.belfry.core.dm.DmFiles.tooLarge(false)
-                else session.replyInThread(groupId, root, composer.outgoing(composer.value.text).trim(), listOf(sh.belfry.core.engine.NewAttachment(f.name, f.mime, f.bytes)), picked = composer.picked.toList()).also { composer.clear() }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: sh.belfry.core.engine.ActionException) {
-                composer.error = e.message
-            } catch (e: Exception) {
-                composer.error = "This file could not be read."
-            } finally {
-                reading = false
-                onClose()
-            }
-        }
-    }
-    BelfrySheet(onDismiss = onClose) {
-        ActionGroup {
-            ActionRow("Photos", onClick = { onClose(); composer.pickPhotos?.invoke() }, icon = BelfryIcons.Image, sub = "Pictures from this device", modifier = Modifier.testTag("plus-photos"))
-            ActionRow(
-                "File", onClick = { if (!reading) pickFile.launch(arrayOf("*/*")) }, icon = MoreIcons.File, sub = "A document or a video", modifier = Modifier.testTag("plus-file"),
-                enabled = !reading, trailing = if (reading) ({ sh.belfry.app.ui.kit.Spinner(size = 16.dp) }) else null,
-            )
-            ActionRow("Audio recording", onClick = { onClose(); onRecord() }, icon = MoreIcons.Mic, sub = "Record here; kept on this device until it is posted", modifier = Modifier.testTag("plus-record"))
-        }
-    }
-}
-
-/**
- * The ＋ of a composer whose place has no recorder yet (UI-84: a to-do comment): Photos, then File, which SEND sends with the
- * composer's text and picks (like [ThreadPlusSheet]).
- */
-@Composable
-fun FilesPlusSheet(composer: ComposerState, onClose: () -> Unit, send: suspend (text: String, file: sh.belfry.core.engine.NewAttachment, picked: List<Pair<String, String>>) -> Unit) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val scope = rememberCoroutineScope()
-    var reading by remember { mutableStateOf(false) }
-    val pickFile = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        reading = true
-        scope.launch {
-            try {
-                val f = sh.belfry.app.ui.kit.readPickedFile(context, uri, sh.belfry.core.dm.DmFiles.MAX)
-                if (f == null) composer.error = sh.belfry.core.dm.DmFiles.tooLarge(false)
-                else send(composer.outgoing(composer.value.text).trim(), sh.belfry.core.engine.NewAttachment(f.name, f.mime, f.bytes), composer.picked.toList()).also { composer.clear() }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: sh.belfry.core.engine.ActionException) {
-                composer.error = e.message
-            } catch (e: Exception) {
-                composer.error = "This file could not be read."
-            } finally {
-                reading = false
-                onClose()
-            }
-        }
-    }
-    BelfrySheet(onDismiss = onClose) {
-        ActionGroup {
-            ActionRow("Photos", onClick = { onClose(); composer.pickPhotos?.invoke() }, icon = BelfryIcons.Image, sub = "Pictures from this device", modifier = Modifier.testTag("plus-photos"))
-            ActionRow(
-                "File", onClick = { if (!reading) pickFile.launch(arrayOf("*/*")) }, icon = MoreIcons.File, sub = "A document or a video", modifier = Modifier.testTag("plus-file"),
-                enabled = !reading, trailing = if (reading) ({ sh.belfry.app.ui.kit.Spinner(size = 16.dp) }) else null,
-            )
-        }
+        if (onRecord != null) ActionRow("Audio recording", onClick = { onClose(); onRecord() }, icon = MoreIcons.Mic, sub = "Kept on this device until it is sent", modifier = Modifier.testTag("plus-record"))
     }
 }
 
@@ -842,6 +724,3 @@ private fun ReplyQuote(root: Message, onOpen: () -> Unit) {
         Text(text.take(120), fontSize = 14.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     }
 }
-
-/** "#garden" for a channel; "in Finance", "in Town square", "in Seed swap" for everything else. */
-internal fun placeWord(g: sh.belfry.core.model.Group): String = g.word.let { if (it.startsWith("#") && g.type == sh.belfry.core.model.ChannelType.CHANNEL) it else "in $it" }

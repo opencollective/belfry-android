@@ -36,6 +36,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.yield
@@ -72,7 +73,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.foundation.layout.widthIn
 import sh.belfry.app.ui.kit.MoreIcons
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -97,6 +97,9 @@ import sh.belfry.core.model.channelCandidates
 import sh.belfry.core.model.inChannel
 import sh.belfry.core.model.isGuest
 import sh.belfry.core.model.publicAddress
+
+/** Documents in one message, beside its six photos. */
+private const val FILES_MAX = 10
 
 /** What the person is writing: the text with its caret, picked mentions, attached photos. */
 @Stable
@@ -125,8 +128,8 @@ class ComposerState {
     var preview by mutableStateOf<ComposerPreview?>(null)
     /** The link whose preview was closed with ✕: sent with `["preview","none"]` while the text still holds it. */
     var previewDropped by mutableStateOf("")
-    /** Opens the system photo picker (set by the composer on screen). */
-    var pickPhotos: (() -> Unit)? = null
+    /** What else is attached: documents, videos, sound. Sent with the photos. */
+    val files = mutableStateListOf<NewAttachment>()
     /** Asks the field for focus (set by the composer on screen). */
     var focus: (() -> Unit)? = null
 
@@ -135,6 +138,7 @@ class ComposerState {
         picked.clear()
         pickedChannels.clear()
         photos.clear()
+        files.clear()
         announce = false
         error = null
         preview = null
@@ -175,8 +179,9 @@ fun rememberComposerState(key: Any? = null): ComposerState = remember(key) { Com
 /**
  * The message box (UI-100, channels/composer-*: ONE box everywhere a person writes): a field that grows to a few lines (Enter adds a line), the @ picker above it,
  * picked photos as removable thumbnails, and a send button that locks while [onSend] runs, so a
- * double tap never sends twice. [onPlus] shows the ＋ button (the "add" sheet); without it and
- * with [photos], a photo button opens the system picker directly.
+ * double tap never sends twice. Under the text, at the right: a paper clip, the microphone, Send (Xavier, 31 Dec 2026); out of use
+ * one line, the same three at its end. The paper clip ([photos]) opens the system's picker for photos and files, several at once;
+ * without [files] for photos only. What else can be added is behind "Add…" in the menu under the bar ([AddHere]).
  *
  * With [groupId] (a channel's composer, not direct messages): "#" and a few letters suggest
  * channels (a pick writes "#Name", sent as `nostr:naddr…`); the @ picker marks people who are not
@@ -190,7 +195,7 @@ fun Composer(
     onSend: suspend (text: String, files: List<NewAttachment>, picked: List<Pair<String, String>>, announce: Boolean) -> Unit,
     modifier: Modifier = Modifier,
     photos: Boolean = true,
-    onPlus: (() -> Unit)? = null,
+    files: Boolean = true,
     groupId: String? = null,
     onInvite: (suspend (pubkey: String) -> String)? = null,
     /**
@@ -221,8 +226,6 @@ fun Composer(
     publicIn: String? = null,
     /** The microphone beside Send, while nothing is typed (UI-101); also with a picture attached, which stays here (Xavier, 29 Dec 2026). */
     onRecord: (() -> Unit)? = null,
-    /** What is sent and where, under the text once it is written in: "Message #garden" (UI-101). */
-    chip: ComposerChip? = null,
 ) {
     val c = Belfry.colors
     val typingSession = LocalSession.current
@@ -251,6 +254,24 @@ fun Composer(
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(6)) { uris ->
         addPhotoUris(uris)
+    }
+    val guestHere = typingSession.guest.collectAsState().value != null
+    val anyPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        fun image(u: Uri) = context.contentResolver.getType(u)?.startsWith("image/") == true
+        addPhotoUris(uris.filter { image(it) })
+        val others = uris.filter { !image(it) }
+        if (others.isNotEmpty()) scope.launch {
+            state.loadingPhotos += others.size
+            for (u in others) {
+                try {
+                    val f = sh.belfry.app.ui.kit.readPickedFile(context, u, if (guestHere) sh.belfry.core.dm.DmFiles.MAX_GUEST else sh.belfry.core.dm.DmFiles.MAX)
+                    if (f == null) state.error = sh.belfry.core.dm.DmFiles.tooLarge(guestHere)
+                    else if (state.files.size >= FILES_MAX) state.error = "At most $FILES_MAX files per message."
+                    else state.files.add(NewAttachment(f.name, f.mime, f.bytes))
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { state.error = "This file could not be read." }
+                finally { state.loadingPhotos -= 1 }
+            }
+        }
     }
     val receiveContent = remember(photos, context) {
         ReceiveContentListener { transferableContent ->
@@ -292,7 +313,6 @@ fun Composer(
             }
     }
     SideEffect {
-        state.pickPhotos = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
         state.focus = { runCatching { focusRequester.requestFocus() } }
     }
 
@@ -311,7 +331,7 @@ fun Composer(
     val address = publicIn?.let { world.publicAddress(world.group(it)) }
     var aboutPublic by remember { mutableStateOf(false) }
     if (aboutPublic && publicIn != null && address != null) PublicSheet(publicIn, address) { aboutPublic = false }
-    val canSend = (v.text.isNotBlank() || state.photos.isNotEmpty()) && state.loadingPhotos == 0 && overLimit == null
+    val canSend = (v.text.isNotBlank() || state.photos.isNotEmpty() || state.files.isNotEmpty()) && state.loadingPhotos == 0 && overLimit == null
 
     Column(modifier.fillMaxWidth()) {
         if (query != null && candidates.isNotEmpty()) {
@@ -368,8 +388,8 @@ fun Composer(
         }
         state.error?.let { Text(it, fontSize = 13.sp, color = c.danger, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) }
         if (focused && address != null) PublicLine(address) { aboutPublic = true }
-        // UI-100: one tall rounded box with everything in it; ＋ and Send stand beside a line of text, and under it once it is written in
-        val tall = focused || v.text.isNotEmpty() || state.photos.isNotEmpty() || state.loadingPhotos > 0
+        // UI-100: one tall rounded box with everything in it; its buttons stand beside a line of text, and under it once it is written in
+        val tall = focused || v.text.isNotEmpty() || state.photos.isNotEmpty() || state.files.isNotEmpty() || state.loadingPhotos > 0
         val shape = RoundedCornerShape(28.dp)
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
@@ -392,6 +412,14 @@ fun Composer(
                     if (state.loadingPhotos > 0) Box(Modifier.size(70.dp), contentAlignment = Alignment.Center) { Spinner() }
                 }
             }
+            for (f in state.files.toList()) Row(
+                Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 4.dp).clip(RoundedCornerShape(12.dp)).background(c.surface).padding(start = 12.dp).testTag("composer-file"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(MoreIcons.File, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
+                Text(sh.belfry.app.ui.kit.shownLine(f.name), fontSize = 15.sp, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+                IconAction(BelfryIcons.Close, "Remove ${f.name}", { state.files.remove(f) })
+            }
             if (linkPreview != null && !plain) ComposerLinkPreview(state, linkPreview, compact = true)
             val pickLabels = remember(state.picked.toList(), state.pickedChannels.toList()) {
                 state.picked.map { "@" + it.first } + state.pickedChannels.map { it.first }
@@ -401,13 +429,6 @@ fun Composer(
             }
             ComposerPlaces(
                 tall,
-                add = {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (onPlus != null) RoundAction(BelfryIcons.Plus, "Add to the conversation", onPlus)
-                        else if (photos) RoundAction(BelfryIcons.Image, "Add photos") { state.pickPhotos?.invoke() }
-                        if (tall && chip != null) TypeChip(chip, Modifier.widthIn(max = 220.dp))
-                    }
-                },
                 field = {
                     ComposerInput(
                         state, placeholder, Modifier.fillMaxWidth(),
@@ -417,15 +438,18 @@ fun Composer(
                 },
                 send = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (photos && !busy.busy) RoundAction(if (files) MoreIcons.Clip else BelfryIcons.Image, if (files) "Attach photos or files" else "Add photos") {
+                        if (files) anyPicker.launch(arrayOf("*/*")) else picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }
                     if (onRecord != null && v.text.isBlank() && !busy.busy) RoundAction(MoreIcons.Mic, "Record a voice message", onRecord)
                     Box(Modifier.size(40.dp).clip(CircleShape).background(if (canSend || busy.busy) (tint ?: c.accent) else c.surface2), contentAlignment = Alignment.Center) {
                         BusyIconButton(
                             BelfryIcons.ArrowUp, "Send",
                             onClick = {
                                 val text = state.outgoing(state.value.text.trim())
-                                val files = state.photos.map { it.attachment }
-                                if (text.isNotEmpty() || files.isNotEmpty()) {
-                                    onSend(text, files, state.picked.toList(), state.announce)
+                                val all = state.photos.map { it.attachment } + state.files
+                                if (text.isNotEmpty() || all.isNotEmpty()) {
+                                    onSend(text, all, state.picked.toList(), state.announce)
                                     typingPlace?.let { typingSession.typingSent(it) }
                                     state.clear()
                                 }
@@ -457,29 +481,7 @@ fun Composer(
     }
 }
 
-/** [label] in full strength, [place] dimmed; a tap offers [others], what else can be made here. */
-class ComposerChip(val label: String, val place: String, val others: List<Pair<String, () -> Unit>> = emptyList())
-
-@Composable
-internal fun TypeChip(chip: ComposerChip, modifier: Modifier = Modifier) {
-    val c = Belfry.colors
-    var open by remember { mutableStateOf(false) }
-    Box(modifier) {
-        Row(
-            Modifier.clip(CircleShape).background(c.surface).then(if (chip.others.isEmpty()) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = "Change what is sent") { open = true })
-                .heightIn(min = 40.dp).padding(horizontal = 14.dp).testTag("composer-chip"),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(chip.label, fontSize = 15.sp, color = c.text, maxLines = 1)
-            Text(" " + chip.place, fontSize = 15.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        androidx.compose.material3.DropdownMenu(open, onDismissRequest = { open = false }, containerColor = c.bg) {
-            for ((label, go) in chip.others) androidx.compose.material3.DropdownMenuItem(text = { Text(label, color = c.text) }, onClick = { open = false; go() }, modifier = Modifier.testTag("chip-" + label.lowercase()))
-        }
-    }
-}
-
-/** ＋ in the box: a round grey button. */
+/** A button in the box: a round grey one. */
 @Composable
 private fun RoundAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
     val c = Belfry.colors
@@ -489,31 +491,26 @@ private fun RoundAction(icon: androidx.compose.ui.graphics.vector.ImageVector, l
 }
 
 /**
- * Where the box's three parts stand: on one line (＋ text Send), or, [tall], the text across and the two under it. One
+ * Where the box's two parts stand: on one line, or, [tall], the text across and the buttons under it. One
  * layout for both, so the field stays the same one (its focus, caret and keyboard) when it grows.
  */
 @Composable
-private fun ComposerPlaces(tall: Boolean, add: @Composable () -> Unit, field: @Composable () -> Unit, send: @Composable () -> Unit) {
-    androidx.compose.ui.layout.Layout(content = { Box { add() }; Box { field() }; Box { send() } }) { parts, box ->
+private fun ComposerPlaces(tall: Boolean, field: @Composable () -> Unit, send: @Composable () -> Unit) {
+    androidx.compose.ui.layout.Layout(content = { Box { field() }; Box { send() } }) { parts, box ->
         val loose = box.copy(minWidth = 0, minHeight = 0)
-        val s = parts[2].measure(loose)
-        val a = parts[0].measure(loose.copy(maxWidth = (box.maxWidth - s.width - 8.dp.roundToPx()).coerceAtLeast(0)))
-        val gap = if (a.width > 0) 4.dp.roundToPx() else 0
+        val s = parts[1].measure(loose)
         val w = box.maxWidth
-        val fieldW = if (tall) w else (w - a.width - s.width - gap - 4.dp.roundToPx()).coerceAtLeast(0)
-        val f = parts[1].measure(loose.copy(minWidth = fieldW, maxWidth = fieldW))
+        val fieldW = if (tall) w else (w - s.width - 4.dp.roundToPx()).coerceAtLeast(0)
+        val f = parts[0].measure(loose.copy(minWidth = fieldW, maxWidth = fieldW))
         if (tall) {
-            val under = maxOf(a.height, s.height)
-            layout(w, f.height + under) {
+            layout(w, f.height + s.height) {
                 f.placeRelative(0, 0)
-                a.placeRelative(0, f.height + under - a.height)
-                s.placeRelative(w - s.width, f.height + under - s.height)
+                s.placeRelative(w - s.width, f.height)
             }
         } else {
-            val h = maxOf(a.height, f.height, s.height)
+            val h = maxOf(f.height, s.height)
             layout(w, h) {
-                a.placeRelative(0, (h - a.height) / 2)
-                f.placeRelative(a.width + gap, (h - f.height) / 2)
+                f.placeRelative(0, (h - f.height) / 2)
                 s.placeRelative(w - s.width, (h - s.height) / 2)
             }
         }

@@ -185,7 +185,6 @@ fun MailThreadScreen(groupId: String, t: InboxThread, onClose: (() -> Unit)? = n
         }
         if (locked) return@Column
         if (admin && world.isInbox(g) && !world.mailReachable(groupId)) Text(REPLY_OFF, fontSize = 13.sp, lineHeight = 18.sp, color = c.muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("mail-off"))
-        var plusOpen by remember(t.id) { mutableStateOf(false) }
         var recording by remember(t.id) { mutableStateOf(false) }
         sh.belfry.app.ui.chat.RecordingBar(groupId, root = t.root?.ev)
         Composer(
@@ -197,10 +196,10 @@ fun MailThreadScreen(groupId: String, t: InboxThread, onClose: (() -> Unit)? = n
             },
             modifier = Modifier.navigationBarsPadding(),
             draftKey = ComposerDraft.thread(t.id),
-            onPlus = if (t.root != null) ({ plusOpen = true }) else null,
+            photos = t.root != null,
+            onRecord = if (t.root != null) ({ recording = true }) else null,
             groupId = groupId,
         )
-        if (plusOpen) t.root?.let { r -> sh.belfry.app.ui.chat.ThreadPlusSheet(groupId, r.ev, composer, onClose = { plusOpen = false }, onRecord = { recording = true }) }
         if (recording) t.root?.let { r -> sh.belfry.app.ui.chat.RecorderSheet(groupId, root = r.ev) { recording = false } }
     }
     full?.let { m -> m.original?.let { FullMailSheet(m.subject, it) { full = null } } }

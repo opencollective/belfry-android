@@ -123,41 +123,18 @@ internal fun FilesBubble(g: DmGroup, dms: DmSnapshot, world: World, group: Boole
     g.caption?.let { caption(it) }
 }
 
-/** The ＋ in a conversation (canvas v109 messages/attach-plus): Photos, File, Audio recording. */
+/** "Add…" of a conversation's menu (Xavier, 31 Dec 2026: photos and files are the paper clip's): To-do, Expense, Transaction, Audio recording. */
 @Composable
-internal fun DmPlusSheet(conv: String, composer: ComposerState, onClose: () -> Unit, onRecord: () -> Unit, root: String? = null, onTodo: (() -> Unit)? = null, onExpense: ((sh.belfry.core.model.Expenses.Type) -> Unit)? = null) {
-    val context = LocalContext.current
-    val session = LocalSession.current
-    val scope = rememberCoroutineScope()
-    val guest = session.guest.collectAsState().value != null
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
-            composer.error = null
-            try {
-                val f = sh.belfry.app.ui.kit.readPickedFile(context, uri, if (guest) DmFiles.MAX_GUEST else DmFiles.MAX)
-                if (f == null) composer.error = DmFiles.tooLarge(guest)
-                else session.sendDmFiles(conv, listOf(DmNewFile(f.name, f.mime, f.bytes)), root = root)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: sh.belfry.core.engine.ActionException) {
-                composer.error = e.message
-            } catch (e: Exception) {
-                composer.error = "This file could not be read."
-            }
-        }
-    }
+internal fun DmPlusSheet(onClose: () -> Unit, onRecord: () -> Unit, onTodo: (() -> Unit)? = null, onExpense: ((sh.belfry.core.model.Expenses.Type) -> Unit)? = null) {
     BelfrySheet(onDismiss = onClose) {
         ActionGroup {
-            ActionRow("Photos", onClick = { onClose(); composer.pickPhotos?.invoke() }, icon = BelfryIcons.Image, sub = "Pictures from this device", modifier = Modifier.testTag("dm-plus-photos"))
-            // a video goes as a file (canvas v109)
-            ActionRow("File", onClick = { onClose(); pick.launch(arrayOf("*/*")) }, icon = MoreIcons.File, sub = "A document or a video", modifier = Modifier.testTag("dm-plus-file"))
-            ActionRow("Audio recording", onClick = { onClose(); onRecord() }, icon = MoreIcons.Mic, sub = "Record here; kept on this device until sent", modifier = Modifier.testTag("dm-plus-record"))
-            // CH-103 (board messages/dm-todos-add-menu, Xavier 2026-12-16): To-do last, in a people conversation on format 3
+            // CH-103 (Xavier 2026-12-16): in a people conversation on format 3
             if (onTodo != null) ActionRow("To-do", onClick = { onClose(); onTodo() }, icon = sh.belfry.app.ui.kit.MoreIcons.Todo, sub = sh.belfry.core.model.ConvTodoText.PLUS_SUB, modifier = Modifier.testTag("dm-plus-todo"))
             if (onExpense != null) {
                 ActionRow("Expense", onClick = { onClose(); onExpense(sh.belfry.core.model.Expenses.Type.EXPENSE) }, icon = MoreIcons.receipt("eur"), sub = "Who paid, and who it was for", modifier = Modifier.testTag("plus-expense"))
                 ActionRow("Transaction", onClick = { onClose(); onExpense(sh.belfry.core.model.Expenses.Type.TRANSFER) }, icon = MoreIcons.Swap, sub = "Somebody paid somebody back", modifier = Modifier.testTag("plus-transaction"))
             }
+            ActionRow("Audio recording", onClick = { onClose(); onRecord() }, icon = MoreIcons.Mic, sub = "Record here; kept on this device until sent", modifier = Modifier.testTag("dm-plus-record"))
         }
     }
 }

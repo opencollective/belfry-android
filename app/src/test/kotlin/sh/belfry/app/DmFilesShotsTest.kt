@@ -27,14 +27,12 @@ class DmFilesShotsTest : DemoShots() {
         compose.onNodeWithText("0:07", useUnmergedTree = true).assertExists()
     }
 
-    /** The ＋: Photos, File, Audio recording. */
-    @Test fun plus() {
-        demoScreenShot("dm-files-plus", act = {
-            compose.onNodeWithContentDescription("Add to the conversation").performClick()
-        }) { ConversationScreen(conv) }
-        compose.onNodeWithText("Pictures from this device").assertExists()
-        compose.onNodeWithText("A document or a video").assertExists()
-        compose.onNodeWithTag("dm-plus-record").assertExists()
+    /** The field out of use: one line, the paper clip, the microphone and Send at its end (Xavier, 31 Dec 2026). */
+    @Test fun field() {
+        demoShot("dm-field") { ConversationScreen(conv) }
+        compose.onNodeWithContentDescription("Attach photos or files").assertExists()
+        compose.onNodeWithContentDescription("Record a voice message").assertExists()
+        compose.onNodeWithContentDescription("Add to the conversation").assertDoesNotExist()
     }
 
     /** The conversation list reads the last line of a file message. */

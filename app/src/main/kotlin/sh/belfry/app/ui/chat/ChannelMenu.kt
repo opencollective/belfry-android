@@ -126,6 +126,7 @@ fun ChannelMenu(groupId: String, now: Long, modifier: Modifier = Modifier) {
             val unverified = world.unverifiedMail(groupId) { session.deletingMail(it) }.size
             if (unverified > 0) MenuRow(Icons.Outlined.MailOutline, UnverifiedText.TITLE, "$unverified", "pd-unverified") { place(ChannelPlaceKey.UNVERIFIED) }
         }
+        AddHere.of(groupId)?.let { add -> MenuRow(BelfryIcons.Plus, "Add…", tag = "pd-add") { add() } }
         // the one row that opens a sheet (round 6): the channel stays behind it
         if (!guest && !outside && !world.isLocked(groupId)) {
             val level = settings?.level(groupId)

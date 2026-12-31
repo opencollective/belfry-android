@@ -109,7 +109,6 @@ fun ChannelTodos(groupId: String, modifier: Modifier = Modifier, canAdd: Boolean
         // the face tapped
         if (canAdd) {
             val composer = sh.belfry.app.ui.chat.rememberComposerState(groupId)
-            var plusOpen by remember(groupId) { mutableStateOf(false) }
             val add: suspend (String, List<sh.belfry.core.engine.NewAttachment>, List<Pair<String, String>>) -> Unit = { text, files, picked ->
                 addChannelTodo(session, world.me, groupId, text, files, picked, on)
             }
@@ -118,14 +117,9 @@ fun ChannelTodos(groupId: String, modifier: Modifier = Modifier, canAdd: Boolean
                 placeholder = sh.belfry.core.model.ConvTodoText.newFor(on, world.me, { world.shortName(it) }, world.group(groupId)?.let { it.word }),
                 onSend = { text, files, picked, _ -> add(text, files, picked) },
                 modifier = Modifier.testTag("todo-column-composer"),
-                onPlus = { plusOpen = true },
                 groupId = groupId,
                 limit = sh.belfry.core.model.TextLimit.TODO,
             )
-            if (plusOpen) sh.belfry.app.ui.chat.FilesPlusSheet(composer, onClose = { plusOpen = false }) { text, file, picked ->
-                sh.belfry.core.model.TextLimit.TODO.error(text)?.let { throw sh.belfry.core.engine.ActionException("too_long", it) }
-                add(text, listOf(file), picked)
-            }
         }
     }
 }

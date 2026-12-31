@@ -138,14 +138,15 @@ class ExpensesTest : DemoShots() {
         until { session.me !in world.group(pod)!!.members }
     }
 
-    /** The chip under the text: what was typed goes along to the expense, "Message" takes it back. */
-    @Test fun theChipChangesWhatIsSent() {
+    private fun add(row: String) { compose.onNodeWithTag("bar-menu").performClick(); compose.waitForIdle(); compose.onNode(androidx.compose.ui.test.hasTestTag("pd-add") or androidx.compose.ui.test.hasTestTag("cm-add")).performScrollTo().performClick(); compose.waitForIdle(); compose.onNodeWithTag(row).performClick(); compose.waitForIdle() }
+
+    /** Add… in the menu under the bar: what was typed goes along to the expense, "Message" takes it back. */
+    @Test fun addTakesWhatWasTyped() {
         on()
         compose.setContent { BelfryTheme { InDemo { ChannelScreen(pod) } } }
         val field = androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasTestTag("composer-field")
         compose.onNode(field).performTextInput("Dinner in the village")
-        compose.onNodeWithTag("composer-chip").performClick()
-        compose.onNodeWithTag("chip-expense").performClick()
+        add("plus-expense")
         compose.onNodeWithTag("quick-expense").assertExists()
         shows("Dinner in the village")
         compose.onNodeWithTag("quick-type").performClick()
@@ -155,15 +156,14 @@ class ExpensesTest : DemoShots() {
         assertTrue(compose.onAllNodesWithTag("quick-expense").fetchSemanticsNodes().isEmpty())
     }
 
-    /** What was typed is never lost through the chip: closed without saving, it is back in the message field. */
+    /** What was typed is never lost through Add…: closed without saving, it is back in the message field. */
     @Test fun closedWithoutSavingTheTextIsBack() {
         on()
         compose.setContent { BelfryTheme { InDemo { ChannelScreen(pod) } } }
         val field = androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasTestTag("composer-field")
         compose.onNode(field).performTextInput("Bring the long ladder")
-        for (kind in listOf("chip-to-do", "chip-expense")) {
-            compose.onNodeWithTag("composer-chip").performClick()
-            compose.onNodeWithTag(kind).performClick()
+        for (kind in listOf("plus-todo", "plus-expense")) {
+            add(kind)
             compose.waitForIdle()
             androidx.test.espresso.Espresso.pressBack()
             compose.waitUntil(5_000) { compose.onAllNodes(field and androidx.compose.ui.test.hasText("Bring the long ladder")).fetchSemanticsNodes().size == 1 }
@@ -177,8 +177,7 @@ class ExpensesTest : DemoShots() {
     @Test fun aTapInTheFeedPutsItAway() {
         on()
         compose.setContent { BelfryTheme { InDemo { ChannelScreen(pod) } } }
-        fun open() { compose.onNodeWithTag("composer-chip").performClick(); compose.onNodeWithTag("chip-expense").performClick(); compose.waitForIdle() }
-        // (the chip is there once something is written)
+        fun open() = add("plus-expense")
         compose.onNode(androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasTestTag("composer-field")).performTextInput("Paint")
         open()
         compose.onNode(amount).performTextInput("42")
@@ -209,8 +208,7 @@ class ExpensesTest : DemoShots() {
         runBlocking { session.setExpenses(conv, "everyone", "eur") }
         until { session.dms.value.expenses[conv]?.setting?.on == true }
         compose.setContent { BelfryTheme { InDemo { sh.belfry.app.ui.people.ConversationScreen(conv) } } }
-        fun open() { compose.onNodeWithTag("composer-chip").performClick(); compose.onNodeWithTag("chip-expense").performClick(); compose.waitForIdle() }
-        // (the chip is there once something is written)
+        fun open() = add("plus-expense")
         compose.onNode(androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasTestTag("composer-field")).performTextInput("Paint")
         open()
         compose.onNodeWithTag("conv-feed").performTouchInput { click(center) }
@@ -218,15 +216,5 @@ class ExpensesTest : DemoShots() {
         open()
         compose.onNodeWithTag("bar-menu").performClick()
         gone("put away by the menu")
-    }
-
-    /** "#" is for channels only. */
-    @Test fun theChipSaysWhere() {
-        fun word(id: String) = sh.belfry.app.ui.chat.placeWord(world.group(id)!!)
-        assertTrue(word(Demo.GARDEN).startsWith("#"))
-        assertEquals("in " + world.group(pod)!!.name, word(pod))
-        assertTrue(word(Demo.GENERAL).startsWith("in "))
-        val event = world.calendar.first { it.groupId.isNotEmpty() && world.group(it.groupId) != null }
-        assertTrue(word(event.groupId).startsWith("in "))
     }
 }

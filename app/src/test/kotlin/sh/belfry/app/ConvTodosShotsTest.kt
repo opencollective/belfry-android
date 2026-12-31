@@ -34,13 +34,15 @@ class ConvTodosShotsTest : DemoShots() {
         demoShot("conv-menu", act = { compose.onNodeWithTag("bar-menu").performClick() }) { ConversationScreen(conv) }
     }
 
+    private fun addMenu() { compose.onNodeWithTag("bar-menu").performClick(); compose.waitForIdle(); compose.onNodeWithTag("cm-add").performClick(); compose.waitForIdle() }
+
     @Test fun plusMenu() {
-        demoScreenShot("conv-todos-add-menu", act = { compose.onNodeWithContentDescription("Add to the conversation").performClick() }) { ConversationScreen(conv) }
+        demoScreenShot("conv-todos-add-menu", act = { addMenu() }) { ConversationScreen(conv) }
     }
 
     @Test fun newTodo() {
         demoScreenShot("conv-todos-add", act = {
-            compose.onNodeWithContentDescription("Add to the conversation").performClick()
+            addMenu()
             compose.onNodeWithTag("dm-plus-todo").performClick()
         }) { ConversationScreen(conv) }
     }

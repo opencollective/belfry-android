@@ -422,7 +422,7 @@ fun ConversationScreen(conv: String, /** Opens at this message (a link to it). *
         } else if (outside && dms.isRequest(conv)) {
             OutsideRequestBar(conv, list.lastOrNull()?.at ?: session.now())
         } else if (recordingExpense != null && purse?.mayAdd == true) {
-            sh.belfry.app.ui.expenses.QuickExpense(purse, expenseInput, recordingExpense!!, onType = { recordingExpense = it }, onClose = { recordingExpense = null }, onDone = { recordingExpense = null }, onPlus = { plusOpen = true }, modifier = Modifier.navigationBarsPadding())
+            sh.belfry.app.ui.expenses.QuickExpense(purse, expenseInput, recordingExpense!!, onType = { recordingExpense = it }, onClose = { recordingExpense = null }, onDone = { recordingExpense = null }, modifier = Modifier.navigationBarsPadding())
         } else Composer( // link previews (SPEC 19.87): built here, the picture encrypted like the conversation's files, inside the rumor
             composer,
             placeholder = if (mail && !newMail && seal != null) "Reply by e-mail" else if (mail) "Write an e-mail" else if (toSelf) sh.belfry.core.model.Notes.PLACEHOLDER else "Message",
@@ -446,22 +446,18 @@ fun ConversationScreen(conv: String, /** Opens at this message (a link to it). *
             modifier = Modifier.navigationBarsPadding(),
             photos = !mail && !outside,
             linkPreview = if (mail || outside) null else sh.belfry.core.engine.LinkPreviewService.modeForDm(),
-            onPlus = if (!mail && !outside) ({ plusOpen = true }) else null,
             typingPlace = if (mail || toSelf || outside) null else sh.belfry.core.typing.TypingPlace.dm(conv),
             // e-mail and outside: plain text (no @ / #: nothing on their wire reads them); the rest: @ and # in the text
             plain = mail || outside,
             channels = !mail && !outside,
             draftKey = sh.belfry.core.model.ComposerDraft.dm(conv),
             onRecord = if (!mail && !outside) ({ recording = true }) else null,
-            chip = if (mail || outside) null else sh.belfry.app.ui.chat.ComposerChip("Message", if (toSelf) "to myself" else peer?.let { world.shortName(it) } ?: title, buildList {
-                if (todosHere) add("To-do" to { newTodoOpen = true })
-                if (todosHere && purse?.mayAdd == true) for (t in sh.belfry.core.model.Expenses.Type.entries) add(sh.belfry.core.model.ExpenseWords.kind(t) to { recordingExpense = t })
-            }),
         )
         if (lockOpen) {
             if (outside) OutsideLockSheet { lockOpen = false } else MailLockSheet { lockOpen = false }
         }
-        if (plusOpen) DmPlusSheet(conv, composer, onClose = { plusOpen = false }, onRecord = { recording = true }, onTodo = if (todosHere) ({ newTodoOpen = true }) else null,
+        if (!mail && !outside && !lockedHere) sh.belfry.app.ui.chat.AddHere.Offer(conv) { menuOpen = false; plusOpen = true }
+        if (plusOpen) DmPlusSheet(onClose = { plusOpen = false }, onRecord = { recording = true }, onTodo = if (todosHere) ({ newTodoOpen = true }) else null,
             onExpense = if (todosHere && purse?.mayAdd == true) ({ recordingExpense = it }) else null)
         if (newTodoOpen && todoPeople != null) NewConvTodoSheet(conv, todoPeople, newTodoFor) { newTodoOpen = false; newTodoFor = null }
         if (recording) DmRecorderSheet(conv) { recording = false }

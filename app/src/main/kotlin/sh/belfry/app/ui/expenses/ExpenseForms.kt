@@ -140,12 +140,12 @@ class ExpenseInput {
 /**
  * Recording an expense where a message is written (Xavier, 29 Dec 2026; boards expenses/quick-*): "[You] paid €42.00 for [everyone]",
  * under it each one's part and how it is split, then what it was for; the row under it says what is sent and where. First record it;
- * anything can be changed here, or later (Edit expense). [onPlus] null (the list's own ＋): ✕ leaves.
+ * anything can be changed here, or later (Edit expense). ✕ leaves.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QuickExpense(
-    p: ExpensePlace, input: ExpenseInput, type: Expenses.Type, onType: (Expenses.Type) -> Unit, onClose: () -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier, onPlus: (() -> Unit)? = null,
+    p: ExpensePlace, input: ExpenseInput, type: Expenses.Type, onType: (Expenses.Type) -> Unit, onClose: () -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier,
     /** What was typed as a message goes along as [title]; "Message" in the chip takes it back. */
     title: String = "", onMessage: ((String) -> Unit)? = null,
 ) {
@@ -238,7 +238,7 @@ fun QuickExpense(
                 decorationBox = { inner -> Box { if (f.title.isEmpty()) Text(if (f.transfer) "What for (optional)" else "What was it for?", fontSize = 16.sp, color = c.faint); inner() } },
             )
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (onPlus != null) Round(BelfryIcons.Plus, "Add something else", onClick = onPlus) else Round(BelfryIcons.Close, "Close", onClick = onClose)
+                Round(BelfryIcons.Close, "Close", onClick = onClose)
                 Box(Modifier.weight(1f)) {
                     var types by remember { mutableStateOf(false) }
                     Row(

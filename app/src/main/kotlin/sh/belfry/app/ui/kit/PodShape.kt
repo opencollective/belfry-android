@@ -85,6 +85,7 @@ object MoreIcons {
     val Swap by lazy { icon("swap", "M4 8.5h15M15.5 5l3.5 3.5-3.5 3.5", "M20 15.5H5M8.5 12L5 15.5 8.5 19") }
     val Camera by lazy { icon("camera", "M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z", "M12 10a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4Z") }
     /** A microphone (audio recording). */
+    val Clip by lazy { icon("clip", "M20 11.5 12.3 19.2a5 5 0 0 1-7.1-7.1L13 4.3a3.3 3.3 0 0 1 4.7 4.7l-7.6 7.6a1.7 1.7 0 0 1-2.4-2.4l7-7") }
     val Mic by lazy { icon("mic", "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z", "M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6") }
     /** An agent: a little robot head (one-shape/townsquare-join). */
     val Bot by lazy { icon("bot", "M8 8h8a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3v-5a3 3 0 0 1 3-3Z", "M12 4v4M9 13h.01M15 13h.01M3 13v2M21 13v2") }

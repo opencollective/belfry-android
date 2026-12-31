@@ -357,7 +357,6 @@ private fun RequestReplyBox(r: Req) {
     val world = LocalWorld.current
     // UI-84: the one Composer, with everything a 1111 carries (pictures, files, @, #, its draft); the group is the request's
     val composer = sh.belfry.app.ui.chat.rememberComposerState(r.key)
-    var plusOpen by remember(r.key) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().background(c.bg).padding(vertical = 4.dp)) {
         sh.belfry.app.ui.chat.Composer(
             composer,
@@ -365,13 +364,9 @@ private fun RequestReplyBox(r: Req) {
             onSend = { text, files, picked, _ -> session.members.reply(r, text, files, picked, preview = composer.previewTags(world.ctx.domain, session.community.blossom)) },
             linkPreview = session.previewModeForGroup(t.group),
             modifier = Modifier.testTag("request-reply-field"),
-            onPlus = { plusOpen = true },
             groupId = t.group,
             draftKey = sh.belfry.core.model.ComposerDraft.thread(t.id),
         )
-    }
-    if (plusOpen) sh.belfry.app.ui.chat.FilesPlusSheet(composer, onClose = { plusOpen = false }) { text, file, picked ->
-        session.members.reply(r, text, listOf(file), picked)
     }
 }
 

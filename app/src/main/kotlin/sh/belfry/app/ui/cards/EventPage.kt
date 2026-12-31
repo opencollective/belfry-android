@@ -222,7 +222,7 @@ internal fun EventTabs(e: CalEvent, going: Int, asking: Int, on: EventPage.Tab, 
 @Composable
 internal fun EventMenu(
     e: CalEvent, inside: Boolean, host: Boolean, mayCheck: Boolean, answered: Boolean, leaves: Boolean, going: Int, asking: Int, tickets: Int, /** My links to give away that are free; null: I bought none. */ gifts: Int? = null,
-    facts: @Composable () -> Unit, onTab: (EventPage.Tab) -> Unit, open: (EventSheet) -> Unit,
+    facts: @Composable () -> Unit, onTab: (EventPage.Tab) -> Unit, closed: () -> Unit = {}, open: (EventSheet) -> Unit,
 ) {
     val c = Belfry.colors
     val world = LocalWorld.current
@@ -259,6 +259,7 @@ internal fun EventMenu(
         if (inside) {
             Item(BelfryIcons.Search, "Search", "event-menu-search") { nav.go(Routes.search(e.groupId)) }
             if (n.todos > 0) Item(sh.belfry.app.ui.kit.MoreIcons.Todo, "To-dos", "event-menu-todos", (n.todos - n.todosDone).takeIf { it > 0 }?.toString()) { nav.go(Routes.channelPlace(e.groupId, ChannelPlaceKey.TODOS)) }
+            sh.belfry.app.ui.chat.AddHere.of(e.groupId)?.let { add -> Item(BelfryIcons.Plus, "Add…", "event-menu-add") { closed(); add() } }
             Item(Icons.Outlined.Image, "Photos", "event-menu-photos", n.photos.takeIf { it > 0 }?.toString()) { onTab(EventPage.Tab.PHOTOS) }
             if (n.files > 0) Item(Icons.Outlined.AttachFile, "Files", "event-menu-files", n.files.toString()) { nav.go(Routes.files(e.groupId)) }
         }

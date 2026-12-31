@@ -99,11 +99,12 @@ class NavShotsTest : DemoShots() {
         assertEquals(listOf(Demo.GENERAL, Demo.HELLO, Demo.RANDOM), world.everyonePins())
     }
 
-    // ---- the composer's ＋ (nav2/plus) ----
+    // ---- "Add…" of the menu under the bar ----
     @Test fun plus() {
         val chat = ChatState(Demo.GENERAL).apply { plusOpen = true }
         demoScreenShot("nav-plus") { ChannelScreen(Demo.GENERAL, onBack = {}, chat = chat) }
-        compose.onNodeWithTag("plus-file").assertExists()
+        compose.onNodeWithTag("plus-file").assertDoesNotExist()
+        compose.onNodeWithTag("plus-drop").assertDoesNotExist()
         compose.onNodeWithTag("plus-todo").assertExists()
         assertTrue(compose.onAllNodes(hasTestTag("create-group")).fetchSemanticsNodes().isEmpty())
     }

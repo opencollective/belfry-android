@@ -468,7 +468,7 @@ private fun EventView(e: CalEvent, api: ApiEvent?, ticket: String? = null) {
                 EventMenu(
                     e, inChat && !peek, host, checks, answered = open && !mineToHost && (st == MyState.TICKET || st == MyState.MAYBE || st == MyState.CANT), leaves = open && !mineToHost && st == MyState.TICKET,
                     going = goingShown, asking = asking, tickets = if (plain) 0 else tks.size, gifts = if (buyer) gifts.count { !it.used } else null, facts = { Facts(cut) },
-                    onTab = { t -> if (inChat && !peek) { part = t; unfolded = false; menu = false } else if (t == EventPage.Tab.PEOPLE) toPeople() }, open = { menu = false; sheet = it },
+                    onTab = { t -> if (inChat && !peek) { part = t; unfolded = false; menu = false } else if (t == EventPage.Tab.PEOPLE) toPeople() }, closed = { menu = false }, open = { menu = false; sheet = it },
                 )
             }
         }

@@ -126,7 +126,6 @@ fun DmThreadScreen(conv: String, root: String) {
     val composer = rememberComposerState("$conv#$root")
     val state = rememberLazyListState()
     var acting by remember(conv, root) { mutableStateOf<Pair<String, Boolean>?>(null) }
-    var plusOpen by remember(conv, root) { mutableStateOf(false) }
     var recording by remember(conv, root) { mutableStateOf(false) }
     val all = remember(first, replies) { listOfNotNull(first) + replies }
     val collapsed = remember(replies) { DmGroups.collapse(replies) }
@@ -219,12 +218,9 @@ fun DmThreadScreen(conv: String, root: String) {
                 modifier = Modifier.navigationBarsPadding(),
                 linkPreview = sh.belfry.core.engine.LinkPreviewService.modeForDm(),
                 photos = true,
-                onPlus = { plusOpen = true },
                 onRecord = { recording = true },
-                chip = sh.belfry.app.ui.chat.ComposerChip("Reply", "in thread"),
                 typingPlace = if (sh.belfry.core.model.Notes.isNotes(conv, world.me)) null else sh.belfry.core.typing.TypingPlace.dm(conv),
             )
-            if (plusOpen) DmPlusSheet(conv, composer, onClose = { plusOpen = false }, onRecord = { recording = true }, root = root)
             if (recording) DmRecorderSheet(conv, root = root) { recording = false }
         }
     }

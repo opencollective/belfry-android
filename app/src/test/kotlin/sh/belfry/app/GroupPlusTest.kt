@@ -26,9 +26,9 @@ class GroupPlusTest : DemoShots() {
     }
 
     @Test
-    fun aChannelKeepsBoth() {
+    fun aChannelHasTheAnnouncement() {
         plus(Demo.GENERAL)
-        assertEquals(1, compose.onAllNodesWithTag("plus-proposal").fetchSemanticsNodes().size)
+        assertEquals("no proposals for now", 0, compose.onAllNodesWithTag("plus-proposal").fetchSemanticsNodes().size)
         assertEquals(1, compose.onAllNodesWithText("Announcement").fetchSemanticsNodes().size)
     }
 }

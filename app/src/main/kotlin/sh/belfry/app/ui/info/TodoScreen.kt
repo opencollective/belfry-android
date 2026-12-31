@@ -208,7 +208,6 @@ fun TodoScreen(groupId: String, taskId: String, startOpen: Boolean = false, star
     var dueSheet by remember { mutableStateOf(startDueSheet) }
     var editSheet by remember { mutableStateOf(false) }
     // the + sheet of the comment box
-    var plusOpen by remember(taskId) { mutableStateOf(false) }
     var open by rememberSaveable(taskId) { mutableStateOf(startOpen) }
     Column(Modifier.fillMaxSize().background(c.bg).testTag("todo-screen")) {
         if (t == null) {
@@ -221,7 +220,7 @@ fun TodoScreen(groupId: String, taskId: String, startOpen: Boolean = false, star
         TodoBar(groupId, t, now, still, onEdit = { editSheet = true }, onDue = { dueSheet = true }) {
             TodoFeed(groupId, t, lines, now, Modifier.fillMaxSize()) { TodoItself(groupId, t, now, open, still, moving, onOpen = { open = it }) }
         }
-        if (still) TodoComposer(groupId, t, plusOpen, onPlus = { plusOpen = it }) else sh.belfry.app.ui.people.MovedFoot()
+        if (still) TodoComposer(groupId, t) else sh.belfry.app.ui.people.MovedFoot()
     }
     if (dueSheet && t != null) DueSheet(groupId, t, onDone = { dueSheet = false })
     if (editSheet && t != null) TodoEditSheet(groupId, t, onDone = { editSheet = false })
@@ -481,7 +480,7 @@ private fun TodoComment(groupId: String, taskId: String, l: TodoLine) {
  * kept on this device. No recorder yet (audio comes later on all three, the lead 2026-12-14).
  */
 @Composable
-private fun TodoComposer(groupId: String, t: Task, plusOpen: Boolean, onPlus: (Boolean) -> Unit) {
+private fun TodoComposer(groupId: String, t: Task) {
     val c = Belfry.colors
     val session = LocalSession.current
     val world = LocalWorld.current
@@ -493,15 +492,10 @@ private fun TodoComposer(groupId: String, t: Task, plusOpen: Boolean, onPlus: (B
             onSend = { text, files, picked, _ -> session.commentTask(groupId, t.id, text, files, picked, preview = composer.previewTags(world.ctx.domain, session.community.blossom)) },
             linkPreview = session.previewModeForGroup(groupId),
             modifier = Modifier.testTag("todo-comment"),
-            onPlus = { onPlus(true) },
             groupId = groupId,
             draftKey = sh.belfry.core.model.ComposerDraft.todo(t.id),
             limit = sh.belfry.core.model.TextLimit.COMMENT,
         )
-    }
-    if (plusOpen) sh.belfry.app.ui.chat.FilesPlusSheet(composer, onClose = { onPlus(false) }) { text, file, picked ->
-        sh.belfry.core.model.TextLimit.COMMENT.error(text)?.let { throw sh.belfry.core.engine.ActionException("too_long", it) }
-        session.commentTask(groupId, t.id, text, listOf(file), picked)
     }
 }
 

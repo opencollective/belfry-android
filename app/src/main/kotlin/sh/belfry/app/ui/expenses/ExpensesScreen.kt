@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import sh.belfry.app.ui.chat.ChatFormat
 import sh.belfry.app.ui.chat.Composer
-import sh.belfry.app.ui.chat.FilesPlusSheet
 import sh.belfry.app.ui.chat.ImageViewer
 import sh.belfry.app.ui.chat.LocalPosted
 import sh.belfry.app.ui.chat.MediaList
@@ -257,7 +256,6 @@ fun ExpenseScreen(place: String, id: String) {
     var menu by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
-    var plus by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().background(c.bg).testTag("expense-screen")) {
         TopBar(x?.let { ExpenseWords.kind(it.now.type) } ?: "Expense", subtitle = p?.name, navigation = { BackButton { nav.back() } }, actions = {
@@ -333,12 +331,8 @@ fun ExpenseScreen(place: String, id: String) {
             Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
                 Composer(
                     composer, placeholder = "Comment", onSend = { text, files, picked, _ -> session.commentExpense(p.id, x, text, files, picked) },
-                    modifier = Modifier.testTag("expense-comment-box"), onPlus = { plus = true }, groupId = g?.id, draftKey = ComposerDraft.todo(x.id), limit = TextLimit.COMMENT,
+                    modifier = Modifier.testTag("expense-comment-box"), groupId = g?.id, draftKey = ComposerDraft.todo(x.id), limit = TextLimit.COMMENT,
                 )
-            }
-            if (plus) FilesPlusSheet(composer, onClose = { plus = false }) { text, file, picked ->
-                TextLimit.COMMENT.error(text)?.let { throw sh.belfry.core.engine.ActionException("too_long", it) }
-                session.commentExpense(p.id, x, text, listOf(file), picked)
             }
         }
         if (menu) BelfrySheet(onDismiss = { menu = false }, title = shownLine(world.expenseName(v))) {

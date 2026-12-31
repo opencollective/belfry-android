@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import sh.belfry.app.ui.chat.ChatFormat
 import sh.belfry.app.ui.chat.Composer
-import sh.belfry.app.ui.chat.FilesPlusSheet
 import sh.belfry.app.ui.chat.ImageViewer
 import sh.belfry.app.ui.chat.MenuRow
 import sh.belfry.app.ui.chat.Posted
@@ -99,6 +98,7 @@ internal fun ConvMenu(conv: String, who: String?, single: Boolean, onWho: () -> 
         if (files > 0) MenuRow(MoreIcons.File, "Files", "$files", "cm-files") { place(ConvPlaceKey.FILES) }
         val one = people?.filter { it != world.me }?.singleOrNull()
         if (one != null) MenuRow(BelfryIcons.User, world.expenseWho(one) + "’s profile", tag = "cm-profile") { nav.go(Routes.profile(one)) }
+        sh.belfry.app.ui.chat.AddHere.of(conv)?.let { add -> MenuRow(BelfryIcons.Plus, "Add…", tag = "cm-add") { add() } }
         if (people != null && offersExpenses(conv)) MenuRow(BelfryIcons.Settings, "Settings", tag = "cm-settings") { place(ConvPlaceKey.SETTINGS) }
     }
 }
@@ -161,17 +161,12 @@ private fun Todos(conv: String, modifier: Modifier) {
     )
     if (!convWrites(conv)) return
     val composer = rememberComposerState("conv-todos:$conv")
-    var plus by remember { mutableStateOf(false) }
     val on = only.value?.takeIf { it in people }
     suspend fun add(text: String, files: List<sh.belfry.core.engine.NewAttachment>) { session.addConvTodo(conv, text, on, files = files); composer.clear() }
     Composer(
         composer, placeholder = ConvTodoText.newFor(on, world.me, { world.shortName(it) }, null), onSend = { text, files, _, _ -> add(text, files) },
-        modifier = Modifier.navigationBarsPadding().testTag("conv-todos-composer"), onPlus = { plus = true }, limit = TextLimit.TODO,
+        modifier = Modifier.navigationBarsPadding().testTag("conv-todos-composer"), limit = TextLimit.TODO,
     )
-    if (plus) FilesPlusSheet(composer, onClose = { plus = false }) { text, file, _ ->
-        TextLimit.TODO.error(text)?.let { throw sh.belfry.core.engine.ActionException("too_long", it) }
-        add(text, listOf(file))
-    }
 }
 
 /** Every picture of it, newest first, equal squares; opened on this device, never by the belfry. */

@@ -93,9 +93,11 @@ class ConvTodosTest : DemoShots() {
         assertEquals(sh.belfry.app.ui.nav.Routes.convTodo(conv, id), nav.went.last())
     }
 
+    private fun addMenu() { compose.onNodeWithTag("bar-menu").performClick(); compose.waitForIdle(); compose.onNodeWithTag("cm-add").performClick(); compose.waitForIdle() }
+
     @Test fun aNewOneFromThePlusSheet() {
         compose.setContent { BelfryTheme { InDemo { ConversationScreen(conv) } } }
-        compose.onNodeWithContentDescription("Add to the conversation").performClick()
+        addMenu()
         compose.onNodeWithTag("dm-plus-todo").performClick()
         compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("conv-todo-title"))).performTextInput("Book the hall")
         compose.onNodeWithTag("conv-todo-who-" + Demo.lena.pubkey.take(8)).performClick()
