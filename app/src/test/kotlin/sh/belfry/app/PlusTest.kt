@@ -214,6 +214,15 @@ class PlusTest : TwoCommunities() {
     @Test fun shotEventUrl() = screenShot("plus-event-url", act = { open() }) { screen(Place.CALENDAR)() }
     @Test fun shotEvent() = screenShot("plus-event", act = { open(); tap("plus-by-hand"); type("plus-text", "Garden day"); tap("plus-time") }) { screen(Place.CALENDAR)() }
     @Test fun shotMeeting() = screenShot("plus-meeting", act = { open(); kind("meeting"); type("plus-text", "Plan the spring"); tap("plus-with"); pick() }) { screen(Place.CALENDAR)() }
+    @Test fun shotDays() = shot("plus-calendar", act = { val today = session.world.value.dayOf(session.now()); compose.onNodeWithTag("day-${today.plusDays(1)}").performClick(); compose.waitForIdle() }) { screen(Place.CALENDAR)() }
+    @Test fun shotField() {
+        val composer = sh.belfry.app.ui.chat.ComposerState().apply { files.add(sh.belfry.core.engine.NewAttachment("Planting plan.pdf", "application/pdf", ByteArray(4))); set("Here is the plan for Saturday") }
+        demoShot("field-written") { sh.belfry.app.ui.chat.ChannelScreen(sh.belfry.core.engine.Demo.GARDEN, composer = composer) }
+    }
+    @Test fun shotAdd() = demoScreenShot("field-add", act = { compose.onNodeWithTag("bar-menu").performClick(); compose.waitForIdle(); tap("pd-add") }) { sh.belfry.app.ui.chat.ChannelScreen(sh.belfry.core.engine.Demo.GARDEN) }
+    @Test fun shotMenu() = demoShot("field-menu", act = { compose.onNodeWithTag("bar-menu").performClick(); compose.waitForIdle() }) { sh.belfry.app.ui.chat.ChannelScreen(sh.belfry.core.engine.Demo.GARDEN) }
+    @Test fun shotFiles() = demoShot("files-add") { sh.belfry.app.ui.info.FilesScreen(sh.belfry.core.engine.Demo.GARDEN) }
+    @Test fun shotPeople() = demoShot("event-people-csv") { sh.belfry.app.ui.cards.EventPeoplePane(world.calendar.first { it.d == sh.belfry.core.engine.Demo.REPAIR_D }, {}) }
     @Test fun shotOffline() = shot("offline-word") {
         InBoth { androidx.compose.foundation.layout.Row { sh.belfry.app.ui.panes.OfflineMark(sh.belfry.app.ui.panes.rememberOpenAccounts().take(1), all = false) } }
     }
