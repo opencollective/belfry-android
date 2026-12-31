@@ -260,6 +260,18 @@ fun World.canOpenRef(g: Group): Boolean {
     return true
 }
 
+/**
+ * The channel or group a #hashtag names (the web's channelOfHashtag): by its id, else by its name; of several one I'm in, a channel
+ * before a group, then the oldest. Never an event's chat or a proposal; null too when I can't open it.
+ */
+fun World.channelOfHashtag(tag: String): Group? {
+    val t = Topics.norm(tag)
+    val list = groups.filter { !it.isEvent && !it.isProposal && it.named }
+    val g = list.firstOrNull { it.id.lowercase() == t }
+        ?: list.filter { Topics.norm(it.name) == t || Actions.slug(it.name) { "" } == t }.minWithOrNull(compareBy({ (if (me in it.members) 0 else 2) + (if (it.isPod) 1 else 0) }, { it.createdAt }))
+    return g?.takeIf { canOpenRef(it) }
+}
+
 /** What reference T shows; NOW (Unix seconds) ends a drop box link. */
 fun World.refSeen(t: RefTarget, now: Long = System.currentTimeMillis() / 1000): RefSeen = when (t) {
     is RefTarget.Person -> RefSeen.PersonSeen(t.pubkey)

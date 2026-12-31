@@ -33,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import sh.belfry.core.model.channelOfHashtag
 import sh.belfry.core.model.knownName
 import sh.belfry.core.model.WhoReacted
 import androidx.compose.ui.Modifier
@@ -197,9 +198,11 @@ fun MessageRow(
                 }, fontSize = 14.sp, color = c.muted, modifier = Modifier.testTag("card-created-line"))
             }
             if (m.special == Special.None) {
+                // a #hashtag opens its channel; this very one, or none of that name: the messages here with it
+                val onTag = { t: String -> world.channelOfHashtag(t)?.takeIf { it.id != groupId || chat.groupId != groupId }?.let { nav.openChannel(it.id) } ?: run { chat.topic = t } }
                 // MSG-111: folded at its author's `---` line
-                if (m.text.isNotEmpty()) sh.belfry.app.ui.kit.AuthorFoldText(m.id, m.text, part = { MarkdownWithBox(it, world.ctx.domain, onTopic = { chat.topic = it }, eventCards = m.eventRefs.isNotEmpty()) }) {
-                    MarkdownWithBox(m.text, world.ctx.domain, onTopic = { chat.topic = it }, eventCards = m.eventRefs.isNotEmpty())
+                if (m.text.isNotEmpty()) sh.belfry.app.ui.kit.AuthorFoldText(m.id, m.text, part = { MarkdownWithBox(it, world.ctx.domain, onTopic = onTag, eventCards = m.eventRefs.isNotEmpty()) }) {
+                    MarkdownWithBox(m.text, world.ctx.domain, onTopic = onTag, eventCards = m.eventRefs.isNotEmpty())
                 }
             } else {
                 SpecialCard(groupId, m)

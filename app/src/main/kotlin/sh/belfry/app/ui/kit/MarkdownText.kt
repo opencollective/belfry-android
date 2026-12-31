@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import sh.belfry.app.ui.nav.Nav
+import sh.belfry.core.model.channelOfHashtag
 import sh.belfry.core.model.NoKeys
 import sh.belfry.core.model.knownName
 import sh.belfry.core.model.shownLine
@@ -109,8 +110,8 @@ private class MdContext(
 /**
  * The chat's Markdown subset (SPEC 9), never as HTML. `rich = true` (chat messages) also shows
  * `nostr:npub…` as @Name (highlighted when it is me; a tap opens the profile unless [onMention]
- * is given) and #topics (a tap calls [onTopic] when given). `rich = false` is for descriptions
- * and a profile's "about". Only http(s) and mailto links open. A channel reference
+ * is given) and #topics (a tap opens the channel of that name; where [onTopic] is given, it decides). `rich = false` is for
+ * descriptions, private conversations and a profile's "about": of these a #hashtag is a link only when it names a channel. Only http(s) and mailto links open. A channel reference
  * (`nostr:naddr1…` of a group) shows as "#name" and opens the channel; one this belfry does not
  * know reads "#channel", any other naddr "Nostr address": the raw naddr never shows.
  */
@@ -219,13 +220,32 @@ private fun lines(lines: List<List<Inline>>, ctx: MdContext): AnnotatedString = 
     }
 }
 
+/** #NAME as a link to the channel it names, or [plain]. */
+private fun AnnotatedString.Builder.addTag(name: String, ctx: MdContext, plain: () -> Unit) {
+    val g = ctx.world?.channelOfHashtag(name)
+    if (g == null) plain()
+    else withLink(LinkAnnotation.Clickable("topic", TextLinkStyles(SpanStyle(fontWeight = FontWeight.Medium, color = ctx.c.orange))) { ctx.onChannel(g.id) }) { append("#$name") }
+}
+
+private fun AnnotatedString.Builder.addTagged(text: String, ctx: MdContext) {
+    if ('#' !in text || ctx.world == null) { append(text); return }
+    var last = 0
+    for (m in Topics.HASHTAG.findAll(text)) {
+        val at = m.range.first + m.groupValues[1].length
+        append(text.substring(last, at))
+        addTag(m.groupValues[2], ctx) { append("#" + m.groupValues[2]) }
+        last = m.range.last + 1
+    }
+    append(text.substring(last))
+}
+
 private fun AnnotatedString.Builder.add(nodes: List<Inline>, ctx: MdContext, inLink: Boolean = false) {
     val c = ctx.c
     for (n in nodes) {
         when (n) {
             // UI-120: a key in the words is somebody's name (which opens their profile) or "…"; in a link's words the link is what one taps
             is Inline.Text -> for (p in NoKeys.pieces(n.text) { ctx.world?.knownName(it) }) when (p) {
-                is NoKeys.Piece.Text -> append(p.text)
+                is NoKeys.Piece.Text -> if (inLink) append(p.text) else addTagged(p.text, ctx)
                 is NoKeys.Piece.Person -> if (inLink) append("@" + p.name) else {
                     val style = SpanStyle(fontWeight = FontWeight.Medium, background = if (p.pubkey == ctx.world?.me) c.orange.copy(alpha = 0.22f) else c.surface2)
                     withLink(LinkAnnotation.Clickable("mention", TextLinkStyles(style)) { ctx.onMention(p.pubkey) }) { append("@" + p.name) }
@@ -266,9 +286,7 @@ private fun AnnotatedString.Builder.add(nodes: List<Inline>, ctx: MdContext, inL
                 val onTopic = ctx.onTopic
                 if (onTopic != null) {
                     withLink(LinkAnnotation.Clickable("topic", TextLinkStyles(style)) { onTopic(Topics.norm(n.name)) }) { append("#${n.name}") }
-                } else {
-                    withStyle(style) { append("#${n.name}") }
-                }
+                } else addTag(n.name, ctx) { withStyle(style) { append("#${n.name}") } }
             }
             is Inline.ChannelRef -> {
                 val g = ctx.world?.channelOfRef(n.naddr)
