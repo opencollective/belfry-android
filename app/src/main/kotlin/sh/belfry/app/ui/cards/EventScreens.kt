@@ -473,7 +473,7 @@ private fun EventView(e: CalEvent, api: ApiEvent?, ticket: String? = null) {
         EventSheet.Tickets -> TicketsSheet(e, onDismiss = close)
         // "Tickets" of the menu: all of them, to take while I have none; a host edits them from here
         EventSheet.AllTickets -> sh.belfry.app.ui.kit.BelfrySheet(onDismiss = close, title = "Tickets") {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp).testTag("event-tickets")) {
+            Column(Modifier.padding(bottom = 16.dp).testTag("event-tickets")) {
                 for (t in tks) TicketRow(t, p, onPick = if (open && st == MyState.NONE && !mineToHost) ({ pick(t) }) else null, onBuy = buy)
                 if (host && e.isNew && !e.remote) BusyButton("Edit tickets", onClick = { sheet = EventSheet.Tickets }, modifier = Modifier.fillMaxWidth().testTag("menu-tickets"), kind = ButtonKind.Ghost, icon = BelfryIcons.Edit)
             }

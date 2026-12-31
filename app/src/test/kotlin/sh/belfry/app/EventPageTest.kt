@@ -134,6 +134,14 @@ class EventPageTest : DemoShots() {
         assertTrue(has("event-on-now") && shows("On now, until"))
     }
 
+    /** "Tickets" of the menu: a sheet scrolls by itself, a second scroll inside it closed the app (v0.30.0). */
+    @Test fun ticketsFromTheMenu() {
+        open(repair)
+        tap("event-more")
+        compose.onNodeWithTag("event-menu-tickets").performScrollTo().performClick()
+        compose.waitUntil(5_000) { has("event-tickets") }
+    }
+
     /** Font scale 2: nothing clips; the four tabs stay beside each other. */
     @Test fun fontScale2() {
         @Composable fun Big(content: @Composable () -> Unit) { val d = LocalDensity.current; CompositionLocalProvider(LocalDensity provides Density(d.density, 2f), content = content) }
