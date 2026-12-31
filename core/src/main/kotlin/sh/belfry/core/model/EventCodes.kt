@@ -59,7 +59,7 @@ object EventCodes {
     const val APPLY = "Apply"
     const val CHECKING = "Checking…"
     const val TOTAL = "Total"
-    const val FOOT = "You pay on the community's checkout page; the code goes with the order."
+    const val FOOT = "You pay on the community's checkout page: its total counts. The code goes with the order."
     const val REMOVE = "Remove the code"
 
     const val UNKNOWN = "No such code for this event. Check the spelling."

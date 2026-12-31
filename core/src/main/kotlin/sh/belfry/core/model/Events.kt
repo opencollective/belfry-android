@@ -153,6 +153,8 @@ data class ApiMe(
     val mayCheckIn: Boolean = false,
     /** A host invited me to co-host it and I haven't answered (`me.cohost_invite`, docs/checkin.md "Inviting a member to co-host"). */
     val cohostInvite: CohostInvite? = null,
+    /** The tickets I bought for others, by their links ([GiftLink]: in memory only). */
+    val gifts: List<GiftLink> = emptyList(),
 )
 
 /** A pending invitation to co-host an event: its id, who sent it (their name only), when. */

@@ -67,7 +67,10 @@ class FlakyStore(private val mem: MemoryStore = MemoryStore()) : sh.belfry.core.
     private fun box() { if (fullBox) throw IOException("the storage is full") }
     override fun putOutbox(item: sh.belfry.core.outbox.OutboxItem) { box(); mem.putOutbox(item) }
     override fun dropOutbox(localId: String) { box(); mem.dropOutbox(localId) }
-    override fun set(key: String, value: String) { box(); mem.set(key, value) }
+    /** Every setting ever written (what must never be kept is looked for here). */
+    val written = CopyOnWriteArrayList<String>()
+    override fun set(key: String, value: String) { box(); written.add("$key=$value"); mem.set(key, value) }
+    override fun setAll(entries: Map<String, String>) { for ((k, v) in entries) set(k, v) }
     /** What it refused while [full]. */
     val refused = CopyOnWriteArrayList<Event>()
     /** Before events are kept (a slow phone). */
@@ -93,6 +96,8 @@ abstract class PrivateGroupSessions {
     @Volatile protected var onUpload: (() -> Unit)? = null
     /** What the belfry's register says (`/whois`); null: it doesn't answer. */
     @Volatile protected var roles: Map<String, String>? = null
+    /** What the belfry answers at a path, null: nothing of its own. */
+    @Volatile protected var answers: ((String) -> String?)? = null
     @Volatile protected var onWhois: (() -> Unit)? = null
     /** The belfry can't be asked just now. */
     @Volatile protected var whoisDown = false
@@ -106,6 +111,7 @@ abstract class PrivateGroupSessions {
                     onWhois?.invoke() // (this answer is what the register said before it)
                     return MockResponse().setBody(said.entries.joinToString(",", """{"people":{""", "}}") { (k, v) -> "\"$k\":\"$v\"" }).setHeader("Content-Type", "application/json")
                 }
+                answers?.invoke(request.path.orEmpty())?.let { return MockResponse().setBody(it).setHeader("Content-Type", "application/json") }
                 if (request.path != "/upload") return MockResponse().setResponseCode(404).setBody("{}")
                 uploads.add(request.body.readByteArray())
                 val n = uploads.size

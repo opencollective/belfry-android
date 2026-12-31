@@ -110,6 +110,22 @@ class EventsService internal constructor(private val s: Session) {
         return got
     }
 
+    /** The demo's (tests): what the belfry says of my links now; null: it doesn't answer. */
+    @Volatile var demoGifts: () -> List<sh.belfry.core.model.GiftLink>? = { emptyList() }
+
+    /**
+     * The links of the tickets I bought for others at the event at LINK, asked for now: one may have been used a minute ago. Null: no
+     * answer (offline). What the belfry says goes into memory with the event ([remote]); nothing of the links is kept ([Kept.keepRemoteEvent]).
+     */
+    suspend fun giftLinks(link: String): List<sh.belfry.core.model.GiftLink>? {
+        if (s.localOnly) return demoGifts()
+        if (!s.status.value.online) return null
+        val (ev, body) = try { api(write = false) { it.eventWithBody(link) } } catch (e: ActionException) { return null }
+        Kept.keepRemoteEvent(s.store, link, body)
+        _remote.update { it + (link to RemoteEvent(api = ev, at = s.now())) }
+        return ev.me?.gifts.orEmpty()
+    }
+
     /**
      * What a discount code does to COUNT of ticket T (EV-73; sales.md §18.5): a read, never queued, allowed for a guest.
      * Offline: refused at once with our words. The demo's belfry knows the board's codes (`EventCodes.demo`).

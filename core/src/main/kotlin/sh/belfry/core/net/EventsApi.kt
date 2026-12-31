@@ -393,6 +393,14 @@ class EventsApi(private val api: BelfryApi, private val signer: Signer) {
                     roles = m["roles"].arr()?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }?.filter { it in setOf("host", "cohost", "steward") } ?: emptyList(),
                     mayCheckIn = m["may_check_in"].bool() ?: false,
                     cohostInvite = sh.belfry.core.model.CohostInvite.parse(mo?.get("cohost_invite").obj()),
+                    gifts = m["gifts"].arr()?.flatMap { it.obj()?.get("invites").arr().orEmpty() }?.mapNotNull { i ->
+                        val x = i.obj() ?: return@mapNotNull null
+                        sh.belfry.core.model.GiftLink(
+                            x.s("code")?.takeIf { it.length in 4..64 } ?: return@mapNotNull null, (x.s("ticket_title") ?: "Ticket").take(200),
+                            x.s("url")?.takeIf { it.startsWith("https://") && it.length <= 600 }, x["used"].bool() ?: false,
+                            x["used_at"].long() ?: x.s("used_at")?.let { t -> try { java.time.OffsetDateTime.parse(t).toEpochSecond() } catch (e: Exception) { null } },
+                        )
+                    }?.take(200) ?: emptyList(),
                 )
             }
             return ApiEvent(

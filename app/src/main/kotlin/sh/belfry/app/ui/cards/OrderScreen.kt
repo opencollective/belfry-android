@@ -47,6 +47,7 @@ import sh.belfry.app.ui.kit.rememberBusy
 import sh.belfry.app.ui.nav.LocalSession
 import sh.belfry.app.ui.nav.LocalWorld
 import sh.belfry.app.ui.theme.Belfry
+import sh.belfry.core.model.GiftText
 import sh.belfry.core.model.ApiEvent
 import sh.belfry.core.model.CalEvent
 import sh.belfry.core.model.eventByKey
@@ -109,6 +110,7 @@ internal fun OrderContent(e: CalEvent, t: Ticket, left: Int?, codes: Boolean) {
     val price = t.cost.price ?: return
     val url = t.checkoutUrl ?: return
     val max = EventCodes.maxCount(left)
+    val holds = rememberViewer(e)?.ticketCode != null || world.me in world.eventPeople(e).holders
     var count by remember(t.d) { mutableIntStateOf(1) }
     var code by remember(t.d) { mutableStateOf("") }
     var check by remember(t.d) { mutableStateOf<CodeCheck?>(null) }
@@ -139,6 +141,7 @@ internal fun OrderContent(e: CalEvent, t: Ticket, left: Int?, codes: Boolean) {
             }
             Stepper(count, max, enabled = !checking.busy, onChange = ::setCount)
         }
+        GiftText.order(count, holds)?.let { Text(it, fontSize = 14.sp, color = c.muted, modifier = Modifier.padding(bottom = 6.dp).testTag("order-for-others")) }
 
         if (codes) {
             SectionTitle(EventCodes.CODE)

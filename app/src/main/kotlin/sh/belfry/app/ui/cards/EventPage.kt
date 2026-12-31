@@ -221,7 +221,7 @@ internal fun EventTabs(e: CalEvent, going: Int, asking: Int, on: EventPage.Tab, 
  */
 @Composable
 internal fun EventMenu(
-    e: CalEvent, inside: Boolean, host: Boolean, mayCheck: Boolean, answered: Boolean, leaves: Boolean, going: Int, asking: Int, tickets: Int,
+    e: CalEvent, inside: Boolean, host: Boolean, mayCheck: Boolean, answered: Boolean, leaves: Boolean, going: Int, asking: Int, tickets: Int, /** My links to give away that are free; null: I bought none. */ gifts: Int? = null,
     facts: @Composable () -> Unit, onTab: (EventPage.Tab) -> Unit, open: (EventSheet) -> Unit,
 ) {
     val c = Belfry.colors
@@ -264,6 +264,7 @@ internal fun EventMenu(
         }
         if (!e.remote) Item(BelfryIcons.Users, if (e.meeting) "People" else "Attendees", "event-menu-people", if (asking > 0) "$asking asking" else going.takeIf { it > 0 }?.toString()) { onTab(EventPage.Tab.PEOPLE) }
         if (tickets > 0) Item(Icons.Outlined.ConfirmationNumber, "Tickets", "event-menu-tickets", tickets.toString()) { open(EventSheet.AllTickets) }
+        if (gifts != null) Item(Icons.Outlined.ConfirmationNumber, sh.belfry.core.model.GiftText.TITLE, "event-menu-gifts", gifts.takeIf { it > 0 }?.toString()) { open(EventSheet.Gifts) }
         if (inside && !world.amGuest && !world.isLocked(e.groupId)) Item(Icons.Outlined.NotificationsNone, "Notifications", "event-menu-notifications") { notify = true }
         if (e.isNew) Item(BelfryIcons.Share, "Share", "event-menu-share") { open(EventSheet.Qr) }
         if (host && e.isNew) {

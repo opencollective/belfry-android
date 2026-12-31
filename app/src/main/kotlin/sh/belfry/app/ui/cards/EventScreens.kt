@@ -273,7 +273,7 @@ fun EventScreen(key: String, ticket: String? = null) {
 }
 
 /** The sheets of an event's screen. */
-internal enum class EventSheet { None, Take, Tickets, AllTickets, Guests, Qr, CoHost, Invite, Cancel, Reopen, Delete, Answer, Leave }
+internal enum class EventSheet { None, Take, Tickets, AllTickets, Guests, Qr, CoHost, Invite, Cancel, Reopen, Delete, Answer, Leave, Gifts }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -330,6 +330,11 @@ private fun EventView(e: CalEvent, api: ApiEvent?, ticket: String? = null) {
     // my part in one line; Updates · Attendees · Chat · Photos.
     val viewer = rememberViewer(e)
     val mayCheck = viewer?.mayCheckIn ?: world.mayCheckIn(e)
+    // EV-120: my links to give away, from the belfry's last answer in this run. Kept is only that there are some, for the menu offline
+    val gifts = if (session.localOnly) remember(sheet) { session.events.demoGifts().orEmpty() } else (remoteEvents[e.link]?.api ?: remoteEvents[e.d]?.api)?.me?.gifts.orEmpty()
+    val giftKey = "gifts:" + e.d
+    LaunchedEffect(gifts.isNotEmpty()) { if (gifts.isNotEmpty()) session.store.set(giftKey, "1") }
+    val buyer = gifts.isNotEmpty() || remember(e.d) { session.store.get(giftKey) == "1" }
     var ticketOpen by remember(e.coord) { mutableStateOf(false) }
     var people by rememberSaveable(e.coord) { mutableStateOf(false) }
     var cardOpen by remember(ticket) { mutableStateOf(true) }
@@ -413,6 +418,9 @@ private fun EventView(e: CalEvent, api: ApiEvent?, ticket: String? = null) {
                 if (ticket != null && mayCheck && cardOpen) Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { TicketLinkCard(e, ticket, onClose = { cardOpen = false }) }
                 // an invitation to co-host (events/cohost-banner), also on an event this device only knows from the belfry
                 CohostBanner(e, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                if (gifts.any { !it.used } && open) Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    BusyButton(sh.belfry.core.model.GiftText.left(gifts), onClick = { sheet = EventSheet.Gifts }, kind = ButtonKind.Ghost, small = true, icon = Icons.Outlined.ConfirmationNumber, modifier = Modifier.testTag("event-gifts"))
+                }
                 if (openFacts) {
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).testTag("event-top-scroll")) {
                         Facts(cut)
@@ -458,7 +466,7 @@ private fun EventView(e: CalEvent, api: ApiEvent?, ticket: String? = null) {
             OnePulled(menu, onClose = { menu = false }) {
                 EventMenu(
                     e, inChat && !peek, host, checks, answered = open && !mineToHost && (st == MyState.TICKET || st == MyState.MAYBE || st == MyState.CANT), leaves = open && !mineToHost && st == MyState.TICKET,
-                    going = goingShown, asking = asking, tickets = if (plain) 0 else tks.size, facts = { Facts(cut) },
+                    going = goingShown, asking = asking, tickets = if (plain) 0 else tks.size, gifts = if (buyer) gifts.count { !it.used } else null, facts = { Facts(cut) },
                     onTab = { t -> if (inChat && !peek) { part = t; unfolded = false; menu = false } else if (t == EventPage.Tab.PEOPLE) toPeople() }, open = { menu = false; sheet = it },
                 )
             }
@@ -471,6 +479,7 @@ private fun EventView(e: CalEvent, api: ApiEvent?, ticket: String? = null) {
         EventSheet.None -> Unit
         EventSheet.Take -> TakeSheet(e, tks, p, ticketFor, onPick = { pick(it) }, onDismiss = close, onBuy = buy)
         EventSheet.Tickets -> TicketsSheet(e, onDismiss = close)
+        EventSheet.Gifts -> GiftLinksSheet(e, onMore = { sh.belfry.app.ui.signin.openWebPage(context, url) }, onDismiss = close)
         // "Tickets" of the menu: all of them, to take while I have none; a host edits them from here
         EventSheet.AllTickets -> sh.belfry.app.ui.kit.BelfrySheet(onDismiss = close, title = "Tickets") {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp).testTag("event-tickets")) {

@@ -145,8 +145,10 @@ fun shareText(context: Context, text: String, title: String? = null) {
  * Copies to the clipboard. Returns true when the app should say "Copied" itself: Android 13+
  * shows its own confirmation.
  */
-fun copyText(context: Context, text: String, label: String = "Belfry"): Boolean {
+fun copyText(context: Context, text: String, label: String = "Belfry", /** Android's own preview and the keyboard's don't show it. */ sensitive: Boolean = false): Boolean {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return false
-    cm.setPrimaryClip(ClipData.newPlainText(label, text))
+    val clip = ClipData.newPlainText(label, text)
+    if (sensitive) clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+    cm.setPrimaryClip(clip)
     return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
 }
