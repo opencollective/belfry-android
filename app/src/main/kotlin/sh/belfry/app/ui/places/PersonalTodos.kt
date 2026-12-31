@@ -87,7 +87,7 @@ fun PersonalTodoRow(t: PersonalTodo) {
     val nav = LocalNav.current
     val dms = LocalDms.current
     Row(
-        Modifier.fillMaxWidth().background(c.surface)
+        Modifier.fillMaxWidth().background(c.bg)
             .clickable(role = Role.Button, onClickLabel = "Open Notes to myself") { nav.go(Routes.conversation(dms.notesConv)) }
             .padding(start = 4.dp, end = 10.dp, top = 2.dp, bottom = 2.dp).testTag("personal-row-" + t.id),
         verticalAlignment = Alignment.Top, // UI-119: the circle on the first line

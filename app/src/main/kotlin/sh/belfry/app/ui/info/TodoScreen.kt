@@ -149,10 +149,10 @@ fun TodoTick(groupId: String, t: Task, size: androidx.compose.ui.unit.Dp = 24.dp
  *
  * Swiped to the right: the To-dos column's swipe ([sh.belfry.app.ui.people.TodoSwipeRow], CH-112; one component, UI-84): Me, then the
  * recent people, Everybody and Other…; the same as accessibility actions. A done one never swipes.
- * [claim]: nobody is on it, and the button takes it (UI-130).
+ * [claim]: nobody is on it, and the button takes it (UI-130). [on]: what the row lies on (it hides what a swipe uncovers).
  */
 @Composable
-fun TodoListRow(groupId: String, t: Task, sub: String? = null, claim: Boolean = false) {
+fun TodoListRow(groupId: String, t: Task, sub: String? = null, claim: Boolean = false, on: androidx.compose.ui.graphics.Color = Belfry.colors.surface) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val nav = LocalNav.current
@@ -160,9 +160,9 @@ fun TodoListRow(groupId: String, t: Task, sub: String? = null, claim: Boolean = 
     val now by rememberNow()
     val recent = sh.belfry.app.ui.people.rememberRecentGiven(everybody = true)
     val swipe = if (t.done) null else sh.belfry.app.ui.people.channelTodoSwipe(session, nav, world.me, groupId, t.id, t.assignee, t.everybody, recent)
-    sh.belfry.app.ui.people.TodoSwipeRow(swipe, t.id) { m ->
+    sh.belfry.app.ui.people.TodoSwipeRow(swipe, t.id, on) { m ->
         Row(
-            m.fillMaxWidth().background(c.surface).alpha(if (t.pending) 0.6f else 1f)
+            m.fillMaxWidth().background(on).alpha(if (t.pending) 0.6f else 1f)
                 .clickable(role = Role.Button, onClickLabel = "Open the to-do") { nav.go(Routes.todo(groupId, t.id)) }
                 .padding(start = 4.dp, end = 10.dp, top = 2.dp, bottom = 2.dp)
                 .testTag("todo-row-" + t.id),

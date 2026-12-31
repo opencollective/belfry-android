@@ -57,9 +57,9 @@ fun TodosList(accounts: List<OpenAccount>, mixed: Boolean, start: String? = null
         val w = a.world
         fun entry(id: String, at: Long, draw: @Composable () -> Unit) = TodoEntry(a.id + id, at) { InAccount(a, mixed, draw) }
         val (on, free) = w.myTodos()
-        for (r in on) mine.add(entry(r.task.id, w.mineSince(r.task)) { TodoListRow(r.group, r.task, sub = w.group(r.group)?.word) })
-        for (r in free) open.add(entry(r.task.id, r.task.at) { TodoListRow(r.group, r.task, sub = w.group(r.group)?.word, claim = true) })
-        for (r in w.myDoneToday(now)) done.add(entry("done" + r.task.id, r.task.doneAt ?: 0) { TodoListRow(r.group, r.task, sub = w.group(r.group)?.word) })
+        for (r in on) mine.add(entry(r.task.id, w.mineSince(r.task)) { TodoListRow(r.group, r.task, sub = w.group(r.group)?.word, on = c.bg) })
+        for (r in free) open.add(entry(r.task.id, r.task.at) { TodoListRow(r.group, r.task, sub = w.group(r.group)?.word, claim = true, on = c.bg) })
+        for (r in w.myDoneToday(now)) done.add(entry("done" + r.task.id, r.task.doneAt ?: 0) { TodoListRow(r.group, r.task, sub = w.group(r.group)?.word, on = c.bg) })
         // CH-102: just mine, in Notes to myself
         for (t in a.dms.personalTodos) if (!t.done) mine.add(entry(t.id, t.at) { PersonalTodoRow(t) })
             else if (DoneToday.keeps(t.doneAt, now, w.ctx.zone)) done.add(entry("done" + t.id, t.doneAt ?: 0) { PersonalTodoRow(t) })
@@ -70,7 +70,7 @@ fun TodosList(accounts: List<OpenAccount>, mixed: Boolean, start: String? = null
         TopBar("To-dos", navigation = { BackButton { onBack() } })
         Chips(listOf(TODOS_MINE to "Yours", TODOS_OPEN to "Open"), tab) { tab = it }
         LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("todos-$tab")) {
-            fun rows(list: List<TodoEntry>) = items(list.sortedByDescending { it.at }, key = { it.key }) { e -> Column(Modifier.fillMaxWidth().background(c.surface)) { e.draw(); RowDivider() } }
+            fun rows(list: List<TodoEntry>) = items(list.sortedByDescending { it.at }, key = { it.key }) { e -> Column(Modifier.fillMaxWidth()) { e.draw(); RowDivider() } }
             fun none(words: String) = item(key = "<none>") { Text(words, fontSize = 15.sp, color = c.muted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) }
             if (tab == TODOS_OPEN) { if (open.isEmpty()) none("No open to-dos just now.") else rows(open) }
             else {

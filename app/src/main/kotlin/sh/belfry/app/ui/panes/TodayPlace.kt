@@ -97,8 +97,8 @@ fun TodayPlace(chosen: Chosen, counts: Map<String, PlaceCounts>, header: @Compos
             if (agree.isNotEmpty()) waiting.add(row { NavRow(Icons.Outlined.Description, "${agree.size} new ${if (agree.size == 1) "agreement" else "agreements"} to read", agree.first().title, { a.nav.go(Routes.CHARTER) }, subLines = 2) })
             for (t in a.dms.personalTodos.filter { !it.done }) todos.add(t.at to row { PersonalTodoRow(t) })
             val (mine, free) = w.myTodos()
-            for (r in mine) todos.add(w.mineSince(r.task) to row { TodoListRow(r.group, r.task, sub = w.group(r.group)?.word) })
-            for (r in free) open.add(r.task.at to row { TodoListRow(r.group, r.task, sub = w.group(r.group)?.word, claim = true) })
+            for (r in mine) todos.add(w.mineSince(r.task) to row { TodoListRow(r.group, r.task, sub = w.group(r.group)?.word, on = c.bg) })
+            for (r in free) open.add(r.task.at to row { TodoListRow(r.group, r.task, sub = w.group(r.group)?.word, claim = true, on = c.bg) })
         }
         for (e in w.comingUp(now)) (if (!w.dayOf(e.start).isAfter(w.dayOf(now))) today else next).add(e.start to row { EventRow(w, e, now) { a.nav.go(Routes.event(e.coord)) } })
         val named = remember(w) { w.mentionsOfMe(99) }

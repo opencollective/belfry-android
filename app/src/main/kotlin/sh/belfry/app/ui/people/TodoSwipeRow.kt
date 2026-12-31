@@ -81,7 +81,7 @@ internal fun channelTodoSwipe(
  * actions: CONTENT puts the modifier it gets on its clickable row, the node a screen reader stops on (it never stops on this wrapper).
  */
 @Composable
-fun TodoSwipeRow(swipe: TodoRowSwipe?, tag: String, content: @Composable (Modifier) -> Unit) {
+fun TodoSwipeRow(swipe: TodoRowSwipe?, tag: String, on: androidx.compose.ui.graphics.Color = Belfry.colors.surface, content: @Composable (Modifier) -> Unit) {
     if (swipe == null) { content(Modifier); return }
     val c = Belfry.colors
     val world = LocalWorld.current
@@ -134,7 +134,7 @@ fun TodoSwipeRow(swipe: TodoRowSwipe?, tag: String, content: @Composable (Modifi
             }
         }
         Box(
-            Modifier.fillMaxWidth().offset { IntOffset(offset.value.roundToInt(), 0) }.background(c.surface)
+            Modifier.fillMaxWidth().offset { IntOffset(offset.value.roundToInt(), 0) }.background(on)
                 .draggable(
                     rememberDraggableState { d -> scope.launch { offset.snapTo((offset.value + d).coerceIn(0f, width.toFloat())) } },
                     Orientation.Horizontal, enabled = !busy.busy,
