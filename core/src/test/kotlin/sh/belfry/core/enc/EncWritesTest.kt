@@ -145,7 +145,7 @@ class EncWritesTest {
         assertEquals(hold(HoldReason.FORMAT), g(null, known = false))
         assertEquals(V1, g(null, priv = false), "a known group that isn't private is the same on both formats")
         // format 1: as today
-        assertEquals(V1, g(1, priv = true))
+        assertEquals(hold(HoldReason.BELFRY_OLD), g(1, priv = true), "nothing private is written on a belfry not on 3")
         assertEquals(V1, g(1, known = false))
         // §16.9's clear list
         assertEquals(CLEAR, g(3, priv = true, clear = true))
@@ -156,7 +156,7 @@ class EncWritesTest {
         assertEquals(hold(HoldReason.GUEST), g(1, ever = true, guest = true))
         assertEquals(hold(HoldReason.GUEST), g(null, priv = true, guest = true))
         assertEquals(CLEAR, g(3, priv = false, guest = true))
-        assertEquals(V1, g(1, priv = true, guest = true), "format 1: a private group is plain, as today")
+        assertEquals(hold(HoldReason.GUEST), g(1, priv = true, guest = true))
         assertEquals(CLEAR, g(3, priv = true, clear = true, guest = true), "leaving (9022) stays possible")
     }
 

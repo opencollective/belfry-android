@@ -943,6 +943,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     private val refused = LinkedHashMap<String, Held>()
     /** The outbox items [takeBackV1] took back: they go once what they carried is kept. */
     private var v1Copies: List<String> = emptyList()
+    /** Who had a message's version-1 copy already (rid → accounts), until its format-3 copies are out: theirs is silent, so no phone rings twice. */
+    private val reached = HashMap<String, List<String>>()
 
     private val resealed: Boolean
 
@@ -1015,6 +1017,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 sh.belfry.core.outbox.Outbox.Waited.DROPPED -> { encOut.remove(rid); todoRumors.remove(rid); moneyRumors.remove(rid); droppedAtSignIn.add(h!!.rumor) }
             }
         }
+        parseJsonOrNull(store.get(K_REACHED) ?: "").obj()?.forEach { (rid, l) -> reached[rid] = l.arr()?.mapNotNull { it.str() }.orEmpty() }
         takeBackV1()
         // a message marked pending whose wraps are gone from the outbox is out
         val waiting = host.outbox().filter { it.localId !in v1Copies }.mapNotNull { it.dm }.toSet()
@@ -1025,7 +1028,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     /**
      * Once, at the start: what an older app had sealed the version-1 way and still waits in the outbox never leaves. Its message is
      * held and decided again under the same id (one that had failed: again on Try again); without its words, "Not sent". Where some
-     * people's copies had left, all get it again under that id, which their app shows once. A receipt is dropped.
+     * people's copies had left, all get it again under that id, which their app shows once; theirs is silent ([reached]). A receipt is dropped.
      */
     private fun takeBackV1() {
         if (host.localOnly) return
@@ -1042,6 +1045,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             val conv = d?.conv ?: r?.takeIf { it.kind != 1301 }?.let { MailThreads.nostrConv(it.pubkey, it.tagValues("p"), host.me) }
             if (r == null || conv == null) { if (d != null) items[rid] = d.copy(pending = false, failed = EncDeviceText.NOT_SENT); continue }
             val h = Held(r, if (r.kind == 1301) listOfNotNull(host.bridgeKey()) else MailThreads.peers(conv), true, conv)
+            val waits = copies.mapNotNull { it.signed!!.tag("p") }
+            if (r.kind != 1301) (h.to - host.me).filter { it !in waits }.let { if (it.isNotEmpty()) reached[rid] = it }
             if (copies.any { it.status == OutboxStatus.FAILED }) {
                 refused[rid] = h
                 if (d != null) items[rid] = d.copy(pending = false, failed = d.failed ?: EncDeviceText.NOT_SENT)
@@ -1087,6 +1092,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 val kept3Ids = kept3.keys.toList()
                 if (kept3Ids != kept3Written) { putIfChanged(K_KEPT3, JsonArray(kept3.values.map { it.toJson() }).toString()); kept3Written = kept3Ids }
                 putIfChanged(K_ENCOUT, heldJson(encOut))
+                putIfChanged(K_REACHED, buildJsonObject { for ((rid, l) in reached) put(rid, JsonArray(l.map { JsonPrimitive(it) })) }.toString())
                 putIfChanged(K_FAILED_OPEN, buildJsonObject { for ((id, f) in failedOpen) put(id, JsonPrimitive(f.times)) }.toString())
                 putIfChanged(K_BACK, back.joinToString(","))
                 putIfChanged(K_MAILOUT, JsonArray(mailOut.values.map { it.toJson() }).toString())
@@ -1848,7 +1854,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val receipt = rumor.kind == Enc.RECEIPT_KIND // no trace, no bubble, never a new key (receipts.md §3)
         if (!receipt) host.preparing(rumor.id)
         val live = host.outbox().filter { it.status == OutboxStatus.QUEUED }.mapNotNull { it.signed?.id }.toSet()
-        val out = try { e3.encryptPeople(rumor, plan, self, newKey = !receipt) { it in live } } catch (e: sh.belfry.core.enc.EncException) {
+        val out = try { e3.encryptPeople(rumor, plan, self, newKey = !receipt, silentFor = synchronized(lock) { reached[rumor.id] }.orEmpty().toSet()) { it in live } } catch (e: sh.belfry.core.enc.EncException) {
             if (receipt) throw DmException(e.message ?: "no receipt")
             host.notPrepared(rumor.id)
             throw DmException(if (e.message?.contains("too long") == true) DmSnapshot.HELD_TOO_LONG else "The message could not be prepared. Try again.")
@@ -2451,7 +2457,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         mailWent(item, rid)
         // format 3: every copy out, nothing to make again
         if (host.outbox().none { it.dm == rid && it.localId != item.localId }) {
-            synchronized(lock) { if (encOut.remove(rid) != null) encKeys.remove(rid) }
+            synchronized(lock) { if (encOut.remove(rid) != null) { encKeys.remove(rid); reached.remove(rid) } }
             // CH-115: a to-do's step reached the belfry: its row is no longer dim
             if (synchronized(lock) { sendingTodos.remove(rid) }) publish(save = false)
         }
@@ -2536,7 +2542,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         for (q in host.outbox().filter { it.dm == rid }) host.dropOutbox(q.localId)
         synchronized(lock) {
             val d = items.remove(rid)
-            refused.remove(rid); held.remove(rid); encOut.remove(rid); encKeys.remove(rid)
+            refused.remove(rid); held.remove(rid); encOut.remove(rid); encKeys.remove(rid); reached.remove(rid)
             d?.emailId?.let { mailOut.remove(it); reports.remove(it) }
             mailOut.values.filter { it.rid == rid }.forEach { mailOut.remove(it.emailId) }
         }
@@ -2768,6 +2774,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         const val K_LOCKED = "dm-sealed-locked"
         const val MAX_LOCKED = 500
         const val K_HELD = "dm-held"
+        const val K_REACHED = "dm-v1-reached"
         /** Only read ([takeBackV1]): what an older app had sealed the version-1 way and queued. */
         const val K_SEALQ = "dm-sealed-queue"
         const val K_SEALED_RUMORS = "dm-sealed-rumors"

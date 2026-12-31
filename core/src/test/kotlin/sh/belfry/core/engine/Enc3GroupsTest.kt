@@ -751,8 +751,8 @@ class Enc3GroupsTest {
         // trusted: the table as before
         assertIs<EncWrite.V3>(t.write(f3, ever = false, trusted = true, privateMeta = true, known = true, clearKind = false))
         assertEquals(EncWrite.Clear, t.write(f3, ever = false, trusted = true, privateMeta = false, known = true, clearKind = false))
-        // format 1 is unchanged (no group encryption there)
-        assertEquals(EncWrite.V1, t.write(EncWrites.Facts(false, false, 1), ever = false, trusted = false, privateMeta = true, known = true, clearKind = false))
+        // format 1: held
+        assertEquals(EncWrite.Hold(HoldReason.BELFRY_OLD), t.write(EncWrites.Facts(false, false, 1), ever = false, trusted = false, privateMeta = true, known = true, clearKind = false))
         // format unknown: held
         assertIs<EncWrite.Hold>(t.write(EncWrites.Facts(false, false, null), ever = false, trusted = false, privateMeta = false, known = true, clearKind = false))
     }

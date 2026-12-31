@@ -10,6 +10,7 @@ import sh.belfry.core.dm.DmSnapshot
 import sh.belfry.core.dm.GiftWrap
 import sh.belfry.core.enc.Enc
 import sh.belfry.core.enc.EncFormatState
+import sh.belfry.core.enc.EncWrite
 import sh.belfry.core.enc.HoldReason
 import sh.belfry.core.nostr.Event
 import sh.belfry.core.outbox.OutboxItem
@@ -49,6 +50,7 @@ class V1ReadOnlyTest : PrivateGroupSessions() {
         until("encrypted, for Bob and for me") { encrypted().size == 2 }
         until("out") { store.outbox().isEmpty() }
         assertEquals(listOf(r.id), s.rows("still waiting").map { it.rid }, "one message, under its id")
+        assertFalse(encrypted().any { it.tag("p") == bob.pubkey && Enc.SILENT in it.tags }, "Bob hears of it")
         s.stop()
         // started again: nothing goes twice
         val again = phoneStarts().also { it.start() }
@@ -65,6 +67,7 @@ class V1ReadOnlyTest : PrivateGroupSessions() {
         val s = started(private = false)
         until("the new way") { encrypted().size == 2 && store.outbox().isEmpty() }
         assertEquals(listOf(r.id), s.rows("half gone").map { it.rid })
+        assertTrue(encrypted().all { Enc.SILENT in it.tags }, "Bob's phone doesn't ring twice")
         assertTrue(clear().isEmpty())
     }
 
@@ -99,5 +102,16 @@ class V1ReadOnlyTest : PrivateGroupSessions() {
         delay(1_000)
         assertTrue(clear().isEmpty() && encrypted().isEmpty())
         assertFalse(store.outbox().any { it.signed?.kind == 1059 })
+    }
+
+    /** A private group there: held too, nothing readable leaves. */
+    @Test fun aPrivateGroupOnSuchABelfry() = runBlocking<Unit> {
+        val s = session(private = true, format = EncFormatState.DOC_1).also { it.start() }
+        until("the group is known") { g.authedAs != null && s.world.value.group(gid)?.isPrivate == true }
+        assertEquals(EncWrite.Hold(HoldReason.BELFRY_OLD), s.encWriteGroup(gid, 9))
+        s.send(sh.belfry.core.model.Draft(Target.GROUPS, 9, "for the group", listOf(listOf("h", gid))))
+        delay(1_500)
+        assertTrue(inClear().isEmpty() && g.published.none { it.kind == Enc.MSG })
+        assertTrue(store.outbox().any { it.kind == 9 }, "kept")
     }
 }

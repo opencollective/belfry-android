@@ -113,7 +113,7 @@ object EncWrites {
             ever -> EncWrite.V3()
             f.format == 3 -> if (privateMeta) EncWrite.V3() else if (known) EncWrite.Clear else EncWrite.Hold(HoldReason.GROUP_UNKNOWN)
             f.format == null -> if (privateMeta) EncWrite.Hold(HoldReason.FORMAT) else if (!known) EncWrite.Hold(HoldReason.FORMAT) else EncWrite.V1
-            else -> EncWrite.V1
+            else -> if (privateMeta) EncWrite.Hold(HoldReason.BELFRY_OLD) else EncWrite.V1
         }
         // c6b69f9: a guest's session can't take part in a private group (encrypted, or waiting to be)
         if (f.guestSession && (mode is EncWrite.V3 || (mode is EncWrite.Hold && privateMeta))) return EncWrite.Hold(HoldReason.GUEST)

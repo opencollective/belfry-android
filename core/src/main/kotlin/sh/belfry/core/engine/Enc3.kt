@@ -969,7 +969,7 @@ class Enc3(
      * Then one copy per person who has a device (mine silent; none for me when not SELF), each sealed by this DEVICE.
      * Throws [sh.belfry.core.enc.EncException] (too long) before any key is made.
      */
-    fun encryptPeople(rumor: Event, plan: EncPlan.People, self: Boolean = true, newKey: Boolean = rumor.kind != Enc.RECEIPT_KIND, live: (String) -> Boolean = { false }): Encrypted = synchronized(encrypting) {
+    fun encryptPeople(rumor: Event, plan: EncPlan.People, self: Boolean = true, newKey: Boolean = rumor.kind != Enc.RECEIPT_KIND, silentFor: Set<String> = emptySet(), live: (String) -> Boolean = { false }): Encrypted = synchronized(encrypting) {
         val r = Enc.withId(rumor)
         if (sh.belfry.core.enc.EncJson.rumorJson(r).toByteArray(Charsets.UTF_8).size > Enc.MAX_RUMOR) throw sh.belfry.core.enc.EncException("the message is too long to encrypt")
         val accounts = plan.per.map { it.account }.distinct().sorted()
@@ -1002,7 +1002,7 @@ class Enc3(
         }
         val K = ck.pub
         val to = accounts.filter { it !in plan.missing && (self || it != me) }
-        val messages = sh.belfry.core.enc.EncMessages.peopleMessage(sk, r, K, to, me)
+        val messages = sh.belfry.core.enc.EncMessages.peopleMessage(sk, r, K, to, me, silentFor = silentFor)
         noteEncrypted(conv, ck.at)
         Encrypted(envelopes, messages, K, plan.missing)
     }

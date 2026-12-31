@@ -288,7 +288,6 @@ class Session(
 
     /** Where this account's secrets are kept (null: no encrypted conversations). Real sessions have it when made; set later only by tests. */
     @Volatile internal var keyVault: Vault? = vault
-    /** How often the sealed side looks at requests and its own state (tests shorten it). */
     @Volatile internal var storeRetryMs = 10_000L
 
     /** Tests only: a device key when the signer is no bunker (the sealed side needs one). */
@@ -2993,12 +2992,11 @@ class Session(
                 val queued = store.outbox().filter { !held(it) && it.target !in stalledTargets }
                 if (queued.none { it.status == OutboxStatus.QUEUED }) break
                 if (!localOnly && !_status.value.online) break
-                val items = queued
-                val before = items.associateBy { it.localId }
+                val before = queued.associateBy { it.localId }
                 val signedNow = HashMap<String, Event>()
                 val signedPlain = HashMap<String, Event>() // signed for a first try: kept for every later one (UI-66)
                 val handled = HashSet<String>()
-                val result = Outbox.run(items, clock(), current = { id -> store.getOutbox(id) }) { item -> if (item.isReceipt) {
+                val result = Outbox.run(queued, clock(), current = { id -> store.getOutbox(id) }) { item -> if (item.isReceipt) {
                     // a receipt leaves no trace: no "Not sent" line, no diagnostics row (receipts.md §3: a failure is silent)
                     var outcome = outNotKept[item.localId] ?: sendOne(item, signedNow, signedPlain)
                     if (outcome is SendOutcome.Ok) { handled.add(item.localId); outcome = keepSent(item, outcome) }

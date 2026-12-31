@@ -9,5 +9,5 @@ package sh.belfry.core.enc
  */
 object GroupTrust {
     fun write(f: EncWrites.Facts, ever: Boolean, trusted: Boolean, privateMeta: Boolean, known: Boolean, clearKind: Boolean): EncWrite =
-        EncWrites.group(f, ever, trusted && privateMeta, trusted && known, clearKind)
+        EncWrites.group(f, ever, privateMeta && (trusted || f.format == 1), trusted && known, clearKind)
 }
