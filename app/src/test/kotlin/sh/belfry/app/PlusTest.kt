@@ -182,6 +182,37 @@ class PlusTest : TwoCommunities() {
         assertEquals(1, tasks("Mend the gate"))
     }
 
+    /** The first try did arrive; a file is added and it is sent again with the same words: the file goes too. */
+    @Test fun aFileAddedAfterwardsIsSent() {
+        started()
+        val conv = "n:" + sh.belfry.core.engine.Demo.lena.pubkey
+        val state = sh.belfry.app.ui.panes.PlusState()
+        state.draft = PlusDraft(sh.belfry.core.model.PlusKind.MESSAGE, "Here is the plan", to = session.accountId + " " + sh.belfry.core.engine.Demo.lena.pubkey).trying(session.now())
+        kotlinx.coroutines.runBlocking { session.sendDm(conv, "Here is the plan") }
+        fun mine() = session.dms.value.items.filter { it.conv == conv && it.mine }
+        compose.waitUntil(10_000) { mine().any { it.text == "Here is the plan" } }
+        val before = mine().count { it.isFile }
+        state.files.add(sh.belfry.core.engine.NewAttachment("plan.pdf", "application/pdf", ByteArray(12) { 7 }))
+        compose.setContent { BelfryTheme { InDemo { sh.belfry.app.ui.panes.PlusSheet(state, sh.belfry.app.ui.panes.rememberOpenAccounts()) } } }
+        compose.waitForIdle()
+        tap("plus-send")
+        compose.waitUntil(20_000) { mine().count { it.isFile } == before + 1 }
+    }
+
+    /** Made, but not given yet when it stopped: sent again it is given, not made a second time. */
+    @Test fun aHalfMadeToDoIsFinished() {
+        started()
+        val lena = sh.belfry.core.engine.Demo.lena.pubkey
+        val d = PlusDraft(sh.belfry.core.model.PlusKind.TODO, "Oil the hinges", who = "people", doers = listOf(session.accountId + " " + session.me, session.accountId + " " + lena)).trying(session.now()).without(setOf(session.accountId + " " + session.me))
+        kotlinx.coroutines.runBlocking { session.send(sh.belfry.core.model.Actions.addTask("general", "Oil the hinges")) }
+        leave(d)
+        show(Place.HOME, both = false)
+        compose.waitUntil(10_000) { has("plus-waits") && tasks("Oil the hinges") == 1 }
+        open(); tap("plus-send")
+        compose.waitUntil(10_000) { session.world.value.tasks("general").any { it.title == "Oil the hinges" && it.assignee == lena } }
+        assertEquals(1, tasks("Oil the hinges"))
+    }
+
     @Test fun aChangedDraftIsNeverSwallowed() {
         started(); wasMade("Mend the gate")
         show(Place.HOME, both = false)

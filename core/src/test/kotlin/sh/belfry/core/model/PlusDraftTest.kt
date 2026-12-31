@@ -47,14 +47,33 @@ class PlusDraftTest {
     /** Sent again as it was: a repeat. With one word changed: a new one, never swallowed as the first. */
     @Test fun aRepeatAndAChange() {
         val d = PlusDraft(PlusKind.TODO, "Sweep", who = "any", spot = "a general")
-        assertFalse(d.again)
+        assertFalse(d.again())
         val t = d.trying(100)
-        assertTrue(t.again && PlusDraft.of(t.fields()).again)
+        assertTrue(t.again() && PlusDraft.of(t.fields()).again())
         assertEquals(t, t.trying(200))
         val changed = t.copy(text = "Sweep twice")
-        assertFalse(changed.again)
+        assertFalse(changed.again())
         assertEquals(200, changed.trying(200).tried)
         assertTrue(changed.trying(200).eventId != t.eventId)
+    }
+
+    /** A photo added after the first try is a change: it is never dropped as a repeat. */
+    @Test fun aFileIsPartOfIt() {
+        val t = PlusDraft(PlusKind.MESSAGE, "Look", to = "a 1").trying(100)
+        assertTrue(t.again())
+        assertFalse(t.again(listOf("photo.jpg:12")))
+        val with = t.trying(200, listOf("photo.jpg:12"))
+        assertEquals(200, with.tried)
+        assertTrue(with.again(listOf("photo.jpg:12")) && !with.again(listOf("photo.jpg:13")) && !with.again())
+    }
+
+    /** Two of three are added: the third alone is still the same try. */
+    @Test fun whatIsLeftIsStillThisTry() {
+        val t = PlusDraft(PlusKind.TODO, "Sweep", who = "people", doers = listOf("a 1", "a 2", "b 3")).trying(100)
+        val rest = t.without(setOf("a 1", "a 2"))
+        assertEquals(listOf("b 3"), rest.doers)
+        assertTrue(rest.again())
+        assertEquals(100, rest.trying(300).tried)
     }
 
     @Test fun theHostsFile() {

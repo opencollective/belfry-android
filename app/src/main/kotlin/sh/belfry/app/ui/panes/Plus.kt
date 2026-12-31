@@ -370,6 +370,8 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
     }
     val attached = if (!mayFiles) emptyList() else if (onePicture) state.photos.take(1).map { it.attachment } else state.photos.map { it.attachment } + state.files
 
+    val attachedAs = attached.map { "${it.name}:${it.bytes.size}" }
+
     // ---- making it
     fun done(a: OpenAccount, route: String, said: String) {
         state.fresh(); state.open = false; state.made = PlusMade(a.id, route, said)
@@ -412,7 +414,7 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
                     }
                 } catch (e: CancellationException) { throw e } catch (e: Exception) {
                     if (gone.isEmpty()) throw e
-                    set(go.copy(doers = d.doers.filter { it !in gone }))
+                    set(go.without(gone, attachedAs))
                     throw ActionException("some", "${gone.size} of $n are added, the others not. Send it again: only they are made.")
                 }
                 done(first, Routes.channelPlace(town(first)!!.id, ChannelPlaceKey.TODOS), if (n > 1) "$n to-dos added, one each." else "To-do added.")
@@ -441,8 +443,8 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
     // (the button locks itself with [busy] while this runs)
     val send: suspend (EventDetails.Found?) -> Unit = { page ->
         ask = Ask.NONE; error = null
-        val again = d.again
-        val go = d.trying(any.session.now())
+        val again = d.again(attachedAs)
+        val go = d.trying(any.session.now(), attachedAs)
         set(go)
         // written before anything is made: closed in between, the next try knows it
         if (go.typed) homeOfPlus(go, makers)?.session?.store?.let { st -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { st.set(sh.belfry.core.model.FormDrafts.storeKey(PlusDraft.KEY), sh.belfry.core.model.FormDrafts.toJsonString(go.fields(), any.session.now())) } }

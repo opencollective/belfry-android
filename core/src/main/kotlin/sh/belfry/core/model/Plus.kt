@@ -104,12 +104,14 @@ data class PlusDraft(
     val any get() = if (meeting) anyMeeting else anyEvent
     val online get() = if (meeting) onlineMeeting else onlineEvent
 
-    /** What it says now, without the try. */
-    fun print(): String = copy(tried = null, triedAs = null, eventId = null).fields().toString().hashCode().toString()
+    /** What it says now, without the try. FILES: what is attached ("name:size" each); they are in memory only, so after a restart it counts as changed. */
+    fun print(files: List<String> = emptyList()): String = (copy(tried = null, triedAs = null, eventId = null).fields().toString() + files).hashCode().toString()
     /** Sent as it is now, before: it may be made already. With something else in it it is a new one. */
-    val again get() = tried != null && triedAs == print()
+    fun again(files: List<String> = emptyList()): Boolean = tried != null && triedAs == print(files)
     /** As it goes out at NOW: a repeat keeps its first try's marks. */
-    fun trying(now: Long): PlusDraft = if (again) this else copy(tried = now, triedAs = print(), eventId = EventLinks.newD(now))
+    fun trying(now: Long, files: List<String> = emptyList()): PlusDraft = if (again(files)) this else copy(tried = now, triedAs = print(files), eventId = EventLinks.newD(now))
+    /** Some of its people have theirs: what is left is still this try, so one that was made and not given yet is finished, not made twice. */
+    fun without(gone: Set<String>, files: List<String> = emptyList()): PlusDraft = copy(doers = doers.filter { it !in gone }).let { it.copy(triedAs = it.print(files)) }
 
     fun fields(): Map<String, String> = buildMap {
         tried?.let { put("tried", it.toString()) }; triedAs?.let { put("triedAs", it) }; eventId?.let { put("eventId", it) }
