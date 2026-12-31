@@ -39,6 +39,28 @@ class AuthorFoldShotsTest : DemoShots() {
         assertTrue("folded again", !shown("Home page: new photos"))
     }
 
+    private val programme = "The programme for Saturday:\n10:00 we open the garden\n11:00 planting with the children\n\n" + (12..22).joinToString("\n") { "$it:00 something else to do together" }
+
+    /** MSG-92: a long one shows up to an empty line; Show more opens all of it, Show less closes it. */
+    @Test fun aLongMessage() {
+        val m = myMessage(programme, Demo.GARDEN)
+        demoShot("long-message") { sh.belfry.app.ui.chat.ThreadScreen(Demo.GARDEN, m.id) }
+        assertTrue(shown("11:00 planting") && !shown("22:00 something"))
+        compose.onNodeWithTag("show-more").performClick()
+        compose.waitForIdle()
+        assertTrue(shown("22:00 something") && shown("10:00 we open"))
+        compose.onNodeWithTag("show-less").performClick()
+        compose.waitForIdle()
+        assertTrue(!shown("22:00 something"))
+    }
+
+    /** Nowhere to break: eight lines, the last fading. */
+    @Test fun aLongMessageInOnePiece() {
+        val m = myMessage("We looked at the plan for the garden and the house again and talked about what comes first. ".repeat(12).trim(), Demo.GARDEN)
+        demoShot("long-message-cut") { sh.belfry.app.ui.chat.ThreadScreen(Demo.GARDEN, m.id) }
+        assertTrue(has("fold-cut") && has("show-more"))
+    }
+
     /** No line of its own: no fold, no button. */
     @Test fun noLineNoButton() {
         val m = myMessage("Just one line --- with dashes", Demo.GARDEN)

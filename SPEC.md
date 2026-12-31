@@ -4092,8 +4092,10 @@ with `e` = the thread's root and `p` = who has it (no `p` = nobody), as SPEC 19.
 
 A line holding only `---` (spaces around allowed; the first one; never inside a code block) is where a message folds:
 what is before it shows, then the pictures as usual, then "Show more"; always, also the first time and for a short
-message. Open: the line is a thin rule, then the rest, "Show less". Whatever the length of the text before the line (iOS
-skips it when its own length fold cuts earlier; Android has no length fold: the lead 2026-12-21). A folded message's
+message. Open: the line is a thin rule, then the rest, "Show less". A long message is shortened too (MSG-92; Xavier
+2026-12-30, "max 6-10 lines"; the web's `lib/fold.ts`): more than 10 lines (a line is about 40 characters on a phone, an empty
+one counts) show up to the last empty line among the first 10, not inside a code block; none there, or only one line before
+it: 8 lines, the last fading. One "Show more" opens all of it. A folded message's
 one-line snippet (a thread's header, activity lines) is the text before the line, then "…". In
 channels, threads, a reply shown in the feed, conversations, and a message link's box (its excerpt is the text before the
 line). Not in e-mail bodies. `core/model/AuthorFold.kt` (iOS's cases, `AuthorFoldTest`); `ui/kit/AuthorFoldText.kt`.

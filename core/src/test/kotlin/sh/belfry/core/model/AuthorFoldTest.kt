@@ -17,6 +17,30 @@ class AuthorFoldTest {
         assertNull(AuthorFold.split("Top\n----\nRest"), "four dashes")
     }
 
+    private fun lines(n: Int, from: Int = 1) = (from until from + n).joinToString("\n") { "line $it" }
+
+    /** MSG-92 as changed on 30 Dec 2026. */
+    @Test fun aLongMessage() {
+        assertNull(AuthorFold.fold(lines(10)), "ten lines show whole")
+        assertNull(AuthorFold.fold("x".repeat(400)))
+        AuthorFold.fold(lines(11))!!.let { assertEquals(true, it.cut); assertEquals(lines(11), it.head) }
+        assertEquals(true, AuthorFold.fold("x".repeat(401))?.cut)
+        // up to the last empty line among the first ten
+        assertEquals(lines(3) + "\n\n" + lines(4, 4), AuthorFold.fold(lines(3) + "\n\n" + lines(4, 4) + "\n\n" + lines(9, 8))?.head)
+        assertEquals(true, AuthorFold.fold("Hello all,\n\n" + lines(12))?.cut, "a greeting alone is no preview")
+        assertEquals(true, AuthorFold.fold("```\na\nb\n\n" + lines(12) + "\n```")?.cut, "not inside a code block")
+        assertNull(AuthorFold.fold("https://example.org/" + "a".repeat(500)), "a link counts as what it shows")
+        assertNull(AuthorFold.fold("x".repeat(800), 80), "a wider text")
+    }
+
+    @Test fun oneShowMoreForAll() {
+        val f = AuthorFold.fold(lines(3) + "\n\n" + lines(9) + "\n---\nrest")!!
+        assertEquals(lines(3), f.head)
+        assertEquals("rest", f.after)
+        assertEquals(lines(3) + "\n\n" + lines(9), f.whole)
+        assertEquals("Top", AuthorFold.fold("Top\n---\nrest")?.head)
+    }
+
     @Test fun aShortMessageFoldsToo() {
         val s = AuthorFold.of("Website updated\n---\nHome page\nAbout\nContact")
         assertEquals("Website updated", s?.before)
