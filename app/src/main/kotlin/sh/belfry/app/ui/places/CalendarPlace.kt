@@ -56,7 +56,7 @@ internal fun DaysRow(state: androidx.compose.foundation.lazy.LazyListState, toda
         val w = (maxWidth - 24.dp) / 7
         val wide = maxWidth > 500.dp
         Column {
-            Row(Modifier.padding(horizontal = 12.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(horizontal = 12.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(MONTH_YEAR.format(start.plusDays(first.toLong())), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.text, modifier = Modifier.weight(1f).padding(start = 6.dp).testTag("days-month"))
                 if (first != CalendarDays.BACK || picked != null) Text(
                     "Today", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text,
