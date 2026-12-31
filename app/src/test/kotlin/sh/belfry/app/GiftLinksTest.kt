@@ -19,6 +19,7 @@ import sh.belfry.core.engine.Demo
 import sh.belfry.core.engine.Status
 import sh.belfry.core.model.GiftLink
 import sh.belfry.core.model.GiftText
+import sh.belfry.core.model.eventPeople
 
 /** "Tickets for others" (EV-120; board events/ev120-paid). */
 class GiftLinksTest : DemoShots() {
