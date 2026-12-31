@@ -100,7 +100,8 @@ import sh.belfry.core.model.ConvTodos
 import sh.belfry.core.model.EventDetails
 import sh.belfry.core.model.Expenses
 import sh.belfry.core.model.Group
-import sh.belfry.core.model.NewConversation.fold
+import sh.belfry.core.model.fold
+import sh.belfry.core.model.isGuest
 import sh.belfry.core.model.NewMessage
 import sh.belfry.core.model.NewMessage.Pick
 import sh.belfry.core.model.Notes
