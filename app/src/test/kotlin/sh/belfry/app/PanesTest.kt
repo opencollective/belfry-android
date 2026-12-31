@@ -26,6 +26,8 @@ import androidx.compose.ui.semantics.getOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.ui.unit.dp
 import sh.belfry.app.ui.nav.Routes
 import sh.belfry.app.ui.panes.PanesScreen
 import sh.belfry.app.ui.panes.PanesText
@@ -303,9 +305,12 @@ class PanesTest : TwoCommunities() {
     /** The list scrolled: the row of days goes along and marks the day at its top; nothing leaves the list. */
     @Test
     fun theDaysGoAlongWithTheList() {
-        show(Place.CALENDAR)
+        // (a low window, so that the list has something to scroll)
+        val shell = ShellState().also { it.place = Place.CALENDAR }
+        compose.setContent { BelfryTheme { InBoth { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.requiredHeight(480.dp)) { PanesScreen(shell, choices) } } } }
+        compose.waitForIdle()
         val today = session.world.value.dayOf(session.now())
-        repeat(4) { compose.onNodeWithTag("calendar-list").performTouchInput { swipe(center, topCenter) }; compose.waitForIdle() }
+        repeat(4) { compose.onNodeWithTag("calendar-list").performTouchInput { swipe(center, topCenter - androidx.compose.ui.geometry.Offset(0f, 200f)) }; compose.waitForIdle() }
         val marked = compose.onAllNodes(androidx.compose.ui.test.isSelected() and hasAnyAncestor(hasTestTag("days"))).fetchSemanticsNodes()
         assertEquals("one day is marked", 1, marked.size)
         compose.onNodeWithTag("days-today").performClick()

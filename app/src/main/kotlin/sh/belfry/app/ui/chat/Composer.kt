@@ -449,9 +449,11 @@ fun Composer(
                                 val text = state.outgoing(state.value.text.trim())
                                 val all = state.photos.map { it.attachment } + state.files
                                 if (text.isNotEmpty() || all.isNotEmpty()) {
+                                    val typed = state.value.text
                                     onSend(text, all, state.picked.toList(), state.announce)
                                     typingPlace?.let { typingSession.typingSent(it) }
-                                    state.clear()
+                                    // (an edit sent: the channel's own unsent text may be back in the box already, and stays)
+                                    if (state.value.text.isEmpty() || state.value.text.contains(typed)) state.clear()
                                 }
                             },
                             modifier = Modifier.testTag("composer-send"),
