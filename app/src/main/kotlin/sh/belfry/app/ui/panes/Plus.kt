@@ -313,7 +313,12 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
     // those I write with, the latest first, then the others (an agent is given nothing here)
     val near = (talked.filter { p -> contacts.any { it.key == p.key } } + contacts).distinctBy { it.key }.take(8)
     fun of(ref: String): Pick? = account(makers, ref)?.let { a -> ref.substringAfter(' ').let { k -> contacts.firstOrNull { it.key == ref } ?: pick(a, k, a.world.displayName(k)) } }
-    fun face(p: Pick): @Composable () -> Unit = { PickFace(p, account(makers, p.key), 24.dp) }
+    // of several communities: which one, beside the face (somebody can be in two, by the same name)
+    fun face(p: Pick): @Composable () -> Unit = {
+        val a = account(makers, p.key)
+        PickFace(p, a, 24.dp)
+        if (!single && a != null) { Spacer(Modifier.width(4.dp)); Box(Modifier.semantics { contentDescription = "in ${a.community}" }.testTag("plus-in")) { CommunityMark(a, 16.dp) } }
+    }
     val mark: (OpenAccount) -> (@Composable () -> Unit)? = { a -> if (single) null else ({ CommunityMark(a, 18.dp) }) }
 
     // ---- where things go

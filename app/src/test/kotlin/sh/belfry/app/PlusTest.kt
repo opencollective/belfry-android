@@ -2,6 +2,7 @@ package sh.belfry.app
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -95,6 +96,14 @@ class PlusTest : TwoCommunities() {
         compose.onNodeWithTag("plus-send").assertIsEnabled()
         tap("plus-send")
         compose.waitUntil(10_000) { listOf(session, other).any { s -> s.world.value.myTodos().second.any { it.task.title == "Water the beds" } } }
+    }
+
+    /** Somebody in two communities is there twice: each says which it is. */
+    @Test fun twoOfOneNameSayTheirCommunity() {
+        show(Place.MESSAGES)
+        open()
+        val said = compose.onAllNodesWithTag("plus-in", useUnmergedTree = true).fetchSemanticsNodes().mapNotNull { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.singleOrNull() }.toSet()
+        assertEquals(setOf("in $HILLTOP", "in $RIVERSIDE"), said)
     }
 
     @Test fun aMessage() {
