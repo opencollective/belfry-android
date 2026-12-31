@@ -153,6 +153,12 @@ object Routes {
     const val CONVERSATION = "conversation/{conv}"
     /** [conv] is a DmSnapshot conversation key: `n:<pubkeys>`, `m:<address>|<subject key>` or `m:<address>`. */
     fun conversation(conv: String) = "conversation/${enc(conv)}"
+    /** … at its message [rid]. */
+    const val CONVERSATION_AT = "conversation-at/{conv}/{rid}"
+    fun conversationAt(conv: String, rid: String) = "conversation-at/${enc(conv)}/${enc(rid)}"
+    /** A link into a private conversation (CH-135): [what] is "m" or "todo". */
+    const val PRIVATE_LINK = "private-link/{what}/{id}"
+    fun privateLink(t: sh.belfry.core.model.RefTarget) = when (t) { is sh.belfry.core.model.RefTarget.DmTodo -> "private-link/todo/${t.task}"; is sh.belfry.core.model.RefTarget.DmMessage -> "private-link/m/${t.id}"; else -> "private-link/m/-" }
     const val NEW_CONVERSATION = "new-conversation"
     /** Message requests: first messages from people outside the belfry (MSG-99, messages/outside-requests). */
     const val MESSAGE_REQUESTS = "message-requests"

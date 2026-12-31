@@ -147,6 +147,18 @@ fun RefBox(target: RefTarget, modifier: Modifier = Modifier) {
                         val excerpt = world.plainLine(sh.belfry.core.model.AuthorFold.shown(m.text)).replace(REF_WS, " ").trim()
                         if (excerpt.isNotEmpty()) About(excerpt)
                     }
+                    is RefSeen.PrivateSeen -> {
+                        // what it is only where it is here; never the message's words
+                        val dms = sh.belfry.app.ui.nav.LocalDms.current
+                        val t = seen.target
+                        val m = (t as? RefTarget.DmMessage)?.let { x -> dms.items.firstOrNull { it.rid == x.id } }
+                        val todo = (t as? RefTarget.DmTodo)?.let { x -> dms.convTodos.values.firstNotNullOfOrNull { l -> l.firstOrNull { it.id == x.task } } }
+                        when {
+                            m != null -> { Title(world.displayName(m.from)); Line("Message in a private conversation") }
+                            todo != null -> { Title(todo.title); Line("To-do in a private conversation · " + if (todo.done) "Done" else if (todo.everybody) "For everybody" else todo.assignee?.let { if (it == world.me) "You’re on it" else world.displayName(it) + " is on it" } ?: "Nobody on it yet") }
+                            else -> { Title(seen.kind.word); Line(sh.belfry.core.model.References.PRIVATE_ONLY) }
+                        }
+                    }
                     is RefSeen.PersonSeen -> {
                         Title(world.displayName(seen.pubkey))
                         world.profiles[seen.pubkey]?.about?.trim()?.lineSequence()?.firstOrNull()?.takeIf { it.isNotBlank() }?.let { Line(sh.belfry.core.markdown.Markdown.text(sh.belfry.core.markdown.Markdown.inline(it))) }
@@ -187,6 +199,7 @@ private fun iconOf(seen: RefSeen, guest: Boolean): ImageVector = when {
         RefKind.MESSAGE -> BelfryIcons.Thread
         RefKind.PERSON -> BelfryIcons.User
         RefKind.DROP -> BelfryIcons.Upload
+        RefKind.PRIVATE -> BelfryIcons.Lock
     }
 }
 

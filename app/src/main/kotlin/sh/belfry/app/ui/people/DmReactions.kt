@@ -119,6 +119,7 @@ internal fun DmMessageSheet(d: Dm, chips: List<DmChip>, emojiOnly: Boolean, onCl
     val top = remember(world) { myTopEmojis(world, 5) }
     var more by remember { mutableStateOf(emojiOnly) }
     var copied by remember { mutableStateOf(false) }
+    var linked by remember { mutableStateOf(false) }
     BelfrySheet(onDismiss = onClose) {
         // MSG-102: no reactions go outside (an outside conversation's hold menu is Copy text only)
         if (!d.isMail && !sh.belfry.core.dm.Outside.isOutside(d.conv)) {
@@ -139,17 +140,20 @@ internal fun DmMessageSheet(d: Dm, chips: List<DmChip>, emojiOnly: Boolean, onCl
             Spacer(Modifier.height(14.dp))
         }
         // the same hold menu as in a channel (docs/one-shape.md 3, canvas one-shape/dm-actions): Reply,
-        // then Copy text. No Make a to-do / Pin in DMs in this build (sealed rules first) and no
-        // Copy link: a direct message has no link (no link scheme for DMs yet)
+        // then Copy text and Copy link (CH-135: the message's id alone, nobody's name in it). No Make a to-do / Pin in DMs
+        // in this build (sealed rules first)
         if (!emojiOnly && onReply != null) {
             ActionGroup {
                 ActionRow("Reply", onClick = { onClose(); onReply(d) }, icon = BelfryIcons.Reply, modifier = Modifier.testTag("dm-menu-reply"))
             }
-            if (d.text.isNotEmpty()) Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(12.dp))
         }
-        if (!emojiOnly && d.text.isNotEmpty()) {
+        val link = !d.isMail && !sh.belfry.core.dm.Outside.isOutside(d.conv) && d.kind != 4
+        if (!emojiOnly && (d.text.isNotEmpty() || link)) {
             ActionGroup {
-                ActionRow(if (copied) "Copied" else "Copy text", onClick = { copyText(context, d.text); copied = true }, icon = BelfryIcons.Copy)
+                if (d.text.isNotEmpty()) ActionRow(if (copied) "Copied" else "Copy text", onClick = { copyText(context, d.text); copied = true }, icon = BelfryIcons.Copy)
+                if (link) ActionRow(if (linked) "Copied" else "Copy link", onClick = { copyText(context, session.community.dmMessageLink(d.rid)); linked = true }, icon = BelfryIcons.Link,
+                    sub = "Opens only for the people in this conversation", modifier = Modifier.testTag("dm-menu-copy-link"))
             }
         }
     }

@@ -497,7 +497,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.ConvTodoBar(conv: Str
             sh.belfry.core.model.TodoWho.Choice.REOPEN -> session.setConvTodoDone(conv, t.id, false)
             else -> session.assignConvTodo(conv, t.id, null, from = who ?: world.me)
         }
-    } + (if (t.pending) emptyList() else todoPlaceItems("conv-todo-", if (t.moved != null) null else sh.belfry.app.ui.nav.Routes.convTodoMove(conv, t.id), session.community.convTodoLink(conv, t.id))) + listOfNotNull(if (t.pending || t.moved != null || t.author != world.me) null else TodoMenuItem(
+    } + (if (t.pending) emptyList() else todoPlaceItems("conv-todo-", if (t.moved != null) null else sh.belfry.app.ui.nav.Routes.convTodoMove(conv, t.id), session.community.dmTodoLink(t.id))) + listOfNotNull(if (t.pending || t.moved != null || t.author != world.me) null else TodoMenuItem(
         ConvTodoText.DELETE, BelfryIcons.Trash, "conv-todo-delete", danger = true,
         work = { session.deleteConvTodo(conv, t.id); onDeleted() },
     ))

@@ -150,8 +150,9 @@ data class Community(
     fun expenseLink(groupId: String, id: String): String = channelLink(groupId) + "/expense/" + encodeURIComponent(id)
     fun todoLink(groupId: String, id: String): String = channelLink(groupId) + "/todo/" + encodeURIComponent(id)
 
-    /** A conversation's to-do's address, as the web copies it: only its people can open it. */
-    fun convTodoLink(conv: String, id: String): String = chatUrl + "#/dm/" + encodeURIComponent(conv) + "/todos/" + encodeURIComponent(id)
+    /** A private conversation's to-do and message (CH-135): by their own id alone, never the conversation's address, which names its people. */
+    fun dmTodoLink(id: String): String = chatUrl + "#/dm/todo/" + id
+    fun dmMessageLink(rid: String): String = chatUrl + "#/dm/m/" + rid
 
     /** My address here for a username. */
     fun address(username: String): String = "$username@$shownDomain"

@@ -11,8 +11,12 @@ sealed interface RefTarget {
     data class Event(val coord: String? = null, val link: String? = null) : RefTarget
     /** A proposal by its coordinate (naddr 30023). */
     data class Proposal(val coord: String) : RefTarget
-    /** A to-do of a channel: `#/c/<group>/todo/<task>`. */
-    data class Todo(val group: String, val task: String) : RefTarget
+    /** A to-do of a channel: `#/c/<group>/todo/<task>`; [comment]: one of its comments (`/c/<id>`), which opens the to-do. */
+    data class Todo(val group: String, val task: String, val comment: String? = null) : RefTarget
+    /** CH-135: a message of a private conversation, `#/dm/m/<rumor id>`. The link names nobody: it opens only where the message is. */
+    data class DmMessage(val id: String) : RefTarget
+    /** CH-135: a to-do of a private conversation, `#/dm/todo/<rumor id>`, with [comment] `/c/<rumor id>`. */
+    data class DmTodo(val task: String, val comment: String? = null) : RefTarget
     /** An expense: `#/c/<group>/expense/<id>`. */
     data class Expense(val group: String, val id: String) : RefTarget
     /** A message (or thread reply) by its event id, in a channel (`#/c/<group>/m|thread/<id>`) or an event's chat (`#/events/<link>/m/<id>`). */
@@ -41,6 +45,10 @@ sealed interface RefPart {
  * the text as a preview box. Anything else stays as written.
  */
 object References {
+    /** Whatever such a link points to, for everybody the same words. */
+    const val PRIVATE_LINK = "a link into a private conversation"
+    const val PRIVATE_ONLY = "It opens only for the people in it"
+    const val PRIVATE_NOT_HERE = "This link opens only for the people in that conversation. If you are one of them, the message may not have reached this device yet."
     private val URL = Regex(Links.URL_RE)
     private val NADDR = Regex("nostr:(naddr1[02-9ac-hj-np-z]{20,400})")
     private val TRAILING = Regex("[${Js.WS}]+$")
@@ -92,12 +100,19 @@ object References {
         val more = if (seg.size > 4) seg.subList(4, seg.size) else emptyList()
         if (a == "c" && b != null && b.length <= 120) {
             if (c == null) return RefTarget.Group(b)
-            if (c == "todo" && dd != null && more.isEmpty() && TASK.matches(dd)) return RefTarget.Todo(b, dd)
+            if (c == "todo" && dd != null && TASK.matches(dd) && (more.isEmpty() || more.size == 2 && more[0] == "c" && HEX.matches(more[1]))) return RefTarget.Todo(b, dd, more.getOrNull(1))
             if (c == "expense" && dd != null && HEX.matches(dd) && (more.isEmpty() || more.size == 2 && more[0] == "c")) return RefTarget.Expense(b, dd)
             if ((c == "m" || c == "thread") && dd != null && HEX.matches(dd) && (more.isEmpty() || more == listOf("reply"))) return RefTarget.Message(dd, group = b)
             if (c in GROUP_PAGES && (dd == null || (c == "info" && dd == "members" && more.isEmpty()))) return RefTarget.Group(b)
             if (c == "t" && dd != null && more.isEmpty()) return RefTarget.Group(b)
             return null
+        }
+        if (a == "dm" && b != null && c != null) return when {
+            b == "m" && HEX.matches(c) && dd == null -> RefTarget.DmMessage(c)
+            b == "todo" && HEX.matches(c) && dd == null -> RefTarget.DmTodo(c)
+            b == "todo" && HEX.matches(c) && dd == "c" && more.size == 1 && HEX.matches(more[0]) -> RefTarget.DmTodo(c, more[0])
+            b.startsWith("n:") && c == "todos" && dd != null && HEX.matches(dd) && more.isEmpty() -> RefTarget.DmTodo(dd) // written until v0.30.1: read, never written (it names the people)
+            else -> null
         }
         if (a == "cal" && b != null && c == null && COORD.matches(b)) return RefTarget.Event(coord = b)
         if (a == "events" && b != null && LINK.matches(b)) {
@@ -161,6 +176,8 @@ object References {
         is RefTarget.Event -> "event:" + (t.coord ?: t.link)
         is RefTarget.Proposal -> "proposal:" + t.coord
         is RefTarget.Todo -> "todo:${t.group}/${t.task}"
+        is RefTarget.DmMessage -> "dm_message:" + t.id
+        is RefTarget.DmTodo -> "dm_todo:" + t.task
         is RefTarget.Expense -> "expense:${t.group}/${t.id}"
         is RefTarget.Message -> "message:" + t.id
         is RefTarget.Person -> "person:" + t.pubkey
@@ -173,6 +190,7 @@ object References {
         is RefTarget.Event -> "an event"
         is RefTarget.Proposal -> "a proposal"
         is RefTarget.Todo -> "a to-do"
+        is RefTarget.DmMessage, is RefTarget.DmTodo -> PRIVATE_LINK
         is RefTarget.Expense -> "an expense"
         is RefTarget.Message -> "a message"
         is RefTarget.Person -> "someone"
@@ -219,6 +237,7 @@ enum class RefKind(val word: String, val locked: String, val deleted: String) {
     MESSAGE("Message", "a message in a closed channel", "a deleted message"),
     PERSON("Someone", "someone", "someone"),
     DROP("Drop box", "a drop box", "an ended drop box"),
+    PRIVATE("A link into a private conversation", References.PRIVATE_LINK, References.PRIVATE_LINK),
 }
 
 /** What a reference shows here and now. */
@@ -234,6 +253,8 @@ sealed interface RefSeen {
     /** A message: its channel (an event's chat: [event] too) and the message as it reads now. */
     data class MessageSeen(val group: Group, val message: Message, val event: CalEvent? = null) : RefSeen { override val kind get() = RefKind.MESSAGE }
     data class PersonSeen(val pubkey: String) : RefSeen { override val kind get() = RefKind.PERSON }
+    /** Into a private conversation: what it is, only the conversation here can say (the world doesn't know them). */
+    data class PrivateSeen(val target: RefTarget) : RefSeen { override val kind get() = RefKind.PRIVATE }
     /** A live drop box link: its channel when known, until when it takes files. */
     data class DropSeen(val token: String, val url: String, val group: Group?, val until: Long) : RefSeen { override val kind get() = RefKind.DROP }
     /** I can't open it (a closed group, a members-only channel for a guest): no name, a lock. */
@@ -275,6 +296,7 @@ fun World.channelOfHashtag(tag: String): Group? {
 /** What reference T shows; NOW (Unix seconds) ends a drop box link. */
 fun World.refSeen(t: RefTarget, now: Long = System.currentTimeMillis() / 1000): RefSeen = when (t) {
     is RefTarget.Person -> RefSeen.PersonSeen(t.pubkey)
+    is RefTarget.DmMessage, is RefTarget.DmTodo -> RefSeen.PrivateSeen(t)
     is RefTarget.Drop -> {
         // each person's newest with this token: one that is still there counts, whatever somebody else wrote or took back
         val each = ofKind(30078).filter { it.t("d") == "drop:${t.token}" }.groupBy { it.pubkey }.values.map { it.maxWith(World.BY_TIME) }
@@ -348,7 +370,7 @@ fun World.refSeen(t: RefTarget, now: Long = System.currentTimeMillis() / 1000): 
 fun World.plainName(t: RefTarget): String? = when (val s = refSeen(t)) {
     is RefSeen.Locked -> s.kind.locked
     is RefSeen.Deleted -> s.kind.deleted
-    is RefSeen.Loading -> null
+    is RefSeen.Loading, is RefSeen.PrivateSeen -> null
     is RefSeen.PersonSeen -> "@" + displayName(s.pubkey)
     is RefSeen.TodoSeen -> (if (s.task.done) "☑ " else "☐ ") + s.task.title
     is RefSeen.ExpenseSeen -> expenseName(s.x.now)

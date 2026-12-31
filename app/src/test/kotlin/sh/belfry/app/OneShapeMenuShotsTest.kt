@@ -33,15 +33,15 @@ class OneShapeMenuShotsTest : DemoShots() {
         compose.onNodeWithText("Copy link").assertExists()
     }
 
-    /** A direct message: reactions, Reply, Copy text (no Make a to-do, no Pin, no link for a DM yet). */
+    /** A direct message: reactions, Reply, Copy text, Copy link (no Make a to-do, no Pin). */
     @Test fun dmMenu() {
         demoScreenShot("oneshape-menu-dm", act = {
             compose.onAllNodesWithTag("dm-bubble").onFirst().performTouchInput { longClick() }
         }) { ConversationScreen(conv) }
         compose.onNodeWithTag("dm-menu-reply").assertExists()
         compose.onNodeWithText("Copy text").assertExists()
+        compose.onNodeWithTag("dm-menu-copy-link").assertExists()
         compose.onNodeWithText("Make a to-do").assertDoesNotExist()
-        compose.onNodeWithText("Copy link").assertDoesNotExist()
     }
 
     /** The conversation shows "2 replies" under Maya's message; the replies are not in line. */

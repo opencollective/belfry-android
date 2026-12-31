@@ -19,7 +19,9 @@ class ReferencesTest {
             is RefTarget.Group -> { put("type", JsonPrimitive("group")); put("id", JsonPrimitive(t.id)) }
             is RefTarget.Event -> { put("type", JsonPrimitive("event")); t.coord?.let { put("coord", JsonPrimitive(it)) }; t.link?.let { put("link", JsonPrimitive(it)) } }
             is RefTarget.Proposal -> { put("type", JsonPrimitive("proposal")); put("coord", JsonPrimitive(t.coord)) }
-            is RefTarget.Todo -> { put("type", JsonPrimitive("todo")); put("group", JsonPrimitive(t.group)); put("task", JsonPrimitive(t.task)) }
+            is RefTarget.Todo -> { put("type", JsonPrimitive("todo")); put("group", JsonPrimitive(t.group)); put("task", JsonPrimitive(t.task)); t.comment?.let { put("comment", JsonPrimitive(it)) } }
+            is RefTarget.DmMessage -> { put("type", JsonPrimitive("dm_message")); put("id", JsonPrimitive(t.id)) }
+            is RefTarget.DmTodo -> { put("type", JsonPrimitive("dm_todo")); put("task", JsonPrimitive(t.task)); t.comment?.let { put("comment", JsonPrimitive(it)) } }
             is RefTarget.Expense -> { put("type", JsonPrimitive("expense")); put("group", JsonPrimitive(t.group)); put("id", JsonPrimitive(t.id)) }
             is RefTarget.Message -> { put("type", JsonPrimitive("message")); t.group?.let { put("group", JsonPrimitive(it)) }; t.link?.let { put("link", JsonPrimitive(it)) }; put("id", JsonPrimitive(t.id)) }
             is RefTarget.Person -> { put("type", JsonPrimitive("person")); put("pubkey", JsonPrimitive(t.pubkey)) }
@@ -54,6 +56,18 @@ class ReferencesTest {
         for (c in cases) {
             val got = References.plain(c.s("text")!!, domain) { known[References.refKey(it)] }
             assertEquals(c.s("plain"), got, c.s("name"))
+        }
+    }
+
+    /** CH-135: a copied link into a private conversation holds the id alone, and leads back to it. */
+    @Test
+    fun aPrivateLinkNamesNobody() {
+        val c = sh.belfry.core.net.Community.defaults("riverside.example")
+        val id = "c".repeat(64)
+        for ((link, to) in listOf(c.dmMessageLink(id) to RefTarget.DmMessage(id), c.dmTodoLink(id) to RefTarget.DmTodo(id))) {
+            assertEquals(to, References.target(link, "riverside.example"), link)
+            assertEquals(1, Regex("[0-9a-f]{64}").findAll(link).count(), "no key of anybody's")
+            assertTrue("n:" !in link && "n%3A" !in link)
         }
     }
 

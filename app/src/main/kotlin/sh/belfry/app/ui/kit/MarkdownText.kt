@@ -83,6 +83,7 @@ internal fun openRef(nav: Nav, seen: RefSeen, openLink: (String) -> Unit) {
         is RefSeen.ExpenseSeen -> nav.go(Routes.expense(seen.group.id, seen.x.id))
         is RefSeen.MessageSeen -> nav.openChannel(seen.group.id, seen.message.ev.id)
         is RefSeen.PersonSeen -> nav.go(Routes.profile(seen.pubkey))
+        is RefSeen.PrivateSeen -> nav.go(Routes.privateLink(seen.target))
         is RefSeen.DropSeen -> openLink(seen.url)
         else -> {}
     }
@@ -193,6 +194,7 @@ private fun AnnotatedString.Builder.appendRef(seen: RefSeen, ctx: MdContext) {
         is RefSeen.ExpenseSeen -> link(ctx.shown(sh.belfry.core.model.Expenses.shortName(seen.x.now)))
         is RefSeen.TodoSeen -> link((if (seen.task.done) "☑ " else "☐ ") + ctx.shown(seen.task.title))
         is RefSeen.MessageSeen -> link("a message from " + (ctx.world?.displayName(seen.message.ev.pubkey) ?: "someone"))
+        is RefSeen.PrivateSeen -> link(References.PRIVATE_LINK)
         is RefSeen.PersonSeen -> link("@" + (ctx.world?.displayName(seen.pubkey) ?: "someone"))
         is RefSeen.DropSeen -> link("📥 drop box" + (seen.group?.takeIf { it.named }?.let { " of #${it.name}" } ?: ""))
         is RefSeen.Locked -> withStyle(SpanStyle(color = c.muted)) { append(lockedWords(seen.kind)) }

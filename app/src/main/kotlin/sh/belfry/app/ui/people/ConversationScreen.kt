@@ -90,7 +90,7 @@ import sh.belfry.core.model.reads
 
 /** One conversation: direct messages between members, or an e-mail thread with someone outside. */
 @Composable
-fun ConversationScreen(conv: String) {
+fun ConversationScreen(conv: String, /** Opens at this message (a link to it). */ at: String? = null) {
     // while this is on screen, a "dm" push is not shown (the person is reading their messages)
     val account = LocalSession.current.accountId
     DisposableEffect(account) {
@@ -241,8 +241,11 @@ fun ConversationScreen(conv: String) {
     var plusOpen by remember(conv) { mutableStateOf(false) }
     var recording by remember(conv) { mutableStateOf(false) }
 
+    var sought by remember(conv, at) { mutableStateOf(at == null) }
     LaunchedEffect(conv, rows.size) {
-        if (rows.isNotEmpty()) state.scrollToItem(rows.size) // the last row, also with a line above the history
+        val i = if (sought) -1 else rows.indexOfFirst { r -> (r as? Dm)?.rid == at || (r as? DmGroup)?.files.orEmpty().any { it.rid == at } }
+        if (i >= 0) { sought = true; state.scrollToItem(i) }
+        else if (rows.isNotEmpty()) state.scrollToItem(rows.size) // the last row, also with a line above the history
     }
     // read state (SPEC 19.27, docs/panes.md rule 11): at its end, and it counts as read → up to its newest message
     val showing = sh.belfry.app.ui.kit.rememberReading()

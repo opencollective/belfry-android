@@ -32,6 +32,8 @@ fun NavGraphBuilder.peopleRoutes() {
     screen(Routes.PENDING_REQUESTS) { PendingRequestsScreen() }
     screen(Routes.MESSAGES) { MessagesScreen() }
     screen(Routes.CONVERSATION) { entry -> ConversationScreen(entry.arg("conv")) }
+    screen(Routes.CONVERSATION_AT) { entry -> ConversationScreen(entry.arg("conv"), at = entry.arg("rid")) }
+    screen(Routes.PRIVATE_LINK) { entry -> PrivateLinkScreen(entry.arg("what"), entry.arg("id")) }
     screen(Routes.CONV_TODO) { entry -> ConvTodoScreen(entry.arg("conv"), entry.arg("id")) }
     screen(Routes.CONV_TODO_MOVE) { entry -> ConvTodoMoveScreen(entry.arg("conv"), entry.arg("id")) }
     screen(Routes.CONV_PLACE) { entry -> ConvPlaceScreen(entry.arg("conv"), entry.arg("key")) }
