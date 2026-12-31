@@ -41,6 +41,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import sh.belfry.app.push.AndroidPush
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import sh.belfry.app.ui.cards.CohostUndoBar
 import sh.belfry.app.ui.cards.InvitedPart
@@ -67,6 +70,7 @@ import sh.belfry.app.ui.places.RowDivider
 import sh.belfry.app.ui.places.TimeEventRow
 import sh.belfry.app.ui.places.DaysRow
 import sh.belfry.app.ui.theme.Belfry
+import sh.belfry.core.dm.MessagesSearch
 import sh.belfry.core.model.AppGroups
 import sh.belfry.core.model.CalEvent
 import sh.belfry.core.model.CalendarDays
@@ -111,6 +115,24 @@ private fun Notices(a: OpenAccount, mixed: Boolean, requests: Boolean) = InAccou
     Column(Modifier.onSizeChanged { tall = it.height }) { MessagesNotices(requests) }
 }
 
+/**
+ * A list whose first row is its search (Xavier, 28 Dec 2026: "always be there … hidden behind the top bar"): it opens just past it;
+ * let go with less than half of it on show it goes back, with more it stands whole. A list too short to scroll shows it.
+ */
+@Composable
+internal fun rememberSearchList(q: String): androidx.compose.foundation.lazy.LazyListState {
+    val list = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = 1)
+    LaunchedEffect(list, q.isEmpty()) {
+        if (q.isNotEmpty()) { list.scrollToItem(0); return@LaunchedEffect }
+        androidx.compose.runtime.snapshotFlow { list.isScrollInProgress }.collect { moving ->
+            if (moving || list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset == 0) return@collect
+            val tall = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == 0 }?.size ?: return@collect
+            list.animateScrollToItem(if (list.firstVisibleItemScrollOffset > tall / 2) 1 else 0)
+        }
+    }
+    return list
+}
+
 /** My conversations of every community, newest first; one chosen: that one's, Notes to myself on top. */
 @Composable
 fun MessagesPlace(chosen: Chosen, header: @Composable (alone: String?) -> Unit) {
@@ -119,13 +141,23 @@ fun MessagesPlace(chosen: Chosen, header: @Composable (alone: String?) -> Unit) 
         DisposableEffect(a.id) { AndroidPush.dmShown(a.id, true); onDispose { AndroidPush.dmShown(a.id, false) } }
     }
     var chip by rememberSaveable { mutableStateOf(MessagesChip.ALL) }
+    var q by rememberSaveable { mutableStateOf("") }
+    val scroll = rememberSearchList(q)
+    val asked = q.trim()
+    // looked up off the main thread (every message of every conversation); until it is, the list stays as it was: null = all of it
+    var found by remember { mutableStateOf<Map<String, Map<String, String?>>?>(null) }
+    LaunchedEffect(asked, chosen.shown.map { it.dms }) {
+        found = if (asked.isEmpty()) null else { delay(150); withContext(Dispatchers.Default) { chosen.shown.associate { it.id to MessagesSearch.find(it.dms, it.world, asked) } } }
+    }
     val now = chip
     val mixed = chosen.mixed
     val list = ArrayList<Entry>()
     val first = ArrayList<Entry>()
     for (a in chosen.shown) key(a.id) {
         val agents = remember(a.world, a.dms) { a.dms.messagesRows.filter { !it.notes && agentsOnlyConv(it.conv, a.dms, a.world) }.map { it.conv }.toSet() }
+        val hits = found?.let { it[a.id].orEmpty() }
         for (r in a.dms.messagesRows) {
+            if (hits != null && r.conv !in hits) continue
             val t = r.thread
             if (r.notes) {
                 if (now == MessagesChip.AGENTS) continue
@@ -133,10 +165,10 @@ fun MessagesPlace(chosen: Chosen, header: @Composable (alone: String?) -> Unit) 
                 // one community: on top for good. Several: among the others, once something is written in it
                 if (!mixed) first.add(e) else if (t != null) list.add(e)
             } else if (t != null && (now == MessagesChip.ALL || (r.conv in agents) == (now == MessagesChip.AGENTS))) {
-                list.add(Entry("t:${a.id}:${r.conv}", t.last.at) { InAccount(a, mixed) { ThreadHere(a, r.conv) } })
+                list.add(Entry("t:${a.id}:${r.conv}", t.last.at) { InAccount(a, mixed) { ThreadHere(a, r.conv, hits?.get(r.conv)) } })
             }
         }
-        if (now == MessagesChip.AGENTS) {
+        if (now == MessagesChip.AGENTS && found == null) {
             val quiet = remember(a.world, a.dms) { a.world.ctx.agents.filterValues { it == a.world.me }.keys.filter { k -> a.dms.messagesRows.none { it.conv == "n:$k" } } }
             for (k in quiet) list.add(Entry("q:${a.id}:$k", 0) { InAccount(a, mixed) { QuietAgentRow(k, a.world) { a.nav.go(Routes.conversation("n:$k")) } } })
         }
@@ -144,11 +176,13 @@ fun MessagesPlace(chosen: Chosen, header: @Composable (alone: String?) -> Unit) 
     Column(Modifier.fillMaxSize().background(Belfry.colors.bg).testTag("messages-place")) {
         header(chosen.one?.world?.myAddress)
         Chips(MessagesChip.entries.map { it.name to it.label }, now.name) { p -> chip = MessagesChip.valueOf(p).let { if (it == now) MessagesChip.ALL else it } }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("messages-list"), contentPadding = PaddingValues(vertical = 6.dp)) {
-            items(chosen.shown, key = { "notices:" + it.id }) { a -> Notices(a, mixed, requests = now != MessagesChip.AGENTS) }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("messages-list"), state = scroll, contentPadding = PaddingValues(vertical = 6.dp)) {
+            item(key = "<search>") { BelfryTextField(q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).testTag("messages-search"), placeholder = "Search") }
+            if (asked.isEmpty()) items(chosen.shown, key = { "notices:" + it.id }) { a -> Notices(a, mixed, requests = now != MessagesChip.AGENTS) }
             items(first, key = { it.key }) { it.draw() }
             items(list.sortedByDescending { it.at }, key = { it.key }) { it.draw() }
-            if (list.isEmpty()) item(key = "empty") {
+            if (found != null) { if (list.isEmpty() && first.isEmpty()) item(key = "<none>") { Text("Nothing found for “$asked”.", fontSize = 15.sp, color = Belfry.colors.muted, modifier = Modifier.padding(16.dp)) } }
+            else if (list.isEmpty()) item(key = "empty") {
                 EmptyState(
                     when (now) {
                         MessagesChip.ALL -> "No messages yet"
@@ -159,7 +193,7 @@ fun MessagesPlace(chosen: Chosen, header: @Composable (alone: String?) -> Unit) 
                     icon = BelfryIcons.Mail,
                 )
             }
-            if (now == MessagesChip.ALL || now == MessagesChip.DIRECT) items(chosen.shown, key = { "earlier:" + it.id }) { a -> InAccount(a, mixed) { EarlierHere() } }
+            if (asked.isEmpty() && (now == MessagesChip.ALL || now == MessagesChip.DIRECT)) items(chosen.shown, key = { "earlier:" + it.id }) { a -> InAccount(a, mixed) { EarlierHere() } }
         }
     }
 }
@@ -187,11 +221,11 @@ private fun NotesHere(a: OpenAccount) {
 }
 
 @Composable
-internal fun ThreadHere(a: OpenAccount, conv: String) {
+internal fun ThreadHere(a: OpenAccount, conv: String, found: String? = null) {
     val t = a.dms.threads.firstOrNull { it.conv == conv } ?: return
     val seal by a.session.encryption.state.collectAsState()
     val typing by a.session.typing.collectAsState()
-    ThreadRow(t, a.dms, a.world, a.session.now(), typing = typing, locked = oldLook(a) && conv in seal.locked) { a.nav.go(Routes.conversation(conv)) }
+    ThreadRow(t, a.dms, a.world, a.session.now(), typing = typing, locked = oldLook(a) && conv in seal.locked, found = found) { a.nav.go(Routes.conversation(conv)) }
 }
 
 private fun mine(a: OpenAccount, g: Group) = a.world.me in g.members || a.world.me in g.admins
@@ -378,7 +412,7 @@ fun ContactsPlace(chosen: Chosen, header: @Composable (alone: String?, actions: 
     val sorted = rows.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.first })
     Column(Modifier.fillMaxSize().background(c.bg).testTag("contacts")) {
         header(null, null)
-        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("contacts-list"), state = rememberSearchList(q)) {
             item(key = "<search>") { BelfryTextField(q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("contacts-search"), placeholder = "Search") }
             if (q.isEmpty()) items(chosen.shown, key = { "requests:" + it.id }) { a -> InAccount(a, true) { PendingRequestsLine() } }
             items(sorted, key = { it.second.key }) { it.second.draw() }

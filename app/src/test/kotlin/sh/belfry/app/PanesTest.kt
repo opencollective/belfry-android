@@ -253,6 +253,23 @@ class PanesTest : TwoCommunities() {
         compose.onNodeWithTag("today-list").assertExists()
     }
 
+    /** The search of Messages stands above the list's top: by the person, else by the words of a message, which are then the row's line. */
+    @Test
+    fun messagesAreSearched() {
+        choices[Place.MESSAGES] = session.accountId
+        show(Place.MESSAGES)
+        val dms = session.dms.value
+        val d = dms.items.last { it.kind == 14 && it.text.split(' ').any { w -> w.length > 6 && w.all(Char::isLetter) } && dms.threads.any { t -> t.conv == it.conv } }
+        val word = d.text.split(' ').first { w -> w.length > 6 && w.all(Char::isLetter) }
+        compose.onNodeWithTag("messages-list").performScrollToNode(hasTestTag("messages-search"))
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasAnyAncestor(hasTestTag("messages-search"))).performTextInput(word)
+        val want = sh.belfry.core.dm.MessagesSearch.find(dms, session.world.value, word)
+        assertTrue(d.conv in want)
+        compose.waitUntil(5_000) { compose.waitForIdle(); compose.onAllNodesWithTag("conv-row").fetchSemanticsNodes().size == want.keys.count { c -> dms.threads.any { it.conv == c } && c != sh.belfry.core.model.Notes.conv(session.me) } }
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasAnyAncestor(hasTestTag("messages-search"))).performTextInput("zzqx")
+        compose.waitUntil(5_000) { compose.waitForIdle(); compose.onAllNodes(hasText("Nothing found for", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+    }
+
     /** EV-121: a tapped day has its heading also with nothing on it, and leads to a new event that day; the row moved lets go of it. */
     @Test
     fun aDayIsPicked() {

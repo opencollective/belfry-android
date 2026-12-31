@@ -227,8 +227,8 @@ private fun Body(place: ShellState.Place, chosen: Chosen, choices: PlaceChoices,
         }
         ShellState.Place.MESSAGES -> MessagesPlace(chosen, header = { alone ->
             header(alone) {
-                // a phone's way to Contacts, with the requests to join that wait for me
-                if (onContacts != null) IconAction(BelfryIcons.Users, "Contacts", onContacts, Modifier.testTag("messages-contacts"), badge = chosen.all.sumOf { counts[it.id]?.requests ?: 0 })
+                // a phone's way to Contacts (Xavier, 31 Dec 2026); who asks to join stands in Today (UI-131)
+                if (onContacts != null) IconAction(BelfryIcons.Users, "Contacts", onContacts, Modifier.testTag("messages-contacts"))
                 // of every community: who is picked says which (boards multi/new-message)
                 if (anyMember) IconAction(BelfryIcons.Plus, "New message", { from?.nav?.go(Routes.NEW_CONVERSATION) }, Modifier.testTag("messages-new"))
             }

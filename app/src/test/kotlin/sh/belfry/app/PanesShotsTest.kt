@@ -1,6 +1,7 @@
 package sh.belfry.app
 
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -62,6 +63,11 @@ class PanesShotsTest : TwoCommunities() {
     @Test fun contacts() = place("panes-contacts", Place.CONTACTS)
     @Test fun messages() = place("panes-messages", Place.MESSAGES)
     @Test fun messagesOne() = place("panes-messages-one", Place.MESSAGES, one = true)
+    @Test fun messagesSearch() = place("panes-messages-search", Place.MESSAGES) {
+        compose.onNodeWithTag("messages-list").performScrollToNode(hasTestTag("messages-search"))
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasAnyAncestor(hasTestTag("messages-search"))).performTextInput("gate")
+        compose.waitUntil(10_000) { compose.waitForIdle(); compose.onAllNodesWithTag("conv-row").fetchSemanticsNodes().size == 2 }
+    }
     @Test fun messagesChoose() = place("panes-messages-choose", Place.MESSAGES) { compose.onNodeWithText(PanesText.ALL).performClick() }
     @Test fun messagesNew() = shot("panes-messages-new") { InBoth { sh.belfry.app.ui.panes.NewMessageScreen() } }
     @Test fun group() = shot("panes-group") { InDemo { sh.belfry.app.ui.chat.ChannelScreen(sh.belfry.core.engine.Demo.POD_CLOSED, onBack = {}) } }

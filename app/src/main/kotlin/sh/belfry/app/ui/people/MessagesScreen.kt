@@ -345,7 +345,7 @@ internal fun NotesRow(row: sh.belfry.core.dm.MessagesRow, dms: DmSnapshot, world
 }
 
 @Composable
-internal fun ThreadRow(t: DmThread, dms: DmSnapshot, world: World, now: Long, typing: sh.belfry.core.typing.TypingState, locked: Boolean = false, onClick: () -> Unit) {
+internal fun ThreadRow(t: DmThread, dms: DmSnapshot, world: World, now: Long, typing: sh.belfry.core.typing.TypingState, locked: Boolean = false, /** Found by these words of a message: they stand in place of the last one. */ found: String? = null, onClick: () -> Unit) {
     val c = Belfry.colors
     val mail = dms.isMail(t.conv)
     // every row: a face, the name in bold, one line: the subject for an e-mail thread, else the last message
@@ -381,13 +381,13 @@ internal fun ThreadRow(t: DmThread, dms: DmSnapshot, world: World, now: Long, ty
                     Spacer(Modifier.width(5.dp))
                     Text(sh.belfry.core.model.SealedText.LOCKED_HERE, fontSize = 14.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-            } else if (writer != null) {
+            } else if (writer != null && found == null) {
                 // board messages/writing-list: "writing…" in blue in place of the last message; a group says who
                 // (semi-bold: on e-ink the weight carries it, not the hue)
                 val words = if (oneToOne) sh.belfry.core.typing.Typing.LIST_WORD else sh.belfry.core.typing.Typing.firstName(world.displayName(writer)) + " is writing…"
                 Text(words, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = sh.belfry.app.ui.kit.leadColor(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("dm-row-typing"))
             } else {
-                Text(preview, fontSize = 14.sp, color = if (t.unread > 0) c.text else c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(found ?: preview, fontSize = 14.sp, color = if (t.unread > 0) c.text else c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             sh.belfry.app.ui.panes.RowCommunity()
         }
