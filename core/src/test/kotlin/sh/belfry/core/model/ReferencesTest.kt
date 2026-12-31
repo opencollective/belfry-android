@@ -69,6 +69,9 @@ class ReferencesTest {
             assertEquals(1, Regex("[0-9a-f]{64}").findAll(link).count(), "no key of anybody's")
             assertTrue("n:" !in link && "n%3A" !in link)
         }
+        val cm = "d".repeat(64)
+        assertEquals(RefTarget.DmTodo(id, cm), References.target(c.dmTodoLink(id, cm), "riverside.example"))
+        assertEquals(RefTarget.Todo("garden", id, cm), References.target(c.todoLink("garden", id, cm), "riverside.example"))
     }
 
     @Test

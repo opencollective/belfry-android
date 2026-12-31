@@ -1,6 +1,10 @@
 package sh.belfry.app
 
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import sh.belfry.app.ui.nav.Routes
@@ -24,4 +28,17 @@ class PrivateLinkTest : DemoShots() {
         compose.onNodeWithText(References.PRIVATE_NOT_HERE).assertExists()
         assertEquals("nowhere", before, nav.went.size)
     }
+
+    /** By hand: -f shots='*PrivateLinkTest.shot*'. A held comment, and what somebody outside reads. */
+    @Test fun shotComment() {
+        val g = sh.belfry.core.engine.Demo.GARDEN
+        val t = world.tasks(g).first()
+        kotlinx.coroutines.runBlocking { session.commentTask(g, t.id, "The gate stays open until six", emptyList(), emptyList()) }
+        demoScreenShot("comment-menu", act = {
+            compose.waitUntil(10_000) { compose.waitForIdle(); compose.onAllNodesWithTag("todo-comment-row").fetchSemanticsNodes().isNotEmpty() }
+            compose.onAllNodesWithTag("todo-comment-row").onLast().performTouchInput { longClick() }
+        }) { sh.belfry.app.ui.info.TodoScreen(g, t.id) }
+    }
+
+    @Test fun shotNotHere() = demoShot("private-link") { PrivateLinkScreen("m", "c".repeat(64)) }
 }

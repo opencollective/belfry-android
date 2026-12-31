@@ -592,7 +592,7 @@ private fun ConvTodoBody(conv: String, t: ConvTodo, agent: Boolean, onDeleted: (
                 }
                 when (item) {
                     is sh.belfry.core.model.ConvTodoFeed.Step -> ConvStepLine(item)
-                    is sh.belfry.core.model.ConvTodoFeed.Comment -> ConvCommentRow(item.comment, chat) { delBusy.run({ error = it.message }) { session.discard(item.comment.id) } }
+                    is sh.belfry.core.model.ConvTodoFeed.Comment -> ConvCommentRow(t.id, item.comment, chat) { delBusy.run({ error = it.message }) { session.discard(item.comment.id) } }
                 }
             }
         }
@@ -622,10 +622,11 @@ private fun ConvStepLine(s: sh.belfry.core.model.ConvTodoFeed.Step) {
 
 /** A comment of the feed: face, name and time, its words and files; one still in the outbox has the clock and Discard. */
 @Composable
-private fun ConvCommentRow(cm: ConvComment, chat: sh.belfry.app.ui.chat.ChatState, onDiscard: () -> Unit) {
+private fun ConvCommentRow(todo: String, cm: ConvComment, chat: sh.belfry.app.ui.chat.ChatState, onDiscard: () -> Unit) {
     val c = Belfry.colors
     val world = LocalWorld.current
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("conv-todo-comment-row"), verticalAlignment = Alignment.Top) {
+    val community = LocalSession.current.community
+    Row(commentMenu(if (cm.pending) "" else cm.id, cm.text) { community.dmTodoLink(todo, it) }.fillMaxWidth().padding(vertical = 6.dp).testTag("conv-todo-comment-row"), verticalAlignment = Alignment.Top) {
         val nav = sh.belfry.app.ui.nav.LocalNav.current
         // CH-121: a tap on a face opens the profile
         Avatar(cm.author, world.displayName(cm.author), picture = world.profiles[cm.author]?.picture, size = 32.dp, modifier = Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Open the profile") { nav.go(sh.belfry.app.ui.nav.Routes.profile(cm.author)) }.testTag("comment-face"))

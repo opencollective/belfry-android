@@ -312,7 +312,7 @@ private fun TodoFeed(groupId: String, t: Task, lines: List<TodoLine>, now: Long,
         for ((i, r) in rows.withIndex()) {
             if (r is TodoLine) item(key = r.id + r.what) {
                 Box(Modifier.padding(horizontal = 16.dp)) {
-                    if (r.comment != null) TodoComment(r)
+                    if (r.comment != null) TodoComment(groupId, t.id, r)
                     else TodoQuietLine(r, onOpen = if (versions.size > 1 && versions.any { it.id == r.id }) ({ version = r.id }) else null)
                 }
             }
@@ -434,11 +434,12 @@ private fun TodoQuietLine(l: TodoLine, onOpen: (() -> Unit)? = null) {
 }
 
 @Composable
-private fun TodoComment(l: TodoLine) {
+private fun TodoComment(groupId: String, taskId: String, l: TodoLine) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val nav = LocalNav.current
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("todo-comment-row"), verticalAlignment = Alignment.Top) {
+    val community = LocalSession.current.community
+    Row(sh.belfry.app.ui.people.commentMenu(l.id, l.comment.orEmpty()) { community.todoLink(groupId, taskId, it) }.fillMaxWidth().padding(vertical = 6.dp).testTag("todo-comment-row"), verticalAlignment = Alignment.Top) {
         // CH-121: a tap on a face opens the profile
         Avatar(l.who, world.displayName(l.who), picture = world.profiles[l.who]?.picture, size = 32.dp,
             modifier = Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Open the profile") { nav.go(sh.belfry.app.ui.nav.Routes.profile(l.who)) }.testTag("comment-face"))

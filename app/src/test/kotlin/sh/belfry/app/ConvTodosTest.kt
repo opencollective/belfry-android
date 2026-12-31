@@ -11,6 +11,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -137,6 +139,13 @@ class ConvTodosTest : DemoShots() {
         for (tag in listOf("conv-todo-step-made", "conv-todo-comment-row", "conv-todo-step-done"))
             compose.onNode(hasTestTag(tag) and hasAnyAncestor(hasTestTag("conv-todo-feed")), useUnmergedTree = true).assertExists()
         shows("Twice a week")
+        // CH-135: a comment held has its link; it holds the two ids, nobody's key
+        compose.onNodeWithTag("conv-todo-comment-row").performTouchInput { longClick() }
+        compose.onNodeWithTag("comment-copy-link").performClick()
+        compose.waitForIdle()
+        val clip = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().getSystemService(android.content.ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString()
+        val said = dms().convTodos[conv]!!.single { it.id == id }.comments.single().id
+        assertEquals(session.community.dmTodoLink(id, said), clip)
         compose.onNodeWithTag("conv-todo-overflow").performClick()
         compose.onNodeWithTag("conv-todo-delete").performClick()
         compose.waitUntil(10_000) { settle(); dms().convTodos[conv].orEmpty().none { it.id == id } }

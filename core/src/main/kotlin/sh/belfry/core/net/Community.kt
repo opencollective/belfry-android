@@ -148,10 +148,12 @@ data class Community(
     /** A channel's to-do's address (SPEC 19.44): `#/c/<group>/todo/<id>`. */
     /** An expense's address: `#/c/<group>/expense/<id>`. */
     fun expenseLink(groupId: String, id: String): String = channelLink(groupId) + "/expense/" + encodeURIComponent(id)
-    fun todoLink(groupId: String, id: String): String = channelLink(groupId) + "/todo/" + encodeURIComponent(id)
+    fun todoLink(groupId: String, id: String, comment: String? = null): String = channelLink(groupId) + "/todo/" + encodeURIComponent(id) + commentPath(comment)
+    /** One of a to-do's comments (CH-135). */
+    private fun commentPath(id: String?): String = if (id == null) "" else "/c/$id"
 
     /** A private conversation's to-do and message (CH-135): by their own id alone, never the conversation's address, which names its people. */
-    fun dmTodoLink(id: String): String = chatUrl + "#/dm/todo/" + id
+    fun dmTodoLink(id: String, comment: String? = null): String = chatUrl + "#/dm/todo/" + id + commentPath(comment)
     fun dmMessageLink(rid: String): String = chatUrl + "#/dm/m/" + rid
 
     /** My address here for a username. */
