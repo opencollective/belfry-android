@@ -113,6 +113,7 @@ import sh.belfry.core.model.Visibility
 import sh.belfry.core.model.allPods
 import sh.belfry.core.model.expensePlace
 import sh.belfry.core.model.isLocked
+import sh.belfry.core.model.madeTask
 import sh.belfry.core.model.townChannels
 import java.time.Instant
 import java.time.LocalDate
@@ -368,20 +369,30 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
         state.fresh(); state.open = false; state.made = PlusMade(a.id, route, said)
     }
     fun names(l: List<Pick>) = NewMessage.and(l.take(3).map { it.first } + if (l.size > 3) listOf("${l.size - 3} more") else emptyList())
-    suspend fun make(page: EventDetails.Found?) {
+    // GO: the draft as it goes out. A repeat of the same one (the app was closed in between) only makes what isn't there yet
+    suspend fun make(page: EventDetails.Found?, go: PlusDraft, again: Boolean) {
+        val since = go.tried ?: 0L
+        suspend fun todo(a: OpenAccount, g: String, who: String?, at: Long?) {
+            val w = a.session.world.value
+            if (again && w.madeTask(g, words, since, who) != null) return
+            val half = if (again && who != null) w.madeTask(g, words, since, null) else null
+            if (half != null) a.session.send(Actions.assignTask(g, half.id, who!!, w.me)) else addChannelTodo(a.session, w.me, g, words, attached, emptyList(), who, at)
+        }
         when (d.kind) {
             PlusKind.MESSAGE -> {
                 val p = d.to?.let(::of) ?: return
                 val a = account(makers, p.key) ?: return
-                if (attached.isNotEmpty()) a.session.sendDmFiles(p.conv, attached.map { DmNewFile(it.name, it.mime, it.bytes, it.width, it.height) }, words.ifEmpty { null })
+                val there = again && a.session.dms.value.items.any { it.mine && it.conv == p.conv && it.text == words && it.at >= since }
+                if (there) Unit
+                else if (attached.isNotEmpty()) a.session.sendDmFiles(p.conv, attached.map { DmNewFile(it.name, it.mime, it.bytes, it.width, it.height) }, words.ifEmpty { null })
                 else a.session.sendDm(p.conv, words)
                 done(a, Routes.conversation(p.conv), if (a.status.online) "Sent to ${p.first}." else "It goes to ${p.first} once you’re online.")
             }
             PlusKind.TODO -> {
                 // that day's noon, as every app writes it
                 val at = due?.atTime(12, 0)?.atZone(zone)?.toEpochSecond()
-                if (d.who == "me") { usual(makers)?.let { a -> a.session.addPersonalTodo(words, at); done(a, Routes.conversation(Notes.conv(a.world.me)), "To-do added.") }; return }
-                if (d.who == "any") { val s = spot ?: return; addChannelTodo(s.a.session, s.a.world.me, s.g.id, words, attached, emptyList(), null, at); done(s.a, Routes.channelPlace(s.g.id, ChannelPlaceKey.TODOS), "To-do added."); return }
+                if (d.who == "me") { usual(makers)?.let { a -> if (!again || a.session.dms.value.personalTodos.none { it.title == words && it.at >= since }) a.session.addPersonalTodo(words, at); done(a, Routes.conversation(Notes.conv(a.world.me)), "To-do added.") }; return }
+                if (d.who == "any") { val s = spot ?: return; todo(s.a, s.g.id, null, at); done(s.a, Routes.channelPlace(s.g.id, ChannelPlaceKey.TODOS), "To-do added."); return }
                 val n = doers.size
                 val first = doers.firstOrNull()?.let { account(makers, it.key) } ?: return
                 val gone = HashSet<String>()
@@ -390,12 +401,12 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
                     for (p in doers) {
                         val a = account(makers, p.key) ?: continue
                         val t = town(a) ?: throw ActionException("town", "To-dos can’t be added in ${a.community} just now.")
-                        addChannelTodo(a.session, a.world.me, t.id, words, attached, emptyList(), p.id, at)
+                        todo(a, t.id, p.id, at)
                         gone.add(p.key)
                     }
                 } catch (e: CancellationException) { throw e } catch (e: Exception) {
                     if (gone.isEmpty()) throw e
-                    set(d.copy(doers = d.doers.filter { it !in gone }))
+                    set(go.copy(doers = d.doers.filter { it !in gone }))
                     throw ActionException("some", "${gone.size} of $n are added, the others not. Send it again: only they are made.")
                 }
                 done(first, Routes.channelPlace(town(first)!!.id, ChannelPlaceKey.TODOS), if (n > 1) "$n to-dos added, one each." else "To-do added.")
@@ -403,6 +414,9 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
             PlusKind.EXPENSE -> Unit
             PlusKind.EVENT, PlusKind.MEETING -> {
                 val a = homes.singleOrNull() ?: return
+                val said = if (d.any) (if (d.meeting) "Meeting added." else "Event added.") else "${names(guests)} invited."
+                val made = go.eventId ?: return
+                if (again && a.session.world.value.calendar.any { it.d == made }) { done(a, Routes.event(made), said); return }
                 val t = town(a)?.id ?: throw ActionException("town", "Something is missing.")
                 val pageZone = page?.tz?.let { z -> try { java.time.ZoneId.of(z) } catch (e: Exception) { null } } ?: zone
                 val w = page?.start?.let { PlusWhen.of(it, page.end, page.allDay, pageZone) } ?: whenIs
@@ -413,13 +427,21 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
                 )
                 // always the community's own copy; the page's picture is left out when it can't be had
                 val cover = attached.firstOrNull()?.let { a.session.uploadPicture(it.bytes, "cover.jpg", it.mime) } ?: page?.image?.let { a.session.events.coverFrom(it) }
-                val id = a.session.events.make(form.copy(cover = cover), if (d.any) null else guests.map { it.id }, d.meeting, t)
-                done(a, Routes.event(id), if (d.any) (if (d.meeting) "Meeting added." else "Event added.") else "${names(guests)} invited.")
+                a.session.events.make(form.copy(cover = cover), if (d.any) null else guests.map { it.id }, d.meeting, t, made)
+                done(a, Routes.event(made), said)
             }
         }
     }
     // (the button locks itself with [busy] while this runs)
-    val send: suspend (EventDetails.Found?) -> Unit = { page -> ask = Ask.NONE; error = null; make(page) }
+    val send: suspend (EventDetails.Found?) -> Unit = { page ->
+        ask = Ask.NONE; error = null
+        val again = d.again
+        val go = d.trying(any.session.now())
+        set(go)
+        // written before anything is made: closed in between, the next try knows it
+        if (go.typed) homeOfPlus(go, makers)?.session?.store?.let { st -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { st.set(sh.belfry.core.model.FormDrafts.storeKey(PlusDraft.KEY), sh.belfry.core.model.FormDrafts.toJsonString(go.fields(), any.session.now())) } }
+        make(page, go, again)
+    }
     val failed: (Throwable) -> Unit = { error = (it as? ActionException)?.message ?: "That didn’t work. Try again." }
     fun byHand(f: EventDetails.Found?) {
         found = null

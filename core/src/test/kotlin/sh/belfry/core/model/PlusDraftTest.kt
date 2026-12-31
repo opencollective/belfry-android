@@ -44,6 +44,19 @@ class PlusDraftTest {
         assertFalse(PlusDraft(to = "a 1").typed)
     }
 
+    /** Sent again as it was: a repeat. With one word changed: a new one, never swallowed as the first. */
+    @Test fun aRepeatAndAChange() {
+        val d = PlusDraft(PlusKind.TODO, "Sweep", who = "any", spot = "a general")
+        assertFalse(d.again)
+        val t = d.trying(100)
+        assertTrue(t.again && PlusDraft.of(t.fields()).again)
+        assertEquals(t, t.trying(200))
+        val changed = t.copy(text = "Sweep twice")
+        assertFalse(changed.again)
+        assertEquals(200, changed.trying(200).tried)
+        assertTrue(changed.trying(200).eventId != t.eventId)
+    }
+
     @Test fun theHostsFile() {
         val a = Attendee("k1", "Ana, \"the\" host", "day", "Day pass", "accepted", 1_800_000_000, "host", "ana@example.org")
         val b = Attendee("k2", "=1+1", "day", "Day pass", "tentative", null, "member", "")

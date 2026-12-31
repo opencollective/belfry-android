@@ -1,5 +1,7 @@
 package sh.belfry.app
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -149,6 +151,59 @@ class PlusTest : TwoCommunities() {
         tap("plus-send")
         compose.waitUntil(10_000) { keepers() == 0 }
         assertFalse(has("plus-waits"))
+    }
+
+    private fun tasks(title: String) = session.world.value.tasks("general").count { it.title == title }
+    /** The app was closed between making it and forgetting the draft: the same draft is there again. */
+    private fun leave(d: PlusDraft) = session.store.set(sh.belfry.core.model.FormDrafts.storeKey(PlusDraft.KEY), sh.belfry.core.model.FormDrafts.toJsonString(d.fields(), session.now()))
+    private fun wasMade(title: String): PlusDraft {
+        val d = PlusDraft(sh.belfry.core.model.PlusKind.TODO, title, who = "any", spot = session.accountId + " general").trying(session.now())
+        kotlinx.coroutines.runBlocking { session.send(sh.belfry.core.model.Actions.addTask("general", title)) }
+        leave(d)
+        return d
+    }
+
+    @Test fun anUnchangedDraftSentAgainMakesOne() {
+        started(); wasMade("Mend the gate")
+        show(Place.HOME, both = false)
+        compose.waitUntil(10_000) { has("plus-waits") && tasks("Mend the gate") == 1 }
+        open(); tap("plus-send")
+        compose.waitUntil(10_000) { !has("plus-sheet") }
+        assertTrue(shows("To-do added."))
+        assertEquals(1, tasks("Mend the gate"))
+    }
+
+    @Test fun aChangedDraftIsNeverSwallowed() {
+        started(); wasMade("Mend the gate")
+        show(Place.HOME, both = false)
+        compose.waitUntil(10_000) { has("plus-waits") && tasks("Mend the gate") == 1 }
+        open(); type("plus-text", "And paint it. ")
+        tap("plus-send")
+        compose.waitUntil(10_000) { session.world.value.tasks("general").count { it.title.contains("Mend the gate") } == 2 }
+        assertTrue(session.world.value.tasks("general").any { it.title.contains("paint it") })
+    }
+
+    /** Logged out where it goes: nothing of it is there any more, not for another account either. */
+    @Test fun aLogoutTakesItAway() {
+        started(); other.start()
+        var both by androidx.compose.runtime.mutableStateOf(true)
+        val shell = ShellState().also { it.place = Place.HOME }
+        compose.setContent { BelfryTheme { androidx.compose.runtime.CompositionLocalProvider(sh.belfry.app.ui.nav.LocalSessions provides if (both) listOf(session, other) else listOf(session), sh.belfry.app.ui.kit.LocalNetworkImages provides false) {
+            sh.belfry.app.ui.nav.SessionScope(session, Watching(session.accountId)) { PanesScreen(shell, choices) }
+        } } }
+        compose.waitForIdle()
+        open(); type("plus-text", "Only for Hilltop")
+        tap("plus-who"); tap("plus-any")
+        compose.onAllNodes(hasTestTag("plus-pick") and hasText(HILLTOP)).onFirst().performScrollTo().performClick(); compose.waitForIdle()
+        fun kept(s: sh.belfry.core.engine.Session) = kotlinx.coroutines.runBlocking { s.formDraft(PlusDraft.KEY) }
+        compose.waitUntil(10_000) { kept(other)?.get("text") == "Only for Hilltop" }
+        assertEquals("no copy stays with the other", null, kept(session))
+        both = false
+        compose.waitForIdle()
+        assertFalse(has("plus-sheet") || has("plus-waits"))
+        open()
+        assertFalse(shows("Only for Hilltop"))
+        assertEquals(null, kept(session))
     }
 
     // ---- pictures

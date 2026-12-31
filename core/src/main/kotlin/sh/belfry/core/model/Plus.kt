@@ -95,6 +95,8 @@ data class PlusDraft(
     /** With anybody of a community ([com], an account; null: proposed), or with [guests]. */
     val anyEvent: Boolean = true, val anyMeeting: Boolean = false, val com: String? = null, val guests: List<String> = emptyList(),
     val onlineEvent: Boolean = false, val onlineMeeting: Boolean = true, val place: String = "", val link: String = "",
+    /** Send was tapped: when (Unix seconds), what it was then ([print]), and the id its event has. Still kept after that: the app may have been closed in between. */
+    val tried: Long? = null, val triedAs: String? = null, val eventId: String? = null,
 ) {
     /** Something typed is waiting to be sent. */
     val typed get() = listOf(text, url, desc).any { it.isNotBlank() }
@@ -102,7 +104,15 @@ data class PlusDraft(
     val any get() = if (meeting) anyMeeting else anyEvent
     val online get() = if (meeting) onlineMeeting else onlineEvent
 
+    /** What it says now, without the try. */
+    fun print(): String = copy(tried = null, triedAs = null, eventId = null).fields().toString().hashCode().toString()
+    /** Sent as it is now, before: it may be made already. With something else in it it is a new one. */
+    val again get() = tried != null && triedAs == print()
+    /** As it goes out at NOW: a repeat keeps its first try's marks. */
+    fun trying(now: Long): PlusDraft = if (again) this else copy(tried = now, triedAs = print(), eventId = EventLinks.newD(now))
+
     fun fields(): Map<String, String> = buildMap {
+        tried?.let { put("tried", it.toString()) }; triedAs?.let { put("triedAs", it) }; eventId?.let { put("eventId", it) }
         put("kind", kind.key); put("text", text); to?.let { put("to", it) }; put("who", who); put("doers", doers.joinToString(","))
         spot?.let { put("spot", it) }; due?.let { put("due", it.toString()) }; purse?.let { put("purse", it) }
         put("byHand", if (byHand) "1" else "0"); put("url", url); put("desc", desc); put("sees", sees.key)
@@ -123,7 +133,12 @@ data class PlusDraft(
                 whenEvent = PlusWhen.of(m["whenEvent"]), whenMeeting = PlusWhen.of(m["whenMeeting"]),
                 anyEvent = m["anyEvent"] != "0", anyMeeting = m["anyMeeting"] == "1", com = m["com"], guests = list("guests"),
                 onlineEvent = m["onlineEvent"] == "1", onlineMeeting = m["onlineMeeting"] != "0", place = m["place"].orEmpty(), link = m["link"].orEmpty(),
+                tried = m["tried"]?.toLongOrNull(), triedAs = m["triedAs"], eventId = m["eventId"],
             )
         }
     }
 }
+
+/** A to-do TITLE of mine in GROUPID made since SINCE: on WHO, or (null) on nobody. For a draft sent again. */
+fun World.madeTask(groupId: String, title: String, since: Long, who: String?): Task? =
+    tasks(groupId).firstOrNull { it.author == me && it.title == title && it.at >= since && it.assignee == who }

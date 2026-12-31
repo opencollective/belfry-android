@@ -424,10 +424,9 @@ class EventsService internal constructor(private val s: Session) {
      * The plus's event (EV-123; the web's multi/makes.ts): with PEOPLE it is for them (each `invited` on it and put in its chat, which is
      * closed); null: anybody of the community, its chat open. MEETING: `t` meeting, from CHANNEL, members only. Returns its d.
      */
-    suspend fun make(n: EventForm, people: List<String>?, meeting: Boolean, channel: String): String {
+    suspend fun make(n: EventForm, people: List<String>?, meeting: Boolean, channel: String, d: String = EventLinks.newD(s.now())): String {
         val who = people?.distinct()?.filter { it != s.me && sh.belfry.core.crypto.Hex.isKey(it) }
         if (who != null && who.isEmpty()) throw ActionException("people", "Choose who it is with.")
-        val d = EventLinks.newD(s.now())
         val extra = (if (meeting) listOf(listOf("t", "meeting"), listOf("channel", channel)) else emptyList()) + who.orEmpty().map { listOf("p", it, "", "invited") }
         val form = n.copy(closed = who != null, visibility = if (meeting) sh.belfry.core.model.Visibility.MEMBERS else n.visibility)
         s.send(EventActions.create(form, d, s.me, s.community.groupsRelay, s.community.mainRelay, extra = extra) +
