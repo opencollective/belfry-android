@@ -99,7 +99,9 @@ fun PersonalTodoRow(t: PersonalTodo) {
                 sh.belfry.app.ui.kit.shownLine(t.title), fontSize = 16.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 color = if (t.done) c.muted else c.text, textDecoration = if (t.done) TextDecoration.LineThrough else null,
             )
-            Text(PersonalTodos.JUST_ME, fontSize = 13.sp, color = c.muted, maxLines = 1)
+            val at = sh.belfry.app.ui.nav.LocalWorld.current.ctx.zone
+            val now = LocalSession.current.now()
+            Text(PersonalTodos.JUST_ME + (t.due?.takeIf { !t.done }?.let { " · due " + sh.belfry.core.model.TodoShape.dueLabel(it, at, now) } ?: ""), fontSize = 13.sp, color = c.muted, maxLines = 1)
             sh.belfry.app.ui.panes.RowCommunity()
         }
         Icon(BelfryIcons.Chevron, null, tint = c.faint, modifier = Modifier.align(Alignment.CenterVertically).size(16.dp))

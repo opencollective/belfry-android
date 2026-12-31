@@ -420,6 +420,21 @@ class EventsService internal constructor(private val s: Session) {
         return n.slug.ifEmpty { d }
     }
 
+    /**
+     * The plus's event (EV-123; the web's multi/makes.ts): with PEOPLE it is for them (each `invited` on it and put in its chat, which is
+     * closed); null: anybody of the community, its chat open. MEETING: `t` meeting, from CHANNEL, members only. Returns its d.
+     */
+    suspend fun make(n: EventForm, people: List<String>?, meeting: Boolean, channel: String): String {
+        val who = people?.distinct()?.filter { it != s.me && sh.belfry.core.crypto.Hex.isKey(it) }
+        if (who != null && who.isEmpty()) throw ActionException("people", "Choose who it is with.")
+        val d = EventLinks.newD(s.now())
+        val extra = (if (meeting) listOf(listOf("t", "meeting"), listOf("channel", channel)) else emptyList()) + who.orEmpty().map { listOf("p", it, "", "invited") }
+        val form = n.copy(closed = who != null, visibility = if (meeting) sh.belfry.core.model.Visibility.MEMBERS else n.visibility)
+        s.send(EventActions.create(form, d, s.me, s.community.groupsRelay, s.community.mainRelay, extra = extra) +
+            who.orEmpty().map { sh.belfry.core.model.Draft(sh.belfry.core.outbox.Target.GROUPS, 9000, tags = listOf(listOf("h", "ev-$d"), listOf("p", it, "member"))) })
+        return d
+    }
+
     /** A host's new version; a new custom URL is claimed first (it may be taken). Returns the link. */
     suspend fun edit(e: CalEvent, n: EventForm): String {
         if (n.slug.isNotEmpty() && n.slug != e.slug) claimSlug(e.d, n.slug)

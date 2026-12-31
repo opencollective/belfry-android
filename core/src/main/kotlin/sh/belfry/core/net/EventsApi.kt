@@ -264,8 +264,9 @@ class EventsApi(private val api: BelfryApi, private val signer: Signer) {
     }
 
     /** Ticket holders with their check-in state (hosts, co-hosts, stewards). Codes: `not_allowed`. */
-    suspend fun attendees(d: String): AttendeeList {
-        val (status, body) = api.signedFetch(signer, "$base/$d/attendees", "POST", JsonObject(emptyMap()))
+    /** EMAILS (hosts, EV-119): each with the address the belfry writes to. */
+    suspend fun attendees(d: String, emails: Boolean = false): AttendeeList {
+        val (status, body) = api.signedFetch(signer, "$base/$d/attendees", "POST", JsonObject(if (emails) mapOf("emails" to JsonPrimitive(true)) else emptyMap()))
         if (status !in 200..299 || body == null) checkinFail(status, body, "The list could not be loaded.", setOf("not_allowed"))
         val people = body["people"].arr()?.mapNotNull { it.obj()?.let(::attendee) } ?: emptyList()
         return AttendeeList(people, body["going"].int() ?: people.size, body["checked_in"].int() ?: people.count { it.checkedIn != null })
@@ -356,7 +357,7 @@ class EventsApi(private val api: BelfryApi, private val signer: Signer) {
         fun attendee(x: JsonObject): Attendee? {
             val pk = x.s("pubkey")?.takeIf { Hex.isKey(it) } ?: return null
             return Attendee(pk, (x.s("name") ?: "").take(100), (x.s("ticket") ?: "").take(200), (x.s("ticket_title") ?: "").take(120),
-                x.s("rsvp"), x["checked_in"].long(), (x.s("role") ?: "member").take(20))
+                x.s("rsvp"), x["checked_in"].long(), (x.s("role") ?: "member").take(20), if ("email" in x) x.s("email").orEmpty().take(320) else null)
         }
 
         private val MEETING_ERRORS = mapOf(

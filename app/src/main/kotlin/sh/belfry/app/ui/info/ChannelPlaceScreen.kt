@@ -90,7 +90,6 @@ fun ChannelPlaceScreen(id: String, key: String) {
         TopBar(title, subtitle = sub, navigation = { BackButton { nav.back() } }, actions = {
             if (mayAdd && key == ChannelPlaceKey.MEMBERS) IconAction(BelfryIcons.Plus, "Invite someone", { nav.go(Routes.invite(id)) }, modifier = Modifier.testTag("members-invite"))
             if (mayAdd && key == ChannelPlaceKey.GROUPS) IconAction(BelfryIcons.Plus, "New group", { nav.go(Routes.createPod(id)) }, modifier = Modifier.testTag("groups-new"))
-            if (key == ChannelPlaceKey.PHOTOS) FilesMenu(id)
         })
         if (g == null) {
             EmptyState("This channel is not here", icon = BelfryIcons.Hash)

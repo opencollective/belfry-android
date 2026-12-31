@@ -471,7 +471,7 @@ fun ChannelScreen(
         // Navigation v2: a channel not in my menu is a preview (nav2/channel-preview)
         if (!readOnly && !embedded) sh.belfry.app.ui.shell.PreviewBar(groupId)
         if (!readOnly && kinds.isEmpty() && (chat.topic != Topics.ANNOUNCE || admin)) {
-            if (feed == null) AddHere.Offer(groupId) { chat.closeLine(); chat.plusOpen = true }
+            if (feed == null && !(embedded && chat.topic == Topics.ANNOUNCE)) AddHere.Offer(groupId) { chat.closeLine(); chat.plusOpen = true }
             val purse = if (chat.expense == null) null else world.expensePlace(groupId)?.takeIf { it.mayAdd }
             val money = chat.expense
             if (money != null && purse != null) sh.belfry.app.ui.expenses.QuickExpense(purse, expenseInput, money, onType = { chat.expense = it }, onClose = { chat.expense = null; chat.handBack() }, onDone = { chat.expense = null; chat.giveBack = null; onSent() }, title = chat.expenseTitle, onMessage = { chat.expense = null; chat.handBack(it) }, modifier = Modifier.navigationBarsPadding())

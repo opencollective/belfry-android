@@ -14,6 +14,8 @@ data class PersonalTodo(
     val doneAt: Long?,
     val assignee: String?,
     val comments: List<PersonalComment>,
+    /** Unix seconds (`["due", …]`, as a channel's). */
+    val due: Long? = null,
 )
 
 /**
@@ -45,8 +47,8 @@ object PersonalTodos {
             r.tags.none { it.size >= 2 && it[0] == "p" && it[1] != me }
 
     /** The tags and content of a new to-do TITLE (kind [TODO]). */
-    fun create(me: String, title: String): Triple<Int, List<List<String>>, String> =
-        Triple(TODO, listOf(listOf("p", me)), title)
+    fun create(me: String, title: String, due: Long? = null): Triple<Int, List<List<String>>, String> =
+        Triple(TODO, listOf(listOf("p", me)) + (if (due != null) listOf(listOf("due", due.toString())) else emptyList()), title)
 
     /** An action on to-do ID (kind [ACTION]): claim | unclaim | done | undone | delete. */
     fun action(me: String, id: String, action: String): Triple<Int, List<List<String>>, String> =
@@ -60,7 +62,7 @@ object PersonalTodos {
     fun of(rumors: Collection<Event>, me: String): List<PersonalTodo> {
         val kept = rumors.filter { keeps(it, me) }.sortedWith(compareBy<Event> { it.createdAt }.thenBy { it.id })
         val todos = LinkedHashMap<String, PersonalTodo>()
-        for (r in kept) if (r.kind == TODO) todos[r.id] = PersonalTodo(r.id, r.content, r.createdAt, false, null, null, emptyList())
+        for (r in kept) if (r.kind == TODO) todos[r.id] = PersonalTodo(r.id, r.content, r.createdAt, false, null, null, emptyList(), r.tag("due")?.toLongOrNull()?.takeIf { it > 0 })
         val gone = HashSet<String>()
         for (r in kept) {
             if (r.kind == TODO) continue

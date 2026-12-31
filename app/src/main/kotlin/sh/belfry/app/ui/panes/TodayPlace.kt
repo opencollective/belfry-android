@@ -137,7 +137,7 @@ fun TodayPlace(chosen: Chosen, counts: Map<String, PlaceCounts>, header: @Compos
             part("new", "New for you", new.sortedByDescending { it.first }.map { it.second })
             if (mentions) part("mentions", null, listOf<@Composable () -> Unit>({ NavRow(Icons.Outlined.AlternateEmail, "All mentions", null, { doing(Doing("Mentions") { it.nav.go(Routes.MENTIONS) }) }, modifier = Modifier.testTag("today-all-mentions")) }))
             part("latest", Latest.TITLE, latest.map { (a, x) -> { InAccount(a, mixed) { LatestActRow(x) } } })
-            item(key = "<end>") { Spacer(Modifier.height(24.dp)) }
+            item(key = "<end>") { Spacer(Modifier.height(88.dp)) }
         }
     }
 }

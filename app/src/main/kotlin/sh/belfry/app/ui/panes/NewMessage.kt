@@ -237,13 +237,13 @@ private suspend fun lookUp(a: OpenAccount, address: String, own: Boolean): Found
 }
 
 @Composable
-private fun listsOf(a: OpenAccount): NewConversation.Lists {
+internal fun listsOf(a: OpenAccount): NewConversation.Lists {
     val directory by a.session.members.directory.collectAsState()
     return remember(a.world, a.dms, directory) { NewConversation.lists(a.world, a.dms.threads, directory, setOfNotNull(a.world.ctx.groupsKey, a.world.ctx.bridgeKey, a.world.ctx.belfryKey)) }
 }
 
 @Composable
-private fun PickFace(p: Pick, a: OpenAccount?, size: Dp) {
+internal fun PickFace(p: Pick, a: OpenAccount?, size: Dp) {
     when (p.kind) {
         Kind.MAIL -> Box(Modifier.size(size).clip(CircleShape).background(Belfry.colors.surface2), contentAlignment = Alignment.Center) { Icon(BelfryIcons.Mail, contentDescription = null, tint = Belfry.colors.muted, modifier = Modifier.size(size * 0.55f)) }
         Kind.OUTSIDE -> OutsideFace(p.id, size)
@@ -252,7 +252,7 @@ private fun PickFace(p: Pick, a: OpenAccount?, size: Dp) {
 }
 
 @Composable
-private fun PickRow(p: Pick, a: OpenAccount?, on: Boolean, tag: String = "new-person", onToggle: () -> Unit) {
+internal fun PickRow(p: Pick, a: OpenAccount?, on: Boolean, tag: String = "new-person", onToggle: () -> Unit) {
     val c = Belfry.colors
     Row(
         Modifier.fillMaxWidth().toggleable(on, role = Role.Checkbox) { onToggle() }.heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 8.dp).testTag(tag),

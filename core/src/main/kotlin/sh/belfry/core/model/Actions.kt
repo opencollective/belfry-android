@@ -260,8 +260,8 @@ object Actions {
 
     private fun taskTags(groupId: String): List<Tag> = listOf(listOf("t", World.listIdFor(groupId)), listOf("h", groupId))
     /** A to-do; [from] = the message it was made from (a `q` tag). Never cut: the form keeps it within [TodoLimit.MAX]. */
-    fun addTask(groupId: String, title: String, from: String? = null): Draft =
-        Draft(Target.GROUPS, 2100, title, taskTags(groupId) + (if (from != null) listOf(listOf("q", from)) else emptyList()))
+    fun addTask(groupId: String, title: String, from: String? = null, due: Long? = null): Draft =
+        Draft(Target.GROUPS, 2100, title, taskTags(groupId) + (if (from != null) listOf(listOf("q", from)) else emptyList()) + (if (due != null) listOf(listOf("due", due.toString())) else emptyList()))
     /** action: claim | unclaim | done | undone | delete */
     fun taskAction(groupId: String, taskId: String, action: String): Draft =
         Draft(Target.GROUPS, 2101, tags = listOf(listOf("e", taskId), listOf("action", action)) + taskTags(groupId))

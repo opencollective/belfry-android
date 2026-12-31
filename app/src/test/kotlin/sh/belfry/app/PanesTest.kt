@@ -86,12 +86,15 @@ class PanesTest : TwoCommunities() {
         assertEquals(other.accountId, went.last().first)
     }
 
-    /** Who is picked says the community: New message never asks for one first. */
+    /** The round plus in Messages: who is picked says the community, it never asks for one first. */
     @Test
-    fun newMessageIsOfEveryCommunity() {
+    fun aMessageFromThePlusIsOfEveryCommunity() {
         show()
-        compose.onNodeWithTag("messages-new").performClick()
+        compose.onNodeWithTag("plus").performClick()
+        compose.onNodeWithTag("plus-sheet").assertExists()
         compose.onAllNodesWithTag("which-community").assertCountEquals(0)
+        compose.onNodeWithTag("plus-somebody").performScrollTo().performClick()
+        compose.onNodeWithTag("plus-people-more").performClick()
         assertEquals(Routes.NEW_CONVERSATION, went.last().second)
     }
 
@@ -282,11 +285,30 @@ class PanesTest : TwoCommunities() {
         compose.onNodeWithText(CalendarDays.title(free, today)).assertExists()
         compose.onNodeWithTag("calendar-no-event").assertExists()
         compose.onNodeWithTag("calendar-add-on").performClick()
-        assertEquals(session.accountId to Routes.createEventOn(free), went.last())
+        compose.onNodeWithTag("plus-by-hand").performClick()
+        compose.onNodeWithTag("plus-day").assert(hasText(sh.belfry.core.model.PlusText.day(free, today).replaceFirstChar { it.uppercase() }))
+        androidx.test.espresso.Espresso.pressBack()
+        compose.waitForIdle()
         // the list begins earlier: a day back, by a finger
         compose.onNodeWithTag("days").performTouchInput { swipeRight() }
         compose.waitForIdle()
         assertEquals("let go", 0, compose.onAllNodesWithTag("calendar-no-event").fetchSemanticsNodes().size)
+        compose.onNodeWithTag("days-today").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("day-$today").assertExists()
+        assertEquals("today again", 0, compose.onAllNodesWithTag("days-today").fetchSemanticsNodes().size)
+    }
+
+    /** The list scrolled: the row of days goes along and marks the day at its top; nothing leaves the list. */
+    @Test
+    fun theDaysGoAlongWithTheList() {
+        choices[Place.CALENDAR] = session.accountId
+        show(Place.CALENDAR)
+        val today = session.world.value.dayOf(session.now())
+        compose.onNodeWithTag("calendar-list").performScrollToNode(hasTestTag("calendar-all"))
+        compose.waitForIdle()
+        val marked = compose.onAllNodes(androidx.compose.ui.test.isSelected() and hasAnyAncestor(hasTestTag("days"))).fetchSemanticsNodes()
+        assertEquals("one day is marked", 1, marked.size)
         compose.onNodeWithTag("days-today").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("day-$today").assertExists()

@@ -132,10 +132,10 @@ fun ChannelTodos(groupId: String, modifier: Modifier = Modifier, canAdd: Boolean
  */
 internal suspend fun addChannelTodo(
     session: sh.belfry.core.engine.Session, me: String, groupId: String, text: String,
-    files: List<sh.belfry.core.engine.NewAttachment>, picked: List<Pair<String, String>>, on: String?,
+    files: List<sh.belfry.core.engine.NewAttachment>, picked: List<Pair<String, String>>, on: String?, due: Long? = null,
 ) {
     val title = sh.belfry.core.model.Mentions.substitute(text, picked).trim().ifEmpty { files.firstOrNull()?.name ?: return }
-    val id = session.send(sh.belfry.core.model.Actions.addTask(groupId, title), files)
+    val id = session.send(sh.belfry.core.model.Actions.addTask(groupId, title, due = due), files)
     if (on != null) session.send(sh.belfry.core.model.Actions.assignTask(groupId, id, on, me))
 }
 

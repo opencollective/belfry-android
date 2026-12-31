@@ -79,6 +79,7 @@ import sh.belfry.app.ui.kit.BackButton
 import sh.belfry.app.ui.kit.BelfryIcons
 import sh.belfry.app.ui.kit.IconAction
 import sh.belfry.app.ui.nav.Routes
+import sh.belfry.core.model.PlusKind
 import sh.belfry.app.ui.shell.LocalShell
 import sh.belfry.app.ui.shell.PlaceCounts
 import sh.belfry.app.ui.shell.ShellState
@@ -154,6 +155,8 @@ fun PanesScreen(shell: ShellState, choices: PlaceChoices = LocalContext.current.
             FirstMinutes(a)
         }
     }
+    val plus = remember { PlusState() }
+    KeepPlus(plus, all)
     val wide = navColumnStays()
     val kept = androidx.compose.runtime.saveable.rememberSaveableStateHolder() // each place comes back as it was left
     val guest = all.all { it.guest }
@@ -177,7 +180,7 @@ fun PanesScreen(shell: ShellState, choices: PlaceChoices = LocalContext.current.
     }
     sh.belfry.app.update.UnderUpdateBar {
         androidx.compose.runtime.CompositionLocalProvider(LocalShell provides shell) {
-            val body: @Composable (Modifier) -> Unit = { m -> Box(m) { kept.SaveableStateProvider(place.name) { Body(place, chosen(place), choices, news(place), counts, shell.again, toMessages, if (wide) null else ({ shell.place = ShellState.Place.CONTACTS })) } } }
+            val body: @Composable (Modifier) -> Unit = { m -> Box(m) { kept.SaveableStateProvider(place.name) { Body(plus, place, chosen(place), choices, news(place), counts, shell.again, toMessages, if (wide) null else ({ shell.place = ShellState.Place.CONTACTS })) }; PlusOf(plus, place, chosen(place)) } }
             if (wide) Row(Modifier.fillMaxSize().background(c.bg)) {
                 PlacesRail(places, lit, badges, holds, tab, go)
                 Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
@@ -194,8 +197,7 @@ fun PanesScreen(shell: ShellState, choices: PlaceChoices = LocalContext.current.
 }
 
 @Composable
-private fun Body(place: ShellState.Place, chosen: Chosen, choices: PlaceChoices, news: Map<String, Int>, counts: Map<String, PlaceCounts>, again: Int, onBack: (() -> Unit)?, onContacts: (() -> Unit)?) {
-    var new by remember { mutableStateOf<OpenAccount?>(null) }
+private fun Body(plus: PlusState, place: ShellState.Place, chosen: Chosen, choices: PlaceChoices, news: Map<String, Int>, counts: Map<String, PlaceCounts>, again: Int, onBack: (() -> Unit)?, onContacts: (() -> Unit)?) {
     // what is written new goes to the place's one community, or asks which; a guest of one can't start anything there
     val doing = rememberDoing(chosen.shown.filter { !it.guest }, choices.last) { choices.last = it }
     val anyMember = chosen.shown.any { !it.guest }
@@ -204,6 +206,7 @@ private fun Body(place: ShellState.Place, chosen: Chosen, choices: PlaceChoices,
     val guest = if (place == ShellState.Place.TOWN) chosen.one?.let { it.world.guestLine(it.session.now()) } else null
     val header: @Composable (String?, @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) -> Unit = { alone, actions ->
         PlaceHeader(title(place), chosen, { choices[place] = it }, news, alone = guest ?: alone, note = guest, navigation = onBack?.let { b -> { BackButton(b) } }, actions = {
+            OfflineWord(chosen)
             actions()
             // my face in every place: Me, in the community this place shows
             val mine = from
@@ -219,9 +222,7 @@ private fun Body(place: ShellState.Place, chosen: Chosen, choices: PlaceChoices,
                 if (anyMember) IconAction(BelfryIcons.Search, "Search", { doing(Doing("Search") { it.nav.go(Routes.search()) }) }, modifier = Modifier.testTag("today-search"))
             }
         }, last = choices.last, onUsed = { choices.last = it }, doing = doing)
-        ShellState.Place.CALENDAR -> CalendarAllPlace(chosen, news, onAdd = if (anyMember) ({ day -> doing(Doing("New event") { it.nav.go(Routes.createEventOn(day)) }) }) else null) {
-            header(chosen.one?.community) { if (anyMember) IconAction(BelfryIcons.Plus, "New event", { doing(Doing("New event") { new = it }) }, Modifier.testTag("calendar-add")) }
-        }
+        ShellState.Place.CALENDAR -> CalendarAllPlace(chosen, news, onAdd = if (anyMember) ({ day -> plus.start(PlusKind.EVENT, day, sure = true, now = clockOf(chosen)) }) else null, onDay = { day, sure -> plus.onDay = day to sure }) { header(chosen.one?.community) {} }
         ShellState.Place.CONTACTS -> ContactsPlace(chosen) { alone, actions ->
             header(alone) { if (actions != null) actions() else IconAction(BelfryIcons.Plus, "Invite someone", { doing(Doing("Invite someone") { choices[place] = it.id }) }, Modifier.testTag("contacts-invite")) }
         }
@@ -229,8 +230,6 @@ private fun Body(place: ShellState.Place, chosen: Chosen, choices: PlaceChoices,
             header(alone) {
                 // a phone's way to Contacts (Xavier, 31 Dec 2026); who asks to join stands in Today (UI-131)
                 if (onContacts != null) IconAction(BelfryIcons.Users, "Contacts", onContacts, Modifier.testTag("messages-contacts"))
-                // of every community: who is picked says which (boards multi/new-message)
-                if (anyMember) IconAction(BelfryIcons.Plus, "New message", { from?.nav?.go(Routes.NEW_CONVERSATION) }, Modifier.testTag("messages-new"))
             }
         })
         ShellState.Place.GROUPS -> GroupsAllPlace(chosen) {
@@ -245,7 +244,24 @@ private fun Body(place: ShellState.Place, chosen: Chosen, choices: PlaceChoices,
             }
         }
     }
-    new?.let { NewInCalendar(it) { new = null } }
+}
+
+private fun clockOf(chosen: Chosen): java.time.LocalDateTime = (chosen.shown.firstOrNull { !it.guest } ?: chosen.all.first()).let { java.time.Instant.ofEpochSecond(it.session.now()).atZone(it.world.ctx.zone).toLocalDateTime() }
+
+/** The round plus of Today (a to-do), Calendar (an event, on the day on show) and Messages (a message); Groups and Town have none (Xavier, 31 Dec 2026). */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.PlusOf(plus: PlusState, place: ShellState.Place, chosen: Chosen) {
+    val kind = when (place) { ShellState.Place.HOME -> PlusKind.TODO; ShellState.Place.CALENDAR -> PlusKind.EVENT; ShellState.Place.MESSAGES -> PlusKind.MESSAGE; else -> null }
+    if (kind != null && chosen.shown.any { !it.guest }) {
+        PlusButton(plus, Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
+            val now = clockOf(chosen)
+            val (day, sure) = plus.onDay.takeIf { place == ShellState.Place.CALENDAR } ?: (null to false)
+            // a day that is over: today
+            if (place == ShellState.Place.CALENDAR) plus.start(kind, day?.takeIf { !it.isBefore(now.toLocalDate()) } ?: now.toLocalDate(), sure, now) else plus.start(kind, now = now)
+        }
+        if (plus.open) PlusSheet(plus, chosen.shown)
+    }
+    PlusSaid(plus, chosen.all, Modifier.align(Alignment.BottomCenter))
 }
 
 /** A new member's first minutes in a community (SPEC 19.32): its welcome, once, on a device that saw them as a guest there. */

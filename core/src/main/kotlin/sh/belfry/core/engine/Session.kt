@@ -3871,9 +3871,9 @@ class Session(
     // ---- personal to-dos (CH-102; encrypted.md §30): rumors in Notes to myself, never on a channel ----
 
     /** A new personal to-do TITLE (a 2100 in Notes to myself). Returns its id. */
-    suspend fun addPersonalTodo(title: String): String {
+    suspend fun addPersonalTodo(title: String, due: Long? = null): String {
         guard()
-        val (k, t, c) = sh.belfry.core.model.PersonalTodos.create(me, title.trim())
+        val (k, t, c) = sh.belfry.core.model.PersonalTodos.create(me, title.trim(), due)
         return dmCall { dm.sendTodo(k, t, c) }
     }
 

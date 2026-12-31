@@ -176,7 +176,7 @@ fun MessagesPlace(chosen: Chosen, header: @Composable (alone: String?) -> Unit) 
     Column(Modifier.fillMaxSize().background(Belfry.colors.bg).testTag("messages-place")) {
         header(chosen.one?.world?.myAddress)
         Chips(MessagesChip.entries.map { it.name to it.label }, now.name) { p -> chip = MessagesChip.valueOf(p).let { if (it == now) MessagesChip.ALL else it } }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("messages-list"), state = scroll, contentPadding = PaddingValues(vertical = 6.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("messages-list"), state = scroll, contentPadding = PaddingValues(top = 6.dp, bottom = 88.dp)) {
             item(key = "<search>") { BelfryTextField(q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).testTag("messages-search"), placeholder = "Search") }
             if (asked.isEmpty()) items(chosen.shown, key = { "notices:" + it.id }) { a -> Notices(a, mixed, requests = now != MessagesChip.AGENTS) }
             items(first, key = { it.key }) { it.draw() }
@@ -267,10 +267,13 @@ fun GroupsAllPlace(chosen: Chosen, header: @Composable () -> Unit) {
     }
 }
 
+/** Where the row of days stands by its own doing: only a finger that moved it from there starts the list anew. */
+private class RowAt { var at = CalendarDays.BACK; var following = false }
+
 /** The calendar of every community, or of one: the same week, the same rows, each saying its community when they are mixed. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CalendarAllPlace(chosen: Chosen, invitedNew: Map<String, Int>, onAdd: ((java.time.LocalDate) -> Unit)? = null, header: @Composable () -> Unit) {
+fun CalendarAllPlace(chosen: Chosen, invitedNew: Map<String, Int>, onAdd: ((java.time.LocalDate) -> Unit)? = null, onDay: (java.time.LocalDate?, Boolean) -> Unit = { _, _ -> }, header: @Composable () -> Unit) {
     val c = Belfry.colors
     val guestOnly = chosen.shown.all { it.guest }
     val lists = if (guestOnly) listOf(CalendarList.PUBLIC, CalendarList.MINE) else listOf(CalendarList.MINE, CalendarList.INVITED, CalendarList.DISCOVER)
@@ -282,9 +285,13 @@ fun CalendarAllPlace(chosen: Chosen, invitedNew: Map<String, Int>, onAdd: ((java
     val days = remember { androidx.compose.foundation.lazy.LazyListState(CalendarDays.BACK) }
     var first by remember { mutableIntStateOf(CalendarDays.BACK) }
     var tapped by remember { mutableStateOf<java.time.LocalDate?>(null) }
+    // the day at the list's top once it is scrolled: the row goes along and marks it; nothing leaves the list (Xavier, 31 Dec 2026)
+    var seen by remember { mutableStateOf<java.time.LocalDate?>(null) }
+    val rowAt = remember { RowAt() }
+    val scroll = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(days) {
         // the row moved by a finger lets go of the picked day; the list follows once the row stands
-        androidx.compose.runtime.snapshotFlow { days.isScrollInProgress to days.firstVisibleItemIndex }.collect { (moving, at) -> if (!moving && at != first) { first = at; tapped = null } }
+        androidx.compose.runtime.snapshotFlow { days.isScrollInProgress to days.firstVisibleItemIndex }.collect { (moving, at) -> if (!moving && !rowAt.following && at != rowAt.at) { rowAt.at = at; first = at; tapped = null; seen = null; scroll.scrollToItem(0) } }
     }
     for (a in chosen.shown) key(a.id) {
         val now = a.session.now()
@@ -325,12 +332,13 @@ fun CalendarAllPlace(chosen: Chosen, invitedNew: Map<String, Int>, onAdd: ((java
         val any = chosen.shown.firstOrNull() ?: return@Column
         val today = any.world.dayOf(any.session.now())
         val from = tapped ?: today.minusDays(CalendarDays.BACK.toLong()).plusDays(first.toLong())
+        androidx.compose.runtime.SideEffect { onDay(seen ?: from, tapped != null && seen == null) }
         val scope = androidx.compose.runtime.rememberCoroutineScope()
         DaysRow(
-            days, today, tapped, dots = events.flatMapTo(HashSet()) { (a, e) -> CalendarDays.span(a.world.dayOf(e.start), a.world.lastDay(e)) },
+            days, today, seen ?: tapped, dots = events.flatMapTo(HashSet()) { (a, e) -> CalendarDays.span(a.world.dayOf(e.start), a.world.lastDay(e)) },
             rings = invited.flatMapTo(HashSet()) { (a, e) -> CalendarDays.span(a.world.dayOf(e.start), a.world.lastDay(e)) },
-            onToday = { tapped = null; scope.launch { days.scrollToItem(CalendarDays.BACK) } },
-        ) { tapped = it }
+            onToday = { tapped = null; seen = null; first = CalendarDays.BACK; rowAt.at = first; scope.launch { days.scrollToItem(CalendarDays.BACK); scroll.scrollToItem(0) } },
+        ) { tapped = it; seen = null; scope.launch { scroll.scrollToItem(0) } }
         Hairline()
         // today, not picked: what is over goes, as ever; any other day whole
         val sinceNow = tapped == null && from == today
@@ -342,12 +350,26 @@ fun CalendarAllPlace(chosen: Chosen, invitedNew: Map<String, Int>, onAdd: ((java
             chosen.one?.let { AllEvents(it) }
             return@Column
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("calendar-list")) {
+        // what stands at each place of the list, by day
+        val dayAt = (if (tapped != null && from !in shown) listOf(from) else emptyList()) + shown.keys
+        val dayAtNow by androidx.compose.runtime.rememberUpdatedState(dayAt)
+        val startNow by androidx.compose.runtime.rememberUpdatedState(first)
+        LaunchedEffect(scroll) {
+            androidx.compose.runtime.snapshotFlow { scroll.firstVisibleItemIndex to (scroll.firstVisibleItemScrollOffset > 0) }.collect { (i, off) ->
+                val day = if (i == 0 && !off) null else dayAtNow.getOrNull(i) ?: dayAtNow.lastOrNull()
+                if (day == seen) return@collect
+                seen = day
+                val to = day?.let { CalendarDays.BACK + java.time.temporal.ChronoUnit.DAYS.between(today, it).toInt() } ?: startNow
+                rowAt.following = true
+                try { days.scrollToItem(to.coerceIn(0, CalendarDays.BACK + CalendarDays.AHEAD)); rowAt.at = days.firstVisibleItemIndex } finally { rowAt.following = false }
+            }
+        }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("calendar-list"), state = scroll) {
             // the picked day has its heading also with nothing on it
             if (tapped != null && from !in shown) item(key = "<none>") {
                 PlaceSection(CalendarDays.title(from, today))
-                Row(Modifier.padding(horizontal = 20.dp).testTag("calendar-no-event"), verticalAlignment = Alignment.CenterVertically) {
-                    Text(CalendarDays.NO_EVENT, fontSize = 15.sp, color = c.muted)
+                // (a day that is over: its heading alone)
+                Row(Modifier.padding(horizontal = 12.dp).testTag("calendar-no-event"), verticalAlignment = Alignment.CenterVertically) {
                     if (onAdd != null && !from.isBefore(today)) Text(
                         CalendarDays.ADD, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text,
                         modifier = Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button) { onAdd(from) }.padding(horizontal = 8.dp, vertical = 12.dp).testTag("calendar-add-on"),
@@ -359,7 +381,7 @@ fun CalendarAllPlace(chosen: Chosen, invitedNew: Map<String, Int>, onAdd: ((java
                 EventCard(list.sortedBy { it.second.start }, chosen.mixed, withDay = false)
             }
             // one community's calendar (hand-over, picture 36)
-            item(key = "<all>") { chosen.one?.let { AllEvents(it) }; Spacer(Modifier.height(24.dp)) }
+            item(key = "<all>") { chosen.one?.let { AllEvents(it) }; Spacer(Modifier.height(88.dp)) }
         }
     }
 }
@@ -419,23 +441,5 @@ fun ContactsPlace(chosen: Chosen, header: @Composable (alone: String?, actions: 
             if (sorted.isEmpty()) item(key = "<none>") { Text(if (q.isEmpty()) "Nobody here yet." else "Nothing found for “$q”.", fontSize = 15.sp, color = c.muted, modifier = Modifier.padding(16.dp)) }
         }
         for (a in chosen.shown) key(a.id) { InAccount(a) { UndoBar(Modifier) } }
-    }
-}
-
-/** The calendar's ＋, once the community is known: a public event or a meeting (Xavier, 2026-11-22). */
-@Composable
-fun NewInCalendar(a: OpenAccount, onDismiss: () -> Unit) {
-    sh.belfry.app.ui.kit.BelfrySheet(onDismiss = onDismiss, title = "New · ${a.community}", modifier = Modifier.testTag("calendar-new")) {
-        sh.belfry.app.ui.kit.ActionGroup {
-            sh.belfry.app.ui.kit.ActionRow(
-                "Event", onClick = { onDismiss(); a.nav.go(Routes.createEvent(Routes.NO_CHANNEL)) }, icon = BelfryIcons.Calendar,
-                sub = "Public or for members, with its own page and tickets", modifier = Modifier.testTag("calendar-new-event"),
-            )
-            sh.belfry.app.ui.kit.ActionRow(
-                "Meeting", onClick = { onDismiss(); a.nav.go(Routes.createMeeting(Routes.NO_CHANNEL)) }, icon = BelfryIcons.Users,
-                sub = "A topic, people, a time; only for those invited", modifier = Modifier.testTag("calendar-new-meeting"),
-            )
-        }
-        Spacer(Modifier.height(8.dp))
     }
 }

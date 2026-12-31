@@ -231,6 +231,7 @@ internal fun EventPeoplePane(e: CalEvent, onGuests: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             ActionGroup { ActionRow("Guest list", onClick = onGuests, icon = BelfryIcons.Users, sub = "The waitlist, co-hosts, who can't come", chevron = true, modifier = Modifier.testTag("event-guests")) }
         }
+        if (host && !e.remote) AttendeesFile(e)
         val staff = (hosts + doors).distinct()
         for ((title, list) in listOf("Hosts" to staff, "Going · ${going.count { it !in staff }}" to going.filter { it !in staff }, "Maybe · ${maybe.count { it !in staff }}" to maybe.filter { it !in staff })) {
             if (list.isEmpty()) continue
@@ -264,6 +265,40 @@ internal fun EventPeoplePane(e: CalEvent, onGuests: () -> Unit) {
         }
         if (host) Text("Tap someone to open their profile. Hosts set Co-host or Door there, under \u201cIn ${sh.belfry.app.ui.kit.shownLine(e.title)}\u201d.", fontSize = 14.sp, color = c.muted, modifier = Modifier.padding(top = 12.dp))
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+/** For a host: everyone who comes, as a file for a spreadsheet (EV-119). The system asks where to save it; nothing of it stays in the app. */
+@Composable
+private fun AttendeesFile(e: CalEvent) {
+    val c = Belfry.colors
+    val world = LocalWorld.current
+    val session = LocalSession.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var text by remember(e.d) { mutableStateOf<String?>(null) }
+    var said by remember(e.d) { mutableStateOf<String?>(null) }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        val file = text
+        text = null
+        if (uri != null && file != null) scope.launch {
+            said = try {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(file.toByteArray()) } }
+                "Saved." + if (world.tickets(e).any { it.closed }) " Without the answers people wrote: those are on the event’s page on the web." else ""
+            } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { "The file could not be saved." }
+        }
+    }
+    Column(Modifier.padding(top = 12.dp)) {
+        BusyButton(
+            "Download CSV", onClick = {
+                said = null
+                val people = if (session.localOnly) demoAttendees(world, e) else session.members.attendees(e.d, emails = true).people
+                text = sh.belfry.core.model.AttendeesCsv.text(people, world.ctx.zone) { world.displayName(it) }
+                save.launch(sh.belfry.core.model.AttendeesCsv.name(e.title))
+            },
+            small = true, kind = ButtonKind.Ghost, modifier = Modifier.testTag("attendees-csv"), onError = { said = it.message },
+        )
+        said?.let { Text(it, fontSize = 14.sp, color = c.muted, modifier = Modifier.padding(top = 4.dp)) }
     }
 }
 

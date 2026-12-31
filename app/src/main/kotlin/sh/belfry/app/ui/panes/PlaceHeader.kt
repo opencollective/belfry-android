@@ -181,3 +181,29 @@ fun rememberDoing(from: List<OpenAccount>, last: String?, onUsed: (String) -> Un
     }
     return { d -> if (from.size == 1) { onUsed(from[0].id); d.act(from[0]) } else if (from.isNotEmpty()) asking = d }
 }
+
+/**
+ * "offline" beside the title while this phone, or a community of this place, has had no connection for some seconds; a tap says which
+ * (Xavier: you see what was here before). A word, not a colour: also on e-ink.
+ */
+@Composable
+internal fun OfflineWord(chosen: Chosen) {
+    val away = chosen.shown.filter { !it.session.localOnly && !it.status.online }
+    var late by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(away.isEmpty()) { late = false; if (away.isNotEmpty()) { kotlinx.coroutines.delay(8_000); late = true } }
+    if (late && away.isNotEmpty()) OfflineMark(away, all = away.size == chosen.all.size)
+}
+
+@Composable
+internal fun OfflineMark(away: List<OpenAccount>, all: Boolean) {
+    val c = Belfry.colors
+    var why by remember { mutableStateOf(false) }
+    Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "Why") { why = true }.padding(horizontal = 6.dp).testTag("offline"), contentAlignment = Alignment.Center) {
+        Text("offline", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.text, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(c.surface2).padding(horizontal = 8.dp, vertical = 3.dp))
+    }
+    if (why) BelfrySheet(onDismiss = { why = false }, title = "Offline", modifier = Modifier.testTag("offline-why")) {
+        if (all && away.size > 1) Text("This device has no connection.", fontSize = 16.sp, color = c.text)
+        else ActionGroup { for (a in away) ActionRow(a.community, onClick = null, sub = "Doesn’t answer just now", leading = { CommunityMark(a, 24.dp) }) }
+        Text("You see what was here before.", fontSize = 14.sp, color = c.muted, modifier = Modifier.padding(vertical = 12.dp))
+    }
+}

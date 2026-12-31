@@ -177,7 +177,7 @@ fun MailThreadScreen(groupId: String, t: InboxThread, onClose: (() -> Unit)? = n
                 when (x) {
                     is Step.In -> item(key = x.m.m.id) { MailPreview(x.m, open = level == MailLevel.TINY, canMail = canMail, chat = chat, onReply = { compose = ComposeOpen(null) }, onFull = { full = x.m }) }
                     is Step.Out -> item(key = x.m.m.id) { SentMail(world, x.m) }
-                    is Step.Reply -> item(key = x.m.id) { MessageRow(groupId, x.m, true, chat) }
+                    is Step.Reply -> item(key = x.m.id) { MessageRow(groupId, x.m, true, chat, tag = if (g?.isPrivate == true) BelfryIcons.Lock to "team only" else null to "Not e-mailed") }
                     is Step.Label -> labelLine(world, x.e)?.let { line -> item(key = x.e.id) { ActivityLine(line.first, line.second, ChatFormat.time(world, x.at)) } }
                     is Step.Draft -> item(key = x.m.id) { DraftCard(world, t, x.m, onOpen = if (canMail) ({ compose = ComposeOpen(x.m) }) else null) }
                 }

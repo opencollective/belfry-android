@@ -84,7 +84,7 @@ fun TodosList(accounts: List<OpenAccount>, mixed: Boolean, start: String? = null
                 }
                 if (done.isNotEmpty()) { item(key = "<done>") { PlaceSection(DoneToday.TITLE) }; rows(done) }
             }
-            item(key = "<end>") { Spacer(Modifier.height(24.dp)) }
+            item(key = "<end>") { Spacer(Modifier.height(88.dp)) }
         }
     }
 }

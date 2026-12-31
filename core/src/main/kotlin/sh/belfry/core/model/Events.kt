@@ -260,6 +260,8 @@ data class Attendee(
     val rsvp: String?,
     val checkedIn: Long?,
     val role: String,
+    /** Only when asked for (hosts, EV-119), for the file; "" : none known. */
+    val email: String? = null,
 )
 
 data class AttendeeList(val people: List<Attendee>, val going: Int, val checkedIn: Int)

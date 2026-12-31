@@ -839,7 +839,7 @@ class MembersService internal constructor(private val s: Session) {
 
     // ---- check-in (SPEC 19.29) ----
 
-    suspend fun attendees(d: String): AttendeeList = events(write = false) { it.attendees(d) }
+    suspend fun attendees(d: String, emails: Boolean = false): AttendeeList = events(write = false) { it.attendees(d, emails) }
 
     suspend fun checkIn(d: String, code: String? = null, pubkey: String? = null, undo: Boolean = false, peek: Boolean = false): CheckInResult =
         events(write = !peek) { it.checkIn(d, code, pubkey, undo, peek) }

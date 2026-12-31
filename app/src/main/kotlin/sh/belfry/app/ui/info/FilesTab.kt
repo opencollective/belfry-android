@@ -6,8 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -40,41 +38,62 @@ import sh.belfry.core.model.Actions
 import sh.belfry.core.model.DropLink
 import sh.belfry.core.model.Media
 import sh.belfry.core.model.isLocked
+import sh.belfry.core.model.needsJoinBar
+import sh.belfry.core.model.readOnlyClosed
 
 /** CH-127: what a channel's Files page shows, one or the other. */
 enum class FilesChip(val label: String) { IMAGES("Images"), FILES("Files") }
 
 /**
  * The Files page of a channel (CH-122, CH-127): Images or Files; the pictures a grid of equal squares cropped to fill, edge to
- * edge with a hairline gap, newest first; one opens in the one viewer. A drop box link is made from the ⋯ top right; the app
- * keeps no list of earlier ones.
+ * edge with a hairline gap, newest first; one opens in the one viewer. On top, pictures are added, or a drop box link is made
+ * (Xavier, 31 Dec 2026: "only makes sense in the Photos view"); the app keeps no list of earlier ones.
  */
 @Composable
 fun FilesScreen(id: String) {
     val world = LocalWorld.current
     val nav = LocalNav.current
     Column(Modifier.fillMaxSize().background(Belfry.colors.bg).testTag("files")) {
-        TopBar("Files", subtitle = channelLabel(world.group(id), id), navigation = { BackButton { nav.back() } }, actions = { FilesMenu(id) })
+        TopBar("Files", subtitle = channelLabel(world.group(id), id), navigation = { BackButton { nav.back() } })
         Hairline()
         FilesTab(id, Modifier.weight(1f).fillMaxWidth().navigationBarsPadding())
     }
 }
 
-/** The ⋯ of the Files page: a new drop box link. */
+/** "Add photos", and under it as text "or share a link to add photos" (not in a private group: what comes in by it isn't encrypted). */
 @Composable
-fun FilesMenu(groupId: String) {
+private fun AddPhotos(groupId: String, modifier: Modifier) {
+    val c = Belfry.colors
     val world = LocalWorld.current
     val nav = LocalNav.current
-    var open by remember { mutableStateOf(false) }
-    if (world.isLocked(groupId) || world.amGuest) return
-    Box {
-        IconAction(BelfryIcons.More, "More", { open = true }, modifier = Modifier.testTag("files-more"))
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(
-                text = { Text("New drop box link") }, leadingIcon = { Icon(BelfryIcons.Upload, contentDescription = null) },
-                onClick = { open = false; nav.go(Routes.drop(groupId)) }, modifier = Modifier.testTag("files-drop-new"),
-            )
+    val session = LocalSession.current
+    val context = LocalContext.current
+    val g = world.group(groupId) ?: return
+    // who may write here; a guest who can't make the link still adds pictures
+    if (g.archived || world.isLocked(groupId) || world.needsJoinBar(g) || world.readOnlyClosed(g) || session.guest.collectAsState().value?.reading == true) return
+    val busy = sh.belfry.app.ui.kit.rememberBusy()
+    var error by remember { mutableStateOf<String?>(null) }
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia(20)) { uris ->
+        if (uris.isNotEmpty()) busy.run({ error = "The photos could not be added. Try again." }) {
+            error = null
+            // six in a message, as everywhere
+            for (few in uris.chunked(6)) {
+                val l = few.mapIndexedNotNull { i, u -> sh.belfry.app.ui.chat.Photos.load(context, u, i)?.attachment }
+                if (l.size < few.size) error = "A photo could not be read."
+                if (l.isNotEmpty()) session.postMessage(groupId, "", l)
+            }
         }
+    }
+    Column(modifier) {
+        sh.belfry.app.ui.kit.BusyButton(
+            if (busy.busy) "Adding…" else "Add photos", kind = sh.belfry.app.ui.kit.ButtonKind.Ghost, icon = BelfryIcons.Image, busy = busy, modifier = Modifier.testTag("files-add-photos"),
+            onClick = { pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        )
+        if (!world.amGuest && !session.privateNow(groupId)) Text(
+            "or share a link to add photos", fontSize = 15.sp, color = c.text, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+            modifier = Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button) { nav.go(Routes.drop(groupId)) }.padding(vertical = 12.dp).testTag("files-drop-new"),
+        )
+        error?.let { Text(it, fontSize = 14.sp, color = c.danger) }
     }
 }
 
@@ -106,6 +125,7 @@ fun FilesTab(groupId: String, modifier: Modifier = Modifier, start: FilesChip = 
                 )
             }
         }
+        if (showPhotos && scroll) AddPhotos(groupId, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         if (if (showPhotos) photos.isEmpty() else files.isEmpty()) {
             EmptyState(
                 if (showPhotos) "No pictures yet" else "No files yet",

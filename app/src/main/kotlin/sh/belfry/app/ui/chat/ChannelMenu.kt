@@ -1,5 +1,7 @@
 package sh.belfry.app.ui.chat
 
+import sh.belfry.core.model.readOnlyClosed
+import sh.belfry.core.model.needsJoinBar
 import sh.belfry.core.model.stewardOutside
 import sh.belfry.core.model.runs
 import androidx.compose.foundation.layout.Column
@@ -116,7 +118,9 @@ fun ChannelMenu(groupId: String, now: Long, modifier: Modifier = Modifier) {
         if (!outside) world.expensePlace(groupId)?.takeIf { it.any }?.let { p -> MenuRow(MoreIcons.receipt(p.unit), "Expenses", count(p.counted.size), "pd-expenses") { go(Routes.expenses(groupId)) } }
         if (n.pins > 0) MenuRow(Icons.Outlined.PushPin, "Pinned", count(n.pins), "pd-pinned") { place(ChannelPlaceKey.PINNED) }
         // pictures and files are one screen (CH-127)
-        if (n.photos + n.files > 0) MenuRow(Icons.Outlined.Folder, "Files", count(n.photos + n.files), "pd-files") { if (n.photos > 0) place(ChannelPlaceKey.PHOTOS) else go(Routes.files(groupId)) }
+        // also with nothing in it, for who may write: photos are added there
+        val writes = !guest && !outside && !g.archived && !world.isLocked(groupId) && !world.needsJoinBar(g) && !world.readOnlyClosed(g)
+        if (n.photos + n.files > 0 || writes) MenuRow(Icons.Outlined.Folder, "Files", count(n.photos + n.files), "pd-files") { if (n.photos > 0 || n.files == 0) place(ChannelPlaceKey.PHOTOS) else go(Routes.files(groupId)) }
         if (!g.isEvent && n.events > 0) MenuRow(BelfryIcons.Calendar, "Events", count(n.events), "pd-events") { go(Routes.events(groupId)) }
         if (!g.isEvent && !g.isProposal && n.groups > 0) MenuRow(null, "Groups", count(n.groups), "pd-groups", pod = true) { place(ChannelPlaceKey.GROUPS) }
         if (!g.isEvent && !g.isProposal && n.proposals > 0) MenuRow(BelfryIcons.Proposal, "To decide", count(n.proposals), "pd-decide") { place(ChannelPlaceKey.DECIDE) }

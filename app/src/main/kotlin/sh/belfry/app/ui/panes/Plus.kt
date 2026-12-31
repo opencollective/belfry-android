@@ -1,0 +1,711 @@
+package sh.belfry.app.ui.panes
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.CancellationException
+import sh.belfry.app.ui.cards.PickDate
+import sh.belfry.app.ui.cards.PickTime
+import sh.belfry.app.ui.chat.Photos
+import sh.belfry.app.ui.chat.PickedPhoto
+import sh.belfry.app.ui.expenses.ExpenseInput
+import sh.belfry.app.ui.expenses.QuickExpense
+import sh.belfry.app.ui.expenses.expensePlace
+import sh.belfry.app.ui.info.addChannelTodo
+import sh.belfry.app.ui.kit.BelfryIcons
+import sh.belfry.app.ui.kit.BelfrySheet
+import sh.belfry.app.ui.kit.BelfryTextField
+import sh.belfry.app.ui.kit.BusyButton
+import sh.belfry.app.ui.kit.ButtonKind
+import sh.belfry.app.ui.kit.IconAction
+import sh.belfry.app.ui.kit.MoreIcons
+import sh.belfry.app.ui.kit.Spinner
+import sh.belfry.app.ui.kit.TopBar
+import sh.belfry.app.ui.kit.readPickedFile
+import sh.belfry.app.ui.kit.rememberBusy
+import sh.belfry.app.ui.kit.shownLine
+import sh.belfry.app.ui.nav.ChannelPlaceKey
+import sh.belfry.app.ui.nav.Routes
+import sh.belfry.app.ui.theme.Belfry
+import sh.belfry.core.dm.DmFiles
+import sh.belfry.core.dm.DmNewFile
+import sh.belfry.core.engine.ActionException
+import sh.belfry.core.engine.NewAttachment
+import sh.belfry.core.model.Actions
+import sh.belfry.core.model.ConvTodos
+import sh.belfry.core.model.EventDetails
+import sh.belfry.core.model.Expenses
+import sh.belfry.core.model.Group
+import sh.belfry.core.model.NewConversation.fold
+import sh.belfry.core.model.NewMessage
+import sh.belfry.core.model.NewMessage.Pick
+import sh.belfry.core.model.Notes
+import sh.belfry.core.model.PlusDraft
+import sh.belfry.core.model.PlusKind
+import sh.belfry.core.model.PlusText
+import sh.belfry.core.model.PlusWhen
+import sh.belfry.core.model.TodoLimit
+import sh.belfry.core.model.Visibility
+import sh.belfry.core.model.allPods
+import sh.belfry.core.model.expensePlace
+import sh.belfry.core.model.isLocked
+import sh.belfry.core.model.townChannels
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+
+/** Something was made: said for a few seconds, with where it is. */
+internal class PlusMade(val account: String, val route: String, val words: String)
+
+/**
+ * What the round plus holds while the app is open. What is typed is kept on the device too, by the account it goes to and by no
+ * other: logging out there deletes it with the rest of that account; the files picked stay in memory only.
+ */
+@Stable
+internal class PlusState {
+    var draft by mutableStateOf(PlusDraft())
+    val photos = mutableStateListOf<PickedPhoto>()
+    val files = mutableStateListOf<NewAttachment>()
+    val expense = ExpenseInput()
+    var open by mutableStateOf(false)
+    /** From the calendar: the day on show there; no message is offered. */
+    var fromDay by mutableStateOf<LocalDate?>(null)
+    /** The day on show in the calendar, and whether it was tapped. */
+    var onDay by mutableStateOf<Pair<LocalDate?, Boolean>?>(null)
+    var made by mutableStateOf<PlusMade?>(null)
+    /** The account whose storage has the draft. */
+    var owner by mutableStateOf<String?>(null)
+    var loaded by mutableStateOf(false)
+    val waits get() = draft.typed || photos.isNotEmpty() || files.isNotEmpty()
+
+    fun fresh(kind: PlusKind = draft.kind) { draft = PlusDraft(kind); photos.clear(); files.clear() }
+
+    /** Opened in a place whose own kind is KIND; something typed before is what comes back. DAY from the calendar; SURE: tapped there. */
+    fun start(kind: PlusKind, day: LocalDate? = null, sure: Boolean = false, now: LocalDateTime) {
+        val had = waits
+        if (!had) draft = PlusDraft(kind)
+        fromDay = day
+        if (day != null && (sure || !had)) draft = draft.copy(
+            due = day, whenEvent = eventWhen(draft, now).let { it.copy(day = day, last = null, time = it.time?.let { t -> PlusText.hourOn(day, t, now) }) },
+            whenMeeting = meetingWhen(draft, now).let { it.copy(day = day, last = null, time = it.time?.let { t -> PlusText.hourOn(day, t, now) }) },
+        )
+        made = null
+        open = true
+    }
+}
+
+private fun eventWhen(d: PlusDraft, now: LocalDateTime): PlusWhen =
+    d.whenEvent?.takeIf { !(it.last ?: it.day).isBefore(now.toLocalDate()) } ?: PlusWhen(now.toLocalDate().plusDays(if (now.hour < 17) 0 else 1), LocalTime.of(19, 0), 120)
+
+private fun meetingWhen(d: PlusDraft, now: LocalDateTime): PlusWhen =
+    d.whenMeeting?.takeIf { !it.day.isBefore(now.toLocalDate()) } ?: PlusWhen(now.toLocalDate().plusDays(1), LocalTime.of(10, 0), 30)
+
+/** Reads what was kept once the accounts are open, and keeps it as it changes. */
+@Composable
+internal fun KeepPlus(state: PlusState, all: List<OpenAccount>) {
+    val ids = all.map { it.id }
+    LaunchedEffect(ids) {
+        // signed out where it goes: gone with that account
+        if (state.owner != null && state.owner !in ids) { state.fresh(); state.owner = null; state.open = false }
+        if (!state.waits) for (a in all) {
+            val kept = try { a.session.formDraft(PlusDraft.KEY) } catch (e: CancellationException) { throw e } catch (e: Exception) { null } ?: continue
+            if (state.waits) break
+            state.draft = PlusDraft.of(kept); state.owner = a.id
+            break
+        }
+        state.loaded = true
+    }
+    val goes = homeOfPlus(state.draft, all)
+    LaunchedEffect(state.draft, goes?.id, state.loaded) {
+        if (!state.loaded) return@LaunchedEffect
+        val had = all.firstOrNull { it.id == state.owner }
+        if (!state.draft.typed) { had?.session?.saveFormDraft(PlusDraft.KEY, null); state.owner = goes?.id?.takeIf { state.waits }; return@LaunchedEffect }
+        if (had != null && had.id != goes?.id) had.session.saveFormDraft(PlusDraft.KEY, null)
+        goes?.session?.saveFormDraft(PlusDraft.KEY, state.draft.fields())
+        state.owner = goes?.id
+    }
+}
+
+private fun account(all: List<OpenAccount>, ref: String?) = ref?.substringBefore(' ')?.let { id -> all.firstOrNull { it.id == id && !it.guest } }
+private fun usual(all: List<OpenAccount>): OpenAccount? = all.filter { !it.guest }.let { l -> l.maxByOrNull { a -> a.world.calendar.filter { it.creator == a.world.me }.maxOfOrNull { it.ev.createdAt } ?: 0L } }
+
+/** The account a draft goes to (its first, when it goes to several). */
+private fun homeOfPlus(d: PlusDraft, all: List<OpenAccount>): OpenAccount? = when (d.kind) {
+    PlusKind.MESSAGE -> account(all, d.to)
+    PlusKind.TODO -> if (d.who == "any") account(all, d.spot) else if (d.who == "people") d.doers.firstNotNullOfOrNull { account(all, it) } else null
+    PlusKind.EXPENSE -> account(all, d.purse)
+    else -> if (d.any) all.firstOrNull { it.id == d.com } else d.guests.firstNotNullOfOrNull { account(all, it) }
+} ?: usual(all)
+
+/** The plus itself, a floating button at the end of the place's list (Material's own place for it); filled dot: something isn't sent yet. */
+@Composable
+internal fun PlusButton(state: PlusState, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val c = Belfry.colors
+    Box(modifier) {
+        FloatingActionButton(
+            onClick = onClick, shape = CircleShape, containerColor = c.accent, contentColor = c.onAccent,
+            modifier = Modifier.testTag("plus").semantics { contentDescription = if (state.waits) "New, something isn’t sent yet" else "New" },
+        ) { Icon(BelfryIcons.Plus, contentDescription = null, modifier = Modifier.size(26.dp)) }
+        if (state.waits) Box(Modifier.align(Alignment.TopEnd).size(16.dp).clip(CircleShape).background(c.bg).padding(2.dp).clip(CircleShape).background(c.badge).testTag("plus-waits"))
+    }
+}
+
+/** "To-do added. Open", over the places' bar for a few seconds. */
+@Composable
+internal fun PlusSaid(state: PlusState, all: List<OpenAccount>, modifier: Modifier = Modifier) {
+    val m = state.made ?: return
+    val c = Belfry.colors
+    LaunchedEffect(m) { kotlinx.coroutines.delay(6_000); if (state.made === m) state.made = null }
+    Row(
+        modifier.fillMaxWidth().padding(16.dp).clip(RoundedCornerShape(14.dp)).background(c.accent).padding(start = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }.testTag("plus-made"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(m.words, fontSize = 15.sp, lineHeight = 20.sp, color = c.onAccent, modifier = Modifier.weight(1f).padding(vertical = 14.dp))
+        TextButton(onClick = { state.made = null; all.firstOrNull { it.id == m.account }?.nav?.go(m.route) }, modifier = Modifier.testTag("plus-open")) { Text("Open", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.onAccent) }
+    }
+}
+
+private fun icon(k: PlusKind): ImageVector = when (k) {
+    PlusKind.MESSAGE -> Icons.Outlined.ChatBubbleOutline
+    PlusKind.TODO -> MoreIcons.Todo
+    PlusKind.EXPENSE -> MoreIcons.receipt("eur")
+    PlusKind.EVENT -> Icons.Outlined.CalendarMonth
+    PlusKind.MEETING -> Icons.Outlined.Groups
+}
+
+/** A word of the sentence, or one of its choices: filled when it is on. */
+@Composable
+private fun Pill(label: String, tag: String, on: Boolean = false, choice: Boolean = false, face: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+    val c = Belfry.colors
+    Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).semantics { if (choice) selected = on }.testTag(tag), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.clip(CircleShape).background(if (on) c.accent else c.surface2).padding(start = if (face == null) 13.dp else 6.dp, end = 13.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (face != null) { face(); Spacer(Modifier.width(6.dp)) }
+            Text(shownLine(label), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (on) c.onAccent else c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun Say(t: String) = Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) { Text(t, fontSize = 16.sp, color = Belfry.colors.text) }
+
+/** What one can choose from: one line that slides sideways. */
+@Composable
+private fun Line(content: @Composable RowScope.() -> Unit) =
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("plus-line"), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+
+/** What a word opens. */
+private enum class Ask { NONE, KIND, TO, WHO, SPOT, COM, PURSE, DUE, TIME, LONG, WITH, WHERE }
+private enum class Dialogs { NONE, DAY, TIME, LAST_DAY, LAST_TIME, PEOPLE }
+
+/** Where a to-do for anybody can go in community A: its town square first; from Today its other places too. */
+private class Spot(val a: OpenAccount, val g: Group, val town: Boolean) { val key get() = a.id + " " + g.id }
+private class Purse(val a: OpenAccount, val id: String, val name: String) { val key get() = a.id + " " + id }
+
+private fun town(a: OpenAccount): Group? = a.world.group("general")?.takeIf { !a.world.isLocked(it.id) } ?: a.world.townChannels().firstOrNull { !a.world.isLocked(it.id) }
+
+/**
+ * The input of the round plus: on top what it is and when; under it a sentence of words to tap, what each can be on one line; then
+ * the words themselves. [shown]: the communities it can go to; one: it isn't named.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
+    val makers = shown.filter { !it.guest }
+    val any = makers.firstOrNull()
+    if (any == null) { state.open = false; return }
+    val c = Belfry.colors
+    val context = LocalContext.current
+    val d = state.draft
+    fun set(n: PlusDraft) { state.draft = n }
+    val single = makers.size == 1
+    val zone = any.world.ctx.zone
+    val now = Instant.ofEpochSecond(any.session.now()).atZone(zone).toLocalDateTime()
+    val today = now.toLocalDate()
+    var ask by remember { mutableStateOf(if (d.kind == PlusKind.MESSAGE && d.to == null) Ask.TO else Ask.NONE) }
+    var dialog by remember { mutableStateOf(Dialogs.NONE) }
+    var settings by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var found by remember { mutableStateOf<EventDetails.Found?>(null) }
+    var unread by remember { mutableStateOf<String?>(null) }
+    var lastDay by remember { mutableStateOf<LocalDate?>(null) }
+    val busy = rememberBusy()
+    val reading = rememberBusy()
+    fun toggle(a: Ask) { error = null; ask = if (ask == a) Ask.NONE else a }
+    fun close() { if (!busy.busy) state.open = false }
+
+    // ---- who there is
+    val lists = makers.map { a -> a to listsOf(a) }
+    fun pick(a: OpenAccount, key: String, name: String) = Pick(a.id, a.community, NewMessage.Kind.MEMBER, key, name, a.world.isGuest(key))
+    val contacts = lists.flatMap { (a, l) -> l.members.map { pick(a, it.pubkey, it.name) } }.sortedWith(compareBy({ fold(it.name) }, { it.community }))
+    val talked = makers.flatMap { a ->
+        a.dms.threads.mapNotNull { t -> if (Notes.isNotes(t.conv, a.world.me)) null else ConvTodos.people(t.conv, a.world.me)?.filter { it != a.world.me }?.singleOrNull()?.let { t.last.at to pick(a, it, a.world.displayName(it)) } }
+    }.sortedByDescending { it.first }.map { it.second }
+    // those I write with, the latest first, then the others (an agent is given nothing here)
+    val near = (talked.filter { p -> contacts.any { it.key == p.key } } + contacts).distinctBy { it.key }.take(8)
+    fun of(ref: String): Pick? = account(makers, ref)?.let { a -> ref.substringAfter(' ').let { k -> contacts.firstOrNull { it.key == ref } ?: pick(a, k, a.world.displayName(k)) } }
+    fun face(p: Pick): @Composable () -> Unit = { PickFace(p, account(makers, p.key), 24.dp) }
+    val mark: (OpenAccount) -> (@Composable () -> Unit)? = { a -> if (single) null else ({ CommunityMark(a, 18.dp) }) }
+
+    // ---- where things go
+    val spots = makers.flatMap { a ->
+        val t = town(a)
+        listOfNotNull(t?.let { Spot(a, it, true) }) + if (state.fromDay != null) emptyList() else
+            (a.world.townChannels() + a.world.allPods().filter { a.world.me in it.members || a.world.me in it.admins }).filter { it.id != t?.id && !it.archived && !a.world.isLocked(it.id) }.distinctBy { it.id }
+                .sortedByDescending { it.lastActivity }.take(30).map { Spot(a, it, false) }
+    }
+    val spot = spots.firstOrNull { it.key == d.spot } ?: spots.firstOrNull { it.town }?.takeIf { single }
+    val purses = makers.flatMap { a ->
+        val groups = remember(a.world) { a.world.groups.filter { !it.isEvent && !it.archived && a.world.expensePlace(it.id)?.mayAdd == true }.sortedByDescending { it.lastActivity }.map { it.id to it.name } }
+        val convs = a.dms.expenses.filter { it.value.setting?.on == true }.keys.mapNotNull { conv -> ConvTodos.people(conv, a.world.me)?.filter { it != a.world.me }?.takeIf { it.isNotEmpty() }?.let { l -> conv to l.joinToString(", ") { a.world.displayName(it) } } }
+        (groups + convs).map { (id, name) -> Purse(a, id, name) }
+    }
+    val purse = purses.firstOrNull { it.key == d.purse } ?: purses.firstOrNull()
+    val doers = d.doers.mapNotNull { of(it) }
+    val guests = d.guests.mapNotNull { of(it) }
+    val com = makers.firstOrNull { it.id == d.com } ?: usual(makers) ?: any
+    val homes = if (d.any) listOf(com) else makers.filter { a -> guests.any { it.account == a.id } }
+    val whenIs = if (d.meeting) meetingWhen(d, now) else eventWhen(d, now)
+    fun setWhen(w: PlusWhen) { set(if (d.meeting) d.copy(whenMeeting = w) else d.copy(whenEvent = w)) }
+    val due = d.due?.takeIf { !it.isBefore(today) }
+    val kinds = PlusKind.entries.filter { k ->
+        when (k) { PlusKind.MESSAGE -> state.fromDay == null || d.kind == k; PlusKind.EXPENSE -> purses.isNotEmpty(); else -> true }
+    }
+    val timed = d.kind == PlusKind.EVENT || d.kind == PlusKind.MEETING
+    val byUrl = d.kind == PlusKind.EVENT && !d.byHand && found == null
+    val words = d.text.trim()
+    val url = PlusText.address(d.url)
+    val link = PlusText.address(d.link)
+    val badLink = d.online && d.link.isNotBlank() && link.isEmpty()
+    val mayFiles = when (d.kind) { PlusKind.MESSAGE -> true; PlusKind.TODO -> d.who != "me"; PlusKind.EVENT -> d.byHand && found == null; else -> false }
+    val onePicture = d.kind == PlusKind.EVENT
+    val loading = rememberBusy()
+
+    // ---- files
+    val anyFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) loading.run({ error = "This file could not be read." }) {
+            for (u in uris) {
+                if (state.photos.size + state.files.size >= 10) { error = "At most 10 files."; break }
+                if (context.contentResolver.getType(u)?.startsWith("image/") == true) Photos.load(context, u, state.photos.size)?.let { state.photos.add(it) } ?: run { error = "A photo could not be read." }
+                else readPickedFile(context, u, DmFiles.MAX)?.let { state.files.add(NewAttachment(it.name, it.mime, it.bytes)) } ?: run { error = DmFiles.tooLarge(false) }
+            }
+        }
+    }
+    val picture = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u: Uri? ->
+        if (u != null) loading.run({ error = "This picture could not be read." }) { Photos.load(context, u, 0)?.let { state.photos.clear(); state.photos.add(it) } ?: run { error = "This picture could not be read." } }
+    }
+    val attached = if (!mayFiles) emptyList() else if (onePicture) state.photos.take(1).map { it.attachment } else state.photos.map { it.attachment } + state.files
+
+    // ---- making it
+    fun done(a: OpenAccount, route: String, said: String) {
+        state.fresh(); state.open = false; state.made = PlusMade(a.id, route, said)
+    }
+    fun names(l: List<Pick>) = NewMessage.and(l.take(3).map { it.first } + if (l.size > 3) listOf("${l.size - 3} more") else emptyList())
+    suspend fun make(page: EventDetails.Found?) {
+        when (d.kind) {
+            PlusKind.MESSAGE -> {
+                val p = d.to?.let(::of) ?: return
+                val a = account(makers, p.key) ?: return
+                if (attached.isNotEmpty()) a.session.sendDmFiles(p.conv, attached.map { DmNewFile(it.name, it.mime, it.bytes, it.width, it.height) }, words.ifEmpty { null })
+                else a.session.sendDm(p.conv, words)
+                done(a, Routes.conversation(p.conv), if (a.status.online) "Sent to ${p.first}." else "It goes to ${p.first} once you’re online.")
+            }
+            PlusKind.TODO -> {
+                // that day's noon, as every app writes it
+                val at = due?.atTime(12, 0)?.atZone(zone)?.toEpochSecond()
+                if (d.who == "me") { usual(makers)?.let { a -> a.session.addPersonalTodo(words, at); done(a, Routes.conversation(Notes.conv(a.world.me)), "To-do added.") }; return }
+                if (d.who == "any") { val s = spot ?: return; addChannelTodo(s.a.session, s.a.world.me, s.g.id, words, attached, emptyList(), null, at); done(s.a, Routes.channelPlace(s.g.id, ChannelPlaceKey.TODOS), "To-do added."); return }
+                val n = doers.size
+                val first = doers.firstOrNull()?.let { account(makers, it.key) } ?: return
+                val gone = HashSet<String>()
+                try {
+                    // one each, in the town square of their community; what is made stays made, sent again only the others are
+                    for (p in doers) {
+                        val a = account(makers, p.key) ?: continue
+                        val t = town(a) ?: throw ActionException("town", "To-dos can’t be added in ${a.community} just now.")
+                        addChannelTodo(a.session, a.world.me, t.id, words, attached, emptyList(), p.id, at)
+                        gone.add(p.key)
+                    }
+                } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                    if (gone.isEmpty()) throw e
+                    set(d.copy(doers = d.doers.filter { it !in gone }))
+                    throw ActionException("some", "${gone.size} of $n are added, the others not. Send it again: only they are made.")
+                }
+                done(first, Routes.channelPlace(town(first)!!.id, ChannelPlaceKey.TODOS), if (n > 1) "$n to-dos added, one each." else "To-do added.")
+            }
+            PlusKind.EXPENSE -> Unit
+            PlusKind.EVENT, PlusKind.MEETING -> {
+                val a = homes.singleOrNull() ?: return
+                val t = town(a)?.id ?: throw ActionException("town", "Something is missing.")
+                val pageZone = page?.tz?.let { z -> try { java.time.ZoneId.of(z) } catch (e: Exception) { null } } ?: zone
+                val w = page?.start?.let { PlusWhen.of(it, page.end, page.allDay, pageZone) } ?: whenIs
+                val form = w.form(page?.title ?: words, if (page != null) pageZone else zone).copy(
+                    description = page?.description ?: if (d.meeting) "" else d.desc.trim(), website = page?.url ?: if (d.meeting) "" else url, visibility = d.sees,
+                    location = page?.place ?: if (!d.online) d.place.trim() else if (link.isEmpty() && !d.meeting) "Online" else "",
+                    online = if (page != null || !d.online) "" else link.ifEmpty { if (d.meeting) Actions.jitsiLink(words) else "" },
+                )
+                // always the community's own copy; the page's picture is left out when it can't be had
+                val cover = attached.firstOrNull()?.let { a.session.uploadPicture(it.bytes, "cover.jpg", it.mime) } ?: page?.image?.let { a.session.events.coverFrom(it) }
+                val id = a.session.events.make(form.copy(cover = cover), if (d.any) null else guests.map { it.id }, d.meeting, t)
+                done(a, Routes.event(id), if (d.any) (if (d.meeting) "Meeting added." else "Event added.") else "${names(guests)} invited.")
+            }
+        }
+    }
+    // (the button locks itself with [busy] while this runs)
+    val send: suspend (EventDetails.Found?) -> Unit = { page -> ask = Ask.NONE; error = null; make(page) }
+    val failed: (Throwable) -> Unit = { error = (it as? ActionException)?.message ?: "That didn’t work. Try again." }
+    fun byHand(f: EventDetails.Found?) {
+        found = null
+        set(d.copy(
+            byHand = true, text = f?.title?.ifEmpty { null } ?: d.text, desc = f?.description?.ifEmpty { null } ?: d.desc, place = f?.place?.ifEmpty { null } ?: d.place,
+            whenEvent = f?.start?.let { PlusWhen.of(it, f.end, f.allDay, zone) } ?: d.whenEvent,
+        ))
+    }
+    fun read() = reading.run({ unread = EventDetails.hostOf(url); byHand(null) }) {
+        error = null; unread = null
+        val f = com.session.events.details(url)
+        if (!state.open || state.draft.byHand) return@run
+        if (f?.start != null && f.title.isNotEmpty()) found = f else { if (f == null) unread = EventDetails.hostOf(url); byHand(f) }
+    }
+    val apart = timed && homes.size > 1
+    val ready = !busy.busy && !loading.busy && when (d.kind) {
+        PlusKind.MESSAGE -> d.to?.let(::of) != null && (words.isNotEmpty() || attached.isNotEmpty())
+        PlusKind.TODO -> TodoLimit.fits(words) && (d.who == "me" || (d.who == "any" && spot != null) || (d.who == "people" && doers.isNotEmpty()))
+        PlusKind.EXPENSE -> false
+        else -> words.isNotEmpty() && homes.size == 1 && !badLink
+    }
+
+    BelfrySheet(onDismiss = ::close, modifier = Modifier.testTag("plus-sheet")) {
+        // ---- what it is, and when
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.Center) {
+            Box {
+                Row(
+                    Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).clickable(enabled = !busy.busy, role = Role.Button, onClickLabel = "Change what to make") { ask = Ask.KIND }.padding(end = 6.dp).testTag("plus-kind"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(icon(d.kind), contentDescription = null, tint = c.text, modifier = Modifier.size(22.dp))
+                    Text(d.kind.title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = c.text, modifier = Modifier.padding(start = 8.dp, end = 4.dp))
+                    Icon(BelfryIcons.ChevronDown, contentDescription = null, tint = c.text, modifier = Modifier.size(18.dp))
+                }
+                DropdownMenu(ask == Ask.KIND, onDismissRequest = { ask = Ask.NONE }, containerColor = c.bg, border = androidx.compose.foundation.BorderStroke(1.dp, c.text)) {
+                    for (k in kinds) DropdownMenuItem(
+                        text = { Text(k.title, fontSize = 17.sp, fontWeight = if (k == d.kind) FontWeight.SemiBold else FontWeight.Normal, color = c.text) },
+                        leadingIcon = { Icon(icon(k), contentDescription = null, tint = c.text, modifier = Modifier.size(22.dp)) },
+                        onClick = { error = null; found = null; settings = false; set(d.copy(kind = k)); ask = if (k == PlusKind.MESSAGE && d.to == null) Ask.TO else Ask.NONE },
+                        modifier = Modifier.testTag("plus-kind-" + k.key),
+                    )
+                }
+            }
+            when {
+                d.kind == PlusKind.MESSAGE -> { Say("to"); d.to?.let(::of).let { p -> Pill(p?.first ?: "whom?", "plus-to", ask == Ask.TO, face = p?.let(::face)) { toggle(Ask.TO) } } }
+                d.kind == PlusKind.TODO -> { if (due != null) Say("due"); Pill(due?.let { PlusText.day(it, today) } ?: "no due date", "plus-due", ask == Ask.DUE) { if (due == null) dialog = Dialogs.DAY else toggle(Ask.DUE) } }
+                d.kind == PlusKind.EXPENSE -> if (purse != null) { Say("in"); Pill(purse.name, "plus-purse", ask == Ask.PURSE, face = mark(purse.a)) { if (purses.size > 1) toggle(Ask.PURSE) } }
+                !byUrl && found == null -> {
+                    Pill(PlusText.day(whenIs.day, today).replaceFirstChar { it.uppercase() }, "plus-day") { dialog = Dialogs.DAY }
+                    Pill(whenIs.time?.let { PlusText.time(it) } ?: "All day", "plus-time", ask == Ask.TIME) { toggle(Ask.TIME) }
+                    Pill(if (whenIs.several) "until " + PlusText.day(whenIs.last!!, today) else if (whenIs.time == null) "1 day" else PlusText.length(whenIs.mins), "plus-long", ask == Ask.LONG) { toggle(Ask.LONG) }
+                    if (d.kind == PlusKind.EVENT) IconAction(BelfryIcons.Settings, "Event settings", { settings = !settings; ask = Ask.NONE }, Modifier.testTag("plus-settings"))
+                }
+            }
+        }
+        when (ask) {
+            Ask.DUE -> Line { Pill("Another day", "plus-due-day") { ask = Ask.NONE; dialog = Dialogs.DAY }; Pill("No due date", "plus-due-none") { set(d.copy(due = null)); ask = Ask.NONE } }
+            Ask.TIME -> Line {
+                if (!d.meeting) Pill("All day", "plus-all-day", whenIs.time == null, true) { setWhen(whenIs.copy(time = null, last = null)); ask = Ask.NONE }
+                for (t in PlusText.HOURS) Pill(PlusText.time(t), "plus-at-${t.hour}", t == whenIs.time, true) { setWhen(whenIs.copy(time = t)); ask = Ask.NONE }
+                Pill("Another…", "plus-at-other") { ask = Ask.NONE; dialog = Dialogs.TIME }
+            }
+            Ask.LONG -> Line {
+                if (whenIs.time != null) for (n in PlusText.LENGTHS) if (!d.meeting || n <= 480) Pill(PlusText.length(n), "plus-long-$n", !whenIs.several && n == whenIs.mins, true) { setWhen(whenIs.copy(mins = n, last = null)); ask = Ask.NONE }
+                Pill(if (whenIs.time == null) "Set the last day" else "Set the end", "plus-long-end") { ask = Ask.NONE; lastDay = null; dialog = Dialogs.LAST_DAY }
+            }
+            Ask.TO -> Line {
+                for (p in (talked + contacts).distinctBy { it.key }.take(6)) Pill(p.first, "plus-pick", p.key == d.to, true, face(p)) { set(d.copy(to = p.key)); ask = Ask.NONE }
+                Pill("Somebody else", "plus-somebody") { dialog = Dialogs.PEOPLE }
+            }
+            Ask.PURSE -> Line { for (p in purses) Pill(p.name, "plus-pick", p.key == purse?.key, true, mark(p.a)) { set(d.copy(purse = p.key)); ask = Ask.NONE } }
+            else -> Unit
+        }
+
+        if (d.kind == PlusKind.EXPENSE) {
+            // the same input as in a conversation, for the place chosen
+            if (purse != null) InAccount(purse.a) {
+                expensePlace(purse.id)?.let { p ->
+                    val typed = remember(p.id) { d.text }
+                    var type by remember(p.id) { mutableStateOf(Expenses.Type.EXPENSE) }
+                    QuickExpense(p, state.expense, type, onType = { type = it }, onClose = ::close, onDone = { done(purse.a, Routes.expenses(purse.id), "Expense recorded.") }, title = typed)
+                }
+            }
+            return@BelfrySheet
+        }
+        if (settings && d.kind == PlusKind.EVENT) {
+            BelfryTextField(d.desc, { set(d.copy(desc = it.take(5000))) }, Modifier.fillMaxWidth().testTag("plus-desc"), label = "Description", placeholder = "What should people know?", singleLine = false, minLines = 3, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
+            Spacer(Modifier.size(10.dp))
+            BelfryTextField(d.url, { set(d.copy(url = it.take(2000))) }, Modifier.fillMaxWidth(), label = "Web page", placeholder = "https://", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false))
+            Text("Who sees it", fontSize = 13.sp, color = c.muted, modifier = Modifier.padding(top = 12.dp))
+            Line { for (v in Visibility.entries) Pill(v.label, "plus-sees-" + v.key, v == d.sees, true) { set(d.copy(sees = v)) } }
+            Text(d.sees.hint, fontSize = 14.sp, color = c.muted, modifier = Modifier.padding(bottom = 12.dp))
+            BusyButton("Done", { settings = false }, modifier = Modifier.fillMaxWidth().testTag("plus-settings-done"))
+            return@BelfrySheet
+        }
+
+        // ---- an event starts with its web address
+        if (byUrl) {
+            BelfryTextField(
+                d.url, { set(d.copy(url = it.take(2000))); error = null }, Modifier.fillMaxWidth().testTag("plus-url"), placeholder = "Paste the event’s web address", enabled = !reading.busy,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+            )
+            if (reading.busy) Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) { Spinner(size = 16.dp); Text("Reading the page…", fontSize = 15.sp, color = c.muted, modifier = Modifier.padding(start = 10.dp)) }
+            Spacer(Modifier.size(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BusyButton("Create a new event", { set(d.copy(byHand = true)) }, kind = ButtonKind.Ghost, icon = BelfryIcons.Plus, modifier = Modifier.weight(1f).testTag("plus-by-hand"))
+                BusyButton("Next", { read() }, enabled = url.isNotEmpty() && !reading.busy, modifier = Modifier.testTag("plus-next"))
+            }
+            return@BelfrySheet
+        }
+        val f = found
+        if (f != null) {
+            val w = PlusWhen.of(f.start!!, f.end, f.allDay, zone)
+            Column(Modifier.fillMaxWidth().border(1.dp, c.line, RoundedCornerShape(14.dp)).padding(14.dp).testTag("plus-found")) {
+                f.image?.let { InAccount(com) { sh.belfry.app.ui.cards.EventCover(it, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) }; Spacer(Modifier.size(10.dp)) }
+                Text(shownLine(f.title), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.text)
+                Text(
+                    PlusText.day(w.day, today).replaceFirstChar { it.uppercase() } + (if (w.time == null) (if (w.several) " – " + PlusText.day(w.last!!, today) else " · All day")
+                        else " · ${PlusText.time(w.time!!)} – " + (if (w.several) PlusText.day(w.last!!, today) + " " else "") + PlusText.time(w.end.toLocalTime())),
+                    fontSize = 15.sp, color = c.text, modifier = Modifier.padding(top = 4.dp),
+                )
+                if (f.place.isNotEmpty()) Text(shownLine(f.place), fontSize = 15.sp, color = c.text)
+                if (f.description.isNotEmpty()) Text(shownLine(f.description), fontSize = 14.sp, lineHeight = 19.sp, color = c.muted, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                Text("From ${EventDetails.hostOf(f.url)}", fontSize = 13.sp, color = c.muted, modifier = Modifier.padding(top = 6.dp))
+            }
+        }
+
+        // ---- the sentence
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.Center) {
+            fun some(l: List<Pick>) = if (l.size < 3) NewMessage.and(l.map { it.first }) else "${l.size} people"
+            when {
+                d.kind == PlusKind.TODO -> {
+                    Say("For")
+                    Pill(when (d.who) { "me" -> "me"; "any" -> "anybody"; else -> if (doers.isEmpty()) "whom?" else some(doers) }, "plus-who", ask == Ask.WHO, face = doers.singleOrNull()?.takeIf { d.who == "people" }?.let(::face)) { toggle(Ask.WHO) }
+                    if (d.who == "any" && spots.size > 1) { Say("in"); Pill(spot?.let { spotName(it, single, makers) } ?: "which community?", "plus-spot", ask == Ask.SPOT, face = spot?.let { mark(it.a) }) { toggle(Ask.SPOT) } }
+                    if (d.who == "people" && !single && doers.isNotEmpty()) Say("in " + NewMessage.and(doers.map { it.community }.distinct()))
+                }
+                timed -> {
+                    Say("With")
+                    Pill(if (d.any) "anybody" else if (guests.isEmpty()) "whom?" else some(guests), "plus-with", ask == Ask.WITH, face = guests.singleOrNull()?.takeIf { !d.any }?.let(::face)) { toggle(Ask.WITH) }
+                    if (!single && homes.isNotEmpty()) { Say("in"); if (d.any) Pill(com.community, "plus-com", ask == Ask.COM, face = mark(com)) { toggle(Ask.COM) } else Say(NewMessage.and(homes.map { it.community })) }
+                    if (f == null) { if (!d.online) Say("at"); Pill(if (d.online) "online" else d.place.trim().ifEmpty { "where?" }, "plus-where", ask == Ask.WHERE) { toggle(Ask.WHERE) } }
+                }
+                else -> Unit
+            }
+        }
+        fun toggled(l: List<String>, k: String) = if (k in l) l - k else l + k
+        when (ask) {
+            Ask.WHO -> Line {
+                Pill("Me", "plus-me", d.who == "me", true) { set(d.copy(who = "me", doers = emptyList())); ask = Ask.NONE }
+                Pill("Anybody", "plus-any", d.who == "any", true) { set(d.copy(who = "any", doers = emptyList())); ask = if (makers.size > 1) Ask.SPOT else Ask.NONE }
+                for (p in (doers + near).distinctBy { it.key }) Pill(p.first, "plus-pick", p.key in d.doers, true, face(p)) { val l = toggled(d.doers, p.key); set(d.copy(who = if (l.isEmpty()) "me" else "people", doers = l)) }
+                Pill("Somebody else", "plus-somebody") { dialog = Dialogs.PEOPLE }
+            }
+            Ask.SPOT -> Line { for (s in spots) Pill(spotName(s, single, makers), "plus-pick", s.key == spot?.key, true, mark(s.a)) { set(d.copy(spot = s.key)); ask = Ask.NONE } }
+            Ask.COM -> Line { for (a in makers) Pill(a.community, "plus-pick", a === com, true, mark(a)) { set(d.copy(com = a.id)); ask = Ask.NONE } }
+            Ask.WITH -> Line {
+                fun any(on: Boolean, l: List<String>) = set((if (d.meeting) d.copy(anyMeeting = on) else d.copy(anyEvent = on)).copy(guests = l))
+                Pill("Anybody", "plus-any", d.any, true) { any(true, emptyList()); ask = Ask.NONE }
+                for (p in (guests + near).distinctBy { it.key }) Pill(p.first, "plus-pick", !d.any && p.key in d.guests, true, face(p)) { any(false, toggled(if (d.any) emptyList() else d.guests, p.key)) }
+                Pill("Somebody else", "plus-somebody") { dialog = Dialogs.PEOPLE }
+            }
+            Ask.WHERE -> {
+                fun online(on: Boolean) = if (d.meeting) d.copy(onlineMeeting = on) else d.copy(onlineEvent = on)
+                Line {
+                    Pill("Online", "plus-online", d.online, true) { set(online(true)) }
+                    for (p in homes.flatMap { it.world.eventPlaces("") }.distinct().filter { it != "Online" }.take(8)) Pill(p, "plus-place", !d.online && d.place == p, true) { set(online(false).copy(place = p)); ask = Ask.NONE }
+                }
+                if (d.online) BelfryTextField(
+                    d.link, { set(d.copy(link = it.take(2000))) }, Modifier.fillMaxWidth().testTag("plus-link"), placeholder = if (d.meeting) "Your own link (or one is made)" else "Link of the meeting",
+                    error = if (badLink) "That isn’t an address." else null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+                )
+                Spacer(Modifier.size(8.dp))
+                BelfryTextField(if (d.online) "" else d.place, { set(online(false).copy(place = it.take(300))) }, Modifier.fillMaxWidth().testTag("plus-place-field"), placeholder = "Another place", keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
+                Spacer(Modifier.size(8.dp))
+            }
+            else -> Unit
+        }
+
+        // ---- what it means, or what is wrong
+        val means = when {
+            !timed -> if (d.kind == PlusKind.TODO && doers.size > 1) "One to-do for each of them." else if (d.kind == PlusKind.TODO && d.who == "me") "Only you see it." else null
+            apart -> null
+            d.any && d.meeting -> "Every member of ${com.community} can come, and read its chat."
+            !d.any && homes.isNotEmpty() && (d.meeting || d.sees == Visibility.MEMBERS) -> "Every member of ${homes[0].community} can see it in the calendar."
+            else -> null
+        }
+        val note = error ?: unread?.takeIf { d.kind == PlusKind.EVENT }?.let { "Nothing could be read from $it. Fill it in here; the address stays with the event." }
+        if (apart) Column(Modifier.testTag("plus-apart")) {
+            Text(homes.joinToString(", ") { a -> guests.filter { it.account == a.id }.let { l -> "${NewMessage.and(l.map { it.first })} ${if (l.size > 1) "are" else "is"} in ${a.community}" } } + ". One ${d.kind.title.lowercase()} can’t be in several communities yet. Make it in:", fontSize = 14.sp, lineHeight = 20.sp, color = c.text)
+            Line { for (a in homes) Pill(a.community, "plus-pick", face = mark(a)) { set(d.copy(guests = d.guests.filter { it.startsWith(a.id + " ") })) } }
+        }
+        (note ?: means)?.let { Text(it, fontSize = 14.sp, lineHeight = 20.sp, color = if (error != null) c.danger else c.muted, modifier = Modifier.padding(vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }.testTag("plus-note")) }
+
+        if (f != null) {
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BusyButton("Edit details", { byHand(f) }, kind = ButtonKind.Ghost, enabled = !busy.busy, modifier = Modifier.weight(1f).testTag("plus-edit"))
+                BusyButton("Add", { send(f) }, busy = busy, onError = failed, enabled = homes.size == 1, modifier = Modifier.weight(1f).testTag("plus-add"))
+            }
+            return@BelfrySheet
+        }
+        // ---- the words, the files, Send
+        if (mayFiles && (state.photos.isNotEmpty() || state.files.isNotEmpty() || loading.busy)) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            for (p in state.photos.toList()) Box(Modifier.size(72.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = "Remove this picture") { state.photos.remove(p) }) {
+                androidx.compose.foundation.Image(p.thumb, contentDescription = "Picture, tap to remove it", contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                Icon(BelfryIcons.Close, contentDescription = null, tint = c.onAccent, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(20.dp).clip(CircleShape).background(c.accent).padding(4.dp))
+            }
+            if (!onePicture) for (x in state.files.toList()) Row(Modifier.clip(RoundedCornerShape(12.dp)).background(c.surface2).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(shownLine(x.name), fontSize = 14.sp, color = c.text, maxLines = 1)
+                IconAction(BelfryIcons.Close, "Remove ${x.name}", { state.files.remove(x) })
+            }
+            if (loading.busy) Spinner()
+        }
+        BelfryTextField(
+            d.text, { t -> error = null; set(d.copy(text = if (d.kind == PlusKind.MESSAGE) t else t.replace('\n', ' ').take(600))) }, Modifier.fillMaxWidth().testTag("plus-text"), placeholder = d.kind.asks, enabled = !busy.busy,
+            singleLine = false, maxLines = 6, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), error = if (d.kind == PlusKind.TODO) TodoLimit.error(words) else null,
+        )
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (mayFiles) IconAction(if (onePicture) MoreIcons.Camera else MoreIcons.Clip, if (onePicture) "Add a picture" else "Attach photos or files", {
+                if (onePicture) picture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) else anyFile.launch(arrayOf("*/*"))
+            }, Modifier.testTag("plus-attach"))
+            Spacer(Modifier.weight(1f))
+            BusyButton(
+                when { d.kind == PlusKind.MESSAGE -> "Send"; d.meeting && !d.any -> "Invite"; else -> "Add" }, { send(null) }, busy = busy, onError = failed, enabled = ready, icon = BelfryIcons.ArrowUp, modifier = Modifier.testTag("plus-send"),
+            )
+        }
+    }
+
+    // ---- the system's own pickers, and the list of everybody
+    fun dayIs(x: LocalDate) {
+        if (x.isBefore(today)) { error = PlusText.NO_CLEAR_DAY; return }
+        if (d.kind == PlusKind.TODO) set(d.copy(due = x)) else setWhen(whenIs.copy(day = x, last = null, time = whenIs.time?.let { PlusText.hourOn(x, it, now) }))
+    }
+    when (dialog) {
+        Dialogs.NONE -> Unit
+        Dialogs.DAY -> PickDate(if (d.kind == PlusKind.TODO) due ?: today else whenIs.day, { dialog = Dialogs.NONE }) { dialog = Dialogs.NONE; dayIs(it) }
+        Dialogs.TIME -> PickTime(whenIs.time ?: LocalTime.of(10, 0), { dialog = Dialogs.NONE }) { dialog = Dialogs.NONE; setWhen(whenIs.copy(time = it)) }
+        Dialogs.LAST_DAY -> PickDate(whenIs.end.toLocalDate(), { dialog = Dialogs.NONE }) { x ->
+            if (whenIs.time == null) { dialog = Dialogs.NONE; whenIs.until(x.atStartOfDay())?.let(::setWhen) ?: run { error = PlusText.BEFORE } } else { lastDay = x; dialog = Dialogs.LAST_TIME }
+        }
+        Dialogs.LAST_TIME -> PickTime(whenIs.end.toLocalTime(), { dialog = Dialogs.NONE }) { t -> dialog = Dialogs.NONE; whenIs.until(LocalDateTime.of(lastDay ?: whenIs.day, t))?.let(::setWhen) ?: run { error = PlusText.BEFORE } }
+        Dialogs.PEOPLE -> PickPeople(
+            title = when (d.kind) { PlusKind.MESSAGE -> "New message"; PlusKind.TODO -> "Who is it for?"; else -> "Who is invited?" },
+            makers = makers, contacts = contacts, start = when (d.kind) { PlusKind.MESSAGE -> emptyList(); PlusKind.TODO -> d.doers; else -> if (d.any) emptyList() else d.guests }, many = d.kind != PlusKind.MESSAGE,
+            onMore = if (d.kind == PlusKind.MESSAGE) ({ dialog = Dialogs.NONE; state.open = false; any.nav.go(Routes.NEW_CONVERSATION) }) else null, onDismiss = { dialog = Dialogs.NONE },
+        ) { l ->
+            dialog = Dialogs.NONE; ask = Ask.NONE
+            set(when (d.kind) {
+                PlusKind.MESSAGE -> d.copy(to = l.firstOrNull() ?: d.to)
+                PlusKind.TODO -> d.copy(who = if (l.isEmpty()) "me" else "people", doers = l)
+                else -> (if (d.meeting) d.copy(anyMeeting = false) else d.copy(anyEvent = l.isEmpty())).copy(guests = l)
+            })
+        }
+    }
+}
+
+/** The town square goes by its community's name; another place says its own, with the community when there are several. */
+private fun spotName(s: Spot, single: Boolean, all: List<OpenAccount>): String =
+    if (s.town) (if (single) s.g.name else s.a.community) else if (all.size > 1) "${s.a.community} · ${s.g.word}" else s.g.word
+
+/** Everybody of my communities, over the whole screen: a search that stays on top, a line to choose a community, ticks. */
+@Composable
+private fun PickPeople(title: String, makers: List<OpenAccount>, contacts: List<Pick>, start: List<String>, many: Boolean, onMore: (() -> Unit)?, onDismiss: () -> Unit, onDone: (List<String>) -> Unit) {
+    val c = Belfry.colors
+    val picked = remember { mutableStateListOf<String>().apply { addAll(start) } }
+    var q by remember { mutableStateOf("") }
+    var only by remember { mutableStateOf("") }
+    val asked = fold(q.trim())
+    val hits = contacts.filter { (only.isEmpty() || it.account == only) && (asked.isEmpty() || fold(it.name).contains(asked)) }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(c.bg).testTag("plus-people")) {
+            TopBar(title, navigation = { IconAction(BelfryIcons.Close, "Cancel", onDismiss) }, actions = {
+                if (many) TextButton(onClick = { onDone(picked.toList()) }, modifier = Modifier.testTag("plus-people-done")) { Text("Done", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text) }
+            })
+            BelfryTextField(q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("plus-people-search"), placeholder = "Search")
+            if (makers.size > 1) Chips(listOf("" to "All") + makers.map { it.id to it.community }, only) { only = it }
+            LazyColumn(Modifier.fillMaxSize()) {
+                if (onMore != null && asked.isEmpty()) item {
+                    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onMore).padding(16.dp).testTag("plus-people-more"), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(BelfryIcons.Mail, contentDescription = null, tint = c.muted, modifier = Modifier.size(22.dp))
+                        Text("A group, an e-mail or an address", fontSize = 16.sp, color = c.text, modifier = Modifier.padding(start = 16.dp))
+                    }
+                }
+                items(hits, key = { it.key }) { p -> PickRow(p, makers.firstOrNull { it.id == p.account }, p.key in picked) { if (!many) onDone(listOf(p.key)) else if (!picked.remove(p.key)) picked.add(p.key) } }
+                if (hits.isEmpty()) item { Text(if (asked.isEmpty()) "Nobody else is there yet." else "Nobody found for “${q.trim()}”.", fontSize = 15.sp, color = c.muted, modifier = Modifier.padding(16.dp)) }
+            }
+        }
+    }
+}
