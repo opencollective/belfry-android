@@ -815,6 +815,15 @@ minSdk 26, JDK 17.
 - While nobody has decided a message with `belfry:` buttons says "Waiting for a decision ⓘ" ("Open ⓘ" with only Close), feed and opened, to
   everyone; ⓘ = `DecidersSheet` (`World.deciders()`: belfry.json `admins` without agents). Its buttons go only when it is certain I can't
   press (`buttonsForMe`, `Session.stewardsRead`). `belfry:offer-decide` is a known action. Words `Waiting` (core/model/PublicPlace.kt).
+- The message field since 31 Dec 2026 (Xavier; the web's docs/panes.md): text, and at the right a paper clip, the microphone, Send; no ＋ and no word
+  for the kind. The clip (`Composer`, `photos` / `files`) opens the system's picker for several photos and files; documents wait in `ComposerState.files` and go with Send.
+  What else can be made (to-do, expense, transaction, meeting, event, recording, a steward's announcement) is "Add…" in the menu under the bar: the chat on
+  screen offers its sheet with `AddHere.Offer`, the menu shows the row with `AddHere.of` (channel, conversation, event). No proposal in any ＋.
+  A drop box is made under "Add photos" (`FilesTab`), never in a private group. Older lines below that say "the composer's ＋" mean Add….
+- The round plus (`ui/panes/Plus.kt`, core `model/Plus.kt`; the web's src/multi/Plus.tsx): Today (a to-do), Calendar (an event, on the day on show), Messages
+  (a message); not in Groups and Town. `PlusState` holds it; `KeepPlus` keeps the draft in the storage of the account it goes to and moves it, no copy stays (a logout
+  wipes it). Sent again as it was it makes one thing (`PlusDraft.again`, `madeTask`, the event's fixed id), changed it is a new one. One event is in one community;
+  people of several get a to-do each. Native on purpose: bottom right, a menu for the kinds, the system's date and time pickers. Tests `PlusTest`, `PlusDraftTest`.
 - UI-100 (Xavier, 2026-12-22, channels/composer-*): the Composer is ONE tall rounded box (`composer-box`): pictures and link preview inside, ＋ and
   Send beside a line of text, under it once written in (`ComposerPlaces`: one layout, so the field never loses its focus). No hairline above.
 - PRIV-54 (channels/public-line*): `Composer(publicIn = group)` says "Public on <address> ⓘ" while the field has the focus, where the website shows

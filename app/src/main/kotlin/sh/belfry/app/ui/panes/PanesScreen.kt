@@ -252,6 +252,10 @@ private fun clockOf(chosen: Chosen): java.time.LocalDateTime = (chosen.shown.fir
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.PlusOf(plus: PlusState, place: ShellState.Place, chosen: Chosen) {
     val kind = when (place) { ShellState.Place.HOME -> PlusKind.TODO; ShellState.Place.CALENDAR -> PlusKind.EVENT; ShellState.Place.MESSAGES -> PlusKind.MESSAGE; else -> null }
+    // an answer that can still be undone: its bar has the foot of the screen, nothing stands over its Undo
+    var undo = false
+    for (a in chosen.shown) key(a.id) { val held by a.session.events.cohostHeld.collectAsState(); if (held.isNotEmpty()) undo = true }
+    if (undo && !plus.open) return
     if (kind != null && chosen.shown.any { !it.guest }) {
         PlusButton(plus, Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
             val now = clockOf(chosen)

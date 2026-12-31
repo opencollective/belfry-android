@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -302,11 +303,9 @@ class PanesTest : TwoCommunities() {
     /** The list scrolled: the row of days goes along and marks the day at its top; nothing leaves the list. */
     @Test
     fun theDaysGoAlongWithTheList() {
-        choices[Place.CALENDAR] = session.accountId
         show(Place.CALENDAR)
         val today = session.world.value.dayOf(session.now())
-        compose.onNodeWithTag("calendar-list").performScrollToNode(hasTestTag("calendar-all"))
-        compose.waitForIdle()
+        repeat(4) { compose.onNodeWithTag("calendar-list").performTouchInput { swipe(center, topCenter) }; compose.waitForIdle() }
         val marked = compose.onAllNodes(androidx.compose.ui.test.isSelected() and hasAnyAncestor(hasTestTag("days"))).fetchSemanticsNodes()
         assertEquals("one day is marked", 1, marked.size)
         compose.onNodeWithTag("days-today").performClick()
