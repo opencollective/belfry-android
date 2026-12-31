@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,7 +58,7 @@ internal fun GiftLinksSheet(e: CalEvent, onMore: () -> Unit, onDismiss: () -> Un
     /** G as the belfry says now, null: used meanwhile, or no answer. */
     suspend fun still(g: GiftLink): GiftLink? { ask(); return links?.firstOrNull { it.code == g.code && !it.used } }
     BelfrySheet(onDismiss = onDismiss, title = GiftText.TITLE) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp).testTag("gift-links")) {
+        Column(Modifier.fillMaxWidth().padding(bottom = 16.dp).testTag("gift-links")) {
             val l = links
             when {
                 !asked -> Spinner(size = 18.dp)
