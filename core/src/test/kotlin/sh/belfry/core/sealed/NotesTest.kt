@@ -79,6 +79,7 @@ class NotesTest {
         override val localOnly = false
         override fun now() = now
         override fun bridgeKey(): String? = null
+        override suspend fun encWrite(conv: String): sh.belfry.core.enc.EncWrite = sh.belfry.core.enc.EncWrite.Clear // as a guest's
         override fun realName(pubkey: String) = ""
         override fun outbox(): List<OutboxItem> = queued
         override suspend fun enqueueSigned(target: Target, event: Event, dm: String?): String {
@@ -187,91 +188,6 @@ class NotesTest {
 
     // ---- sealing ---------------------------------------------------------------------------------
 
-    @Test fun sealedWithoutReady() = runBlocking<Unit> {
-        val eng = engine(); eng.start("Pixel 8", "phone") // the first device: a chain, no `ready` yet
-        assertEquals(false, eng.chainOf(me)?.ready)
-        val a = side(eng)
-        a.dm.send(notes, "Bring the extension reel, 2 plugs")
-        val wrap = a.host.queued.single().signed!! // the single wrap: the recipient's copy and mine are the same
-        assertEquals(me, wrap.tag("p"))
-        assertEquals(eng.chainOf(me)!!.head.lb, wrap.tag("lb"), "to my own head letterbox")
-        assertEquals(0, a.signer.calls, "no signer call")
-        val o = opened(eng, wrap)
-        assertEquals(phone.pubkey, o.sealPubkey, "the seal is this device's")
-        assertEquals(14, o.rumor.kind)
-        assertEquals(me, o.rumor.pubkey)
-        assertEquals(listOf(listOf("p", me)), o.rumor.tags, "exactly one p tag: my account")
-        assertTrue(eng.sealedSince.containsKey(notes))
-        // it comes back from the relay: the same note, once, never unread
-        a.dm.offer(listOf(wrap)); a.dm.process()
-        val snap = a.dm.snapshot.value
-        assertEquals(listOf("Bring the extension reel, 2 plugs"), snap.thread(notes).map { it.text })
-        assertEquals(0, snap.unreadTotal)
-        assertEquals(0, a.signer.calls)
-        // a reply, a reaction and its take-back are sealed the same way, each one wrap, one p tag
-        val root = snap.thread(notes).single()
-        a.dm.send(notes, "And the long ladder", root = root.rid)
-        a.dm.react(root, "✅")
-        a.dm.toggleReaction(root, "✅")
-        val all = a.host.queued.map { it.signed!! }
-        assertEquals(4, all.size)
-        for (w in all) {
-            assertNotNull(w.tag("lb"))
-            assertEquals(listOf(me), opened(eng, w).rumor.tagValues("p"))
-        }
-        assertEquals(listOf(14, 14, 7, 5), all.map { opened(eng, it).rumor.kind })
-        assertEquals(0, a.signer.calls)
-    }
-
-    /** SPEC 19.87: a link preview's tags go inside the sealed rumor (and inside an old-way NIP-17 one), never on the wrap. */
-    @Test fun aLinkPreviewIsInsideTheSealedRumor() = runBlocking<Unit> {
-        val eng = engine(); eng.start("Pixel 8", "phone")
-        val a = side(eng)
-        val pic = sh.belfry.core.preview.PreviewPicture("https://files.belfry.example/" + "c".repeat(64), "image/jpeg", 1200, 630, "c".repeat(64), "d".repeat(64), "e".repeat(64), "f".repeat(24))
-        val preview = sh.belfry.core.preview.LinkPreview("https://toolshare.example/s", "Street library", "Drills for all", "ToolShare", pic).tags()
-        a.dm.send(notes, "Read https://toolshare.example/s later", preview = preview)
-        val wrap = a.host.queued.single().signed!!
-        assertTrue(wrap.tags.none { it.firstOrNull() == "preview" || it.firstOrNull() == "imeta" }, "nothing of it outside the seal")
-        assertTrue(!wrap.content.contains("toolshare"))
-        val o = opened(eng, wrap)
-        assertEquals(preview, o.rumor.tags.filter { it[0] == "preview" || it[0] == "imeta" })
-        assertEquals(0, a.signer.calls)
-        a.dm.offer(listOf(wrap)); a.dm.process()
-        assertEquals(preview, a.dm.snapshot.value.thread(notes).single().preview)
-        // the old way (an account that can't seal): the same tags in the NIP-17 rumor
-        val old = side(null)
-        val withBob = "n:${bob.pubkey}"
-        old.dm.send(withBob, "Read https://toolshare.example/s", preview = preview)
-        val mine = old.host.queued.map { it.signed!! }.single { it.tag("p") == me }
-        val rumor = GiftWrap.unwrap(mine, old.signer)!!.rumor
-        assertEquals(preview, rumor.tags.filter { it[0] == "preview" || it[0] == "imeta" })
-    }
-
-    /** `ready` is still what every other conversation waits for: the rule of §6 did not move. */
-    @Test fun otherConversationsStillWaitForReady() = runBlocking<Unit> {
-        val eng = engine(); eng.start("Pixel 8", "phone")
-        val b = engine(bob, bobPhone); b.start("Bob's phone", "phone"); b.checkReady()
-        assertEquals(true, b.chainOf(bob.pubkey)?.ready)
-        assertEquals(SealedEngine.Plan.OldWay, eng.plan("n:${bob.pubkey}", listOf(bob.pubkey)), "my chain is not ready")
-        // an e-mail thread of mine (no other participant either) is not Notes
-        assertEquals(SealedEngine.Plan.OldWay, eng.plan("m:ana@example.org|visiting", emptyList()))
-        assertIs<SealedEngine.Plan.Seal>(eng.plan(notes, emptyList()))
-    }
-
-    @Test fun aFileIsANoteToo() = runBlocking<Unit> {
-        val eng = engine(); eng.start("Pixel 8", "phone")
-        val a = side(eng)
-        a.dm.sendFiles(notes, listOf(sh.belfry.core.dm.DmNewFile("shed.jpg", "image/jpeg", ByteArray(64) { 7 }, 4, 4)))
-        val item = a.host.files.single()
-        assertEquals(listOf(me), item.tags.filter { it[0] == "p" }.map { it[1] })
-        val wraps = a.dm.prepareFile(item) {}
-        val o = opened(eng, wraps.single())
-        assertEquals(15, o.rumor.kind)
-        assertEquals(listOf(me), o.rumor.tagValues("p"))
-        assertEquals(0, a.signer.calls)
-        assertEquals(notes, a.dm.snapshot.value.thread(notes).single().conv)
-    }
-
     /**
      * UI-84 / CH-101 (the lead 2026-12-14): in a private conversation a mention is nostr:npub in the text ONLY, never a p (every
      * p of a kind 14 / 15 is a participant): a DM, Notes, and a file + caption in a DM thread. And a file in a DM thread is a
@@ -288,11 +204,9 @@ class NotesTest {
         assertEquals(14, dm.kind)
         assertEquals(listOf(bob.pubkey), dm.tagValues("p"), "the participants only, never the person mentioned")
         assertTrue(dm.content.contains(sh.belfry.core.crypto.Bech32.npub(carol)), "the mention stays in the text")
-        // Notes (sealed): one p, me
-        val eng = engine(); eng.start("Pixel 8", "phone")
-        val a = side(eng)
-        a.dm.send(notes, text)
-        assertEquals(listOf(me), opened(eng, a.host.queued.single().signed!!).rumor.tagValues("p"))
+        // Notes: one p, me
+        old.dm.send(notes, text)
+        assertEquals(listOf(me), GiftWrap.unwrap(old.host.queued.last().signed!!, old.signer)!!.rumor.tagValues("p"))
         // a file and its caption in a DM thread
         val root = "9".repeat(64)
         old.host.queued.clear()
@@ -309,120 +223,6 @@ class NotesTest {
         assertEquals(listOf(bob.pubkey), caption.tagValues("p"))
     }
 
-    @Test fun noChainMakesOneAndNothingGoesUnsealed() = runBlocking<Unit> {
-        val eng = engine()
-        var made = 0
-        eng.makeChain = { made++; eng.start("Pixel 8", "phone") }
-        val a = side(eng)
-        a.dm.send(notes, "The first note")
-        assertEquals(1, made, "a definite no-chain answer: the first-device path, now")
-        val chain = assertNotNull(eng.chainOf(me), "my chain is made")
-        assertEquals(SealedEngine.Mine.IN_HEAD, eng.mine)
-        assertTrue(relay.events.any { it.kind == 30078 && it.pubkey == me && it.tag("d") == Anchor.D }, "and anchored")
-        val wrap = a.host.queued.single().signed!!
-        assertEquals(chain.head.lb, wrap.tag("lb"))
-        assertEquals(0, a.signer.calls, "nothing through the signer: nothing the old way")
-        assertNull(a.dm.snapshot.value.thread(notes).single().heldSince)
-    }
-
-    /** The chain takes a while (the session makes it): the note is held, shown as sending, sealed once anchored. */
-    @Test fun heldAsSendingUntilTheChainIsAnchored() = runBlocking<Unit> {
-        val eng = engine()
-        var asked = 0
-        eng.makeChain = { asked++ } // started, not done yet
-        val a = side(eng)
-        a.dm.send(notes, "The first note")
-        assertEquals(1, asked)
-        assertTrue(a.host.queued.isEmpty(), "nothing goes out, sealed or not")
-        assertEquals(0, a.signer.calls)
-        val held = a.dm.snapshot.value.thread(notes).single()
-        assertNotNull(held.heldSince)
-        assertEquals(DirectMessages.NOTES_CHAIN, held.heldWhy)
-        assertEquals("Sending…", a.dm.snapshot.value.stateLine(held))
-        // still nothing a minute later: the same words, never "can't reach the belfry"
-        now += 120
-        a.dm.process()
-        assertTrue(a.host.queued.isEmpty())
-        assertEquals("Sending…", a.dm.snapshot.value.let { s -> s.stateLine(s.thread(notes).single()) })
-        // the chain is there and anchored: sealed at the next pass
-        eng.makeChain = null
-        eng.start("Pixel 8", "phone")
-        a.dm.process()
-        val wrap = a.host.queued.single().signed!!
-        assertEquals(eng.chainOf(me)!!.head.lb, wrap.tag("lb"))
-        assertNull(a.dm.snapshot.value.thread(notes).single().heldSince)
-        assertEquals(0, a.signer.calls)
-        assertEquals("The first note", opened(eng, wrap).rumor.content)
-    }
-
-    @Test fun anIncompleteAnswerMakesNoChainAndSendsNothing() = runBlocking<Unit> {
-        val eng = engine()
-        var asked = 0
-        eng.makeChain = { asked++; eng.start("Pixel 8", "phone") }
-        val a = side(eng)
-        for (how in listOf("silent", "closing")) {
-            relay.silent = how == "silent"; relay.closing = how == "closing"
-            a.dm.send(notes, "A note ($how)")
-        }
-        assertEquals(0, asked, "no definite answer: the chain is not made")
-        assertTrue(relay.events.isEmpty(), "no roster, no anchor")
-        assertTrue(a.host.queued.isEmpty(), "and nothing sent, sealed or the old way")
-        assertEquals(0, a.signer.calls)
-        assertTrue(a.dm.snapshot.value.thread(notes).all { it.heldSince != null })
-        // the first complete answer decides: the chain, then both notes sealed
-        relay.silent = false; relay.closing = false
-        a.dm.process()
-        assertEquals(1, asked)
-        assertEquals(2, a.host.queued.size)
-        assertTrue(a.host.queued.all { it.signed!!.tag("lb") != null })
-        assertEquals(0, a.signer.calls)
-    }
-
-    /** The relay refused my first roster: this device cannot make the chain. The note waits; it is not sent unsealed. */
-    @Test fun aRefusedChainNeverFallsBack() = runBlocking<Unit> {
-        val eng = engine()
-        eng.makeChain = { eng.start("Pixel 8", "phone") }
-        relay.refusing.add(Roster.KIND)
-        val a = side(eng)
-        a.dm.send(notes, "A note")
-        assertTrue(a.host.queued.isEmpty())
-        assertEquals(0, a.signer.calls)
-        assertEquals(SealedEngine.Plan.Hold, eng.plan(notes, emptyList()))
-    }
-
-    @Test fun aDeviceOutsideMyHeadWaits() = runBlocking<Unit> {
-        val first = engine(); first.start("Pixel 8", "phone")
-        val tablet = LocalSigner.random()
-        val eng = engine(device = tablet); eng.start("Galaxy Tab", "tablet")
-        assertEquals(SealedEngine.Mine.WAITING, eng.mine)
-        val a = side(eng)
-        a.dm.send(notes, "From the tablet")
-        assertTrue(a.host.queued.isEmpty(), "not sealed by a device outside the head, and never the old way")
-        assertEquals(0, a.signer.calls)
-        assertEquals(DirectMessages.LOCKED, a.dm.snapshot.value.thread(notes).single().heldWhy, "the usual waiting words")
-        assertEquals(SealedEngine.Plan.Locked, eng.plan(notes, emptyList()))
-    }
-
-    @Test fun anAccountThatCannotSeal() = runBlocking<Unit> {
-        val a = side(null) // an agent, a member holding their own key, a guest: no device key, no engine
-        a.dm.send(notes, "Private to my account")
-        val wrap = a.host.queued.single().signed!!
-        assertEquals(listOf(listOf("p", me), listOf("silent", "1")), wrap.tags, "a NIP-17 wrap to my own account: no lb; silent")
-        assertFalse(Sealing.isSealed(wrap))
-        assertTrue(a.signer.calls > 0, "through the signer, as old direct messages")
-        val o = assertNotNull(GiftWrap.unwrap(wrap, alice))
-        assertEquals(me, o.sealPubkey)
-        assertEquals(14, o.rumor.kind)
-        assertEquals(listOf(listOf("p", me)), o.rumor.tags)
-        a.dm.offer(listOf(wrap)); a.dm.process()
-        assertEquals(listOf("Private to my account"), a.dm.snapshot.value.thread(notes).map { it.text })
-        assertEquals(0, a.dm.snapshot.value.unreadTotal)
-        // a guest's engine (tests only: a guest session has none) follows the general rule, it makes no chain
-        val g = SealedEngine(Ports(alice), phone, me, clock = { now }, guest = true, removalJitter = 0)
-        g.makeChain = { throw AssertionError("a guest never makes a chain") }
-        assertEquals(SealedEngine.Plan.OldWay, g.plan(notes, emptyList()))
-    }
-
     /** Old unsealed notes stay readable; one that arrives the old way after sealing is marked like any old message. */
     @Test fun oldNotesStayAndLateOnesAreMarked() = runBlocking<Unit> {
         val before = side(null)
@@ -432,7 +232,8 @@ class NotesTest {
         val a = side(eng)
         a.dm.offer(listOf(oldWrap)); a.dm.process()
         now += 10
-        a.dm.send(notes, "A sealed note")
+        val note = GiftWrap.rumor(14, me, listOf(listOf("p", me)), "A sealed note", now)
+        a.dm.offer(eng.seal(note, assertIs<SealedEngine.Plan.Seal>(eng.plan(notes, emptyList()))).map { it.wrap }); a.dm.process()
         now += 100
         before.dm.send(notes, "Written the old way, later")
         a.dm.offer(listOf(before.host.queued.last().signed!!)); a.dm.process()
@@ -445,107 +246,18 @@ class NotesTest {
 
     private fun silent(w: Event) = GiftWrap.isSilent(w)
 
-    /** Alice and Bob, both ready, on their phones. */
-    private fun both(): Pair<Side, Side> = runBlocking {
-        val a = engine(); a.start("Pixel 8", "phone"); a.checkReady()
-        val b = engine(bob, bobPhone); b.start("Bob's phone", "phone"); b.checkReady()
-        side(a) to side(b, bob)
-    }
-
-    /** What this implementation makes, by the vectors' names ('carries'); the 8563 and the mail are in the engine's own tests. */
-    private fun observed(): Map<String, Boolean> = runBlocking {
-        val out = LinkedHashMap<String, Boolean>()
-        val (a, b) = both()
-        val withBob = "n:${bob.pubkey}"
-        a.dm.send(withBob, "See you Sunday!")
-        val sealed = a.host.queued.map { it.signed!! }
-        assertEquals(2, sealed.size); assertTrue(sealed.all { Sealing.isSealed(it) })
-        out["sealed message: the copy to myself"] = silent(sealed.single { it.tag("p") == me })
-        out["sealed message: the wrap for the other person"] = silent(sealed.single { it.tag("p") == bob.pubkey })
-        a.dm.send(notes, "A note")
-        out["a sealed note to myself"] = silent(a.host.queued.last().signed!!.also { assertTrue(Sealing.isSealed(it)); assertEquals(me, it.tag("p")) })
-        // the old way: an account with no device key
+    /** Unencrypted (NIP-17, §25): the copy to myself is silent, the other person's never. */
+    @Test fun myOwnCopyIsSilent() = runBlocking<Unit> {
         val o = side(null)
-        o.dm.send(withBob, "The old way")
+        o.dm.send("n:${bob.pubkey}", "The old way")
         val old = o.host.queued.map { it.signed!! }
-        assertEquals(2, old.size); assertTrue(old.none { Sealing.isSealed(it) })
-        out["old-style message: the copy to myself"] = silent(old.single { it.tag("p") == me })
-        out["old-style message: the wrap for the other person"] = silent(old.single { it.tag("p") == bob.pubkey })
+        assertTrue(silent(old.single { it.tag("p") == me }))
+        assertFalse(silent(old.single { it.tag("p") == bob.pubkey }))
         o.dm.send(notes, "An old note")
-        out["an old-style note to myself"] = silent(o.host.queued.last().signed!!)
-        // keys for one of my devices (§5.5)
-        val tablet = LocalSigner.random().pubkey
-        val keys = Sealing.keysFor(phone, me, tablet, a.eng!!.keys, now)
-        assertTrue(keys.isNotEmpty() && keys.all { it.tag("p") == tablet })
-        out["keys for one of my devices"] = keys.all { silent(it) }
-        // history shared with Bob (§8)
-        val before = relay.events.size
-        a.eng.shareHistory(bob.pubkey, a.dm.sealedRumorsOf(withBob))
-        val shares = relay.events.drop(before).filter { it.kind == 1059 }
-        assertTrue(shares.isNotEmpty() && shares.all { it.tag("p") == bob.pubkey })
-        out["shared history for someone else"] = shares.any { silent(it) }
-        // and every one of them reads as before on the other side
-        b.dm.offer(sealed); b.dm.process()
-        assertEquals(listOf("See you Sunday!"), b.dm.snapshot.value.thread("n:$me").map { it.text })
-        out
-    }
-
-    @Test fun silentOnlyOnWrapsToMyself() {
-        val got = observed()
-        assertEquals(
-            mapOf(
-                "sealed message: the copy to myself" to true, "sealed message: the wrap for the other person" to false,
-                "a sealed note to myself" to true,
-                "old-style message: the copy to myself" to true, "old-style message: the wrap for the other person" to false,
-                "an old-style note to myself" to true,
-                "keys for one of my devices" to true, "shared history for someone else" to false,
-            ),
-            got,
-        )
-    }
-
-    /** A queued self-copy sealed again after my head moved keeps the tag; the other side's never gets it. */
-    @Test fun silentSurvivesAReseal() = runBlocking<Unit> {
-        val (a, _) = both()
-        val eng = a.eng!!
-        eng.refresh(bob.pubkey)
-        val rumor = GiftWrap.rumor(14, me, listOf(listOf("p", bob.pubkey)), "x", now)
-        for (who in listOf(me, bob.pubkey)) {
-            val q = SealedEngine.Queued(rumor, who, sh.belfry.core.crypto.Hex.encode(ByteArray(32) { 3 }), Sealing.seal(rumor, phone, who, eng.chainOf(who)!!.head.lb, now))
-            val again = eng.resealIfNeeded(q)
-            assertEquals(eng.chainOf(who)!!.head.lb, again.wrap.tag("lb"), "sealed again to the head")
-            assertEquals(who == me, silent(again.wrap))
-        }
-    }
-
-    /** The tag is on the wrap only: seals and rumors are what they were. */
-    @Test fun silentIsOnTheWrapOnly() = runBlocking<Unit> {
-        val eng = engine(); eng.start("Pixel 8", "phone")
-        val a = side(eng)
-        a.dm.send(notes, "A note")
-        val w = a.host.queued.single().signed!!
-        assertEquals(listOf(listOf("p", me), listOf("lb", eng.chainOf(me)!!.head.lb), listOf("silent", "1")), w.tags)
-        val o = opened(eng, w)
-        assertEquals(listOf(listOf("p", me)), o.rumor.tags)
-        val old = side(null)
-        old.dm.send(notes, "An old note")
-        val ow = old.host.queued.single().signed!!
-        assertEquals(listOf(listOf("p", me)), assertNotNull(GiftWrap.unwrap(ow, alice)).rumor.tags)
+        assertTrue(silent(o.host.queued.last().signed!!))
     }
 
     private val sv get() = v["silent"] as JsonObject
-
-    @Test fun vectorsSilentCarries() {
-        val all = (sv["carries"] as JsonArray).map { it as JsonObject }
-        val got = observed()
-        // made by the engine's own paths and checked there: SealedEngineTest.itWasMeOnceForAll, DirectMessagesSealedTest (mail)
-        val elsewhere = mapOf("an 8563" to true, "a mail for the belfry" to false)
-        assertEquals((got.keys + elsewhere.keys).toSet(), all.map { it.s("what")!! }.toSet())
-        for (c in all) {
-            val what = c.s("what")!!
-            assertEquals((c["expected"] as JsonObject)["silent"]!!.jsonPrimitive.boolean, got[what] ?: elsewhere.getValue(what), what)
-        }
-    }
 
     @Test fun vectorsSilentTags() {
         assertEquals(strs(sv["tag"]), GiftWrap.SILENT)
@@ -647,64 +359,5 @@ class NotesTest {
         val verdict = Sealing.verdict(o, chain, firstSeen = wrap.createdAt, now = wrap.createdAt + 10, myLetterboxes = chain.letterboxes.toSet())
         assertEquals(e["accepted"]!!.jsonPrimitive.boolean, verdict == Sealing.Verdict.ACCEPT, "accepted without ready")
         assertEquals(1, e["wraps"]!!.jsonPrimitive.int)
-    }
-
-    @Test fun vectorsPlans() = runBlocking<Unit> {
-        val account = LocalSigner(secretOf(n.s("account")!!))
-        val conv = Notes.conv(account.pubkey)
-        val lbs = listOf("alice_lb1", "alice_lb2", "alice_lb3").associate { pub(it) to (keys[it] as JsonObject).s("secret")!! }
-        val all = (n["plans"] as JsonArray).map { it as JsonObject }
-        assertTrue(all.size >= 6)
-        for (k in all) {
-            val name = k.s("name")!!
-            val e = k["expected"] as JsonObject
-            val decision = e.s("decision")!!
-            relay.events.clear()
-            relay.silent = k.s("answer") != "complete"
-            (k["chain"] as? JsonObject)?.let { c -> relay.add(ev(c["anchor"] as JsonObject)); evs(c["rosters"]).forEach { relay.add(it) } }
-            val before = relay.events.count { it.kind == Roster.KIND }
-            if (!k["can_seal"]!!.jsonPrimitive.boolean) {
-                val a = side(null, account)
-                a.dm.send(conv, "x")
-                assertEquals("old_way", decision, name)
-                assertEquals(e["wraps"]!!.jsonPrimitive.int, a.host.queued.size, name)
-                assertTrue(a.host.queued.none { Sealing.isSealed(it.signed!!) }, name)
-                continue
-            }
-            val device = LocalSigner(secretOf(k.s("device")!!))
-            val chainHere = k["chain"] is JsonObject
-            // a device of the chain holds its letterbox secrets; one outside it holds none
-            val inChain = chainHere && evs((k["chain"] as JsonObject)["rosters"]).any { r -> r.tags.any { it.size >= 2 && it[0] == "device" && it[1] == device.pubkey } }
-            val eng = engine(account, device, Ports(account, if (inChain) lbs else emptyMap()))
-            var made = 0
-            eng.makeChain = { made++; eng.start("Pixel 8", "phone") }
-            if (chainHere) eng.start("Pixel 8", "phone")
-            val a = side(eng, account)
-            a.dm.send(conv, "x")
-            val wraps = a.host.queued.map { it.signed!! }
-            assertEquals(false, e["old_way"]!!.jsonPrimitive.boolean, name)
-            assertTrue(wraps.all { Sealing.isSealed(it) }, "$name: never the old way")
-            assertEquals(0, a.signer.calls, "$name: no signer call")
-            assertEquals(e["makes_chain"]!!.jsonPrimitive.boolean, made > 0, name)
-            val held = a.dm.snapshot.value.thread(conv).single()
-            when (decision) {
-                "seal" -> {
-                    assertEquals(e["wraps"]!!.jsonPrimitive.int, wraps.size, name)
-                    assertEquals(e.s("lb"), wraps.single().tag("lb"), name)
-                    assertEquals(account.pubkey, wraps.single().tag("p"), name)
-                    assertEquals(before, relay.events.count { it.kind == Roster.KIND }, "$name: no roster is made")
-                }
-                "wait_for_device" -> { assertTrue(wraps.isEmpty(), name); assertEquals(DirectMessages.LOCKED, held.heldWhy, name) }
-                "hold" -> { assertTrue(wraps.isEmpty(), name); assertNotNull(held.heldSince, name); assertTrue(relay.events.isEmpty(), "$name: no chain made") }
-                "make_chain_then_seal" -> {
-                    // here the chain is anchored within the send, so the note is sealed at once (else it is held: see above)
-                    assertNotNull(eng.chainOf(account.pubkey), name)
-                    assertEquals(e["wraps_once_anchored"]!!.jsonPrimitive.int, wraps.size, name)
-                    assertEquals(eng.chainOf(account.pubkey)!!.head.lb, wraps.single().tag("lb"), name)
-                }
-                else -> throw AssertionError("$name: unknown decision $decision")
-            }
-        }
-        relay.silent = false
     }
 }

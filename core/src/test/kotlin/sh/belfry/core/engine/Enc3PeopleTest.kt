@@ -567,13 +567,17 @@ class Enc3PeopleTest {
         assertTrue(a.queued.isNotEmpty() && a.queued.all { it.kind == Enc.MSG || it.kind == Enc.KEY })
     }
 
-    @Test fun formatOneIsUnchanged() = runBlocking<Unit> {
+    @Test fun aBelfryNotOnFormatThreeHolds() = runBlocking<Unit> {
         val (a, _) = devices(listOf(aliceList, bobList))
         a.format = 1
-        a.dm.send(conv(bob), "old way")
-        assertEquals(setOf(1059), a.queued.map { it.kind }.toSet(), "format 1: NIP-17 (no sealed engine here), exactly as before")
-        assertTrue(a.signer.calls > 0)
-        assertFalse(a.e3.everEncrypted(conv(bob)))
+        a.dm.send(conv(bob), "waits for the belfry")
+        val d = a.snapshot().thread(conv(bob)).single()
+        assertEquals(HoldReason.BELFRY_OLD, DmSnapshot.enc3Hold(d)?.reason)
+        assertEquals("This belfry needs an update for encrypted messages.", sh.belfry.core.enc.EncText.held(DmSnapshot.enc3Hold(d)!!, { it }))
+        assertTrue(a.queued.isEmpty()); assertEquals(0, a.signer.calls)
+        a.format = 3
+        a.dm.retryHeldNow()
+        assertTrue(a.queued.isNotEmpty() && a.queued.all { it.kind == Enc.MSG || it.kind == Enc.KEY }, "the belfry was updated: it goes")
     }
 
     // ---- reading -----------------------------------------------------------------------------------------
@@ -948,19 +952,5 @@ class Enc3PeopleTest {
         a.dm.send(d.conv, "Lovely")
         val mine = a.queued.first { it.kind == Enc.MSG }.encKey!!
         assertNotEquals(kp.pub, mine)
-    }
-
-    // ---- version 1 writes nothing on format 3 ------------------------------------------------------------
-
-    @Test fun versionOnePortsWriteNothingOnFormat3() = runBlocking<Unit> {
-        var on = false
-        var signed = 0
-        val ports = SessionSealedPorts({ null }, { t -> signed++; alice.signNow(t) }, { emptyList() }, { }, SealedKeyStore(MemoryVault(), "k", alice.pubkey), v1Writes = { on })
-        assertFalse(ports.publish(alice.signNow(EventTemplate(30078, "", emptyList(), 1))))
-        assertFailsWith<java.io.IOException> { ports.signAsAccount(EventTemplate(30078, "", emptyList(), 1)) }
-        assertEquals(0, signed)
-        on = true
-        ports.signAsAccount(EventTemplate(30078, "", emptyList(), 1))
-        assertEquals(1, signed)
     }
 }

@@ -63,20 +63,17 @@ class SealedSessionTest {
         srv.start()
     }
     private val sessions = ArrayList<Session>()
-    /** Moves the sessions' clock forward (a device asks at most once a minute). */
-    @Volatile private var skew = 0L
 
     private val community: Community get() = Community.defaults("example.org").copy(
         groupsRelay = g.url, mainRelay = m.url, apiBase = api.url("/api").toString().trimEnd('/'),
     )
 
     /** FORMAT: the `encrypted` of a belfry.json this device read before; null = never read here (missing or failing). */
-    private fun session(account: LocalSigner, device: LocalSigner, format: String? = sh.belfry.core.enc.EncFormatState.DOC_NONE, thisRun: Boolean = true): Session {
+    private fun session(account: LocalSigner, device: LocalSigner, format: String? = sh.belfry.core.enc.EncFormatState.DOC_NONE, thisRun: Boolean = true, store: MemoryStore = MemoryStore(), vault: MemoryVault = MemoryVault()): Session {
         live.add(device.pubkey)
-        val s = Session(community, MemoryStore(), account, http, scope, false, { System.currentTimeMillis() / 1000 + skew }, null, ZoneOffset.UTC).let { if (format != null) it.formatKnownForTests(format, thisRun) else it }
-        s.keyVault = MemoryVault()
+        val s = Session(community, store, account, http, scope, false, { System.currentTimeMillis() / 1000 }, null, ZoneOffset.UTC).let { if (format != null) it.formatKnownForTests(format, thisRun) else it }
+        s.keyVault = vault
         s.deviceKeyOverride = device
-        s.sealedPollMs = 300
         sessions.add(s)
         s.start()
         return s
@@ -97,71 +94,29 @@ class SealedSessionTest {
 
     private val alice = LocalSigner.random()
     private val phone = LocalSigner.random()
-    private val laptop = LocalSigner.random()
 
-    private fun requestsBy(device: LocalSigner) = m.published.count { it.kind == Sealing.REQUEST && it.pubkey == device.pubkey }
-
-    /** N2: a waiting device publishes one request per start, not one at start and another at AUTH. */
-    @Test fun oneRequestPerStart() = runBlocking<Unit> {
-        val a = session(alice, phone)
-        until("the phone makes the first roster") { a.sealed?.mine == SealedEngine.Mine.IN_HEAD }
-        val b = session(alice, laptop)
-        until("the laptop waits") { b.sealed?.mine == SealedEngine.Mine.WAITING }
-        delay(2_000) // several polls and the post-AUTH steps
-        assertEquals(1, requestsBy(laptop), "one 8562, not two (asks ${b.sealed?.askTrace?.toList()})")
-        // a reconnect, past the once-a-minute limit: exactly one more, then none
-        skew += 120
-        val opens = m.opens
-        m.dropAll()
-        until("both devices reconnected (opens $opens → ?)", 30_000) { m.opens >= opens + 2 }
-        until("the laptop's engine heard of the drop", 10_000, seen = { "(asks ${b.sealed?.askTrace?.toList()}, closes ${m.closes}, laptop relay: ${b.mainRelayStats}, phone relay: ${a.mainRelayStats}, server sockets ${m.sockets.size})" }) {
-            b.sealed?.askTrace?.contains("connection lost") == true
-        }
-        until("asked again after the reconnect", 20_000, seen = {
-            "(requests ${requestsBy(laptop)}, mine ${b.sealed?.mine}, opens ${m.opens}, reqs ${m.reqs.size}, authed ${m.authedAs?.take(8)}, laptop main state ${b.status.value.main}, asks ${b.sealed?.askTrace?.toList()})"
-        }) { requestsBy(laptop) >= 2 }
-        delay(2_000)
-        assertEquals(2, requestsBy(laptop), "one per connection")
-    }
-
-    /** N4: an IN_HEAD device that misses a rotation's hand-over asks for the keys. */
-    @Test fun inHeadWithoutTheKeyAsks() = runBlocking<Unit> {
-        val a = session(alice, phone)
-        until("the phone makes the first roster") { a.sealed?.mine == SealedEngine.Mine.IN_HEAD }
-        val b = session(alice, laptop)
-        until("the laptop waits") { b.sealed?.mine == SealedEngine.Mine.WAITING }
-        a.sealed!!.allow(laptop.pubkey)
-        for (w in m.published.filter { it.kind == 1059 && it.tag("p") == laptop.pubkey }) b.sealed!!.onDeviceWrap(w)
-        until("the laptop is in the head") { b.sealed?.mine == SealedEngine.Mine.IN_HEAD }
-        val before = requestsBy(laptop)
-        // a third device comes and goes: a new letterbox, whose hand-over the laptop never gets
-        val tab = LocalSigner.random(); live.add(tab.pubkey)
-        a.sealed!!.allow(tab.pubkey)
-        // the rotation's hand-over to the laptop is lost: dropped the moment it is published, never served
-        m.onPublished = { _, ev -> if (ev.kind == 1059 && ev.tag("p") == laptop.pubkey) m.stored.remove(ev) }
-        a.sealed!!.remove(tab.pubkey, revoke = false)
-        skew += 120 // past the once-a-minute limit
-        until("the laptop asks again", 20_000) { requestsBy(laptop) > before }
-        assertTrue(b.sealed!!.inHeadWithoutKey)
-    }
 
     /**
      * N3: a correspondent becomes part of a sealed conversation through a real sealed message;
      * the live subscription is sent again and names them; their new roster arriving live moves the engine.
      */
     @Test fun liveRosterRefreshesThePerson() = runBlocking<Unit> {
+        // Alice's chain, as an older app of hers made it, and its letterbox's secret on this phone
+        val (aliceLb, aliceSecret) = KeyChain.newLetterbox()
+        val t0 = System.currentTimeMillis() / 1000 - 60
+        val r0 = phone.signNow(Roster.template(alice.pubkey, 1, null, aliceLb, listOf(phone.pubkey), true, t0))
+        m.stored.add(r0); m.stored.add(alice.signNow(Anchor.template(r0.id, r0.id, t0)))
         val a = session(alice, phone)
-        until("the phone makes the first roster") { a.sealed?.mine == SealedEngine.Mine.IN_HEAD }
-        until("Alice's chain is ready") { a.sealed?.chainOf(alice.pubkey)?.ready == true }
+        a.sealed!!.takeV1Secrets(mapOf(aliceLb to aliceSecret))
+        until("connected") { m.authedAs != null }
         // Bob's ready chain on the relay (his device, his account key)
         val bob = LocalSigner.random(); val bobPhone = LocalSigner.random(); val bobTab = LocalSigner.random()
         val (lb, _) = KeyChain.newLetterbox()
-        val t = System.currentTimeMillis() / 1000 + skew
+        val t = System.currentTimeMillis() / 1000
         val r1 = bobPhone.signNow(Roster.template(bob.pubkey, 1, null, lb, listOf(bobPhone.pubkey), true, t))
         val a1 = bob.signNow(Anchor.template(r1.id, r1.id, t))
         m.stored.add(r1); m.stored.add(a1)
         // Bob writes to Alice, sealed to her head: received live, the conversation becomes sealed
-        val aliceLb = a.sealed!!.chainOf(alice.pubkey)!!.head.lb
         val rumor = sh.belfry.core.dm.GiftWrap.rumor(14, bob.pubkey, listOf(listOf("p", alice.pubkey)), "hello", t)
         val wrap = Sealing.seal(rumor, bobPhone, alice.pubkey, aliceLb, t)
         m.inject(wrap) // sent live only to subscriptions whose filters match it (#p Alice)
@@ -170,6 +125,7 @@ class SealedSessionTest {
         val r2 = bobPhone.signNow(Roster.template(bob.pubkey, 2, r1.id, lb, listOf(bobPhone.pubkey, bobTab.pubkey), true, t + 1))
         val a2 = bob.signNow(Anchor.template(r1.id, r2.id, t + 1))
         m.inject(r2); m.inject(a2) // live only through the subscription that names Bob
+        assertEquals("hello", a.dms.value.items.single().text, "an old message opens")
         until("Alice's phone follows Bob's new head") { a.sealed?.chainOf(bob.pubkey)?.head?.id == r2.id }
     }
 
@@ -180,78 +136,43 @@ class SealedSessionTest {
             (it.kind in v1Kinds || (it.kind == Anchor.KIND && it.tags.any { t -> t.size >= 2 && t[0] == "d" && t[1] == Anchor.D }))
     }
 
-    /**
-     * The lead, 2026-12-22 (encrypted.md §12, §17.13): version 1's key events leave only on a belfry KNOWN as 1. belfry.json
-     * missing or failing (never read here): nothing; then read as 3: still nothing, ever; then a later 1 changes nothing.
-     */
-    @Test fun neverReadOrThreeWritesNoVersionOne() = runBlocking<Unit> {
+    /** Whatever the belfry's format is: nothing of version 1 ever leaves (Xavier, 31 Dec 2026). */
+    @Test fun nothingOfVersionOneLeaves() = runBlocking<Unit> {
         val a = session(alice, phone, format = null)
         until("connected") { m.authedAs != null }
-        delay(3_000) // the start, its AUTH steps and several polls
-        assertEquals(emptyList<Int>(), v1By(phone).map { it.kind }, "belfry.json never read: no version-1 event")
-        assertEquals(SealedEngine.Mine.UNKNOWN, a.sealed?.mine)
-        a.formatReadForTests(sh.belfry.core.enc.EncFormatState.DOC_3)
-        delay(3_000)
-        assertEquals(emptyList<Int>(), v1By(phone).map { it.kind }, "format 3: no version-1 event")
-        a.formatReadForTests(sh.belfry.core.enc.EncFormatState.DOC_1)
-        delay(2_000)
-        assertEquals(emptyList<Int>(), v1By(phone).map { it.kind }, "a 3 stays a 3")
-    }
-
-    /** Never read, then read as 1 (or with no `encrypted` object): what waited goes, the first roster is made. */
-    @Test fun aFirstReadOfOneStartsVersionOne() = runBlocking<Unit> {
-        val a = session(alice, phone, format = null)
-        until("connected") { m.authedAs != null }
-        delay(2_000)
-        assertEquals(emptyList<Int>(), v1By(phone).map { it.kind }, "nothing before the read")
-        a.formatReadForTests(sh.belfry.core.enc.EncFormatState.DOC_NONE)
-        until("the phone makes the first roster after the read") { a.sealed?.mine == SealedEngine.Mine.IN_HEAD }
-        assertTrue(v1By(phone).any { it.kind == Roster.KIND }, "its roster left")
-    }
-
-    /** A 1 kept from an earlier run is not enough (the belfry may have switched since): version 1 waits for this run's read. */
-    @Test fun aKeptOneNeedsAReadThisRun() = runBlocking<Unit> {
-        val a = session(alice, phone, format = sh.belfry.core.enc.EncFormatState.DOC_1, thisRun = false)
-        until("connected") { m.authedAs != null }
-        delay(3_000)
-        assertEquals(emptyList<Int>(), v1By(phone).map { it.kind }, "a kept 1, not read this run: no version-1 event")
-        a.formatReadForTests(sh.belfry.core.enc.EncFormatState.DOC_1)
-        until("this run's read said 1: the first roster") { a.sealed?.mine == SealedEngine.Mine.IN_HEAD }
-    }
-
-    /** The format turns out 3: waiting KEY events go, a person's message never (sent as queued, or held for format 3). */
-    @Test fun aMessageQueuedTheOldWaySurvivesFormatThree() = runBlocking<Unit> {
-        val a = session(alice, phone)
-        until("the phone makes the first roster") { a.sealed?.mine == SealedEngine.Mine.IN_HEAD }
-        val bob = LocalSigner.random()
-        val conv = "n:${bob.pubkey}"
-        a.sendDm(conv, "Still here") // returns the conversation, not the message
-        a.formatReadForTests(sh.belfry.core.enc.EncFormatState.DOC_3)
-        until("the message left or waits, never dropped", 15_000, seen = { a.dms.value.items.filter { it.conv == conv }.toString() }) {
-            val item = a.dms.value.items.firstOrNull { it.conv == conv && it.text == "Still here" }
-            item != null && item.failed == null && (m.published.any { it.kind == 1059 } || item.heldSince != null)
+        for (doc in listOf(sh.belfry.core.enc.EncFormatState.DOC_1, sh.belfry.core.enc.EncFormatState.DOC_3)) {
+            a.formatReadForTests(doc)
+            delay(2_000)
+            assertEquals(emptyList<Int>(), v1By(phone).map { it.kind }, doc)
         }
-        val before = v1By(phone).size
-        delay(2_000)
-        assertEquals(before, v1By(phone).size, "no version-1 key event after the 3")
+        assertTrue(m.published.none { it.kind == 1059 })
     }
 
-    /**
-     * A kept 1 not confirmed by this run's read: a message waits, shown at once with its Why? while belfry.json keeps failing
-     * (here it can't be reached at all), never sent as version 1 before the read; right after the read it goes.
-     */
-    @Test fun aMessageWaitsForThisRunsRead() = runBlocking<Unit> {
-        val a = session(alice, phone, format = sh.belfry.core.enc.EncFormatState.DOC_1, thisRun = false)
-        until("connected") { m.authedAs != null }
-        val bob = LocalSigner.random()
-        val conv = "n:${bob.pubkey}"
-        a.sendDm(conv, "After the read")
-        fun item() = a.dms.value.items.firstOrNull { it.conv == conv && it.text == "After the read" }
-        until("shown at once, waiting with its why", 10_000, seen = { item().toString() }) { item()?.heldSince != null && item()?.heldWhy != null }
-        delay(3_000) // belfry.json fails meanwhile (no network in tests)
-        assertTrue(m.published.none { it.kind == 1059 && it.tags.any { t -> t.size >= 2 && t[0] == "p" && t[1] == bob.pubkey } }, "nothing sent before the read")
-        assertTrue(item()?.failed == null, "still there, not failed")
-        a.formatReadForTests(sh.belfry.core.enc.EncFormatState.DOC_1)
-        until("sent right after the read", 15_000, seen = { item().toString() }) { item()?.heldSince == null && m.published.any { it.kind == 1059 } }
+    /** What this phone kept from before (its letterbox's secret, the messages) still opens after the update, and one sealed the old way that comes later. */
+    @Test fun oldMessagesOpenAfterARestart() = runBlocking<Unit> {
+        val bob = LocalSigner.random(); val bobPhone = LocalSigner.random()
+        val t = System.currentTimeMillis() / 1000 - 600
+        val (aliceLb, aliceSecret) = KeyChain.newLetterbox()
+        val (bobLb, _) = KeyChain.newLetterbox()
+        for ((who, device, lb) in listOf(Triple(alice, phone, aliceLb), Triple(bob, bobPhone, bobLb))) {
+            val r = device.signNow(Roster.template(who.pubkey, 1, null, lb, listOf(device.pubkey), true, t))
+            m.stored.add(r); m.stored.add(who.signNow(Anchor.template(r.id, r.id, t)))
+        }
+        fun old(text: String, at: Long) = Sealing.seal(sh.belfry.core.dm.GiftWrap.rumor(14, bob.pubkey, listOf(listOf("p", alice.pubkey)), text, at), bobPhone, alice.pubkey, aliceLb, at)
+        val store = MemoryStore(); val vault = MemoryVault()
+        val before = session(alice, phone, store = store, vault = vault)
+        before.sealed!!.takeV1Secrets(mapOf(aliceLb to aliceSecret))
+        m.stored.add(old("from last week", t + 1))
+        fun texts(s: Session) = s.dms.value.items.map { it.text }
+        before.stop()
+        val s1 = session(alice, phone, format = sh.belfry.core.enc.EncFormatState.DOC_3, store = store, vault = vault)
+        until("an old one opens with the key kept", seen = { texts(s1).toString() }) { texts(s1) == listOf("from last week") }
+        s1.stop()
+        val s2 = session(alice, phone, format = sh.belfry.core.enc.EncFormatState.DOC_3, store = store, vault = vault)
+        assertEquals(listOf("from last week"), texts(s2), "there at once")
+        until("connected") { s2.status.value.online && m.authedAs != null }
+        m.inject(old("one more from an old app", t + 2))
+        until("a later one too", seen = { texts(s2).toString() }) { texts(s2).toSet() == setOf("from last week", "one more from an old app") }
+        assertTrue(v1By(phone).isEmpty() && m.published.none { it.kind == 1059 })
     }
 }

@@ -7,6 +7,8 @@ package sh.belfry.core.enc
 enum class HoldReason {
     /** The belfry's format is unknown here, or a 1 read more than 5 minutes ago (re-read first). */
     FORMAT,
+    /** The belfry isn't on format 3: nothing private is written any other way (Xavier, 31 Dec 2026: version 1 is only read). */
+    BELFRY_OLD,
     /** E-mail out on format 3 before the mail server's format-3 build (no longer used: SPEC 19.83 sends it). */
     MAIL,
     /** A guest in a conversation that was encrypted (§25); a guest's session in a private group. */
@@ -49,7 +51,7 @@ sealed interface EncPlan {
 
 /** What a write in a conversation does now (SPEC 19.82). */
 sealed interface EncWrite {
-    /** The version-1 ways, exactly as before (a group's plain event; sealed v1 or NIP-17 as the sealed engine decides). */
+    /** As without encryption: a group's plain event on a belfry not on format 3; the demo. Never a private message: version 1's sealing is written no more. */
     data object V1 : EncWrite
 
     /** Format 3, encrypted. PLAN once the lists were checked (null: the table alone, before the checks). */
@@ -85,20 +87,18 @@ object EncWrites {
         if (f.demo) return EncWrite.V1
         val mail = conv.startsWith("m:")
         val people = conv.startsWith("n:")
-        if (!mail && !people) return EncWrite.V1
+        if (!mail && !people) return EncWrite.Hold(HoldReason.FORMAT)
         val enc = people && ever
+        if (f.format == 1 && !enc) return EncWrite.Hold(HoldReason.BELFRY_OLD)
         // §25 (the ruling from the iOS review, 2026-11-26): a guest's session runs no encryption and sends its messages
         // the old way, never held for a format it doesn't use
-        if (people && f.guestSession && !enc) return if (f.format == 1) EncWrite.V1 else EncWrite.Clear
+        if (people && f.guestSession && !enc) return EncWrite.Clear
         if (f.format == null && !enc) return EncWrite.Hold(HoldReason.FORMAT)
         // e-mail out on format 3 (SPEC 19.83; §10, the lead 2026-11-24: live on the server): an 8572 with the belfry key
         // as one more person of that message; a guest's session runs no format 3 at all (§25)
-        if (mail) return if (f.format == 3) (if (f.guestSession) EncWrite.Hold(HoldReason.GUEST) else EncWrite.V3()) else EncWrite.V1
-        if (f.format == 3 || enc) {
-            if (f.guestSession || guestIn) return if (enc) EncWrite.Hold(HoldReason.GUEST) else EncWrite.Clear
-            return EncWrite.V3()
-        }
-        return EncWrite.V1
+        if (mail) return if (f.guestSession) EncWrite.Hold(HoldReason.GUEST) else EncWrite.V3()
+        if (f.guestSession || guestIn) return if (enc) EncWrite.Hold(HoldReason.GUEST) else EncWrite.Clear
+        return EncWrite.V3()
     }
 
     /**
@@ -127,6 +127,7 @@ object EncText {
     fun notesDevices(n: Int): String = if (n == 1) "Encrypted for your device" else "Encrypted for your $n devices"
     const val NOT_SET_UP = "This device isn’t set up for encrypted messages yet"
     const val TRY_AGAIN = "Try again"
+    const val BELFRY_OLD = "This belfry needs an update for encrypted messages."
     const val NOT_SAVED = "Not sent: this phone couldn’t save its encryption keys. Restart the app and try again."
     const val FULL = "You have 20 devices signed in · Remove one to read encrypted messages here"
     const val GROUP_GUEST = "Guests can’t take part in private groups yet."
@@ -138,6 +139,7 @@ object EncText {
         HoldReason.FULL -> "You have 20 devices signed in · Remove one to send encrypted messages here"
         HoldReason.TOO_MANY -> if (group) "Too many devices in this group to encrypt for everyone." else "Too many devices to encrypt for everyone here"
         HoldReason.STORE -> NOT_SAVED
+        HoldReason.BELFRY_OLD -> BELFRY_OLD
         HoldReason.MAIL -> "E-mail from the chat waits for this belfry’s update"
         HoldReason.GUEST -> if (group) GROUP_GUEST else "Not sent: this encrypted conversation now includes a guest, and guests can’t read encrypted messages yet"
         else -> if (group) "Not sent: couldn’t check who can read this group" else COULD_NOT_CHECK

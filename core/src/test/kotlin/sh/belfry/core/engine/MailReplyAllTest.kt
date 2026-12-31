@@ -38,7 +38,6 @@ class MailReplyAllTest {
     private val fakes = ArrayList<FakeRelay>()
     private val sessions = ArrayList<Session>()
 
-    private fun fake(): FakeRelay = FakeRelay(false).also { it.expect(6); fakes.add(it) }
 
     @AfterTest
     fun tearDown() {
@@ -54,14 +53,20 @@ class MailReplyAllTest {
 
     @Test
     fun replyAllRecipientsThenAnsweredAfterDelivery() = runBlocking<Unit> {
-        val g = fake(); val m = fake()
+        val (g, m) = List(2) { FakeRelay(requireAuth = true, strict = true).also { it.expect(8); fakes.add(it) } }
+        // the channel's settings, by the groups relay's own key
+        val relayKey = LocalSigner.random()
+        g.stored.add(relayKey.signNow(EventTemplate(39000, "", listOf(listOf("d", "hello"), listOf("name", "hello"), listOf("public"), listOf("open")), System.currentTimeMillis() / 1000 - 600)))
         val me = LocalSigner.random()
         val bridge = LocalSigner.random()
         val store = MemoryStore()
         store.set(Session.K_BRIDGE, bridge.pubkey)
-        val c = Community.defaults("example.org").copy(groupsRelay = g.url, mainRelay = m.url, blossom = "http://localhost:9")
-        val s = Session(c, store, me, http, scope, false, { System.currentTimeMillis() / 1000 }, null, ZoneOffset.UTC).formatKnownForTests().also { sessions.add(it) }
+        val belfry = MailBelfry(me)
+        val c = belfry.at(Community.defaults("example.org").copy(groupsRelay = g.url, mainRelay = m.url, blossom = "http://localhost:9"), m)
+        val s = Session(c, store, me, http, scope, false, { System.currentTimeMillis() / 1000 }, null, ZoneOffset.UTC, testDevice = belfry.device, vault = MemoryVault()).formatKnownForTests(sh.belfry.core.enc.EncFormatState.DOC_3).also { sessions.add(it) }
+        s.relayInfoRead = { sh.belfry.core.net.RelayInfo.Read.Key(relayKey.pubkey) }
         s.start()
+        until("the channel is known") { s.world.value.groupMetaTrusted && s.world.value.group("hello") != null }
 
         val root = "f".repeat(64)
         val card = "e".repeat(64)
@@ -69,8 +74,8 @@ class MailReplyAllTest {
             "hello", "lou@example.com", "Re: Park cleaning", "Yes, 12 rakes.", "<p2@example.com>", card, listOf("<p1@example.com>", "<p2@example.com>"),
             cc = listOf("dev@example.com", "park@example.org", "Lou@example.com"), draftId = "d".repeat(64), threadId = root,
         )
-        until("the wrap to the bridge is out") { m.published.any { it.kind == 1059 && it.tag("p") == bridge.pubkey } }
-        val rumor = GiftWrap.unwrap(m.published.first { it.kind == 1059 && it.tag("p") == bridge.pubkey }, bridge)!!.rumor
+        until("the belfry has it") { belfry.mail(m) != null }
+        val rumor = belfry.mail(m)!!
         assertEquals(1301, rumor.kind)
         assertEquals(id, rumor.tag("email-id"))
         // one rcpt-to per person, the sender first, no duplicates

@@ -52,9 +52,9 @@ class SealedWiringTest {
 
     /** The review's 12: revoking a device whose session is already gone is no error. */
     @Test fun revokeGoneSession() = kotlinx.coroutines.runBlocking<Unit> {
-        val ports = sh.belfry.core.engine.SessionSealedPorts({ null }, { t -> sh.belfry.core.nostr.LocalSigner.random().signNow(t) }, { emptyList() }, { error("not called") },
+        val ports = sh.belfry.core.engine.SessionSealedPorts({ null }, { emptyList() }, { error("not called") },
             SealedKeyStore(MemoryVault(), "k", "aa".repeat(32)))
         ports.revoke("bb".repeat(32))
-        assertNull(sh.belfry.core.engine.SessionSealedPorts({ null }, { t -> sh.belfry.core.nostr.LocalSigner.random().signNow(t) }, { error("offline") }, { }, SealedKeyStore(MemoryVault(), "k", "aa".repeat(32))).sessions(), "no answer is not \"no sessions\"")
+        assertNull(sh.belfry.core.engine.SessionSealedPorts({ null }, { error("offline") }, { }, SealedKeyStore(MemoryVault(), "k", "aa".repeat(32))).sessions(), "no answer is not \"no sessions\"")
     }
 }

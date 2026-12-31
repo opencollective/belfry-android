@@ -289,7 +289,6 @@ class Session(
     /** Where this account's secrets are kept (null: no encrypted conversations). Real sessions have it when made; set later only by tests. */
     @Volatile internal var keyVault: Vault? = vault
     /** How often the sealed side looks at requests and its own state (tests shorten it). */
-    @Volatile internal var sealedPollMs = 120_000L
     @Volatile internal var storeRetryMs = 10_000L
 
     /** Tests only: a device key when the signer is no bunker (the sealed side needs one). */
@@ -312,10 +311,10 @@ class Session(
         val ks = sealedKeys
         if (localOnly || device == null || ks == null || _guest.value != null) null
         else sh.belfry.core.sealed.SealedEngine(
-            SessionSealedPorts({ mainRelay }, { t -> signer.sign(t) }, { api().sessions(signer) }, { b -> api().revokeSession(signer, b) }, ks,
+            SessionSealedPorts({ mainRelay }, { api().sessions(signer) }, { b -> api().revokeSession(signer, b) }, ks,
                 // pins and sealed conversations beside the conversation data (wiped with the account), one value
                 { store.get(K_SEALED_STATE) } to { v -> if (!stopped) store.set(K_SEALED_STATE, v) }, // never after sign-out's wipe
-                v1Writes = { !v1Stopped() }),
+            ),
             device, me, clock = clock, guest = false,
         ).also { e ->
             // a note to myself written while I have no chain: the first-device path, now (SPEC 19.66)
@@ -703,16 +702,18 @@ class Session(
     private suspend fun plainGate(item: OutboxItem): SendOutcome? {
         val rid = item.dm ?: return null
         val wrap = item.signed ?: return null
-        if (localOnly || wrap.kind != 1059 || encWriteFormat() == 1 || sh.belfry.core.sealed.Sealing.isSealed(wrap)) return null
+        if (localOnly || wrap.kind != 1059) return null
+        if (sh.belfry.core.sealed.Sealing.isSealed(wrap)) return SendOutcome.Error("invalid: sealed the old way") // never leaves ([sh.belfry.core.dm.DirectMessages.takeBackV1])
         val box = store.outbox().filter { it.dm == rid && it.signed?.kind == 1059 }
         // whom a reaction is for is in my own copy, which the signer opens; without it nothing is known, and it waits
         val p = try { dm.plainQueued(rid, box) } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: SignerTimeout) { return SendOutcome.Error("timeout: the signer did not answer") } catch (e: Exception) { return SendOutcome.Error("waiting: the signer could not open it") } ?: return null
         // which format the belfry has isn't known (nothing kept that can be read, or a 1 kept from another day): asked, and it waits
-        if (encWriteFormat() == null && encFacts(true).format.let { f -> if (f == 1) return null; f == null }) return SendOutcome.Error("waiting: the belfry's settings weren't read yet")
-        if (item.isReceipt) return if (encWriteDm(p.conv).let { it is sh.belfry.core.enc.EncWrite.Clear || it is sh.belfry.core.enc.EncWrite.V1 }) null else SendOutcome.Error("invalid: not sent unencrypted") // gone, in silence
+        if (encWriteFormat() == null && encFacts(true).format == null) return SendOutcome.Error("waiting: the belfry's settings weren't read yet")
+        if (item.isReceipt) return if (encWriteDm(p.conv) is sh.belfry.core.enc.EncWrite.Clear) null else SendOutcome.Error("invalid: not sent unencrypted") // gone, in silence
         return when (val w = encWriteDm(p.conv)) {
-            is sh.belfry.core.enc.EncWrite.Clear, is sh.belfry.core.enc.EncWrite.V1 -> null
+            is sh.belfry.core.enc.EncWrite.Clear -> null
+            is sh.belfry.core.enc.EncWrite.V1 -> SendOutcome.Error("waiting: the belfry isn't on format 3")
             // with the held ones, which say why they wait and are decided again
             is sh.belfry.core.enc.EncWrite.Hold -> if (p.left) null else { dm.encryptInstead(rid, box); countOutbox(); SendOutcome.Error(heldError(w)) }
             is sh.belfry.core.enc.EncWrite.V3 -> if (p.left) { dm.staysPlain(rid); null } else { dm.encryptInstead(rid, box); countOutbox(); SendOutcome.Error("waiting: made encrypted instead") }
@@ -746,11 +747,6 @@ class Session(
     /** A private conversation is on screen: sockets are asked after 10 s of quiet instead of 25 s. Call the result when it goes. */
     fun privateOnScreen(): () -> Unit = connections.privateOnScreen()
 
-    /**
-     * No version-1 key event leaves (8560, 30078 anchors, 8561 … 8564) unless the belfry is KNOWN as format 1 FROM A READ
-     * OF THIS RUN: a 1 kept in the vault can be old (a phone last opened before the belfry switched); a kept 3 needs no read.
-     */
-    internal fun v1Stopped(): Boolean = !localOnly && !(formatReadThisRun && encFormat.state().v1KeysAllowed)
     private val formatReading = java.util.concurrent.atomic.AtomicBoolean(false)
     /** One read of belfry.json at a time, at most every 15 s, in the background (a held write never waits for it). */
     private fun readSoon() {
@@ -935,16 +931,6 @@ class Session(
         try { encryption.refresh() } catch (x: Exception) { }
     }
 
-    @Volatile private var nameWritten = false
-
-    /** My device name record, once per run once this device is in my head (also after keys arrived later). */
-    private suspend fun writeNameOnce(e: sh.belfry.core.sealed.SealedEngine) {
-        if (nameWritten) return
-        val own = try { api().sessions(signer).firstOrNull { it.clientPubkey == e.device.pubkey }?.device } catch (x: Exception) { null }
-        e.writeMyName(sh.belfry.core.sealed.DeviceNames.myName(own, deviceName), deviceKind)
-        nameWritten = true
-    }
-
     private val chainReads = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     /** A live roster / anchor of WHO: their chain read again (at most every 5 s each). */
@@ -963,8 +949,6 @@ class Session(
             sealed?.refresh(who)
         }
     }
-
-    private val upkeepRunning = java.util.concurrent.atomic.AtomicBoolean(false)
 
     @Volatile private var subscribedPeers: Set<String> = emptySet()
 
@@ -1063,39 +1047,12 @@ class Session(
         val e = sealed ?: return
         e.trace("sealedStart mine=${e.mine} headNoKey=${e.inHeadWithoutKey}")
         if (e.onKeys == null) e.onKeys = { launchSafely { rereadWraps() } }
-        // "It was me" on another of my devices (8563, §5.2 step 2b): the notice goes here too
-        if (e.onConfirmed == null) e.onConfirmed = { launchSafely { encryption.refresh() } }
         // my chain gained a device that added itself (sealed.md §5.7): wraps again from 0 (onChain, right after, looks at its session)
         if (e.onJoin == null) e.onJoin = { lbs -> launchSafely { rereadWraps(lbs) } }
         // a correspondent's (or my own) chain moved: the wraps kept for it are tried again (§4; the review's 1)
         if (e.onChain == null) e.onChain = { who ->
             launchSafely { dm.retryKept(); dm.process(); resubscribeIfSealedGrew() }
-            // my own head moved (a rotation): my device name record again under the new letterbox (re-review (16))
-            if (who == me) { nameWritten = false; launchSafely { if (e.mine == sh.belfry.core.sealed.SealedEngine.Mine.IN_HEAD) writeNameOnce(e) } }
-            // a device that added itself and is no live chat session is removed at once (sealed.md §5.7)
-            if (who == me) launchSafely { e.checkJoiners(); encryption.refresh() }
         }
-        // format 3 (§12): version 1 is read only: no first roster, no request, no upkeep, no name record
-        if (v1Stopped()) { launchSafely { dm.process() }; return }
-        if (e.mine == sh.belfry.core.sealed.SealedEngine.Mine.UNKNOWN && !e.firstRefused) {
-            val own = try { api().sessions(signer).firstOrNull { it.clientPubkey == e.device.pubkey }?.device } catch (x: Exception) { null }
-            e.start(sh.belfry.core.sealed.DeviceNames.myName(own, deviceName), deviceKind, link = linkSecret)
-            if (e.mine != sh.belfry.core.sealed.SealedEngine.Mine.UNKNOWN) linkSecret = null
-            if (e.mine == sh.belfry.core.sealed.SealedEngine.Mine.IN_HEAD) e.writeMyName(sh.belfry.core.sealed.DeviceNames.myName(own, deviceName), deviceKind)
-        }
-        // a waiting device (or one in the head without the key) asks again once per connection (N2, N4);
-        // start() just asked when it was the one to decide WAITING
-        if (e.mine == sh.belfry.core.sealed.SealedEngine.Mine.WAITING || e.inHeadWithoutKey) e.askAgain(linkSecret, force = true)
-        if (e.mine == sh.belfry.core.sealed.SealedEngine.Mine.IN_HEAD) {
-            writeNameOnce(e)
-            // the post-AUTH flush first, then the partners' chains (N6)
-            requestFlush()
-            // one partner upkeep at a time, however many AUTHs (P6)
-            if (upkeepRunning.compareAndSet(false, true)) launchSafely { try { delay(2_000); e.upkeep() } finally { upkeepRunning.set(false) } }
-        }
-        // a first roster made in this run: read once more 5 s later (a race lost late; re-review (7))
-        if (e.createdFirst) { e.createdFirst = false; launchSafely { delay(5_000); e.askAgain(linkSecret, force = true) } }
-        try { encryption.refresh() } catch (x: Exception) { }
         launchSafely { dm.process() }
     }
 
@@ -2264,37 +2221,6 @@ class Session(
                 }
             }
         }
-        // sealed conversations: the 6-hour upkeep (gone sessions, ready, my unanchored roster)
-        if (sealed != null) jobs += scope.launch(Dispatchers.Default) {
-            while (isActive) {
-                delay(SEALED_UPKEEP_MS)
-                try { if (!v1Stopped() && sealed?.mine == sh.belfry.core.sealed.SealedEngine.Mine.IN_HEAD) sealed?.upkeep() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { }
-            }
-        }
-        // requests from my new devices (the Allow prompt) and device lines: looked at every two minutes
-        if (sealed != null) jobs += scope.launch(Dispatchers.Default) {
-            while (isActive) {
-                delay(sealedPollMs)
-                try {
-                    if (_status.value.online && !v1Stopped()) {
-                        val e = sealed
-                        when (e?.mine) {
-                            sh.belfry.core.sealed.SealedEngine.Mine.UNKNOWN -> sealedStart()
-                            sh.belfry.core.sealed.SealedEngine.Mine.WAITING -> { e.askAgain(linkSecret, force = false); encryption.refresh() } // every 24 h (§5.2); AUTH asks once per connection
-                            sh.belfry.core.sealed.SealedEngine.Mine.IN_HEAD -> {
-                                resubscribeIfSealedGrew()
-                                // in the head but a rotation's hand-over missed: ask too (N4); my chain read first
-                                e.refresh(me)
-                                if (e.inHeadWithoutKey) e.askAgain(linkSecret, force = true)
-                                e.checkJoiners()
-                                writeNameOnce(e); encryption.refresh()
-                            }
-                            else -> {}
-                        }
-                    }
-                } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { }
-            }
-        }
         // a guest on this device: is that still so? (a member link, an admin, an accepted request)
         if (_guest.value != null) launchSafely { refreshWhois(listOf(me)) }
         requestFlush()
@@ -2782,11 +2708,8 @@ class Session(
         val firstThisRun = !formatReadThisRun
         val st = encFormat.record(doc, clock())
         formatReadThisRun = true
-        if (!localOnly && st.format == 3 && before != 3) launchSafely { sealed?.dropWaitingKeyWrites() }
-        // the first read of this run, or the first known format: what waited for it goes now (held messages; version 1's
-        // set-up only on a 1)
+        // the first read of this run, or the first known format: what waited for it goes now (held messages)
         if ((firstThisRun || before == null) && st.format != null && !localOnly) launchSafely {
-            if (st.format == 1 && sealed != null) sealedStart()
             dm.process()
             requestFlush()
         }
@@ -3070,13 +2993,7 @@ class Session(
                 val queued = store.outbox().filter { !held(it) && it.target !in stalledTargets }
                 if (queued.none { it.status == OutboxStatus.QUEUED }) break
                 if (!localOnly && !_status.value.online) break
-                // sealed wraps whose recipient's head moved are sealed again first (§9), under this lock; and
-                // only once the community relay is authenticated (a refresh before AUTH learns nothing; the review's 8)
-                val authed = mainRelay?.isAuthenticated == true
-                val items = if (sealed == null) queued else dm.resealQueued(queued.filter { authed || !dm.isSealedQueued(it) }).also { again ->
-                    val before = queued.associateBy { it.localId }
-                    for (b in again) if (before[b.localId]?.signed?.id != b.signed?.id) store.putOutbox(b)
-                }
+                val items = queued
                 val before = items.associateBy { it.localId }
                 val signedNow = HashMap<String, Event>()
                 val signedPlain = HashMap<String, Event>() // signed for a first try: kept for every later one (UI-66)
@@ -5135,7 +5052,6 @@ class Session(
         private const val REBUILD_MS = 100L
         private const val WATCHDOG_MS = 15_000L
         private const val CATCH_UP_GAP_MS = 2_000L
-        const val SEALED_UPKEEP_MS = 6 * 3600 * 1000L
         const val K_SEALED_STATE = "sealed-state"
         /** The session names of my head's devices as last read (device key → name): the waiting view offline. */
         const val K_SEALED_HEAD_NAMES = "sealed-head-names"

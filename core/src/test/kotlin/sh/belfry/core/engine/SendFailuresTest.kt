@@ -92,19 +92,20 @@ class SendFailuresTest {
 
     @Test
     fun anEmailTheBelfryDidNotConfirmGoesAgainAsTheSameEvents() = runBlocking<Unit> {
-        val g = fake(); val m = fake()
+        val g = fake(); val m = FakeRelay(true).also { it.expect(6); fakes.add(it) }
         val bob = LocalSigner.random()
         val bridge = LocalSigner.random()
         val store = MemoryStore()
         store.set(Session.K_BRIDGE, bridge.pubkey)
         store.addEvents(listOf(bob.signNow(EventTemplate(0, "{\"name\":\"Bob\",\"nip05\":\"bob@example.org\"}", emptyList(), 1_700_000_000))))
         var now = System.currentTimeMillis() / 1000
-        val s = session(community(g, m), store, bob) { now }
+        val belfry = MailBelfry(bob)
+        val s = Session(belfry.at(community(g, m), m), store, bob, http, scope, false, { now }, null, ZoneOffset.UTC, testDevice = belfry.device, vault = MemoryVault())
+            .formatKnownForTests(sh.belfry.core.enc.EncFormatState.DOC_3).also { sessions.add(it) }
         s.start()
         val conv = s.sendDm("m:lou@example.org", "Yes: 12 rakes", subject = "Rakes")
-        until("the wraps are out") { m.published.filter { it.kind == 1059 }.map { it.id }.toSet().size == 2 }
-        val toBridge = m.published.first { it.kind == 1059 && it.tag("p") == bridge.pubkey }
-        val emailId = GiftWrap.unwrap(toBridge, bridge)!!.rumor.tag("email-id")!!
+        until("the wraps are out") { m.published.filter { it.kind == sh.belfry.core.enc.Enc.MSG }.map { it.id }.toSet().size == 2 }
+        val emailId = belfry.mail(m)!!.tag("email-id")!!
         until("waiting for the belfry") { s.dms.value.mailState(emailId, now) == MailConfirm.State.WAITING }
         val d = s.dms.value.thread(conv).first { it.mine }
         assertEquals("Sent to the belfry, waiting for its answer", s.dms.value.stateLine(d))
@@ -114,12 +115,12 @@ class SendFailuresTest {
         now += 121
         assertEquals(MailConfirm.State.UNCONFIRMED, s.dms.value.mailState(emailId, now))
         // (the fake relay records every EVENT, a socket's own resend too: count from here, compare ids)
-        val firstIds = m.published.filter { it.kind == 1059 }.map { it.id }.toSet()
+        val firstIds = m.published.filter { it.kind == sh.belfry.core.enc.Enc.MSG }.map { it.id }.toSet()
         assertEquals(2, firstIds.size, "two wraps: Lou's way and mine")
         val before = m.published.size
         s.retryMail(emailId)
-        until("published again") { m.published.drop(before).filter { it.kind == 1059 }.map { it.id }.toSet() == firstIds }
-        assertTrue(m.published.filter { it.kind == 1059 }.all { it.id in firstIds }, "the same events, never new ones")
+        until("published again") { m.published.drop(before).filter { it.kind == sh.belfry.core.enc.Enc.MSG }.map { it.id }.toSet() == firstIds }
+        assertTrue(m.published.filter { it.kind == sh.belfry.core.enc.Enc.MSG }.all { it.id in firstIds }, "the same events, never new ones")
         until("waiting again") { s.dms.value.mailState(emailId, now) == MailConfirm.State.WAITING }
         assertEquals(2, s.dms.value.mailOut[emailId]?.tries)
         // Discard: only here

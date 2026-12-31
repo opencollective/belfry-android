@@ -97,21 +97,16 @@ class DirectMessagesSealedTest {
     }
 
     private fun conv(x: String) = "n:$x"
-    private fun outbox(dm: DirectMessages): List<OutboxItem> = hosts.getValue(dm).queued
-
-    @Test fun sealedSendNeverTheSigner() = runBlocking<Unit> {
-        val (a, _) = ready()
-        a.second.send(conv(bob.pubkey), "The key is under the blue pot.")
-        val wraps = outbox(a.second)
-        assertEquals(2, wraps.size, "one to Bob's head, one to mine")
-        assertTrue(wraps.all { it.signed!!.tag("lb") != null })
-        assertEquals(0, a.third.calls, "no signer call for a sealed message")
+    /** What an older app sent in CONV: a kind 14 sealed by the device, one wrap for each person and one for its own account. */
+    private fun oldSend(e: SealedEngine, to: LocalSigner, text: String, vararg more: List<String>): Pair<Event, List<Event>> = runBlocking {
+        val r = GiftWrap.rumor(14, e.account, listOf(listOf("p", to.pubkey)) + more, text, now)
+        r to e.seal(r, e.plan(conv(to.pubkey), listOf(to.pubkey)) as SealedEngine.Plan.Seal).map { it.wrap }
     }
+    private fun List<Event>.to(p: LocalSigner) = first { it.tag("p") == p.pubkey }
 
     @Test fun receiveSealed() = runBlocking<Unit> {
         val (a, b) = ready()
-        a.second.send(conv(bob.pubkey), "hello Bob")
-        val toBob = outbox(a.second).first { it.signed!!.tag("p") == bob.pubkey }.signed!!
+        val toBob = oldSend(a.first, bob, "hello Bob").second.to(bob)
         b.second.offer(listOf(toBob))
         b.second.process()
         assertEquals("hello Bob", b.second.snapshot.value.thread(conv(alice.pubkey)).single().text)
@@ -119,21 +114,17 @@ class DirectMessagesSealedTest {
         assertTrue(b.first.sealedSince.containsKey(conv(alice.pubkey)))
     }
 
-    /** A reply (docs/one-shape.md 3) is sealed like any 14: two wraps, no signer; Bob sees it under its root. */
+    /** A sealed reply (docs/one-shape.md 3) shows under its root. */
     @Test fun sealedReplyGoesUnderItsRoot() = runBlocking<Unit> {
         val (a, b) = ready()
-        a.second.send(conv(bob.pubkey), "Could you bring the extension cable?")
-        val root = a.second.snapshot.value.thread(conv(bob.pubkey)).single().rid
-        a.second.send(conv(bob.pubkey), "The reel, please.", root = root)
-        val wraps = outbox(a.second)
-        assertEquals(4, wraps.size, "two wraps a message, as before")
-        assertTrue(wraps.all { it.signed!!.tag("lb") != null })
-        assertEquals(0, a.third.calls)
-        for (w in wraps.filter { it.signed!!.tag("p") == bob.pubkey }) b.second.offer(listOf(w.signed!!))
+        val (root, first) = oldSend(a.first, bob, "Could you bring the extension cable?")
+        now += 1
+        val reply = oldSend(a.first, bob, "The reel, please.", listOf("e", root.id, "", "root")).second
+        b.second.offer(listOf(first.to(bob), reply.to(bob)))
         b.second.process()
         val snap = b.second.snapshot.value
         assertEquals(listOf("Could you bring the extension cable?"), snap.inline(conv(alice.pubkey)).map { it.text })
-        assertEquals(listOf("The reel, please."), snap.replies(conv(alice.pubkey), root).map { it.text })
+        assertEquals(listOf("The reel, please."), snap.replies(conv(alice.pubkey), root.id).map { it.text })
         assertEquals(0, b.third.calls)
     }
 
@@ -149,8 +140,7 @@ class DirectMessagesSealedTest {
         val tablet = engine(alice, aliceTablet)
         tablet.start("Tablet", "tablet")
         assertEquals(SealedEngine.Mine.WAITING, tablet.mine, "not allowed yet")
-        a.second.send(conv(bob.pubkey), "Gate code is 4417.")
-        val toMe = outbox(a.second).first { it.signed!!.tag("p") == alice.pubkey }.signed!!
+        val toMe = oldSend(a.first, bob, "Gate code is 4417.").second.to(alice)
         val store = MemoryStore()
         val host = Host(CountingSigner(alice), tablet)
         val dm = DirectMessages(store, host).also { hosts[it] = host }
@@ -169,8 +159,7 @@ class DirectMessagesSealedTest {
     /** No engine yet: a sealed wrap is kept, never handed to the signer. */
     @Test fun sealedWrapKeptWithoutEngine() = runBlocking<Unit> {
         val (a, _) = ready()
-        a.second.send(conv(bob.pubkey), "x")
-        val toBob = outbox(a.second).first { it.signed!!.tag("p") == bob.pubkey }.signed!!
+        val toBob = oldSend(a.first, bob, "x").second.to(bob)
         val sb = CountingSigner(bob)
         val dm = dmOf(Host(sb, null))
         dm.offer(listOf(toBob)); dm.process()
@@ -178,34 +167,10 @@ class DirectMessagesSealedTest {
         assertEquals(0, sb.calls)
     }
 
-    /** Can't tell: held, nothing sent; decided at the first complete answer; cancel returns the text. */
-    @Test fun heldThenDecided() = runBlocking<Unit> {
-        val (a, _) = ready()
-        val carol = LocalSigner.random().pubkey
-        relay.silent = true
-        a.second.send(conv(carol), "Are you coming?")
-        assertTrue(outbox(a.second).isEmpty(), "never the old way on silence")
-        assertNotNull(a.second.snapshot.value.thread(conv(carol)).single().heldSince)
-        val d0 = a.second.snapshot.value.thread(conv(carol)).single()
-        assertEquals("Saved · waiting for the connection", a.second.snapshot.value.stateLine(d0))
-        relay.silent = false
-        a.second.process()
-        assertEquals(1 + 1, outbox(a.second).size, "decided: the old way for someone with no chain (and my copy)")
-        assertNull(a.second.snapshot.value.thread(conv(carol)).single().heldSince)
-        // the connection drops: what the relay said no longer counts (knowledge needs a live connection)
-        a.first.connectionLost()
-        relay.silent = true
-        a.second.send(conv(carol), "Second thought")
-        val rid = a.second.snapshot.value.thread(conv(carol)).last().rid
-        assertEquals("Second thought", a.second.cancelHeld(rid))
-        relay.silent = false
-    }
-
     /** §6: an old-style reaction after sealing is ignored; an old-style message is marked "not sealed". */
     @Test fun oldStyleAfterSealing() = runBlocking<Unit> {
         val (a, b) = ready()
-        a.second.send(conv(bob.pubkey), "sealed one")
-        val toBob = outbox(a.second).first { it.signed!!.tag("p") == bob.pubkey }.signed!!
+        val toBob = oldSend(a.first, bob, "sealed one").second.to(bob)
         b.second.offer(listOf(toBob)); b.second.process()
         now += 60
         val old = GiftWrap.rumor(14, alice.pubkey, listOf(listOf("p", bob.pubkey)), "from an old app", now)
@@ -217,90 +182,6 @@ class DirectMessagesSealedTest {
         assertTrue(b.second.snapshot.value.reactionsOf(old.id).isEmpty())
     }
 
-    /** §9: a queued wrap is sealed again when the recipient's head moved. */
-    @Test fun resealBeforeFlush() = runBlocking<Unit> {
-        val (a, b) = ready()
-        a.second.send(conv(bob.pubkey), "queued")
-        val before = outbox(a.second).first { it.signed!!.tag("p") == bob.pubkey }
-        val bobTablet = LocalSigner.random()
-        server.live(bob.pubkey, bobTablet.pubkey, "Bob's tablet")
-        b.first.allow(bobTablet.pubkey)
-        b.first.remove(bobTablet.pubkey) // a removal: a new letterbox for Bob
-        val after = a.second.resealQueued(outbox(a.second)).first { it.signed!!.tag("p") == bob.pubkey }
-        assertTrue(after.signed!!.tag("lb") != before.signed!!.tag("lb"))
-        assertEquals(b.first.chainOf(bob.pubkey)!!.head.lb, after.signed!!.tag("lb"))
-    }
-
-    /** 6e0bc8e: the re-seal check works after a restart with wraps still queued (the queue is kept in the store). */
-    @Test fun resealAfterRestart() = runBlocking<Unit> {
-        val (a, b) = ready()
-        val store = MemoryStore()
-        val host = Host(a.third, a.first)
-        val dm1 = DirectMessages(store, host).also { hosts[it] = host }
-        dm1.send(conv(bob.pubkey), "queued before a restart")
-        val before = host.queued.first { it.signed!!.tag("p") == bob.pubkey }
-        val bobTablet = LocalSigner.random()
-        server.live(bob.pubkey, bobTablet.pubkey, "Bob's tablet")
-        b.first.allow(bobTablet.pubkey)
-        b.first.remove(bobTablet.pubkey)
-        val dm2 = DirectMessages(store, host) // the app started again
-        val after = dm2.resealQueued(host.queued).first { it.signed!!.tag("p") == bob.pubkey }
-        assertTrue(after.signed!!.tag("lb") != before.signed!!.tag("lb"))
-    }
-
-    /** canvas v99: a message too long to lock, sent from the box, is refused with the line; no bubble. */
-    @Test fun tooLongToLock() = runBlocking<Unit> {
-        val (a, _) = ready()
-        val e = kotlin.test.assertFailsWith<sh.belfry.core.dm.DmException> { a.second.send(conv(bob.pubkey), "x".repeat(41_000)) }
-        assertEquals("Not sent: the message is too long to lock. Shorten it and send again.", e.message)
-        assertTrue(a.second.snapshot.value.thread(conv(bob.pubkey)).isEmpty(), "no bubble: the text stays in the box")
-        assertTrue(outbox(a.second).isEmpty())
-    }
-
-    /** The review's 3: mail follows the same plan: sealed by the device, never the signer; held while the device can't tell. */
-    @Test fun mailNeverTheSigner() = runBlocking<Unit> {
-        val (a, _) = ready()
-        val host = hosts.getValue(a.second)
-        host.bridge = LocalSigner.random().pubkey
-        a.second.myAddressProvider = { "alex@belfry.example" }
-        a.second.send("m:ana@example.org", "Hello Ana", subject = "Visit")
-        assertEquals(0, a.third.calls, "no signer call for mail on a ready chain")
-        assertTrue(host.queued.any { it.signed!!.tag("p") == host.bridge && it.signed!!.tag("lb") == null }, "to the mail key")
-        // silent wraps (sealed.md §4): the wrap for the belfry's mail key never, my own copy always
-        assertTrue(host.queued.filter { it.signed!!.tag("p") == host.bridge }.none { GiftWrap.isSilent(it.signed!!) })
-        assertTrue(host.queued.filter { it.signed!!.tag("p") == alice.pubkey }.let { own -> own.isNotEmpty() && own.all { GiftWrap.isSilent(it.signed!!) } })
-        assertTrue(host.queued.any { it.signed!!.tag("lb") != null }, "the self-copy sealed to my head")
-        // a device whose state is unknown (start not done): held, never the signer
-        val sa = CountingSigner(alice)
-        val cold = Host(sa, engine(alice, LocalSigner.random()))
-        cold.bridge = host.bridge
-        val dm = dmOf(cold).also { it.myAddressProvider = { "alex@belfry.example" } }
-        try { dm.send("m:ana@example.org", "Second", subject = "Visit") } catch (e: sh.belfry.core.dm.DmException) { }
-        assertEquals(0, sa.calls)
-        assertTrue(cold.queued.isEmpty())
-    }
-
-    /** N1: a held mail is decided like a direct one (only my own chain): sealed by the device, never the signer. */
-    @Test fun heldMailDecidedLikeADirectOne() = runBlocking<Unit> {
-        val (a, _) = ready()
-        // the same phone after a restart: its keys, not yet its chain (start not done)
-        val ports = Ports(alice).also { it.saved = a.first.keys.toMap() }
-        val e2 = SealedEngine(ports, alicePhone, alice.pubkey, clock = { now }, removalJitter = 0)
-        val sa = CountingSigner(alice)
-        val host = Host(sa, e2).also { it.bridge = LocalSigner.random().pubkey }
-        val dm = dmOf(host).also { it.myAddressProvider = { "alex@belfry.example" } }
-        relay.silent = true
-        dm.send("m:ana@example.org", "Held first", subject = "Visit")
-        assertTrue(host.queued.isEmpty(), "can't tell yet: held")
-        relay.silent = false
-        e2.start("Pixel 8", "phone")
-        assertEquals(SealedEngine.Mine.IN_HEAD, e2.mine)
-        dm.process() // retryHeld: decided with no participants, like a direct mail
-        assertEquals(0, sa.calls, "never the signer")
-        assertTrue(host.queued.any { it.signed!!.tag("p") == host.bridge && it.signed!!.tag("lb") == null }, "sealed by the device to the mail key")
-        assertTrue(host.queued.any { it.signed!!.tag("lb") != null }, "the self-copy sealed to my head")
-    }
-
     /** Third review P5: a failed lookup of an address on this belfry never turns a direct message into e-mail in clear. */
     @Test fun ownDomainLookupFailureRefuses() = runBlocking<Unit> {
         val (a, _) = ready()
@@ -309,35 +190,5 @@ class DirectMessagesSealedTest {
         kotlin.test.assertFailsWith<sh.belfry.core.dm.DmException> { a.second.convFor("lina@belfry.example", emptyList()) }
         host.nip05Down = false
         assertEquals("m:ana@example.org", a.second.convFor("ana@example.org", emptyList()), "another domain is e-mail")
-    }
-
-    /** A file (kind 15) in a sealed conversation is sealed by the device like a kind 14, never the signer (0.7.6). */
-    @Test fun sealedFileNeverTheSigner() = runBlocking<Unit> {
-        val (a, b) = ready()
-        a.second.send(conv(bob.pubkey), "first, sealed")
-        hosts.getValue(a.second).queued.clear()
-        val callsBefore = a.third.calls
-        a.second.sendFiles(conv(bob.pubkey), listOf(sh.belfry.core.dm.DmNewFile("plan.pdf", "application/pdf", ByteArray(300) { it.toByte() })))
-        val item = hosts.getValue(a.second).files.single()
-        val wraps = a.second.prepareFile(item) {}
-        assertEquals(2, wraps.size, "one to Bob's head, one to mine")
-        assertTrue(wraps.all { Sealing.isSealed(it) }, "sealed wraps (lb), not the old kind")
-        assertEquals(callsBefore, a.third.calls, "no signer call for a sealed file")
-        // Bob's device opens it as a file message
-        b.second.offer(listOf(wraps.first { it.tag("p") == bob.pubkey }))
-        b.second.process()
-        val got = b.second.snapshot.value.thread(conv(alice.pubkey)).last()
-        assertEquals(sh.belfry.core.dm.DmFiles.KIND, got.kind)
-        assertNotNull(got.file)
-        assertEquals(0, b.third.calls)
-    }
-
-    /** Not sealed: the file goes the old way as before. */
-    @Test fun unsealedFileTheOldWay() = runBlocking<Unit> {
-        val (a, _) = ready()
-        val carol = LocalSigner.random()
-        a.second.sendFiles(conv(carol.pubkey), listOf(sh.belfry.core.dm.DmNewFile("a.txt", "text/plain", "hi".toByteArray())))
-        val wraps = a.second.prepareFile(hosts.getValue(a.second).files.single()) {}
-        assertTrue(wraps.none { Sealing.isSealed(it) })
     }
 }

@@ -861,8 +861,6 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     }
     /** Messages held undecided (64a07fa): rid → the rumor and who it goes to. */
     private val held = LinkedHashMap<String, Held>()
-    /** Sealed wraps in the outbox: wrap id → what was sealed to whom (re-sealed when a head moved, §9). */
-    private val sealQ = LinkedHashMap<String, QueuedSeal>()
 
     /** The rumors of sealed conversations (sealed or sent sealed), by id: what Share history sends (§8). */
     private val sealedRumors = LinkedHashMap<String, Event>()
@@ -924,7 +922,6 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             into[rid] = Held(r, o["to"].arr()?.mapNotNull { it.str() } ?: emptyList(), o["self"].bool() ?: true, o.s("conv") ?: return@forEach)
         }
     }
-    private class QueuedSeal(val rumor: Event, val recipient: String, val lb: String)
 
     private val _snapshot = MutableStateFlow(DmSnapshot.empty(host.me))
     val snapshot: StateFlow<DmSnapshot> = _snapshot
@@ -944,6 +941,8 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
 
     /** Messages refused before anything was queued: Retry decides them again from the kept rumor (N7). Above [load], which fills it. */
     private val refused = LinkedHashMap<String, Held>()
+    /** The outbox items [takeBackV1] took back: they go once what they carried is kept. */
+    private var v1Copies: List<String> = emptyList()
 
     private val resealed: Boolean
 
@@ -971,11 +970,6 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             val o = v.obj() ?: return@forEach
             val r = o["rumor"].obj()?.let { Event.fromJson(it) } ?: return@forEach
             held[rid] = Held(r, o["to"].arr()?.mapNotNull { it.str() } ?: emptyList(), o["self"].bool() ?: true, o.s("conv") ?: return@forEach)
-        }
-        parseJsonOrNull(store.get(K_SEALQ) ?: "").obj()?.forEach { (wid, v) ->
-            val o = v.obj() ?: return@forEach
-            val r = o["rumor"].obj()?.let { Event.fromJson(it) } ?: return@forEach
-            sealQ[wid] = QueuedSeal(r, o.s("to") ?: return@forEach, o.s("lb") ?: return@forEach)
         }
         parseJsonOrNull(store.get(K_REFUSED) ?: "").obj()?.forEach { (rid, v) ->
             val o = v.obj() ?: return@forEach
@@ -1021,10 +1015,44 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                 sh.belfry.core.outbox.Outbox.Waited.DROPPED -> { encOut.remove(rid); todoRumors.remove(rid); moneyRumors.remove(rid); droppedAtSignIn.add(h!!.rumor) }
             }
         }
+        takeBackV1()
         // a message marked pending whose wraps are gone from the outbox is out
-        val waiting = host.outbox().mapNotNull { it.dm }.toSet()
+        val waiting = host.outbox().filter { it.localId !in v1Copies }.mapNotNull { it.dm }.toSet()
         for ((rid, d) in items.toList()) if (d.pending && rid !in waiting && rid !in held) items[rid] = d.copy(pending = false)
         return reseal.isNotEmpty()
+    }
+
+    /**
+     * Once, at the start: what an older app had sealed the version-1 way and still waits in the outbox never leaves. Its message is
+     * held and decided again under the same id (one that had failed: again on Try again); without its words, "Not sent". Where some
+     * people's copies had left, all get it again under that id, which their app shows once. A receipt is dropped.
+     */
+    private fun takeBackV1() {
+        if (host.localOnly) return
+        val box = host.outbox().filter { it.signed?.kind == 1059 }
+        val v1 = box.filter { sh.belfry.core.sealed.Sealing.isSealed(it.signed!!) }
+        if (v1.isEmpty()) return
+        val words = HashMap<String, Event>()
+        parseJsonOrNull(store.get(K_SEALQ) ?: "").obj()?.values?.forEach { v -> v.obj()?.get("rumor").obj()?.let { Event.fromJson(it) }?.let { words[it.id] = it } }
+        for ((rid, copies) in v1.filter { it.dm != null }.groupBy { it.dm!! }) {
+            val r = words[rid]
+            val d = items[rid]
+            if (rid in held || rid in refused || r?.kind == Enc.RECEIPT_KIND) continue
+            // an e-mail: to the mail bridge, in the conversation of its row
+            val conv = d?.conv ?: r?.takeIf { it.kind != 1301 }?.let { MailThreads.nostrConv(it.pubkey, it.tagValues("p"), host.me) }
+            if (r == null || conv == null) { if (d != null) items[rid] = d.copy(pending = false, failed = EncDeviceText.NOT_SENT); continue }
+            val h = Held(r, if (r.kind == 1301) listOfNotNull(host.bridgeKey()) else MailThreads.peers(conv), true, conv)
+            if (copies.any { it.status == OutboxStatus.FAILED }) {
+                refused[rid] = h
+                if (d != null) items[rid] = d.copy(pending = false, failed = d.failed ?: EncDeviceText.NOT_SENT)
+            } else {
+                held[rid] = h
+                if (d != null) items[rid] = d.copy(failed = null, pending = true, heldSince = host.now(), heldWhy = null)
+            }
+        }
+        // an e-mail's copy for the bridge wasn't marked as sealed: with the others of its message
+        val rids = v1.mapNotNull { it.dm }.toSet()
+        v1Copies = box.filter { it in v1 || it.dm in rids }.map { it.localId }
     }
 
     private val lastSavedKv = HashMap<String, String>(16)
@@ -1072,9 +1100,6 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
                     for ((rid, h) in held) put(rid, buildJsonObject {
                         put("rumor", h.rumor.toJson()); put("to", JsonArray(h.to.map { JsonPrimitive(it) })); put("self", JsonPrimitive(h.self)); put("conv", JsonPrimitive(h.conv))
                     })
-                }.toString())
-                putIfChanged(K_SEALQ, buildJsonObject {
-                    for ((wid, q) in sealQ) put(wid, buildJsonObject { put("rumor", q.rumor.toJson()); put("to", JsonPrimitive(q.recipient)); put("lb", JsonPrimitive(q.lb)) })
                 }.toString())
                 if (writes.isNotEmpty()) host.whileOpen { store.setAll(writes) } // closed: the next session's lists are never written over
             }
@@ -1742,80 +1767,29 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
 
     /**
      * Wrap RUMOR for TO (and me) and put the wraps in the outbox. Never waits for the network.
-     * Sealed when the conversation is (§4, §6): never the signer for it. False = held undecided
-     * (the device couldn't tell yet; tried again at the first complete answer).
+     * False = held: kept with its text and decided again when the reason is gone.
      */
-    private suspend fun deliver(rumor: Event, to: List<String>, self: Boolean = true, conv: String? = null): Boolean {
-        // format 3 first (SPEC 19.82 / 19.83): the session's decision; V1 = the ways below, exactly as before
-        if (!host.localOnly && conv != null) {
-            when (val w = host.encWrite(decisionConv(rumor, conv))) {
-                EncWrite.V1 -> {
-                    if (Outside.isOutside(conv)) throw DmException(Outside.NEEDS_ENC) // §4: only format 3, never NIP-17 from here
-                    if (namesBelfry(rumor)) throw DmException("This e-mail was prepared for encrypted sending. Write it again.")
-                }
-                EncWrite.Clear -> {
-                    if (Outside.isOutside(conv)) throw DmException(Outside.NEEDS_ENC)
-                    oldWay(rumor, to, self); return true // no lock: never encrypted, a guest or over 100 devices
-                }
-                is EncWrite.Hold -> {
-                    if (rumor.kind == Enc.RECEIPT_KIND) return false // §25: no answer, not sent
-                    // a reaction or a take-back has no bubble to wait in: not sent, said at once
-                    if (rumor.kind == 7 || rumor.kind == 5) throw DmException(EncText.held(w, ::nameOf))
-                    hold(rumor, to, self, conv, DmSnapshot.enc3Why(w)); return false
-                }
-                is EncWrite.V3 -> {
-                    val plan = w.plan as? EncPlan.People
-                    if (plan == null) { hold(rumor, to, self, conv, DmSnapshot.enc3Why(EncWrite.Hold(sh.belfry.core.enc.HoldReason.NOT_LISTED))); return false }
-                    deliverEnc(mail3(rumor), to, self, conv, plan); return true
-                }
+    private suspend fun deliver(rumor: Event, to: List<String>, self: Boolean = true, conv: String): Boolean {
+        if (host.localOnly) { oldWay(rumor, to, self); return true }
+        // the session's decision (SPEC 19.82 / 19.83). Version 1 is written no more: what isn't format 3's is held
+        when (val w = host.encWrite(decisionConv(rumor, conv)).let { if (it == EncWrite.V1) EncWrite.Hold(sh.belfry.core.enc.HoldReason.BELFRY_OLD) else it }) {
+            EncWrite.V1 -> return false
+            EncWrite.Clear -> {
+                if (Outside.isOutside(conv)) throw DmException(Outside.NEEDS_ENC)
+                oldWay(rumor, to, self); return true // no lock: never encrypted, a guest or over 100 devices
+            }
+            is EncWrite.Hold -> {
+                if (rumor.kind == Enc.RECEIPT_KIND) return false // §25: no answer, not sent
+                // a reaction or a take-back has no bubble to wait in: not sent, said at once
+                if (rumor.kind == 7 || rumor.kind == 5) throw DmException(EncText.held(w, ::nameOf))
+                hold(rumor, to, self, conv, DmSnapshot.enc3Why(w)); return false
+            }
+            is EncWrite.V3 -> {
+                val plan = w.plan as? EncPlan.People
+                if (plan == null) { hold(rumor, to, self, conv, DmSnapshot.enc3Why(EncWrite.Hold(sh.belfry.core.enc.HoldReason.NOT_LISTED))); return false }
+                deliverEnc(mail3(rumor), to, self, conv, plan); return true
             }
         }
-        val eng = host.sealed
-        if (eng != null && !host.localOnly) {
-            if (rumor.kind == 1301) {
-                // §7, the same plan as a message (the review's 3): sealed by the device, the old way only on
-                // knowledge, else held or refused; never the signer for a sealed thread
-                when (val plan = eng.plan(conv ?: "mail", emptyList())) {
-                    is sh.belfry.core.sealed.SealedEngine.Plan.Seal -> { mailSealed(rumor, to, self, plan); return true }
-                    is sh.belfry.core.sealed.SealedEngine.Plan.Refuse -> throw DmException(plan.why)
-                    sh.belfry.core.sealed.SealedEngine.Plan.Hold -> { hold(rumor, to, self, conv ?: "mail", null); return false }
-                    sh.belfry.core.sealed.SealedEngine.Plan.Locked -> { hold(rumor, to, self, conv ?: "mail", LOCKED); return false }
-                    sh.belfry.core.sealed.SealedEngine.Plan.OldWay -> {}
-                }
-            } else if (conv != null) {
-                when (val plan = eng.plan(conv, to.filter { it != host.me })) {
-                    is sh.belfry.core.sealed.SealedEngine.Plan.Seal -> {
-                        // from the box: no bubble, the box's error line, the text stays (canvas v99)
-                        if (!sh.belfry.core.sealed.Sealing.fits(rumor)) throw DmException(DmSnapshot.HELD_TOO_LONG)
-                        enqueueSealed(eng.seal(rumor, plan), rumor.id); return true
-                    }
-                    // a sealed conversation with nobody to seal to for someone: it waits (canvas v98), never the old way
-                    is sh.belfry.core.sealed.SealedEngine.Plan.Refuse -> if (plan.who != null) { hold(rumor, to, self, conv, "device:${plan.who}"); return false } else throw DmException(plan.why)
-                    sh.belfry.core.sealed.SealedEngine.Plan.Hold -> {
-                        // a reaction or a take-back has no bubble to wait in: not sent, said at once (the review's 16)
-                        if (rumor.kind == 7 || rumor.kind == 5) throw DmException(DmSnapshot.HELD_LONG + " Try again in a moment.")
-                        // a note written before my chain is anchored: shown as sending, sealed once it is
-                        hold(rumor, to, self, conv, if (sh.belfry.core.model.Notes.isNotes(conv, host.me)) NOTES_CHAIN else null); return false
-                    }
-                    sh.belfry.core.sealed.SealedEngine.Plan.Locked -> {
-                        if (rumor.kind == 7 || rumor.kind == 5) throw DmException(sh.belfry.core.model.SealedText.WRITE_LATER)
-                        hold(rumor, to, self, conv, LOCKED); return false
-                    }
-                    sh.belfry.core.sealed.SealedEngine.Plan.OldWay -> {}
-                }
-            }
-        }
-        try {
-            oldWay(rumor, to, self)
-        } catch (e: Exception) {
-            // Offline or signer unreachable: keep the message locally in held instead of dropping it
-            if ((e is SignerTimeout || e is java.io.IOException) && conv != null && !host.localOnly && rumor.kind != 7 && rumor.kind != 5) {
-                hold(rumor, to, self, conv, null)
-                return false
-            }
-            throw e
-        }
-        return true
     }
 
     private val heldWhyNow = HashMap<String, String?>()
@@ -1919,85 +1893,35 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         return true
     }
 
-    /** A mail sealed by the device to the belfry's mail key (§7), the self-copy to my head. */
-    private suspend fun mailSealed(rumor: Event, to: List<String>, self: Boolean, plan: sh.belfry.core.sealed.SealedEngine.Plan.Seal) {
-        val eng = host.sealed ?: return
-        val wraps = to.map { GiftWrap.wrap(rumor, it, eng.device) }
-        val mine = plan.heads[host.me]
-        enqueueSealed(if (self && mine != null) eng.seal(rumor, sh.belfry.core.sealed.SealedEngine.Plan.Seal(mapOf(host.me to mine))) else emptyList(), rumor.id, wraps)
-    }
-
     private fun hold(rumor: Event, to: List<String>, self: Boolean, conv: String, why: String?) {
         synchronized(lock) { held[rumor.id] = Held(rumor, to, self, conv); heldWhyNow[rumor.id] = why }
     }
 
-    private suspend fun enqueueSealed(qs: List<sh.belfry.core.sealed.SealedEngine.Queued>, rid: String, first: List<Event> = emptyList()) {
-        qs.firstOrNull()?.rumor?.takeIf { it.kind in sh.belfry.core.sealed.Sealing.SHARED_KINDS }?.let { r -> synchronized(lock) { sealedRumors[r.id] = r } }
-        // (known before they are queued: a flush asks at once which are sealed)
-        synchronized(lock) { for (q in qs) sealQ[q.wrap.id] = QueuedSeal(q.rumor, q.recipient, q.lb) }
-        queueAll(rid, (first + qs.map { it.wrap }).map { DmHost.Queued(it, rid) })
-    }
-
-    /** Held messages: decided at the first complete answer; queued before the held copy goes (64a07fa). */
+    /** Held messages: decided again; queued before the held copy goes (64a07fa). */
     private suspend fun retryHeld() {
-        val eng = host.sealed
+        if (host.localOnly) return
         for ((rid, h) in synchronized(lock) { held.toList() }) {
             if (synchronized(lock) { items[rid]?.heldWhy } == "too_long") continue // never: Cancel only
-            // format 3 first (SPEC 19.83): decided again now; never the version-1 or the clear way once it says V3 or Hold
-            if (!host.localOnly) {
-                val w = try { host.encWrite(decisionConv(h.rumor, h.conv)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { continue }
-                when (w) {
-                    EncWrite.V1 -> if (namesBelfry(h.rumor)) { update(rid) { it.copy(heldWhy = null, failed = "This e-mail was prepared for encrypted sending. Write it again.") }; synchronized(lock) { held.remove(rid) }; continue }
-                    EncWrite.Clear -> {
-                        try { oldWay(h.rumor, h.to, h.self) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { continue }
-                        synchronized(lock) { held.remove(rid) }
-                        update(rid) { it.copy(heldSince = null, heldWhy = null) }
+            val w = try { host.encWrite(decisionConv(h.rumor, h.conv)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { continue }
+            when (w) {
+                EncWrite.V1 -> update(rid) { it.copy(heldWhy = DmSnapshot.enc3Why(EncWrite.Hold(sh.belfry.core.enc.HoldReason.BELFRY_OLD))) }
+                EncWrite.Clear -> {
+                    try { oldWay(h.rumor, h.to, h.self) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { continue }
+                    synchronized(lock) { held.remove(rid) }
+                    update(rid) { it.copy(heldSince = null, heldWhy = null) }
+                }
+                is EncWrite.Hold -> update(rid) { it.copy(heldWhy = DmSnapshot.enc3Why(w)) }
+                is EncWrite.V3 -> {
+                    val plan = w.plan as? EncPlan.People ?: continue
+                    // a mail written before format 3 was known gets the belfry's p now (a new id: its row and record follow)
+                    val r = mail3(h.rumor)
+                    val id = r.id
+                    try { deliverEnc(r, h.to, h.self, h.conv, plan) } catch (e: DmException) {
+                        if (e.message == DmSnapshot.HELD_TOO_LONG) update(id) { it.copy(heldWhy = "too_long") }
                         continue
-                    }
-                    is EncWrite.Hold -> { update(rid) { it.copy(heldWhy = DmSnapshot.enc3Why(w)) }; continue }
-                    is EncWrite.V3 -> {
-                        val plan = w.plan as? EncPlan.People ?: continue
-                        // a mail written before format 3 was known gets the belfry's p now (a new id: its row and record follow)
-                        val r = mail3(h.rumor)
-                        val id = r.id
-                        try { deliverEnc(r, h.to, h.self, h.conv, plan) } catch (e: DmException) {
-                            if (e.message == DmSnapshot.HELD_TOO_LONG) update(id) { it.copy(heldWhy = "too_long") }
-                            continue
-                        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { continue }
-                        synchronized(lock) { held.remove(id) }
-                        update(id) { it.copy(heldSince = null, heldWhy = null) }
-                        continue
-                    }
-                }
-            }
-            if (eng == null) {
-                // nothing to seal with here (no device key): the old way, as a message sent now would go
-                try { oldWay(h.rumor, h.to, h.self) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { continue }
-                synchronized(lock) { held.remove(rid) }
-                update(rid) { it.copy(heldSince = null, heldWhy = null) }
-                continue
-            }
-            // a held mail is decided exactly like a direct one: only my own chain matters (§7; N1)
-            val who = if (h.rumor.kind == 1301) emptyList() else h.to.filter { it != host.me }
-            val plan = try { eng.plan(h.conv, who) } catch (e: Exception) { continue }
-            when (plan) {
-                sh.belfry.core.sealed.SealedEngine.Plan.Hold -> update(rid) { it.copy(heldWhy = if (sh.belfry.core.model.Notes.isNotes(h.conv, host.me)) NOTES_CHAIN else null) }
-                sh.belfry.core.sealed.SealedEngine.Plan.Locked -> update(rid) { it.copy(heldWhy = LOCKED) }
-                is sh.belfry.core.sealed.SealedEngine.Plan.Refuse -> if (plan.who != null) update(rid) { it.copy(heldWhy = "device:${plan.who}") } else {
-                    synchronized(lock) { held.remove(rid) }
-                    update(rid) { it.copy(heldSince = null, pending = false, failed = plan.why) }
-                }
-                is sh.belfry.core.sealed.SealedEngine.Plan.Seal -> {
-                    // decided after waiting, but too long to lock: it stays with its line and Cancel
-                    if (!sh.belfry.core.sealed.Sealing.fits(h.rumor)) { update(rid) { it.copy(heldWhy = "too_long") }; continue }
-                    if (h.rumor.kind == 1301) mailSealed(h.rumor, h.to, h.self, plan) else enqueueSealed(eng.seal(h.rumor, plan), rid)
-                    synchronized(lock) { held.remove(rid) }
-                    update(rid) { it.copy(heldSince = null) }
-                }
-                sh.belfry.core.sealed.SealedEngine.Plan.OldWay -> {
-                    oldWay(h.rumor, h.to, h.self)
-                    synchronized(lock) { held.remove(rid) }
-                    update(rid) { it.copy(heldSince = null) }
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { continue }
+                    synchronized(lock) { held.remove(id) }
+                    update(id) { it.copy(heldSince = null, heldWhy = null) }
                 }
             }
         }
@@ -2007,9 +1931,6 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     fun sealedRumorsOf(conv: String): List<Event> = synchronized(lock) {
         sealedRumors.values.filter { DmReader.convOf(it, host.me, host.bridgeKey()) == conv }.sortedBy { it.createdAt }
     }
-
-    /** A sealed wrap in the outbox (flushed only after AUTH and a head refresh; the review's 8). */
-    fun isSealedQueued(item: OutboxItem): Boolean = item.signed?.let { w -> synchronized(lock) { w.id in sealQ } } == true
 
     /**
      * Wraps to read again although they were settled (sealed.md §5.7: wraps to the letterbox of a device that added
@@ -2038,35 +1959,6 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         }
         publish()
         text
-    }
-
-    /**
-     * Before a flush: queued sealed wraps whose recipient's head moved are sealed again (§9),
-     * reactions and deletes too; the recipients' chains are asked again first (≤ 3 s).
-     */
-    suspend fun resealQueued(items: List<OutboxItem>): List<OutboxItem> {
-        val eng = host.sealed ?: return items
-        val ours = items.filter { it.signed?.let { w -> w.id in synchronized(lock) { sealQ.keys } } == true }
-        if (ours.isEmpty()) return items
-        val people = ours.mapNotNull { synchronized(lock) { sealQ[it.signed!!.id]?.recipient } }.toSet()
-        kotlinx.coroutines.withTimeoutOrNull(3_000) { (people + host.me).forEach { eng.refresh(it) } }
-        // out of my head: nothing sealed goes out (0.7.7); its messages say so, and they go once allowed (resealed)
-        if (!eng.inHeadNow()) {
-            val rids = ours.mapNotNull { it.dm }.toSet()
-            for (rid in rids) update(rid) { if (it.heldWhy == null || it.heldWhy == LOCKED) it.copy(heldSince = it.heldSince ?: host.now(), heldWhy = LOCKED) else it }
-            publish()
-            return items - ours.toSet()
-        }
-        for (rid in ours.mapNotNull { it.dm }.toSet()) update(rid) { if (it.heldWhy == LOCKED && synchronized(lock) { rid !in held }) it.copy(heldSince = null, heldWhy = null) else it }
-        return items.map { item ->
-            val w = item.signed ?: return@map item
-            val q = synchronized(lock) { sealQ[w.id] } ?: return@map item
-            val again = eng.resealIfNeeded(sh.belfry.core.sealed.SealedEngine.Queued(q.rumor, q.recipient, q.lb, w))
-            if (again.wrap.id == w.id) item else {
-                synchronized(lock) { sealQ.remove(w.id); sealQ[again.wrap.id] = QueuedSeal(q.rumor, q.recipient, again.lb) }
-                item.copy(signed = again.wrap)
-            }
-        }
     }
 
     private suspend fun oldWay(rumor: Event, to: List<String>, self: Boolean) {
@@ -2345,26 +2237,14 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val a = item.attachments.firstOrNull() ?: throw IllegalStateException("invalid: no file")
         val plain = host.blob(a.blobKey) ?: throw IllegalStateException("invalid: the file is gone")
         val others = item.tags.filter { it.size >= 2 && it[0] == "p" }.map { it[1] }
-        // a sealed conversation: the file's message is sealed by the device like a kind 14 (§4, §6), decided
-        // before the upload; never the old way into it. Waiting (can't tell yet / their device not ready) retries.
         val conv = synchronized(lock) { items[item.localId]?.conv } ?: MailThreads.nostrConv(me, others, me)
         // format 3 (SPEC 19.83): decided before any upload; held = the outbox tries again (never uploaded or sent in clear)
         var plan3: EncPlan.People? = null
-        var clear = false
         if (!host.localOnly) when (val w = host.encWrite(conv)) {
-            EncWrite.V1 -> {}
-            EncWrite.Clear -> clear = true
+            EncWrite.V1 -> throw FileWaits("waiting: " + EncText.BELFRY_OLD)
+            EncWrite.Clear -> {}
             is EncWrite.Hold -> throw FileWaits("waiting: " + EncText.held(w, ::nameOf))
             is EncWrite.V3 -> plan3 = w.plan as? EncPlan.People ?: throw FileWaits("waiting: " + EncText.NOT_SET_UP)
-        }
-        val eng = if (host.localOnly || plan3 != null || clear) null else host.sealed
-        val plan = eng?.plan(conv, others)
-        when (plan) {
-            is sh.belfry.core.sealed.SealedEngine.Plan.Refuse ->
-                if (plan.who != null) throw FileWaits("waiting: they can't receive encrypted messages yet") else throw IllegalStateException("invalid: " + plan.why)
-            sh.belfry.core.sealed.SealedEngine.Plan.Hold -> throw FileWaits("waiting: can't check yet how to lock it")
-            sh.belfry.core.sealed.SealedEngine.Plan.Locked -> throw FileWaits("waiting: this device isn't allowed yet")
-            else -> {}
         }
         step(sh.belfry.core.outbox.SendState.STEP_PREPARE)
         val sealed = DmFiles.seal(plain, t("_key") ?: throw IllegalStateException("invalid: no key"), t("_nonce") ?: throw IllegalStateException("invalid: no nonce"))
@@ -2386,12 +2266,6 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
             synchronized(lock) { encOut[rumor.id] = Held(rumor, others, true, conv); encKeys[rumor.id] = out.key }
             update(item.localId) { it.copy(enc = true, notTo = out.missing) }
             out.envelopes + out.messages
-        } else if (plan is sh.belfry.core.sealed.SealedEngine.Plan.Seal && eng != null) {
-            val qs = eng.seal(rumor, plan)
-            synchronized(lock) {
-                for (q in qs) sealQ[q.wrap.id] = QueuedSeal(q.rumor, q.recipient, q.lb)
-            }
-            qs.map { it.wrap }
         } else {
             val people = LinkedHashSet(others).apply { add(me) }
             people.map { GiftWrap.wrap(rumor, it, host.signer) }
@@ -2573,7 +2447,6 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
 
     /** The engine tells: this outbox item is out (accepted by its relay). */
     fun onSent(item: OutboxItem) {
-        item.signed?.let { w -> synchronized(lock) { sealQ.remove(w.id) } }
         val rid = item.dm ?: return
         mailWent(item, rid)
         // format 3: every copy out, nothing to make again
@@ -2864,6 +2737,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     init {
         // last: saving needs every field above. The note goes only once what it named is saved
         if (resealed) { publish(); store.remove(K_RESEAL) }
+        if (v1Copies.isNotEmpty()) { publish(); v1Copies.forEach(store::dropOutbox); store.remove(K_SEALQ) }
     }
 
     companion object {
@@ -2894,6 +2768,7 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         const val K_LOCKED = "dm-sealed-locked"
         const val MAX_LOCKED = 500
         const val K_HELD = "dm-held"
+        /** Only read ([takeBackV1]): what an older app had sealed the version-1 way and queued. */
         const val K_SEALQ = "dm-sealed-queue"
         const val K_SEALED_RUMORS = "dm-sealed-rumors"
         /** Personal to-dos' rumors (CH-102). */

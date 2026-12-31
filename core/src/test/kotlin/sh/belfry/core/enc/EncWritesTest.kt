@@ -99,9 +99,8 @@ class EncWritesTest {
         // demo
         assertEquals(V1, EncWrites.people(n, f(3, demo = true), ever = true, guestIn = true))
         // format 1
-        assertEquals(V1, EncWrites.people(n, f(1), ever = false, guestIn = false))
-        assertEquals(V1, EncWrites.people(n, f(1), ever = false, guestIn = true))
-        assertEquals(V1, EncWrites.people(m, f(1), ever = false, guestIn = false))
+        // (held: version 1 is written no more, and nothing else goes instead)
+        for (c in listOf(n, m)) for (guest in listOf(false, true)) assertEquals(hold(HoldReason.BELFRY_OLD), EncWrites.people(c, f(1), ever = false, guestIn = guest))
         // format 3
         assertEquals(V3, EncWrites.people(n, f(3), ever = false, guestIn = false))
         assertEquals(V3, EncWrites.people(n, f(3), ever = true, guestIn = false))
@@ -118,13 +117,13 @@ class EncWritesTest {
         assertEquals(hold(HoldReason.GUEST), EncWrites.people(n, f(1), ever = true, guestIn = true))
         // a guest's session (§25: no runtime): clear on format 3, as today on 1, held once encrypted
         assertEquals(CLEAR, EncWrites.people(n, f(3, guest = true), ever = false, guestIn = false))
-        assertEquals(V1, EncWrites.people(n, f(1, guest = true), ever = false, guestIn = false))
+        assertEquals(hold(HoldReason.BELFRY_OLD), EncWrites.people(n, f(1, guest = true), ever = false, guestIn = false))
         // §25 ruling (2026-11-26): a guest's session is never held for the format: unknown = the old way, unencrypted
         assertEquals(CLEAR, EncWrites.people(n, f(null, guest = true), ever = false, guestIn = false))
         assertEquals(CLEAR, EncWrites.people(n, f(null, guest = true), ever = false, guestIn = true))
         assertEquals(hold(HoldReason.GUEST), EncWrites.people(n, f(3, guest = true), ever = true, guestIn = false))
-        // anything else: as today
-        assertEquals(V1, EncWrites.people("x:1", f(null), ever = false, guestIn = false))
+        // anything else: nothing goes
+        assertEquals(hold(HoldReason.FORMAT), EncWrites.people("x:1", f(3), ever = false, guestIn = false))
     }
 
     // ---- groups (the web's groupWriteMode + the guest guard) --------------------------------------------

@@ -75,6 +75,10 @@ class EngineTest {
     private fun session(c: Community, store: Store, signer: LocalSigner, clock: () -> Long = { System.currentTimeMillis() / 1000 }): Session =
         Session(c, store, signer, http, scope, false, clock, null, ZoneOffset.UTC).formatKnownForTests().also { sessions.add(it) }
 
+    /** WHO as a guest here: private messages go as plain NIP-17 (docs/encrypted.md §25), on the belfry's word. */
+    private fun guest(c: Community, store: Store, who: LocalSigner): Session =
+        Session(c, store, who, http, scope, false, { System.currentTimeMillis() / 1000 }, GuestInfo("general", saved = true), ZoneOffset.UTC).formatKnownForTests(sh.belfry.core.enc.EncFormatState.DOC_3).also { sessions.add(it) }
+
     @AfterTest
     fun tearDown() {
         sessions.forEach { it.stop() }
@@ -300,8 +304,9 @@ class EngineTest {
     fun directMessageRoundTrip() = runBlocking<Unit> {
         val g = fake(); val m = fake()
         val alice = LocalSigner.random(); val bob = LocalSigner.random()
-        val c = community(g, m)
-        val a = session(c, MemoryStore(), alice)
+        val register = whoisBelfry(200, """{"people":{"${alice.pubkey}":"guest","${bob.pubkey}":"guest"}}""")
+        val c = community(g, m).copy(apiBase = register.url("/api/v1").toString())
+        val a = guest(c, MemoryStore(), alice)
         a.start()
         val conv = a.sendDm("n:" + bob.pubkey, "Hi Bob, a private hello")
         assertEquals("n:" + bob.pubkey, conv)
@@ -313,7 +318,7 @@ class EngineTest {
 
         // Bob signed in on his device an hour before Alice wrote (a message dated before a device's sign-in is never unread there)
         val bobStore = MemoryStore().also { it.set(ReadSync.K_LOCAL_FLOOR, (System.currentTimeMillis() / 1000 - 3600).toString()) }
-        val b = session(c, bobStore, bob)
+        val b = guest(c, bobStore, bob)
         b.start()
         until("bob has it") { b.dms.value.threads.isNotEmpty() }
         val t = b.dms.value.threads.single()
@@ -325,8 +330,9 @@ class EngineTest {
         b.markRead(t.conv)
         assertEquals(0, b.dms.value.unreadTotal)
         // convFor
-        // a typed key is checked with the belfry's register first (MSG-94); no register in this test: no answer
-        assertEquals(sh.belfry.core.dm.DirectMessages.CANT_LOOK_UP, kotlin.test.assertFailsWith<sh.belfry.core.dm.DmException> { b.convFor(alice.pubkey) }.message)
+        // a typed key is checked with the belfry's register first (MSG-94); no answer from it
+        register.shutdown()
+        assertEquals(sh.belfry.core.dm.DirectMessages.CANT_LOOK_UP, kotlin.test.assertFailsWith<sh.belfry.core.dm.DmException> { b.convFor(LocalSigner.random().pubkey) }.message)
         assertEquals("m:ana@elsewhere.example", b.convFor("Ana@Elsewhere.example"))
         assertNull(b.convFor("not an address"))
     }
@@ -336,12 +342,13 @@ class EngineTest {
     fun directMessageReactionRoundTrip() = runBlocking<Unit> {
         val g = fake(); val m = fake()
         val alice = LocalSigner.random(); val bob = LocalSigner.random()
-        val c = community(g, m)
-        val a = session(c, MemoryStore(), alice)
+        val register = whoisBelfry(200, """{"people":{"${alice.pubkey}":"guest","${bob.pubkey}":"guest"}}""")
+        val c = community(g, m).copy(apiBase = register.url("/api/v1").toString())
+        val a = guest(c, MemoryStore(), alice)
         a.start()
         val conv = a.sendDm("n:" + bob.pubkey, "Coffee at 9?")
         until("the message is out") { m.published.count { it.kind == 1059 } == 2 }
-        val b = session(c, MemoryStore(), bob)
+        val b = guest(c, MemoryStore(), bob)
         b.start()
         until("bob has it") { b.dms.value.threads.isNotEmpty() }
         val d = b.dms.value.threads.single().last
@@ -351,7 +358,7 @@ class EngineTest {
         assertNotNull(chip.mine)
         until("bob's wraps are out") { m.published.count { it.kind == 1059 } == 4 }
         // the fake relay has no live push: alice on a fresh device reads everything
-        val a2 = session(c, MemoryStore(), alice)
+        val a2 = guest(c, MemoryStore(), alice)
         a2.start()
         until("alice sees bob's reaction") { a2.dms.value.reactionsOf(d.rid).any { it.emoji == "👍" && bob.pubkey in it.who } }
         assertNull(a2.dms.value.reactionsOf(d.rid).single().mine)
@@ -370,7 +377,7 @@ class EngineTest {
         b.toggleDmReaction(d, "👍")
         assertTrue(b.dms.value.reactionsOf(d.rid).isEmpty())
         until("the kind 5 wraps are out") { m.published.count { it.kind == 1059 } == 6 }
-        val a3 = session(c, MemoryStore(), alice)
+        val a3 = guest(c, MemoryStore(), alice)
         a3.start()
         until("alice has the message") { a3.dms.value.threads.isNotEmpty() }
         until("alice sees it taken back") { a3.dms.value.reactionsOf(d.rid).isEmpty() }
@@ -378,7 +385,7 @@ class EngineTest {
 
     @Test
     fun emailThreadsRepliesAndDeliveryReports() = runBlocking<Unit> {
-        val g = fake(); val m = fake()
+        val g = fake(); val m = fake(auth = true)
         val bob = LocalSigner.random()
         val bridge = LocalSigner.random()
         val store = MemoryStore()
@@ -392,7 +399,9 @@ class EngineTest {
         m.stored.add(mail(1_800_000_000, "Hello", "<a1@example.org>"))
         m.stored.add(mail(1_800_000_100, "Something else entirely", "<a2@example.org>", "In-Reply-To: <a1@example.org>\r\n"))
         m.stored.add(mail(1_800_000_200, "Another subject", "<a3@example.org>"))
-        val s = session(community(g, m), store, bob)
+        val belfry = MailBelfry(bob)
+        val s = Session(belfry.at(community(g, m), m), store, bob, http, scope, false, { System.currentTimeMillis() / 1000 }, null, ZoneOffset.UTC, testDevice = belfry.device, vault = MemoryVault())
+            .formatKnownForTests(sh.belfry.core.enc.EncFormatState.DOC_3).also { sessions.add(it) }
         s.start()
         until("three mails read") { s.dms.value.items.size == 3 }
         val snap = s.dms.value
@@ -406,9 +415,9 @@ class EngineTest {
         // answering in the thread: Re: its subject, In-Reply-To its last mail
         val conv = s.sendDm("m:ana@example.org|hello", "See you **soon**")
         assertEquals("m:ana@example.org|hello", conv)
-        until("wraps to the bridge and to me are out") { m.published.count { it.kind == 1059 } == 2 }
-        val toBridge = m.published.first { it.kind == 1059 && it.tag("p") == bridge.pubkey }
-        val rumor = GiftWrap.unwrap(toBridge, bridge)!!.rumor
+        until("the belfry has it, and my copy is out") { belfry.mail(m) != null && m.published.filter { it.kind == sh.belfry.core.enc.Enc.MSG }.distinctBy { it.id }.size == 2 }
+        assertTrue(m.published.none { it.kind == 1059 })
+        val rumor = belfry.mail(m)!!
         assertEquals(1301, rumor.kind)
         assertEquals(bob.pubkey, rumor.pubkey)
         assertEquals("bob@example.org", rumor.tag("mail-from"))
