@@ -441,7 +441,8 @@ class Session(
             override fun hostsOf(thread: String): String? = appGroups.let { all -> all[thread]?.let { t -> all.entries.firstOrNull { (_, g) -> g.kind == sh.belfry.core.model.AppGroup.Kind.HOSTS && g.d == t.d }?.key } }
             override fun readsApplications(): Boolean = hostApplications
             override fun isApplicant(thread: String): Boolean = appGroups[thread]?.applicant == me
-            override fun isGuest(account: String): Boolean = _world.value.isGuest(account)
+            // of me only what the belfry said in this run, never the kept answer: a member's own devices always get their entry
+            override fun isGuest(account: String): Boolean = if (account == me) kinds[me] == "guest" else _world.value.isGuest(account)
             override fun opened(rumors: List<Event>) = addToLog(rumors)
             override fun later(block: suspend () -> Unit) = launchSafely(block)
             override fun nowMs(): Long = System.currentTimeMillis()
@@ -1371,6 +1372,11 @@ class Session(
     private val mailAddresses = java.util.concurrent.ConcurrentHashMap<String, String>()
     /** CH-128: those the belfry says are not reachable by e-mail; kept in the store. */
     private val mailOff: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    /** What the belfry last said I am ("" = it left me out), kept for the next start; null: never said. For the screens only: §25 asks anew ([rolesNow]). */
+    @Volatile private var mySaid: String? = if (localOnly) null else try { store.get(K_MY_KIND) } catch (e: Exception) { null }
+    private fun saidOfMe(k: String?) { mySaid = k ?: ""; try { store.set(K_MY_KIND, k ?: "") } catch (e: Exception) { /* not kept: asked at the next start */ } }
+    /** Asked without an answer: asked again once online. */
+    private val missedWhois: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private val askedWhois: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     /** An old belfry without `/whois` (404): join and label events decide. */
     @Volatile private var noWhois = false
@@ -1436,7 +1442,8 @@ class Session(
     private fun ctx(): WorldContext = WorldContext(
         me = me, domain = community.domain, communityName = community.name,
         communityAdmins = community.admins.toSet() + extraAdmins, groupsKey = community.groupsKey ?: groupsKey, bridgeKey = bridge, zone = zone,
-        groupsRelay = community.groupsRelay, agents = community.agents, agentNames = community.agentNames, agentsRun = community.agentsRun, kinds = HashMap(kinds),
+        groupsRelay = community.groupsRelay, agents = community.agents, agentNames = community.agentNames, agentsRun = community.agentsRun, kinds = HashMap(kinds).also { m -> mySaid?.ifEmpty { null }?.let { m.putIfAbsent(me, it) } },
+        meSaid = localOnly || mySaid != null || _guest.value != null, // this device's guest record is the belfry's word too
         groupsAbsent = groupsAbsent, placeNames = placeNames, belfryKey = community.belfryPubkey,
         mailAddresses = HashMap(mailAddresses), mailOff = HashSet(mailOff), groupsRelayKey = groupsRelayKey,
         ownDomains = community.ownDomains, shownDomain = community.shownDomain, appGroups = appGroups, relayCopies = relayCopies.winners(),
@@ -1736,7 +1743,23 @@ class Session(
     private fun askWhoisAbout(w: World) {
         if (localOnly || noWhois || !started) return
         val fresh = w.guestJoinKeys.filter { askedWhois.add(it) }
-        if (fresh.isNotEmpty()) launchSafely { refreshWhois(fresh) }
+        if (fresh.isNotEmpty()) { missedWhois.addAll(fresh); askMissed(0) }
+    }
+
+    @Volatile private var missedJob: kotlinx.coroutines.Job? = null
+    @Volatile internal var missedAgainMs = 30_000L
+
+    /** What the register hasn't answered yet: asked after [ms], and again while online; offline, once the relay lets me in. */
+    private fun askMissed(ms: Long) {
+        missedJob?.cancel()
+        missedJob = scope.launch(Dispatchers.Default) {
+            delay(ms)
+            while (!stopped && !noWhois && missedWhois.isNotEmpty()) {
+                try { askRegister(missedWhois.toList()) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { /* the signer didn't answer */ }
+                if (!_status.value.online) return@launch
+                delay(missedAgainMs)
+            }
+        }
     }
 
     /**
@@ -1760,7 +1783,9 @@ class Session(
             return null
         }
         for (k in keys) rolesSaid[k] = RoleSaid(got[k], wall, run)
+        missedWhois.removeAll(keys.toSet())
         var changed = false
+        if (me in keys && (got[me] ?: "") != mySaid) { saidOfMe(got[me]); changed = true }
         for (k in keys) {
             val v = got[k]
             if (v == null) { if (kinds.remove(k) != null) changed = true } else if (kinds.put(k, v) != v) changed = true
@@ -2042,7 +2067,7 @@ class Session(
      */
     suspend fun checkPresence(force: Boolean = false, extra: List<String> = emptyList()) {
         val r = groupsRelay ?: return
-        if (reading || _world.value.amGuest) return
+        if (reading || _world.value.maybeGuest) return
         val now = System.currentTimeMillis()
         if (!force && now - lastPresence < 60_000) return
         lastPresence = now
@@ -2177,7 +2202,7 @@ class Session(
             r.onAuthenticated = {
                 behindHold = 0L // (a new connection: what broke off may go on now)
                 if (t == Target.GROUPS && encWriteFormat() != 1) groupsHere.ask()
-                if (t == Target.GROUPS) askWhichCopy()
+                if (t == Target.GROUPS) { askWhichCopy(); askMissed(0) }
                 // sealed: first device / request again when AUTH lands late (64a07fa); chains before the flush
                 if (t == Target.MAIN) sealed?.trace("auth (session)")
                 if (t == Target.MAIN && sealed != null) launchSafely { sealedStart(); requestFlush() } else requestFlush()
@@ -4782,7 +4807,7 @@ class Session(
      * and the app is told (once) to open the account anew.
      */
     internal fun becameMember(channel: String?) {
-        kinds[me] = "member"
+        kinds[me] = "member"; saidOfMe("member")
         setGuest(null)
         _joinAsked.value = false
         store.remove(K_GROUPS_FULL)
@@ -4815,6 +4840,7 @@ class Session(
         }
         val k = got[me]
         if (k != null) kinds[me] = k else kinds.remove(me)
+        saidOfMe(k)
         return k == "member" || k == "agent"
     }
 
@@ -5052,6 +5078,7 @@ class Session(
         /** §29: the model the belfry last took for my session. */
         const val K_DEVICE_NAMED = "session-device-named"
         const val K_GROUPS_SEEN = "groups-seen"
+        const val K_MY_KIND = "my-kind"
         /** SPEC 19.88: an outbox item's error while format 3 holds a group write (`held: enc3:<REASON>[:who]`). */
         const val HELD_PREFIX = "enc3:"
         /** A group became private, or who is in it changed, while a message was on its way out: tried again at once. */

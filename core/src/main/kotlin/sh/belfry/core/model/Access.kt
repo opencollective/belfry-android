@@ -12,7 +12,7 @@ fun World.agentOwner(pubkey: String): String? = ctx.agents[pubkey]
 fun World.isGuest(pubkey: String): Boolean = when (ctx.kinds[pubkey]) {
     "guest" -> true
     "member", "agent" -> false
-    else -> agentOwner(pubkey) == null && guestJoinsOf(pubkey).isNotEmpty()
+    else -> agentOwner(pubkey) == null && if (pubkey == me) amGuest else guestJoinsOf(pubkey).isNotEmpty()
 }
 
 private val WS_ACCESS = Regex("\\s+")

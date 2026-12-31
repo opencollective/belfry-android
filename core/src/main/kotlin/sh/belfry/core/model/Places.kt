@@ -136,7 +136,7 @@ fun World.memberKeys(): Set<String> = (group("general")?.members ?: emptySet()).
  * agent or a steward.
  */
 fun World.welcomeDue(sawGuest: Boolean): Boolean =
-    sawGuest && !amGuest && !isAgent(me) && !isCommunityAdmin && charter().isNotEmpty() && !everTickedCharter()
+    sawGuest && !maybeGuest && !isAgent(me) && !isCommunityAdmin && charter().isNotEmpty() && !everTickedCharter()
 
 /**
  * CH-120 (as iOS TownDrawer, Xavier 2026-12-20 "the list was too long"): a menu section shows its first [LIMIT] rows, those with

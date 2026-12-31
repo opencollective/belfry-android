@@ -1111,7 +1111,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
 
     /** Someone's guest joins across all channels, members-since left out. Empty for a member. */
     fun guestJoinsOf(pubkey: String): List<GuestJoin> = allGuestJoins.filter { it.pubkey == pubkey }
-    private val allGuestJoins: List<GuestJoin> by lazy { groups.flatMap { guestJoins(it.id) }.filter { !it.member } }
+    private val allGuestJoins: List<GuestJoin> by lazy { groups.filter { !it.isEvent }.flatMap { guestJoins(it.id) }.filter { !it.member } } // an event host's invitation makes no guest
 
     /** Pubkeys marked as guest agents in any channel (memoized for O(1) [isAgent]). */
     internal val guestAgents: Set<String> by lazy {
@@ -1126,9 +1126,16 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
         // whatever old guest events of mine the channels still hold
         when (ctx.kinds[me]) {
             "member", "agent" -> false
-            else -> allGuestJoins.any { it.pubkey == me } || groups.any { me in it.reading }
+            "guest" -> true
+            else -> ctx.meSaid && cameAsGuest
         }
     }
+
+    /** Join events of mine say guest: no proof, a member can have old ones. */
+    private val cameAsGuest: Boolean by lazy { allGuestJoins.any { it.pubkey == me } || groups.any { me in it.reading } }
+
+    /** A guest, or not known yet while the join events say so: for what must not go wrong either way, never for words on a screen. */
+    val maybeGuest: Boolean get() = amGuest || (!ctx.meSaid && cameAsGuest)
 
     /** Whether "Become a member" may show to me (never to a member: GuestMode.mayApply). READING: this device's guest record. */
     fun mayApply(reading: Boolean): Boolean = GuestMode.mayApply(amGuest, reading, ctx.kinds[me])
