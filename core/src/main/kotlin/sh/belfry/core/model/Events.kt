@@ -519,6 +519,9 @@ fun World.stateLabel(e: CalEvent): String? = if (e.isNew) myState(e).label else 
 /** I host it (EV-14): I made it or I am one of its co-hosts. Only they edit it, run it and check people in; a belfry admin as such never. */
 fun World.isHost(e: CalEvent): Boolean = me in e.hosts
 
+/** The call's link is for me: I hold a place ([holds]), or I host it (a host has no answer to give). */
+fun World.getsCall(e: CalEvent, holds: Boolean): Boolean = holds || isHost(e)
+
 /** "Still going?": my RSVP predates a change of the date or the place. */
 fun World.stillGoing(e: CalEvent): Boolean {
     val mine = e.rsvpEvents[me] ?: return false

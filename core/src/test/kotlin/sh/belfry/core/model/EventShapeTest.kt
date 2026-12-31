@@ -28,6 +28,16 @@ class EventShapeTest {
     private val form = EventForm(title = "Garden planning", start = start, end = start + 3600, tz = "UTC", online = "https://meet.jit.si/garden")
     private fun base(f: EventForm = form): List<Event> = EventActions.create(f, d, alice, "wss://g", "wss://m").mapIndexed { i, x -> draft(alice, t0 + i, x) }
 
+    /** A host has no answer to give: ten minutes before the start they get the link all the same; somebody else doesn't. */
+    @Test
+    fun aHostGetsTheCall() {
+        val host = world(base(), me = alice); val e = host.calendar.single()
+        assertTrue(host.myRsvp(e) == null && host.getsCall(e, holds = false))
+        assertEquals("Starts in 10 min", EventShape.joinWord(e, start - 600, host.getsCall(e, holds = false)))
+        assertEquals("The link appears here 1 hour before", EventShape.joinWord(e, start - 7200, host.getsCall(e, holds = false)))
+        assertFalse(world(base()).getsCall(e, holds = false))
+    }
+
     @Test
     fun joinOpensAnHourBeforeAndClosesAtTheEnd() {
         val e = world(base()).calendar.single()

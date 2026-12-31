@@ -121,6 +121,7 @@ import sh.belfry.core.model.eventByKey
 import sh.belfry.core.model.eventPeople
 import sh.belfry.core.model.eventUrl
 import sh.belfry.core.model.eventsIn
+import sh.belfry.core.model.getsCall
 import sh.belfry.core.model.isHost
 import sh.belfry.core.model.showsMyTicket
 import sh.belfry.core.model.isOpen
@@ -319,7 +320,7 @@ private fun EventView(e: CalEvent, api: ApiEvent?, ticket: String? = null) {
         else { ticketFor = null; sheet = EventSheet.Take }
     }
     val url = world.eventUrl(e)
-    // SPEC 19.93: the call link only for people going: a place, a plain RSVP, a ticket (the web's `holds`, exactly)
+    // SPEC 19.93: the call link only for people going: a place, a plain RSVP, a ticket (the web's `holds`, exactly); and for its hosts
     val holds = world.me in p.holders || (plain && e.rsvps[world.me] == Rsvp.ACCEPTED)
     val online = e.links.isNotEmpty() || api?.online == true
     // SPEC 19.92: every version of it, any author, once per session (a co-host's version made elsewhere)
@@ -401,7 +402,7 @@ private fun EventView(e: CalEvent, api: ApiEvent?, ticket: String? = null) {
     }
 
     @Composable
-    fun Facts(title: Boolean) = EventFacts(e, hostsShown, api, goingShown, if (e.meeting) 0 else maybeList.size, online, holds || viewer?.ticketUrl != null, title, onPeople = if (e.remote) null else toPeople)
+    fun Facts(title: Boolean) = EventFacts(e, hostsShown, api, goingShown, if (e.meeting) 0 else maybeList.size, online, world.getsCall(e, holds || viewer?.ticketUrl != null), title, onPeople = if (e.remote) null else toPeople)
 
     Column(Modifier.fillMaxSize().background(c.bg).testTag("event-screen")) {
         EventBar(e, online, menu, onBack, onMenu = { menu = !menu }, onCut = { cut = it })

@@ -55,6 +55,16 @@ class WebParityShotsTest : DemoShots() {
         assertTrue(hasText("Started 5 min ago"))
     }
 
+    /** My own online meeting, ten minutes before: Join, without an answer of mine. */
+    @Test fun aHostJoins() {
+        val now = session.now()
+        val form = sh.belfry.core.model.EventForm(title = "My call", start = now + 600, end = now + 4200, tz = "UTC", online = "https://meet.jit.si/garden")
+        val by = Demo.me(); assertTrue(by.pubkey == session.me)
+        session.demoAddEvents(sh.belfry.core.model.EventActions.create(form, "2026-mine01", by.pubkey, "wss://g", "wss://m").map { by.signNow(sh.belfry.core.nostr.EventTemplate(it.kind, it.content, it.tags, now - 60)) })
+        demoShot("wp-event-host-join") { EventScreen(ev("2026-mine01").coord) }
+        assertTrue(has("event-join") && hasText("Starts in 10 min"))
+    }
+
     /** evview-not-going: not going: Join online says how to get the link, and there is no link. */
     @Test fun notGoing() {
         demoShot("wp-event-not-going") { EventScreen(ev(Demo.CALL_D).coord) }

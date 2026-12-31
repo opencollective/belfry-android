@@ -4027,7 +4027,7 @@ before that never came.
 - **The event screen** (mid and full, under the answer; `EventLinkRows`): three rows in this order, each with words —
   **Join online** (`EventShape.joinWord`: someone not going "For people going: answer Going to get the link" and no
   link; going: "The link appears here 1 hour before", "Starts in N min", "Started N min ago", "The event has ended";
-  from 1 hour before until the end a Join button; "going" = a place, a plain RSVP Going, as the web's `holds`),
+  from 1 hour before until the end a Join button; "going" = a place, a plain RSVP Going, as the web's `holds`; its creator and co-hosts count like those going),
   **Event website** (the address without https:// / www., ↗ opens it outside the app; nothing is read from the
   page), **Our page** (the belfry's page: a copy icon that says "Copied" for a moment, a QR icon). The place line
   reads "… · and online"; no place: "Online". The full view's Address section (Copy · Share · QR) is gone.
