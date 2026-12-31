@@ -2,6 +2,7 @@ package sh.belfry.app.ui.cards
 
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ConfirmationNumber
 import sh.belfry.core.model.plainLine
 import sh.belfry.core.model.hostsApplications
 import sh.belfry.core.model.Prices
@@ -419,7 +420,7 @@ private fun EventView(e: CalEvent, api: ApiEvent?, ticket: String? = null) {
                 // an invitation to co-host (events/cohost-banner), also on an event this device only knows from the belfry
                 CohostBanner(e, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                 if (gifts.any { !it.used } && open) Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    BusyButton(sh.belfry.core.model.GiftText.left(gifts), onClick = { sheet = EventSheet.Gifts }, kind = ButtonKind.Ghost, small = true, icon = Icons.Outlined.ConfirmationNumber, modifier = Modifier.testTag("event-gifts"))
+                    BusyButton(sh.belfry.core.model.GiftText.left(gifts), onClick = { sheet = EventSheet.Gifts }, kind = ButtonKind.Ghost, small = true, icon = androidx.compose.material.icons.Icons.Outlined.ConfirmationNumber, modifier = Modifier.testTag("event-gifts"))
                 }
                 if (openFacts) {
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).testTag("event-top-scroll")) {
