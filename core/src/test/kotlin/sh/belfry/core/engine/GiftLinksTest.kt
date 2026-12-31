@@ -39,8 +39,9 @@ class GiftLinksTest : PrivateGroupSessions() {
         assertEquals("1 of 2 links left to give away", GiftText.left(listOf(l(true), l(false))))
         assertEquals(GiftText.ALL_USED, GiftText.left(listOf(l(true))))
         assertNull(GiftText.order(1, false))
-        assertEquals("One for you; the other is asked for as a link to give away.", GiftText.order(2, false))
-        assertEquals("One for you; the others are asked for as links to give away.", GiftText.order(3, false))
+        assertEquals("1 for you, 1 link to give away.", GiftText.order(2, false))
+        assertEquals("1 for you, 2 links to give away.", GiftText.order(3, false))
+        assertEquals("You have a ticket. These 3 are links to give away.", GiftText.order(3, true))
     }
 
     /** From the belfry's answer on: the screens have them, the phone's storage and Diagnostics never. */

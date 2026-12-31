@@ -21,12 +21,13 @@ object GiftText {
     const val FAILED = "The links could not be read just now."
     const val ALL_USED = "All links are used"
     const val ABOUT = "Each link works once. Whoever uses it gives a name and an e-mail and gets the ticket with nothing to pay; they see only your first name. A link nobody uses is not refunded. The links are also in the e-mail with your receipt."
-    /** Under the number on "Your order": what is asked for; the community's page decides (docs/sales.md "Where people buy tickets"). */
+    /** Under the number on "Your order"; the community's page decides (docs/sales.md "Where people buy tickets"), as the foot says. */
     fun order(count: Int, holds: Boolean): String? = when {
-        holds -> "You have a ticket already: these are asked for as links to give away."
-        count > 1 -> "One for you; ${if (count == 2) "the other is" else "the others are"} asked for as links to give away."
+        holds && count == 1 -> "You have a ticket. This one is a link to give away."
+        holds -> "You have a ticket. These $count are links to give away."
+        count > 1 -> "1 for you, ${count - 1} ${if (count == 2) "link" else "links"} to give away."
         else -> null
-    }?.replace("is asked for as links", "is asked for as a link")
+    }
     const val MORE = "More tickets on the event’s page"
     private val DAY = DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)
 
