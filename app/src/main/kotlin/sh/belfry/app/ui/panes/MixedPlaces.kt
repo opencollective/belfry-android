@@ -89,7 +89,7 @@ enum class MessagesChip(val label: String) { ALL("All"), DIRECT("Direct"), AGENT
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Chips(labels: List<Pair<String, String>>, on: String, onPick: (String) -> Unit) {
+internal fun Chips(labels: List<Pair<String, String>>, on: String, onPick: (String) -> Unit) {
     val c = Belfry.colors
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((id, label) in labels) FilterChip(

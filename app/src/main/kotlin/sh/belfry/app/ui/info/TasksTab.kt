@@ -92,7 +92,7 @@ fun ChannelTodos(groupId: String, modifier: Modifier = Modifier, canAdd: Boolean
     val nav = sh.belfry.app.ui.nav.LocalNav.current
     val session = sh.belfry.app.ui.nav.LocalSession.current
     val shown = rememberChannelTodos(groupId)
-    val only = remember(groupId) { mutableStateOf<String?>(sh.belfry.core.model.ConvTodoText.FIRST_PICK) }
+    val only = remember(groupId) { mutableStateOf(sh.belfry.core.model.ConvTodoText.firstPick(shown)) }
     val on = only.value?.takeIf { it != sh.belfry.core.model.ConvTodoText.NOBODY_KEY }
     val recent = sh.belfry.app.ui.people.rememberRecentGiven(everybody = true)
     Column(modifier) {

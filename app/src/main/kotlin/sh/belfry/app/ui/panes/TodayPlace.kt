@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AlternateEmail
 import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -48,10 +47,12 @@ import sh.belfry.core.model.Latest
 import sh.belfry.core.model.charterToAgree
 import sh.belfry.core.model.comingUp
 import sh.belfry.core.model.myPods
+import sh.belfry.core.model.mineSince
 import sh.belfry.core.model.myTodos
 import sh.belfry.core.read.Unread
 
-private const val FEW = 5
+/** To-dos on Today (UI-130). */
+private const val FEW = 3
 
 /** Row by row in one card; nothing at all without rows. */
 private fun androidx.compose.foundation.lazy.LazyListScope.part(id: String, title: String?, rows: List<@Composable () -> Unit>) {
@@ -70,9 +71,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.part(id: String, titl
 fun TodayPlace(chosen: Chosen, counts: Map<String, PlaceCounts>, header: @Composable () -> Unit, last: String? = null, onUsed: (String) -> Unit = {}, doing: (Doing) -> Unit) {
     val c = Belfry.colors
     val mixed = chosen.mixed
-    var all by rememberSaveable { mutableStateOf(false) }
+    // the whole list of to-dos, over Today: "" = not open, else the chip it opens on
+    var list by rememberSaveable { mutableStateOf("") }
+    if (list.isNotEmpty()) { TodosList(chosen.shown, mixed, list) { list = "" }; return }
     val waiting = ArrayList<@Composable () -> Unit>()
     val todos = ArrayList<Pair<Long, @Composable () -> Unit>>()
+    val open = ArrayList<Pair<Long, @Composable () -> Unit>>()
     val today = ArrayList<Pair<Long, @Composable () -> Unit>>()
     val next = ArrayList<Pair<Long, @Composable () -> Unit>>()
     val new = ArrayList<Pair<Long, @Composable () -> Unit>>()
@@ -91,10 +95,10 @@ fun TodayPlace(chosen: Chosen, counts: Map<String, PlaceCounts>, header: @Compos
             if (n > 0) waiting.add(row { NavRow(BelfryIcons.Users, "$n asking to join", people.map { it.name }.filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { null }, { a.nav.go(Routes.PENDING_REQUESTS) }, modifier = Modifier.testTag("today-requests")) })
             val agree = w.charterToAgree()
             if (agree.isNotEmpty()) waiting.add(row { NavRow(Icons.Outlined.Description, "${agree.size} new ${if (agree.size == 1) "agreement" else "agreements"} to read", agree.first().title, { a.nav.go(Routes.CHARTER) }, subLines = 2) })
-            for (t in a.dms.personalTodos.filter { !it.done }) todos.add(Long.MAX_VALUE - 1 to row { PersonalTodoRow(t) })
-            for (r in w.myTodos().first) todos.add((r.task.due ?: Long.MAX_VALUE) to row {
-                TodoListRow(r.group, r.task, sub = w.group(r.group)?.name)
-            })
+            for (t in a.dms.personalTodos.filter { !it.done }) todos.add(t.at to row { PersonalTodoRow(t) })
+            val (mine, free) = w.myTodos()
+            for (r in mine) todos.add(w.mineSince(r.task) to row { TodoListRow(r.group, r.task, sub = w.group(r.group)?.word) })
+            for (r in free) open.add(r.task.at to row { TodoListRow(r.group, r.task, sub = w.group(r.group)?.word, claim = true) })
         }
         for (e in w.comingUp(now)) (if (!w.dayOf(e.start).isAfter(w.dayOf(now))) today else next).add(e.start to row { EventRow(w, e, now) { a.nav.go(Routes.event(e.coord)) } })
         val named = remember(w) { w.mentionsOfMe(99) }
@@ -118,14 +122,16 @@ fun TodayPlace(chosen: Chosen, counts: Map<String, PlaceCounts>, header: @Compos
                 )
             }
             part("waiting", "Waiting for you", waiting)
-            val mine = todos.sortedBy { it.first }.map { it.second }
+            val mine = todos.sortedByDescending { it.first }.map { it.second }
+            val free = open.sortedByDescending { it.first }.map { it.second }
             val members = chosen.shown.filter { !it.guest }
             if (members.isNotEmpty()) part("todos", "Your to-dos", buildList<@Composable () -> Unit> {
                 add { NewTodoRow(members, last, onUsed) }
-                addAll(if (all) mine else mine.take(FEW))
-                if (mine.size > FEW) add { MoreHere(if (all) "Show fewer" else "${mine.size - FEW} more", "today-more") { all = !all } }
-                add { NavRow(Icons.Outlined.TaskAlt, "All open to-dos", null, { doing(Doing("To-dos") { it.nav.go(Routes.MY_TODOS) }) }, modifier = Modifier.testTag("today-all-todos")) }
+                addAll(mine.take(FEW))
+                if (mine.size > FEW || (mine.isNotEmpty() && free.isNotEmpty())) add { MoreHere("Show more", "today-more") { list = TODOS_MINE } }
             })
+            // none on me: what I could take
+            if (mine.isEmpty()) part("open-todos", "Open to-dos", free.take(FEW) + if (free.size > FEW) listOf({ MoreHere("Show more", "today-more") { list = TODOS_OPEN } }) else emptyList())
             if (today.isNotEmpty()) part("on-today", "On today", today.sortedBy { it.first }.map { it.second })
             else part("next", "Next", next.sortedBy { it.first }.take(1).map { it.second })
             part("new", "New for you", new.sortedByDescending { it.first }.map { it.second })

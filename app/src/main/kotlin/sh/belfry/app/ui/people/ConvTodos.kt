@@ -266,7 +266,7 @@ fun ConvTodosColumn(
 ) {
     val c = Belfry.colors
     val world = LocalWorld.current
-    val ownOnly = remember { mutableStateOf<String?>(ConvTodoText.FIRST_PICK) }
+    val ownOnly = remember { mutableStateOf(ConvTodoText.firstPick(shown)) }
     var pick by (onlyState ?: ownOnly)
     // without faces to tap (an agent's conversation, one person's list) nothing is left out: Nobody's alone hid all it had taken (Xavier, 29 Dec 2026)
     val only = if (agent || one != null) null else pick

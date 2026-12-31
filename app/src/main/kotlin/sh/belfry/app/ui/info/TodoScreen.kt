@@ -149,9 +149,10 @@ fun TodoTick(groupId: String, t: Task, size: androidx.compose.ui.unit.Dp = 24.dp
  *
  * Swiped to the right: the To-dos column's swipe ([sh.belfry.app.ui.people.TodoSwipeRow], CH-112; one component, UI-84): Me, then the
  * recent people, Everybody and Other…; the same as accessibility actions. A done one never swipes.
+ * [claim]: nobody is on it, and the button takes it (UI-130).
  */
 @Composable
-fun TodoListRow(groupId: String, t: Task, sub: String? = null) {
+fun TodoListRow(groupId: String, t: Task, sub: String? = null, claim: Boolean = false) {
     val c = Belfry.colors
     val world = LocalWorld.current
     val nav = LocalNav.current
@@ -180,7 +181,10 @@ fun TodoListRow(groupId: String, t: Task, sub: String? = null) {
                 Text((sub?.let { "$it · " } ?: "") + who + comments, fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 sh.belfry.app.ui.panes.RowCommunity()
             }
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = c.faint, modifier = Modifier.align(Alignment.CenterVertically))
+            if (claim) sh.belfry.app.ui.kit.BusyButton(
+                "Claim", onClick = { session.send(sh.belfry.core.model.Actions.assignTask(groupId, t.id, world.me, world.me)) }, small = true, kind = sh.belfry.app.ui.kit.ButtonKind.Ghost,
+                modifier = Modifier.align(Alignment.CenterVertically).testTag("todo-claim-" + t.id).semantics { contentDescription = "Claim “${t.title}”" },
+            ) else Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = c.faint, modifier = Modifier.align(Alignment.CenterVertically))
         }
     }
 }

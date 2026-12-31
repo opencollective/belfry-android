@@ -3,6 +3,8 @@ package sh.belfry.app
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
@@ -219,6 +221,32 @@ class PanesTest : TwoCommunities() {
         compose.onNodeWithTag("today-todo-add").performClick()
         compose.waitUntil(10_000) { session.dms.value.personalTodos.any { it.title == "Oil the gate" } }
         assertTrue(other.dms.value.personalTodos.none { it.title == "Oil the gate" })
+    }
+
+    /** UI-130: three of my to-dos of both communities, all of them one tap further, and an open one is claimed where it stands. */
+    @Test
+    fun threeToDosThenAll() {
+        val all = listOf(session, other).sumOf { s -> s.world.value.myTodos().first.size + s.dms.value.personalTodos.count { !it.done } }
+        assertTrue("enough to show: $all", all > 3)
+        show(Place.HOME)
+        compose.onNodeWithTag("today-list").performScrollToNode(hasTestTag("today-more"))
+        val rows = compose.onAllNodes(hasAnyAncestor(hasTestTag("today-todos")) and SemanticsMatcher("a to-do") { n -> (n.config.getOrNull(SemanticsProperties.TestTag) ?: "").let { it.startsWith("todo-row-") || it.startsWith("personal-row-") } }, useUnmergedTree = true)
+        rows.assertCountEquals(3)
+        compose.onNodeWithTag("today-more").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("todos-mine").performScrollToNode(hasTestTag("todos-view-open"))
+        compose.onNodeWithTag("todos-view-open").performClick()
+        compose.waitForIdle()
+        fun on(id: String) = listOf(session, other).count { s -> s.world.value.let { w -> w.groups.any { g -> w.tasks(g.id).any { it.id == id && it.assignee == s.me } } } }
+        val id = session.world.value.myTodos().second.first().task.id
+        compose.onNodeWithTag("todos-open").performScrollToNode(hasTestTag("todo-claim-$id"))
+        compose.onAllNodesWithTag("todo-claim-$id").onFirst().performClick()
+        compose.waitUntil(10_000) { compose.waitForIdle(); on(id) == 1 }
+        // ‹ leads back to Today
+        compose.onNodeWithTag("todos-open").assertExists()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("today-list").assertExists()
     }
 
     /** UI-94: at most five rows from both, each saying its community, each opening as its own account. */

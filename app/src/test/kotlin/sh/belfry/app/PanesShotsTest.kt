@@ -38,6 +38,16 @@ class PanesShotsTest : TwoCommunities() {
         }
         compose.onNodeWithTag("today-list").performTouchInput { swipeUp() }
     }
+    @Test fun todos() = place("panes-todos", Place.HOME) {
+        compose.onNodeWithTag("today-list").performScrollToNode(hasTestTag("today-more"))
+        compose.onNodeWithTag("today-more").performClick()
+    }
+    @Test fun todosOpen() = place("panes-todos-open", Place.HOME) {
+        compose.onNodeWithTag("today-list").performScrollToNode(hasTestTag("today-more"))
+        compose.onNodeWithTag("today-more").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("chip-open").performClick()
+    }
     @Test fun privacy() = shot("panes-privacy") { InDemo { sh.belfry.app.ui.people.PrivacyScreen() } }
     @Test fun calendar() = place("panes-calendar", Place.CALENDAR)
     @Test fun calendarOne() = place("panes-calendar-one", Place.CALENDAR, one = true)

@@ -147,7 +147,7 @@ private fun Todos(conv: String, modifier: Modifier) {
     val people = ConvTodos.people(conv, world.me) ?: return
     val all = LocalDms.current.convTodos[conv].orEmpty()
     val shown = remember(all, now / 60) { ConvTodoText.shown(all, now, world.ctx.zone) }
-    val only = remember { mutableStateOf<String?>(ConvTodoText.FIRST_PICK) }
+    val only = remember { mutableStateOf(ConvTodoText.firstPick(shown)) }
     val recent = rememberRecentGiven(everybody = false).filter { it in people }
     ConvTodosColumn(
         shown, people, world.agentsOnly(people), onOpen = { nav.go(Routes.convTodo(conv, it.id)) }, modifier = modifier, onlyState = only, title = false, all = all,

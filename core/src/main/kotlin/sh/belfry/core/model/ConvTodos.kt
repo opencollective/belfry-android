@@ -317,7 +317,7 @@ object ConvTodoText {
 
     /**
      * The column's faces (CH-110, Xavier 2026-12-20): Nobody first, then me, then the other people (most open first). Nobody
-     * is picked when the list opens ([FIRST_PICK]); tapping the picked face again unpicks it and shows everything.
+     * is picked when the list opens ([firstPick]); tapping the picked face again unpicks it and shows everything.
      */
     data class Face(val who: String?, val progress: Progress, val open: Int)
 
@@ -338,8 +338,8 @@ object ConvTodoText {
         return listOf(Face(null, Progress(0, nobody), nobody), face(me)) + others
     }
 
-    /** What the list shows when it opens (CH-110): Nobody's. */
-    const val FIRST_PICK = NOBODY_KEY
+    /** What the list shows when it opens (CH-110, UI-133): Nobody's, when some have no one on them; else everything. */
+    fun firstPick(shown: List<ConvTodo>): String? = NOBODY_KEY.takeIf { only(shown, it).isNotEmpty() }
 
     /** A face tapped (CH-110): the picked one again unpicks it (everything shows), any other picks it. */
     fun tap(picked: String?, key: String): String? = if (picked == key) null else key

@@ -27,6 +27,9 @@ fun World.myTodos(): Pair<List<TodoRef>, List<TodoRef>> {
     return onMe.sortedBy { it.task.everybody } to open
 }
 
+/** Since when T is mine: when it was given to me or I took it; everybody's, since it was made. The latest come first (UI-130). */
+fun World.mineSince(t: Task): Long = maxOf(t.at, if (t.assignee != me) 0 else t.history.lastOrNull { (it.what == "claim" && it.who == me) || (it.what == "assign" && it.to == me) }?.at ?: 0)
+
 /** To-dos for you's "Done today" (CH-104): the ones on me or ticked off by me, done since my midnight, newest first; everybody's after the others (CH-126). */
 fun World.myDoneToday(now: Long): List<TodoRef> {
     val out = ArrayList<TodoRef>()
