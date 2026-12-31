@@ -942,6 +942,9 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
     /** Steps that waited over a day while this phone was signed out and were dropped: for the log. */
     val droppedAtSignIn = ArrayList<Event>()
 
+    /** Messages refused before anything was queued: Retry decides them again from the kept rumor (N7). Above [load], which fills it. */
+    private val refused = LinkedHashMap<String, Held>()
+
     private val resealed: Boolean
 
     init {
@@ -2515,9 +2518,6 @@ class DirectMessages(private val store: Store, private val host: DmHost) {
         val mine = _snapshot.value.reactionsOf(d.rid).firstOrNull { it.emoji == emoji }?.mine
         react(d, emoji, mine)
     }
-
-    /** Mails refused before any wrap was queued (no head yet…): Retry plans them again from the kept rumor (N7). */
-    private val refused = LinkedHashMap<String, Held>()
 
     /**
      * Whether Try again can do something for my message RID (MSG-82): it has a send job (outbox items, a refused
