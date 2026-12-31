@@ -29,8 +29,8 @@ data class WorldContext(
     /** What the belfry's register says each key is (`POST /whois`): "member", "agent" or "guest".
      *  Empty on an old belfry, offline or in the demo: join and label events decide then. */
     val kinds: Map<String, String> = emptyMap(),
-    /** The belfry has said what I am, now or in an earlier run (then [kinds] has it, or it left me out). False: I'm never called a guest here. */
-    val meSaid: Boolean = true,
+    /** This device holds the belfry's word that I came in as a guest (its guest record; always in the demo). In [kinds] I am "" when it was asked and left me out. */
+    val guestRecord: Boolean = true,
     /**
      * Deleted by absence (SPEC 19.30): groups the groups relay said it has no metadata for → the
      * newest 9007 / 9002 / 39000 this device held for each then (0: none). Stored per account.

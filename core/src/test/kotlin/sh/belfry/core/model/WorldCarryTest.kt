@@ -105,7 +105,7 @@ class WorldCarryTest {
                 }
                 20 -> if (held.isEmpty()) emptyList() else listOf(held.removeAt(0))
                 21 -> listOf(ev(people[1], 1985, listOf(listOf("h", h), listOf("L", "belfry/pin"), listOf("l", if (rnd.nextBoolean()) "pinned" else "unpinned", "belfry/pin"), listOf("e", target.id))))
-                22 -> listOf(ev(people[5], 9000, listOf(listOf("h", h), listOf("p", "%064x".format(50 + rnd.nextInt(3))), listOf("invited-by", who), listOf("name", "Guest ${n}"), listOf("unsaved", "1"))))
+                22 -> listOf(ev(people[5], 9000, listOf(listOf("h", h), listOf("p", "%064x".format(50 + rnd.nextInt(3))), listOf("invited-by", who), listOf("guest", ""), listOf("name", "Guest ${n}"), listOf("unsaved", "1"))))
                 23 -> listOf(ev(people[1], 30078, listOf(listOf("d", "belfry:web:$h"), listOf("h", h), listOf("t", "belfry-web")), """{"on":${rnd.nextBoolean()},"slug":"s${n}","visibility":"public"}"""))
                 24 -> listOf(ev(who, 9, listOf(listOf("h", h), listOf("a", "31923:${people[1]}:2026-abcdef")), "see https://example.org/events/2026-abcdef"))
                 else -> listOf(

@@ -55,6 +55,8 @@ interface Enc3GroupPorts {
     fun isApplicant(thread: String): Boolean = false
     /** ACCOUNT is a guest (§25: a guest member gets no entry). */
     fun isGuest(account: String): Boolean
+    /** Why no key of a group is made or used to write now, for my own role: I am a guest (§25), or may be one by what is kept or by my join events and the belfry hasn't answered in this run. */
+    fun myRoleWaits(): HoldReason? = null
     /** Rumors opened from 8572s (no signature), into the log as the group's events. */
     fun opened(rumors: List<Event>)
     fun later(block: suspend () -> Unit)
@@ -377,6 +379,7 @@ class Enc3Groups(val e3: Enc3, private val ports: Enc3GroupPorts) {
         val live = ports.relayMembersNow(h)
         val m = if (live != null && live.first >= read.first) live.second else read.second
         if (e3.me !in m) return EncWrite.Hold(HoldReason.GROUP_UNKNOWN)
+        ports.myRoleWaits()?.let { return EncWrite.Hold(it) }
         return e3.groupReady(m, ports::isGuest)
     }
 

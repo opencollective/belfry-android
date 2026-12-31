@@ -20,7 +20,7 @@ class GuestFreshTest : PrivateGroupSessions() {
     private val conv get() = "n:" + bob.pubkey
     private fun clear() = m.published.filter { it.kind == 1059 }
     private fun encrypted() = m.published.filter { it.kind == Enc.MSG }
-    private fun byLink(): Event = relayKey.signNow(EventTemplate(9000, "", listOf(listOf("h", gid), listOf("p", bob.pubkey), listOf("invited-by", carol.pubkey)), t0 + 5))
+    private fun byLink(): Event = relayKey.signNow(EventTemplate(9000, "", listOf(listOf("h", gid), listOf("p", bob.pubkey), listOf("invited-by", carol.pubkey), listOf("guest", "2099-12-31")), t0 + 5))
 
     private suspend fun open(said: Map<String, String>?): Session {
         roles = said

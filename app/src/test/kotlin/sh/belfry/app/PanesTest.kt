@@ -327,7 +327,7 @@ class PanesTest : TwoCommunities() {
         assertEquals(listOf(other.accountId to "<channel:$garden>"), went.toList())
         // a guest there: nothing to write in
         other.demoAddEvents(listOf(sh.belfry.core.engine.Demo.relay.signNow(sh.belfry.core.nostr.EventTemplate(9000, "",
-            listOf(listOf("h", garden), listOf("p", other.me), listOf("invited-by", sh.belfry.core.engine.Demo.maya.pubkey)), meta.createdAt + 2))))
+            listOf(listOf("h", garden), listOf("p", other.me), listOf("invited-by", sh.belfry.core.engine.Demo.maya.pubkey), listOf("guest", "")), meta.createdAt + 2))))
         compose.waitUntil(5_000) { other.world.value.amGuest }
         compose.waitForIdle()
         compose.onNodeWithTag("town-chip-#orchard").assertExists()

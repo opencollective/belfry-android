@@ -20,7 +20,7 @@ class AccessTest {
     private val events = listOf(
         ev("m", 39000, listOf(listOf("d", "general"), listOf("name", "general"))),
         ev("p", 39000, listOf(listOf("d", "pod-x"), listOf("name", "Pod"), listOf("closed"))),
-        ev("j1", 9000, listOf(listOf("h", "general"), listOf("p", ana, "member"), listOf("invited-by", kofi))),
+        ev("j1", 9000, listOf(listOf("h", "general"), listOf("p", ana, "member"), listOf("invited-by", kofi), listOf("guest", "2026-12-12"))),
         ev("j2", 9000, listOf(listOf("h", "general"), listOf("p", bot, "member"), listOf("invited-by", kofi), listOf("agent", "1"))),
         ev("j3", 9000, listOf(listOf("h", "general"), listOf("p", wren, "member"), listOf("invited-by", kofi), listOf("agent", "1"))),
         ev("l3", 1985, listOf(listOf("h", "general"), listOf("L", World.GUEST_NS), listOf("l", "member", World.GUEST_NS), listOf("p", wren))),

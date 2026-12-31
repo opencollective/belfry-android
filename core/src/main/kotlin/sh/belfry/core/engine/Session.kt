@@ -443,6 +443,11 @@ class Session(
             override fun isApplicant(thread: String): Boolean = appGroups[thread]?.applicant == me
             // of me only what the belfry said in this run, never the kept answer: a member's own devices always get their entry
             override fun isGuest(account: String): Boolean = if (account == me) kinds[me] == "guest" else _world.value.isGuest(account)
+            override fun myRoleWaits(): sh.belfry.core.enc.HoldReason? = when (kinds[me] ?: mySaid) {
+                "guest" -> if (kinds[me] == "guest") sh.belfry.core.enc.HoldReason.GUEST else sh.belfry.core.enc.HoldReason.GROUP_UNKNOWN
+                null -> sh.belfry.core.enc.HoldReason.GROUP_UNKNOWN.takeIf { groupsNow().cameAsGuest }
+                else -> null
+            }
             override fun opened(rumors: List<Event>) = addToLog(rumors)
             override fun later(block: suspend () -> Unit) = launchSafely(block)
             override fun nowMs(): Long = System.currentTimeMillis()
@@ -1442,8 +1447,8 @@ class Session(
     private fun ctx(): WorldContext = WorldContext(
         me = me, domain = community.domain, communityName = community.name,
         communityAdmins = community.admins.toSet() + extraAdmins, groupsKey = community.groupsKey ?: groupsKey, bridgeKey = bridge, zone = zone,
-        groupsRelay = community.groupsRelay, agents = community.agents, agentNames = community.agentNames, agentsRun = community.agentsRun, kinds = HashMap(kinds).also { m -> mySaid?.ifEmpty { null }?.let { m.putIfAbsent(me, it) } },
-        meSaid = localOnly || mySaid != null || _guest.value != null, // this device's guest record is the belfry's word too
+        groupsRelay = community.groupsRelay, agents = community.agents, agentNames = community.agentNames, agentsRun = community.agentsRun, kinds = HashMap(kinds).also { m -> mySaid?.let { m.putIfAbsent(me, it) } },
+        guestRecord = localOnly || _guest.value != null,
         groupsAbsent = groupsAbsent, placeNames = placeNames, belfryKey = community.belfryPubkey,
         mailAddresses = HashMap(mailAddresses), mailOff = HashSet(mailOff), groupsRelayKey = groupsRelayKey,
         ownDomains = community.ownDomains, shownDomain = community.shownDomain, appGroups = appGroups, relayCopies = relayCopies.winners(),
@@ -1742,22 +1747,23 @@ class Session(
     /** New people brought in by a link or as an agent: asked once per session, in one batch. */
     private fun askWhoisAbout(w: World) {
         if (localOnly || noWhois || !started) return
-        val fresh = w.guestJoinKeys.filter { askedWhois.add(it) }
+        val fresh = (if (w.maybeGuest) w.guestJoinKeys + me else w.guestJoinKeys).filter { askedWhois.add(it) }
         if (fresh.isNotEmpty()) { missedWhois.addAll(fresh); askMissed(0) }
     }
 
     @Volatile private var missedJob: kotlinx.coroutines.Job? = null
-    @Volatile internal var missedAgainMs = 30_000L
+    internal var missedAgainMs = longArrayOf(30_000, 60_000, 120_000, 300_000)
 
-    /** What the register hasn't answered yet: asked after [ms], and again while online; offline, once the relay lets me in. */
+    /** What the register hasn't answered yet: asked after [ms], then more and more rarely while online; at once when the relay lets me in or the app comes to the front. */
     private fun askMissed(ms: Long) {
         missedJob?.cancel()
         missedJob = scope.launch(Dispatchers.Default) {
             delay(ms)
+            var n = 0
             while (!stopped && !noWhois && missedWhois.isNotEmpty()) {
                 try { askRegister(missedWhois.toList()) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { /* the signer didn't answer */ }
                 if (!_status.value.online) return@launch
-                delay(missedAgainMs)
+                delay(missedAgainMs[minOf(n++, missedAgainMs.lastIndex)])
             }
         }
     }
@@ -1791,6 +1797,7 @@ class Session(
             if (v == null) { if (kinds.remove(k) != null) changed = true } else if (kinds.put(k, v) != v) changed = true
         }
         if (changed) { groupsMoved.incrementAndGet(); markDirty() }
+        if (changed && me in keys) { enc3Groups?.poke(); requestFlush() } // what waited for my own role goes on ([Enc3GroupPorts.myRoleWaits])
         // the register says this guest of the device is a member now (a member link, an admin's
         // decision, an accepted request): the guest state goes
         if (kinds[me] == "member" && _guest.value != null) becameMember(null)
@@ -2336,6 +2343,8 @@ class Session(
     fun wake() {
         connections.foreground = true
         if (!started || stopped || localOnly) return
+        if (mySaid == "guest") missedWhois.add(me) // a member by now? (it was answered, but may have changed)
+        if (missedWhois.isNotEmpty()) askMissed(0)
         if (_status.value.online) {
             checkConnections(catchUp = true)
             readSync.wake()
