@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import sh.belfry.app.push.AndroidPush
+import kotlinx.coroutines.launch
 import sh.belfry.app.ui.cards.CohostUndoBar
 import sh.belfry.app.ui.cards.InvitedPart
 import sh.belfry.app.ui.kit.BelfryIcons
@@ -59,22 +60,24 @@ import sh.belfry.app.ui.people.ThreadRow
 import sh.belfry.app.ui.people.UndoBar
 import sh.belfry.app.ui.people.agentsOnlyConv
 import sh.belfry.app.ui.people.name
-import sh.belfry.app.ui.places.DAY_TITLE
 import sh.belfry.app.ui.places.GroupRow
 import sh.belfry.app.ui.places.PlaceCard
+import sh.belfry.app.ui.places.PlaceSection
 import sh.belfry.app.ui.places.RowDivider
 import sh.belfry.app.ui.places.TimeEventRow
-import sh.belfry.app.ui.places.WEEKDAY
-import sh.belfry.app.ui.places.WeekStrip
+import sh.belfry.app.ui.places.DaysRow
 import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.model.AppGroups
 import sh.belfry.core.model.CalEvent
+import sh.belfry.core.model.CalendarDays
 import sh.belfry.core.model.CalendarList
 import sh.belfry.core.model.Group
 import sh.belfry.core.model.MembersFold
 import sh.belfry.core.model.allPods
 import sh.belfry.core.model.calendarList
 import sh.belfry.core.model.isAgent
+import sh.belfry.core.model.isPast
+import sh.belfry.core.model.lastDay
 import sh.belfry.core.model.memberKeys
 import sh.belfry.core.model.onDay
 import sh.belfry.core.net.DirMember
@@ -233,23 +236,34 @@ fun GroupsAllPlace(chosen: Chosen, header: @Composable () -> Unit) {
 /** The calendar of every community, or of one: the same week, the same rows, each saying its community when they are mixed. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CalendarAllPlace(chosen: Chosen, invitedNew: Map<String, Int>, header: @Composable () -> Unit) {
+fun CalendarAllPlace(chosen: Chosen, invitedNew: Map<String, Int>, onAdd: ((java.time.LocalDate) -> Unit)? = null, header: @Composable () -> Unit) {
     val c = Belfry.colors
     val guestOnly = chosen.shown.all { it.guest }
     val lists = if (guestOnly) listOf(CalendarList.PUBLIC, CalendarList.MINE) else listOf(CalendarList.MINE, CalendarList.INVITED, CalendarList.DISCOVER)
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val list = lists[tab.coerceIn(0, lists.size - 1)]
     val events = ArrayList<Pair<OpenAccount, CalEvent>>()
+    val invited = ArrayList<Pair<OpenAccount, CalEvent>>()
+    // which days are on show; not kept: the tab opened again begins at today
+    val days = remember { androidx.compose.foundation.lazy.LazyListState(CalendarDays.BACK) }
+    var first by remember { mutableIntStateOf(CalendarDays.BACK) }
+    var tapped by remember { mutableStateOf<java.time.LocalDate?>(null) }
+    LaunchedEffect(days) {
+        // the row moved by a finger lets go of the picked day; the list follows once the row stands
+        androidx.compose.runtime.snapshotFlow { days.isScrollInProgress to days.firstVisibleItemIndex }.collect { (moving, at) -> if (!moving && at != first) { first = at; tapped = null } }
+    }
     for (a in chosen.shown) key(a.id) {
         val now = a.session.now()
+        val dayOne = a.world.dayOf(now).minusDays(CalendarDays.BACK.toLong()).atStartOfDay(a.world.ctx.zone).toEpochSecond()
         val remote by a.session.members.publicEvents.collectAsState()
         // a guest's Discover: the community's public events
         val which = if (a.guest && list == CalendarList.DISCOVER) CalendarList.PUBLIC else list
-        val here = a.world.calendarList(which, now, remote.map { it.toCalEvent(a.world.ctx.zone, a.world.me) })
+        val here = a.world.calendarList(which, now, remote.map { it.toCalEvent(a.world.ctx.zone, a.world.me) }, since = if (list == CalendarList.INVITED) now else dayOne)
+        if (!a.guest && list == CalendarList.MINE) for (e in a.world.calendarList(CalendarList.INVITED, now)) invited.add(a to e)
         for (e in here) events.add(a to e)
         if (a.guest) LaunchedEffect(a.session) { try { a.session.members.refreshPublicEvents() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { } }
         else LaunchedEffect(a.session) { try { a.session.events.refreshCohostInvites() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { } }
-        val versions = here.filter { !it.remote && it.isNew }.map { it.d }
+        val versions = here.filter { !it.remote && it.isNew && !a.world.isPast(it, now) }.map { it.d }
         LaunchedEffect(versions) { a.session.events.askVersions(versions) }
     }
     Column(Modifier.fillMaxSize().background(c.bg).testTag("calendar")) {
@@ -276,30 +290,39 @@ fun CalendarAllPlace(chosen: Chosen, invitedNew: Map<String, Int>, header: @Comp
         // the phone's own days: every account reads its events in the phone's time zone
         val any = chosen.shown.firstOrNull() ?: return@Column
         val today = any.world.dayOf(any.session.now())
-        var picked by rememberSaveable { mutableStateOf(today.toEpochDay()) }
-        val day = java.time.LocalDate.ofEpochDay(picked)
-        val sorted = events.sortedBy { it.second.start }
-        WeekStrip(day, today, sorted.map { (a, e) -> a.world.dayOf(e.start) }.toSet()) { picked = it.toEpochDay() }
+        val from = tapped ?: today.minusDays(CalendarDays.BACK.toLong()).plusDays(first.toLong())
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        DaysRow(
+            days, today, tapped, dots = events.flatMapTo(HashSet()) { (a, e) -> CalendarDays.span(a.world.dayOf(e.start), a.world.lastDay(e)) },
+            rings = invited.flatMapTo(HashSet()) { (a, e) -> CalendarDays.span(a.world.dayOf(e.start), a.world.lastDay(e)) },
+            onToday = { tapped = null; scope.launch { days.scrollToItem(CalendarDays.BACK) } },
+        ) { tapped = it }
         Hairline()
-        val onDay = sorted.filter { (a, e) -> a.world.onDay(e, day) }
-        val later = sorted.filter { (a, e) -> a.world.dayOf(e.start) > day }
-        if (sorted.isEmpty()) {
-            EmptyState(when (list) { CalendarList.MINE -> "Nothing on your calendar yet"; CalendarList.PUBLIC -> "No public events coming up"; else -> "No other events coming up" }, icon = BelfryIcons.Calendar)
+        // today, not picked: what is over goes, as ever; any other day whole
+        val sinceNow = tapped == null && from == today
+        val shown = (events + if (tapped != null) invited.filter { (a, e) -> a.world.onDay(e, from) } else emptyList())
+            .filter { (a, e) -> if (sinceNow) !a.world.isPast(e, a.session.now()) else !a.world.lastDay(e).isBefore(from) }
+            .groupBy { (a, e) -> CalendarDays.under(a.world.dayOf(e.start), from) }.toSortedMap()
+        if (shown.isEmpty() && tapped == null) {
+            EmptyState(if (from != today) "Nothing planned from ${CalendarDays.title(from, today)}" else when (list) { CalendarList.MINE -> "Nothing on your calendar yet"; CalendarList.PUBLIC -> "No public events coming up"; else -> "No other events coming up" }, icon = BelfryIcons.Calendar)
             chosen.one?.let { AllEvents(it) }
             return@Column
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-            item(key = "<day>") {
-                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
-                    Text(if (day == today) "Today" else DAY_TITLE.format(day), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.text, modifier = Modifier.weight(1f))
-                    Text(WEEKDAY.format(day), fontSize = 14.sp, color = c.muted)
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("calendar-list")) {
+            // the picked day has its heading also with nothing on it
+            if (tapped != null && from !in shown) item(key = "<none>") {
+                PlaceSection(CalendarDays.title(from, today))
+                Row(Modifier.padding(horizontal = 20.dp).testTag("calendar-no-event"), verticalAlignment = Alignment.CenterVertically) {
+                    Text(CalendarDays.NO_EVENT, fontSize = 15.sp, color = c.muted)
+                    if (onAdd != null && !from.isBefore(today)) Text(
+                        CalendarDays.ADD, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text,
+                        modifier = Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button) { onAdd(from) }.padding(horizontal = 8.dp, vertical = 12.dp).testTag("calendar-add-on"),
+                    )
                 }
-                if (onDay.isEmpty()) Text("Nothing on this day.", fontSize = 15.sp, color = c.muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-                else EventCard(onDay, chosen.mixed, withDay = false)
             }
-            if (later.isNotEmpty()) item(key = "<later>") {
-                Text("Later", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.text, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 6.dp))
-                EventCard(later, chosen.mixed, withDay = true)
+            for ((day, list) in shown) item(key = day.toString()) {
+                PlaceSection(CalendarDays.title(day, today))
+                EventCard(list.sortedBy { it.second.start }, chosen.mixed, withDay = false)
             }
             // one community's calendar (hand-over, picture 36)
             item(key = "<all>") { chosen.one?.let { AllEvents(it) }; Spacer(Modifier.height(24.dp)) }

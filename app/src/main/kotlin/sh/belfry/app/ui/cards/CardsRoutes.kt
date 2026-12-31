@@ -27,6 +27,7 @@ fun NavGraphBuilder.cardsRoutes() {
     screen(Routes.CREATE_CHANNEL, listOf(Routes.optional("category"))) { e -> CreateChannelScreen(e.optArg("category")) }
     screen(Routes.CREATE_POD) { entry -> CreatePodScreen(entry.arg("parent")) }
     screen(Routes.CREATE_EVENT) { entry -> CreateEventScreen(entry.arg("channel")) }
+    screen(Routes.CREATE_EVENT_ON) { entry -> CreateEventScreen(Routes.NO_CHANNEL, day = try { java.time.LocalDate.parse(entry.arg("day")) } catch (e: Exception) { null }) }
     screen(Routes.CREATE_MEETING) { entry -> CreateMeetingScreen(entry.arg("channel")) }
     screen(Routes.EDIT_EVENT) { entry -> CreateEventScreen(Routes.NO_CHANNEL, edit = entry.arg("coord")) }
     screen(Routes.CREATE_PROPOSAL, arguments = listOf(Routes.optional("from"), Routes.optional("in"))) { entry ->

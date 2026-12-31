@@ -264,7 +264,7 @@ private enum class Picking { None, StartDate, StartTime, EndDate, EndTime }
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CreateEventScreen(channel: String, openPicker: String? = null, showErrors: Boolean = false, edit: String? = null) {
+fun CreateEventScreen(channel: String, openPicker: String? = null, showErrors: Boolean = false, edit: String? = null, day: java.time.LocalDate? = null) {
     val session = LocalSession.current
     val world = LocalWorld.current
     val nav = LocalNav.current
@@ -276,7 +276,7 @@ fun CreateEventScreen(channel: String, openPicker: String? = null, showErrors: B
         CardScreen("Edit the event") { sh.belfry.app.ui.kit.EmptyState("This event is not here (yet)", icon = BelfryIcons.Calendar) }
         return
     }
-    val first = remember { old?.let { Instant.ofEpochSecond(it.start).atZone(zone) } ?: Instant.ofEpochSecond(session.now()).atZone(zone).plusHours(1).withMinute(0).withSecond(0).withNano(0) }
+    val first = remember { old?.let { Instant.ofEpochSecond(it.start).atZone(zone) } ?: Instant.ofEpochSecond(session.now()).atZone(zone).plusHours(1).withMinute(0).withSecond(0).withNano(0).let { f -> if (old == null && day != null) f.with(day) else f } }
     val last = remember { old?.let { o -> o.end?.let { Instant.ofEpochSecond(it).atZone(zone) } } ?: first.plusHours(1) }
     var title by remember { mutableStateOf(old?.title ?: "") }
     var allDay by remember { mutableStateOf(old?.allDay ?: false) }

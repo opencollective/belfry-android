@@ -219,7 +219,7 @@ private fun Body(place: ShellState.Place, chosen: Chosen, choices: PlaceChoices,
                 if (anyMember) IconAction(BelfryIcons.Search, "Search", { doing(Doing("Search") { it.nav.go(Routes.search()) }) }, modifier = Modifier.testTag("today-search"))
             }
         }, last = choices.last, onUsed = { choices.last = it }, doing = doing)
-        ShellState.Place.CALENDAR -> CalendarAllPlace(chosen, news) {
+        ShellState.Place.CALENDAR -> CalendarAllPlace(chosen, news, onAdd = if (anyMember) ({ day -> doing(Doing("New event") { it.nav.go(Routes.createEventOn(day)) }) }) else null) {
             header(chosen.one?.community) { if (anyMember) IconAction(BelfryIcons.Plus, "New event", { doing(Doing("New event") { new = it }) }, Modifier.testTag("calendar-add")) }
         }
         ShellState.Place.CONTACTS -> ContactsPlace(chosen) { alone, actions ->

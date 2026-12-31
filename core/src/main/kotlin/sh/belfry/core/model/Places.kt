@@ -79,8 +79,9 @@ fun World.comingUp(now: Long): List<CalEvent> {
 }
 
 /** One of Calendar's lists. PUBLIC_REMOTE: the belfry's public events a guest can't read from the relay. */
-fun World.calendarList(list: CalendarList, now: Long, publicRemote: List<CalEvent> = emptyList()): List<CalEvent> {
-    val all = eventsIn(EventsTab.UPCOMING, now).filter { it.status != EventStatus.CANCELLED || isMine(it) }
+/** [since]: what was over by then is left out (now; an earlier day: what was on then too, EV-121). */
+fun World.calendarList(list: CalendarList, now: Long, publicRemote: List<CalEvent> = emptyList(), since: Long = now): List<CalEvent> {
+    val all = eventsIn(EventsTab.UPCOMING, since).filter { it.status != EventStatus.CANCELLED || isMine(it) }
     return when (list) {
         CalendarList.MINE -> all.filter { isMine(it) }
         CalendarList.INVITED -> all.filter { isInvited(it) }
@@ -89,7 +90,7 @@ fun World.calendarList(list: CalendarList, now: Long, publicRemote: List<CalEven
             val mineIds = groups.filter { me in it.members || me in it.reading }.map { it.id }.toSet()
             val local = all.filter { e -> e.visibility == Visibility.PUBLIC || e.channels.any { it in mineIds } }
             val known = local.map { it.coord }.toSet()
-            (local + publicRemote.filter { it.coord !in known && !isPast(it, now) && it.status != EventStatus.CANCELLED }).sortedBy { it.start }
+            (local + publicRemote.filter { it.coord !in known && !isPast(it, since) && it.status != EventStatus.CANCELLED }).sortedBy { it.start }
         }
     }
 }

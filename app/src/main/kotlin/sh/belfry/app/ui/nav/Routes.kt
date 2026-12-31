@@ -202,6 +202,9 @@ object Routes {
     const val CREATE_POD = "create-pod/{parent}"
     fun createPod(parent: String) = "create-pod/${enc(parent)}"
     const val CREATE_EVENT = "create-event/{channel}"
+    /** From an empty day of the calendar (EV-121). */
+    const val CREATE_EVENT_ON = "create-event-on/{day}"
+    fun createEventOn(day: java.time.LocalDate) = "create-event-on/$day"
     fun createEvent(channel: String) = "create-event/${enc(channel)}"
     /** A new meeting made from a channel's ＋ (web 2026-11-12). */
     const val CREATE_MEETING = "create-meeting/{channel}"

@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import org.junit.Assert.assertEquals
@@ -31,7 +32,9 @@ import sh.belfry.app.ui.panes.PlaceChoices
 import sh.belfry.app.ui.shell.ShellState
 import sh.belfry.app.ui.shell.ShellState.Place
 import sh.belfry.app.ui.theme.BelfryTheme
+import sh.belfry.core.model.CalendarDays
 import sh.belfry.core.model.myTodos
+import sh.belfry.core.model.onDay
 
 /** The five places over all my communities (Xavier, 2026-12-25): everything first, one by the title or a held tab, each place its own choice. */
 class PanesTest : TwoCommunities() {
@@ -108,6 +111,7 @@ class PanesTest : TwoCommunities() {
     fun oneCommunitysCalendarOpensAllItsEvents() {
         choices[Place.CALENDAR] = other.accountId
         show(Place.CALENDAR)
+        compose.onNodeWithTag("calendar-list").performScrollToNode(hasTestTag("calendar-all"))
         compose.onNodeWithTag("calendar-all").performClick()
         assertEquals(other.accountId to Routes.events(), went.last())
     }
@@ -247,6 +251,29 @@ class PanesTest : TwoCommunities() {
         compose.onNodeWithContentDescription("Back").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("today-list").assertExists()
+    }
+
+    /** EV-121: a tapped day has its heading also with nothing on it, and leads to a new event that day; the row moved lets go of it. */
+    @Test
+    fun aDayIsPicked() {
+        val today = session.world.value.dayOf(session.now())
+        choices[Place.CALENDAR] = session.accountId
+        show(Place.CALENDAR)
+        val free = (1..6).map { today.plusDays(it.toLong()) }.first { d -> session.world.value.let { w -> w.calendar.none { e -> w.onDay(e, d) } } }
+        compose.onNodeWithTag("day-$free").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(CalendarDays.title(free, today)).assertExists()
+        compose.onNodeWithTag("calendar-no-event").assertExists()
+        compose.onNodeWithTag("calendar-add-on").performClick()
+        assertEquals(session.accountId to Routes.createEventOn(free), went.last())
+        // the list begins earlier: a day back, by a finger
+        compose.onNodeWithTag("days").performTouchInput { swipeRight() }
+        compose.waitForIdle()
+        assertEquals("let go", 0, compose.onAllNodesWithTag("calendar-no-event").fetchSemanticsNodes().size)
+        compose.onNodeWithTag("days-today").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("day-$today").assertExists()
+        assertEquals("today again", 0, compose.onAllNodesWithTag("days-today").fetchSemanticsNodes().size)
     }
 
     /** UI-94: at most five rows from both, each saying its community, each opening as its own account. */
