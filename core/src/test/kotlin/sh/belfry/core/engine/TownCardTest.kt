@@ -13,6 +13,7 @@ import kotlin.test.assertTrue
 class TownCardTest : PrivateGroupSessions() {
     private fun cards() = g.published.filter { it.kind == 9 && it.tag("h") == "general" }
     private fun events() = m.published.filter { it.kind == 31923 }
+    private fun shown(s: Session) = s.world.value.messages("general").count { it.ev.pubkey == s.me }
     private fun form(sees: Visibility = Visibility.MEMBERS, closed: Boolean = false) =
         EventForm(title = "Garden day", start = t0 + 90_000, startDate = "2030-05-04", tz = "UTC", visibility = sees, closed = closed)
     private suspend fun here(): Session {
@@ -31,6 +32,7 @@ class TownCardTest : PrivateGroupSessions() {
         delay(3_000)
         assertEquals(0, cards().size, "the relay hasn't the event")
         assertTrue(store.outbox().any { it.needs != null })
+        assertEquals(0, shown(s), "a card that waits for its event isn't in the square")
         m.refuseEvent = { null }
         s.sendNow()
         until("the card is out") { cards().size == 1 }
@@ -39,6 +41,7 @@ class TownCardTest : PrivateGroupSessions() {
         s.sendNow(); delay(1_500)
         assertEquals(1, cards().size)
         assertEquals(1, events().size)
+        until("the card shows") { shown(s) == 1 }
     }
 
     @Test fun anEventTakenBackTakesItsCard() = runBlocking<Unit> {
@@ -46,7 +49,10 @@ class TownCardTest : PrivateGroupSessions() {
         m.refuseEvent = { if (it.kind == 31923) "invalid: no" else null }
         s.events.create(form(), town = true)
         until("refused") { store.outbox().any { it.kind == 31923 && it.error != null } }
+        val card = store.outbox().single { it.needs != null }.localId
+        assertEquals(0, shown(s), "the event is refused: it says so, its card isn't there")
         s.discard(store.outbox().first { it.kind == 31923 }.localId)
+        assertEquals(sh.belfry.core.outbox.SyncState.CANCELLED, s.syncLog.records.value.first { it.id == card }.state)
         assertTrue(store.outbox().none { it.needs != null })
         delay(1_500)
         assertEquals(0, cards().size)

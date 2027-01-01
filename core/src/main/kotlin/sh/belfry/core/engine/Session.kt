@@ -1485,7 +1485,9 @@ class Session(
      * without it. One in both (just sent, or its relay echoed it before saying OK) shows once, as the sent event ([outIds]).
      */
     private fun buildWorld(prev: World? = null): World {
-        val queued = store.outbox()
+        val waiting = store.outbox()
+        // what waits for an event of mine (its card) shows only once that is out: the event itself says "Not sent"
+        val queued = if (waiting.none { it.needs != null }) waiting else waiting.filter { it.needs == null || isOut(it.needs) }
         val outAs = queued.mapNotNull { o -> if (o.signed != null || o.status != OutboxStatus.QUEUED) null else outId(o)?.let { o.localId to it } }.toMap()
         val (events, box) = synchronized(logLock) {
             ArrayList(log) to if (outAs.isEmpty()) queued else queued.filter { o -> outAs[o.localId]?.let { it in logIds } != true }
@@ -2855,17 +2857,17 @@ class Session(
     suspend fun discard(localId: String) = withContext(Dispatchers.Default) {
         // under the enqueue lock, like the flush's write-back: a pass in flight never brings it back. If that send goes
         // through anyway, the log says sent (what really happened), not cancelled.
+        val cards = ArrayList<OutboxItem>()
         val item = enqueueLock.withLock {
             val box = store.outbox()
             box.firstOrNull { it.localId == localId }?.also { x ->
                 store.dropOutbox(localId)
                 // an event's card goes with it, unless an earlier version of it is out or still waits
                 val coord = x.coord(me)
-                if (coord != null && !isOut(coord) && box.none { it.localId != localId && it.coord(me) == coord }) for (o in box) if (o.needs == coord) { store.dropOutbox(o.localId); trace.forget(o.localId) }
+                if (coord != null && !isOut(coord) && box.none { it.localId != localId && it.coord(me) == coord }) for (o in box) if (o.needs == coord) { store.dropOutbox(o.localId); cards.add(o) }
             }
         } ?: return@withContext
-        syncLog.cancelled(item, clock())
-        trace.forget(item.dm ?: item.localId)
+        for (o in cards + item) { syncLog.cancelled(o, clock()); trace.forget(o.dm ?: o.localId) }
         item.attachments.forEach { store.dropBlob(it.blobKey); sealedUploads.forget(it.blobKey) }
         rebuild()
         if (item.tags.any { it.size >= 2 && it[0] == "_conv" }) dm.pendingTodosChanged()
@@ -3088,10 +3090,10 @@ class Session(
         }
     }
 
-    /** The demo keeps one seeded item "waiting for connection" so that state can be seen. */
     /** My event COORD is in the log. */
     private fun isOut(coord: String): Boolean = coord.split(':', limit = 3).let { (k, who, d) -> synchronized(logLock) { log.any { it.kind == k.toInt() && it.pubkey == who && it.tag("d") == d } } }
 
+    /** The demo keeps one seeded item "waiting for connection" so that state can be seen. */
     private fun held(item: OutboxItem): Boolean = localOnly && item.tags.any { it.size >= 2 && it[0] == "demo" && it[1] == "hold" }
 
     private fun sent(item: OutboxItem, event: Event?) {

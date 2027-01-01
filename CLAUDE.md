@@ -1110,7 +1110,7 @@ minSdk 26, JDK 17.
   words). Town shows the to-do lines of its channels between the messages (`World.townDone`, `DoneRow`; never a group's or a private channel's), folded from four; a tap opens the
   to-do; never unread: `ReadWhatShows` and the counts know only messages.
 - **An open event's card in the town square** (EV-125): made from no channel, `EventsService.create(town = true)` / `make` add a kind 9 with the event's address and `a` (`World.cardTown` says
-  where, null: nowhere). `Draft.needs` / `OutboxItem.needs` = the event's coordinate: the card waits until the event is out and goes with it when that is discarded. The form says it only when `cardTown` does.
+  where, null: nowhere). `Draft.needs` / `OutboxItem.needs` = the event's coordinate: the card waits until the event is out (until then it shows nowhere: the event itself says "Not sent") and goes with it when that is discarded. The form says it only when `cardTown` does.
 - Search (UI-134): not on Today; in Town › All channels.
 - **What is replaced whole** (SPEC 19.107, the web's rebase.ts, vectors/save.json): a clash is never merged: nothing is saved and the person is asked. A
   rare case more is refused with its reason, never built for (the lead, 29 Dec 2026).

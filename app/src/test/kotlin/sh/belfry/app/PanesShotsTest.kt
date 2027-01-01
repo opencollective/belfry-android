@@ -3,6 +3,7 @@ package sh.belfry.app
 import sh.belfry.core.engine.setExpenses
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -83,5 +84,14 @@ class PanesShotsTest : TwoCommunities() {
     @Test fun appSettings() = shot("panes-app-settings") { InBoth { sh.belfry.app.ui.panes.AppSettingsScreen() } }
     @Test fun town() = place("panes-town", Place.TOWN)
     @Test fun townName() = place("panes-town-name", Place.TOWN) { compose.onNodeWithTag("town-chip-#garden").performScrollTo().performClick() }
+    /** An open event I made: its card in the square (EV-125). */
+    @Test fun townCard() {
+        val at = session.now() + 3 * 86_400
+        kotlinx.coroutines.runBlocking {
+            session.events.create(sh.belfry.core.model.EventForm(title = "Seed swap", start = at, startDate = world.dayOf(at).toString(), tz = "UTC", visibility = sh.belfry.core.model.Visibility.MEMBERS), town = true)
+            session.settle()
+        }
+        place("panes-town-card", Place.TOWN) { compose.waitUntil(10_000) { compose.waitForIdle(); compose.onAllNodesWithText("Seed swap", substring = true).fetchSemanticsNodes().isNotEmpty() } }
+    }
     @Test fun townOne() = place("panes-town-one", Place.TOWN, one = true)
 }
