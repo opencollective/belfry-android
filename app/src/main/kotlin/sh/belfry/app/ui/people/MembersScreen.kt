@@ -66,10 +66,7 @@ import sh.belfry.core.net.Role as BelfryRole
  * name, with search. Invite for those who may invite members.
  */
 @Composable
-fun MembersScreen(
-    /** As the place Contacts: its own top (the line under the title, then the actions) in place of ‹ and "Members". */
-    header: (@Composable (sub: String, actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) -> Unit)? = null,
-) {
+fun MembersScreen() {
     val c = Belfry.colors
     val world = LocalWorld.current
     val nav = LocalNav.current
@@ -100,9 +97,7 @@ fun MembersScreen(
     val mayInvite = world.isCommunityAdmin || (membership.invite == "members" && membership.mayInviteMembers)
     var inviting by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(c.bg).testTag("members")) {
-        if (header != null) header("$total ${if (total == 1) "person" else "people"}") {
-            if (mayInvite) IconAction(BelfryIcons.Plus, "Invite someone", { inviting = true }, modifier = Modifier.testTag("members-invite"))
-        } else TopBar(
+        TopBar(
             PlaceNames.MEMBERS, subtitle = "$total ${if (total == 1) "person" else "people"}",
             navigation = { BackButton { nav.back() } },
             // inviting/sheet-from-members: the ＋ opens the sheet over this list, it never pushes a screen

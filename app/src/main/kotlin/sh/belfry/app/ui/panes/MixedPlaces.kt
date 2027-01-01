@@ -1,5 +1,13 @@
 package sh.belfry.app.ui.panes
 
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import sh.belfry.core.model.PlusKind
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -66,7 +74,6 @@ import sh.belfry.app.ui.people.name
 import sh.belfry.app.ui.places.GroupRow
 import sh.belfry.app.ui.places.PlaceCard
 import sh.belfry.app.ui.places.PlaceSection
-import sh.belfry.app.ui.places.RowDivider
 import sh.belfry.app.ui.places.TimeEventRow
 import sh.belfry.app.ui.places.DaysRow
 import sh.belfry.app.ui.theme.Belfry
@@ -94,17 +101,30 @@ private class Entry(val key: String, val at: Long, val draw: @Composable () -> U
 /** The chips of Messages (docs/panes.md); groups have a place of their own (Xavier, 29 Dec 2026). */
 enum class MessagesChip(val label: String) { ALL("All"), DIRECT("Direct"), AGENTS("Agents") }
 
+@Composable
+internal fun Chips(labels: List<Pair<String, String>>, on: String, onPick: (String) -> Unit) = ChipsLine {
+    for ((id, label) in labels) PlaceChip(label, on == id, "chip-" + id.lowercase()) { onPick(id) }
+}
+
+/** One line of chips that slides sideways, a hairline under it. */
+@Composable
+internal fun ChipsLine(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+    Hairline()
+}
+
+/** Material's filter chip, filled and round as the web's (and WhatsApp's); [news]: a filled dot, and said. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun Chips(labels: List<Pair<String, String>>, on: String, onPick: (String) -> Unit) {
+internal fun PlaceChip(label: String, on: Boolean, tag: String, news: Boolean = false, onClick: () -> Unit) {
     val c = Belfry.colors
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for ((id, label) in labels) FilterChip(
-            selected = on == id, onClick = { onPick(id) }, label = { Text(label, fontSize = 15.sp, fontWeight = if (on == id) FontWeight.SemiBold else FontWeight.Normal) },
-            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = c.accent, selectedLabelColor = c.onAccent, labelColor = c.text),
-            modifier = Modifier.testTag("chip-" + id.lowercase()),
-        )
-    }
+    FilterChip(
+        selected = on, onClick = onClick, label = { Text(label, fontSize = 15.sp, fontWeight = if (news) FontWeight.Bold else FontWeight.Medium) },
+        trailingIcon = if (news) ({ Box(Modifier.size(8.dp).clip(CircleShape).background(if (on) c.onAccent else c.accent)) }) else null,
+        shape = CircleShape, border = null,
+        colors = FilterChipDefaults.filterChipColors(containerColor = c.surface, selectedContainerColor = c.accent, selectedLabelColor = c.onAccent, labelColor = c.text),
+        modifier = Modifier.heightIn(min = 38.dp).testTag(tag).semantics { if (news) stateDescription = "Something new" },
+    )
 }
 
 /** Account A's notices over a list; in a mixed list its community stands above them, only when there are any. */
@@ -273,7 +293,7 @@ private class RowAt { var at = CalendarDays.BACK; var following = false }
 /** The calendar of every community, or of one: the same week, the same rows, each saying its community when they are mixed. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CalendarAllPlace(chosen: Chosen, invitedNew: Map<String, Int>, onAdd: ((java.time.LocalDate) -> Unit)? = null, onDay: (java.time.LocalDate?, Boolean) -> Unit = { _, _ -> }, header: @Composable () -> Unit) {
+fun CalendarAllPlace(chosen: Chosen, invitedNew: Map<String, Int>, onAdd: ((PlusKind, java.time.LocalDate) -> Unit)? = null, onDay: (java.time.LocalDate?, Boolean) -> Unit = { _, _ -> }, header: @Composable () -> Unit) {
     val c = Belfry.colors
     val guestOnly = chosen.shown.all { it.guest }
     val lists = if (guestOnly) listOf(CalendarList.PUBLIC, CalendarList.MINE) else listOf(CalendarList.MINE, CalendarList.INVITED, CalendarList.DISCOVER)
@@ -309,7 +329,8 @@ fun CalendarAllPlace(chosen: Chosen, invitedNew: Map<String, Int>, onAdd: ((java
     }
     Column(Modifier.fillMaxSize().background(c.bg).testTag("calendar")) {
         header()
-        PrimaryTabRow(selectedTabIndex = tab.coerceIn(0, lists.size - 1), containerColor = c.bg, contentColor = c.text) {
+        // of several communities only the calendar itself, as the web; an invitation still needs its list
+        if (!chosen.mixed || tab != 0 || invited.isNotEmpty() || invitedNew.values.any { it > 0 }) PrimaryTabRow(selectedTabIndex = tab.coerceIn(0, lists.size - 1), containerColor = c.bg, contentColor = c.text) {
             lists.forEachIndexed { i, l ->
                 val fresh = if (l == CalendarList.INVITED) chosen.shown.sumOf { invitedNew[it.id] ?: 0 } else 0
                 Tab(selected = tab == i, onClick = { tab = i }, selectedContentColor = c.text, unselectedContentColor = c.muted, modifier = Modifier.testTag("calendar-tab-$i"), text = {
@@ -346,7 +367,8 @@ fun CalendarAllPlace(chosen: Chosen, invitedNew: Map<String, Int>, onAdd: ((java
             .filter { (a, e) -> if (sinceNow) !a.world.isPast(e, a.session.now()) else !a.world.lastDay(e).isBefore(from) }
             .groupBy { (a, e) -> CalendarDays.under(a.world.dayOf(e.start), from) }.toSortedMap()
         if (shown.isEmpty() && tapped == null) {
-            EmptyState(if (from != today) "Nothing planned from ${CalendarDays.title(from, today)}" else when (list) { CalendarList.MINE -> "Nothing on your calendar yet"; CalendarList.PUBLIC -> "No public events coming up"; else -> "No other events coming up" }, icon = BelfryIcons.Calendar)
+            if (onAdd != null && list == CalendarList.MINE && !from.isBefore(today)) AddOn(Modifier.fillMaxWidth().padding(top = 48.dp), Arrangement.Center) { onAdd(it, from) }
+            else EmptyState(if (from != today) "Nothing planned from ${CalendarDays.title(from, today)}" else when (list) { CalendarList.MINE -> "Nothing on your calendar yet"; CalendarList.PUBLIC -> "No public events coming up"; else -> "No other events coming up" }, icon = BelfryIcons.Calendar)
             chosen.one?.let { AllEvents(it) }
             return@Column
         }
@@ -369,16 +391,11 @@ fun CalendarAllPlace(chosen: Chosen, invitedNew: Map<String, Int>, onAdd: ((java
             if (tapped != null && from !in shown) item(key = "<none>") {
                 PlaceSection(CalendarDays.title(from, today))
                 // (a day that is over: its heading alone)
-                Row(Modifier.padding(horizontal = 12.dp).testTag("calendar-no-event"), verticalAlignment = Alignment.CenterVertically) {
-                    if (onAdd != null && !from.isBefore(today)) Text(
-                        CalendarDays.ADD, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text,
-                        modifier = Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button) { onAdd(from) }.padding(horizontal = 8.dp, vertical = 12.dp).testTag("calendar-add-on"),
-                    )
-                }
+                Box(Modifier.testTag("calendar-no-event")) { if (onAdd != null && !from.isBefore(today)) AddOn(Modifier.padding(horizontal = 16.dp), Arrangement.Start) { onAdd(it, from) } }
             }
             for ((day, list) in shown) item(key = day.toString()) {
                 PlaceSection(CalendarDays.title(day, today))
-                EventCard(list.sortedBy { it.second.start }, chosen.mixed, withDay = false)
+                EventCard(list.sortedBy { it.second.start }, chosen.mixed)
             }
             // one community's calendar (hand-over, picture 36)
             item(key = "<all>") { chosen.one?.let { AllEvents(it) }; Spacer(Modifier.height(88.dp)) }
@@ -402,44 +419,24 @@ private fun NoInvitations(accounts: List<OpenAccount>) {
     if (!any) Text(sh.belfry.core.model.CohostText.NONE, fontSize = 15.sp, color = Belfry.colors.muted, modifier = Modifier.padding(16.dp).testTag("invited-none"))
 }
 
+/** "Add an event or meeting": each of the two words starts its own. */
 @Composable
-private fun EventCard(list: List<Pair<OpenAccount, CalEvent>>, mixed: Boolean, withDay: Boolean) = PlaceCard {
-    list.forEachIndexed { i, (a, e) ->
-        if (i > 0) RowDivider()
-        InAccount(a, mixed) { TimeEventRow(a.world, e, a.session.now(), withDay = withDay) { a.nav.go(Routes.event(if (e.remote) e.link else e.coord)) } }
+private fun AddOn(modifier: Modifier, at: Arrangement.Horizontal, onAdd: (PlusKind) -> Unit) {
+    val c = Belfry.colors
+    Row(modifier, horizontalArrangement = at, verticalAlignment = Alignment.CenterVertically) {
+        @Composable
+        fun word(t: String, tag: String, kind: PlusKind) = Text(
+            t, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.text, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+            modifier = Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Add") { onAdd(kind) }.padding(horizontal = 4.dp, vertical = 14.dp).testTag(tag),
+        )
+        Text("Add an ", fontSize = 16.sp, color = c.muted)
+        word("event", "calendar-add-on", PlusKind.EVENT)
+        Text(" or ", fontSize = 16.sp, color = c.muted)
+        word("meeting", "calendar-add-meeting", PlusKind.MEETING)
     }
 }
 
-/** The people of all my communities by name. The same person in two is two rows: nobody is matched across communities. */
 @Composable
-fun ContactsPlace(chosen: Chosen, header: @Composable (alone: String?, actions: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)?) -> Unit) {
-    // one community: its list as it always was (requests, Undo, who was just accepted, inviting)
-    chosen.one?.let { a -> InAccount(a) { MembersScreen(header = { sub, actions -> header(sub, actions) }) }; return }
-    val c = Belfry.colors
-    var q by rememberSaveable { mutableStateOf("") }
-    val rows = ArrayList<Pair<String, Entry>>()
-    for (a in chosen.shown) key(a.id) {
-        val dir by a.session.members.directory.collectAsState()
-        val roles by a.session.members.roles.collectAsState()
-        LaunchedEffect(a.session) {
-            for (f in listOf<suspend () -> Unit>({ a.session.members.refreshDirectory() }, { a.session.members.refreshRequests() }, { a.session.members.refreshRoles() }))
-                try { f() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { }
-        }
-        val lines = remember(a.world, dir, roles, q) {
-            val list = dir.ifEmpty { a.world.memberKeys().map { pk -> DirMember(pk, a.world.realName(pk), roles.members[pk] ?: if (a.world.isBelfryAdmin(pk)) BelfryRole.ADMIN else null, a.world.ctx.agents.filterValues { it == pk }.keys.map { it to a.world.realName(it) }) } }
-            MembersFold.lines(list, a.world.ctx.agents, { a.world.realName(it) }, q) { a.world.isAgent(it) }
-        }
-        for (l in lines) rows.add(name(a.world, l.member) to Entry("${a.id}:${l.member.pubkey}", 0) { InAccount(a, true) { MemberRow(a.world, l, roles, q) { a.nav.go(Routes.profile(it)) } } })
-    }
-    val sorted = rows.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.first })
-    Column(Modifier.fillMaxSize().background(c.bg).testTag("contacts")) {
-        header(null, null)
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("contacts-list"), state = rememberSearchList(q)) {
-            item(key = "<search>") { BelfryTextField(q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("contacts-search"), placeholder = "Search") }
-            if (q.isEmpty()) items(chosen.shown, key = { "requests:" + it.id }) { a -> InAccount(a, true) { PendingRequestsLine() } }
-            items(sorted, key = { it.second.key }) { it.second.draw() }
-            if (sorted.isEmpty()) item(key = "<none>") { Text(if (q.isEmpty()) "Nobody here yet." else "Nothing found for “$q”.", fontSize = 15.sp, color = c.muted, modifier = Modifier.padding(16.dp)) }
-        }
-        for (a in chosen.shown) key(a.id) { InAccount(a) { UndoBar(Modifier) } }
-    }
+private fun EventCard(list: List<Pair<OpenAccount, CalEvent>>, mixed: Boolean) = PlaceCard {
+    for ((a, e) in list) InAccount(a, mixed) { TimeEventRow(a.world, e, a.session.now()) { a.nav.go(Routes.event(if (e.remote) e.link else e.coord)) } }
 }

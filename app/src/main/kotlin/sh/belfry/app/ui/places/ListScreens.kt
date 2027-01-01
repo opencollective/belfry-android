@@ -49,7 +49,6 @@ fun ArchivedScreen() {
                 Spacer(Modifier.height(6.dp))
                 PlaceCard {
                     list.forEachIndexed { i, g ->
-                        if (i > 0) RowDivider()
                         NavRow(g.glyph(world).icon(), g.name, "Archived · read only", { nav.go(Routes.chat(g.id)) })
                     }
                 }

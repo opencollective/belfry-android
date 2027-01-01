@@ -1,5 +1,6 @@
 package sh.belfry.app.ui.places
 
+import sh.belfry.core.model.lastDay
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,6 +40,7 @@ import sh.belfry.app.ui.theme.Belfry
 
 private val MONTH_YEAR = java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale.ENGLISH)
 private val SHORT_DAY = java.time.format.DateTimeFormatter.ofPattern("EEE", java.util.Locale.ENGLISH)
+private val SHORT_DATE = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.ENGLISH)
 
 /**
  * The days, moved sideways with a finger (EV-121): seven on show, [CalendarDays.BACK] back and a year ahead, stopping at a day. The
@@ -98,23 +100,17 @@ internal fun DaysRow(state: androidx.compose.foundation.lazy.LazyListState, toda
     }
 }
 
-/** An event as the calendar's board shows it: start and end on the left, a bar, the title and where / my state. */
+/** An event in the calendar and on Today: its title; when, where and my state; its community. */
 @Composable
-internal fun TimeEventRow(world: sh.belfry.core.model.World, e: sh.belfry.core.model.CalEvent, now: Long, withDay: Boolean, onClick: () -> Unit) {
+internal fun TimeEventRow(world: sh.belfry.core.model.World, e: sh.belfry.core.model.CalEvent, now: Long, onClick: () -> Unit) {
     val c = Belfry.colors
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp).height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.width(64.dp)) {
-            if (withDay) Text(SHORT_DAY.format(world.dayOf(e.start)), fontSize = 14.sp, color = c.text)
-            Text(if (e.allDay) "All day" else ChatFormat.time(world, e.start), fontSize = 14.sp, color = c.text)
-            if (!withDay && !e.allDay) e.end?.let { Text(ChatFormat.time(world, it), fontSize = 14.sp, color = c.muted) }
-        }
-        Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(if (world.isHost(e)) c.orange else c.text))
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(sh.belfry.app.ui.kit.shownLine(e.title), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(e.location?.ifEmpty { null }, world.eventStatus(e, now)).joinToString(" · "), fontSize = 14.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            sh.belfry.app.ui.panes.RowCommunity()
-        }
-        Icon(BelfryIcons.Chevron, contentDescription = null, tint = c.faint, modifier = Modifier.size(18.dp))
+    Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp)) {
+        Text(sh.belfry.app.ui.kit.shownLine(e.title), fontSize = 16.sp, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        // over several days: its last one is said, or the second hour would read as the same evening
+        val over = world.lastDay(e).takeIf { it != world.dayOf(e.start) }?.let { SHORT_DATE.format(it) }
+        val hours = if (e.allDay) listOfNotNull("All day", over?.let { "until $it" }).joinToString(" ")
+            else ChatFormat.time(world, e.start) + (e.end?.let { " – " + (over?.let { d -> "$d " } ?: "") + ChatFormat.time(world, it) } ?: "")
+        Text(listOfNotNull(hours, e.location?.ifEmpty { null }, world.eventStatus(e, now)).joinToString(" · "), fontSize = 14.sp, lineHeight = 18.sp, color = c.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        sh.belfry.app.ui.panes.RowCommunity()
     }
 }

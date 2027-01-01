@@ -48,16 +48,16 @@ internal fun GroupRow(world: World, g: Group, unread: Int, now: Long, onClick: (
         val words = world.activitySnippet(m)
         if (words.isEmpty()) null else (if (m.pubkey == world.me) "You" else sh.belfry.core.typing.Typing.firstName(world.displayName(m.pubkey))) + ": " + words
     }
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp).testTag("group-row-" + g.id), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp).testTag("group-row-" + g.id), verticalAlignment = Alignment.CenterVertically) {
         PodIcon(n, size = 40.dp)
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             if (sh.belfry.app.ui.kit.rememberNameLoading(g.named)) sh.belfry.app.ui.kit.NameSkeleton(Modifier.padding(vertical = 3.dp))
-            else Text(sh.belfry.app.ui.kit.shownLine(g.name), fontSize = 16.sp, fontWeight = if (unread > 0) FontWeight.Bold else FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (said != null) Text(said, fontSize = 14.sp, color = if (unread > 0) c.text else c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            else Text(sh.belfry.app.ui.kit.shownLine(g.name), fontSize = 16.sp, fontWeight = if (unread > 0) FontWeight.Bold else FontWeight.Normal, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (said != null) Text(said, fontSize = 14.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(listOfNotNull(sh.belfry.core.model.HeadCount.words(world.peopleIn(g)), state).joinToString(" · "), fontSize = 14.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             sh.belfry.app.ui.panes.RowCommunity()
         }
-        TimeAndCount(last?.let { sh.belfry.app.ui.chat.ChatFormat.short(world, it.at, now) }, unread, Modifier.align(Alignment.Top), color = c.surface2, onColor = c.text)
+        TimeAndCount(last?.let { sh.belfry.app.ui.chat.ChatFormat.short(world, it.at, now) }, unread, Modifier.align(Alignment.Top), color = c.accent, onColor = c.onAccent)
     }
 }

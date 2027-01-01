@@ -9,7 +9,6 @@ import java.util.Locale
 object CalendarDays {
     const val BACK = 90
     const val AHEAD = 365
-    const val ADD = "Add an event or meeting"
     private val SHORT = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
     private val FAR = DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.ENGLISH)
 

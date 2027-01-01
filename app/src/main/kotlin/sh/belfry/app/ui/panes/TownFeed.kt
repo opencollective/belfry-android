@@ -1,5 +1,8 @@
 package sh.belfry.app.ui.panes
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import sh.belfry.app.ui.kit.Hairline
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -86,19 +89,25 @@ private class Said(val a: OpenAccount, val x: TownSaid) { val key = a.id + "/" +
  * horizontally at the top for easy filtering.").
  */
 @Composable
-fun TownPlace(chosen: Chosen, doing: (Doing) -> Unit, again: Int = 0, header: @Composable (channel: String?) -> Unit) {
+fun TownPlace(chosen: Chosen, doing: (Doing) -> Unit, again: Int = 0, header: @Composable (channel: String?, write: (() -> Unit)?) -> Unit) {
     val one = chosen.one
     // the channel chosen, of this community only; of several, its name
     var picked by rememberSaveable(one?.id) { mutableStateOf<String?>(null) }
     val channels = remember(one?.world) { one?.world?.townFeedChannels().orEmpty() }
     val on = channels.firstOrNull { it.id == picked }
     Column(Modifier.fillMaxSize().background(Belfry.colors.bg).testTag("town")) {
-        header(on?.id)
         // Town in the bar tapped again: everything, at its newest message ([ToNewest])
         val opened = remember { again }
         LaunchedEffect(again) { if (again != opened) picked = null }
         val chips = chipsOf(chosen)
         val name = if (one == null) picked?.takeIf { p -> chips.any { it.id == p } } else null
+        // of several communities a message belongs to one: the + asks which. Under a name only who has that channel, at once when it is one; a guest starts nothing there
+        val there = if (name == null) emptyList() else chosen.shown.filter { !it.guest }.mapNotNull { a -> a.world.townFeedChannels().firstOrNull { channelWord(it) == name }?.let { a to it.id } }
+        header(on?.id, if (one != null || (if (name == null) chosen.shown.all { it.guest } else there.isEmpty())) null else ({
+            val single = there.singleOrNull()
+            if (single != null) single.first.nav.openChannel(single.second)
+            else doing(Doing("New message", if (name == null) null else there.map { it.first.id }.toSet()) { a -> a.nav.openChannel(there.firstOrNull { it.first.id == a.id }?.second ?: "general") })
+        }))
         // (All channels is one screen of every community on show, each under its name)
         ChannelChips(chips, on?.id ?: name, onPick = { picked = if (it == picked) null else it }, onAll = { (one ?: chosen.shown.firstOrNull())?.nav?.go(Routes.ALL_CHANNELS) })
         if (one != null) InAccount(one) {
@@ -119,15 +128,6 @@ fun TownPlace(chosen: Chosen, doing: (Doing) -> Unit, again: Int = 0, header: @C
                 ToNewest(list, again)
                 Box(Modifier.weight(1f)) { MixedFeed(chosen.shown, list, name) }
             }
-            // under a name: only who has that channel, at once when it is one; a guest starts nothing there
-            val there = if (name == null) emptyList() else chosen.shown.filter { !it.guest }.mapNotNull { a -> a.world.townFeedChannels().firstOrNull { channelWord(it) == name }?.let { a to it.id } }
-            if (if (name == null) chosen.shown.any { !it.guest } else there.isNotEmpty()) {
-                WriteWhere(name) {
-                    val single = there.singleOrNull()
-                    if (single != null) single.first.nav.openChannel(single.second)
-                    else doing(Doing("New message", if (name == null) null else there.map { it.first.id }.toSet()) { a -> a.nav.openChannel(there.firstOrNull { it.first.id == a.id }?.second ?: "general") })
-                }
-            }
         }
     }
 }
@@ -137,16 +137,6 @@ fun TownPlace(chosen: Chosen, doing: (Doing) -> Unit, again: Int = 0, header: @C
 private fun ToNewest(list: LazyListState, again: Int) {
     val opened = remember { again }
     LaunchedEffect(again) { if (again != opened) list.animateScrollToItem(0) }
-}
-
-/** With several towns on screen there is no field: a message always belongs to one, so this asks which, then opens its Town square. */
-@Composable
-private fun WriteWhere(name: String?, onClick: () -> Unit) {
-    val c = Belfry.colors
-    Box(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).clip(RoundedCornerShape(24.dp)).border(1.dp, c.line, RoundedCornerShape(24.dp))
-            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 18.dp, vertical = 13.dp).testTag("town-write"),
-    ) { Text(if (name == null) "Message a Town square" else "Message $name", fontSize = 16.sp, color = c.muted) }
 }
 
 /** A channel's chip; of several communities one for a name. [news]: something unread there, in one of them. */
@@ -168,23 +158,11 @@ private fun chipsOf(chosen: Chosen): List<TownChip> {
     return out.values.toList()
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ChannelChips(chips: List<TownChip>, on: String?, onPick: (String?) -> Unit, onAll: () -> Unit) {
-    val c = Belfry.colors
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp).testTag("town-chips"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        @Composable
-        fun chip(id: String?, label: String, news: Boolean) = FilterChip(
-            selected = on == id, onClick = { onPick(id) }, label = { Text(label, fontSize = 15.sp, fontWeight = if (on == id || news) FontWeight.SemiBold else FontWeight.Normal) },
-            // something unread there: a filled dot, and said
-            trailingIcon = if (news) ({ Box(Modifier.size(8.dp).clip(CircleShape).background(if (on == id) c.onAccent else c.badge)) }) else null,
-            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = c.accent, selectedLabelColor = c.onAccent, labelColor = c.text),
-            modifier = Modifier.testTag("town-chip-" + (id ?: "all")).semantics { if (news) stateDescription = "Something new" },
-        )
-        chip(null, "All", false)
-        for (x in chips) key(x.id) { chip(x.id, x.label, x.news) }
-        FilterChip(selected = false, onClick = onAll, label = { Text("All channels ›", fontSize = 15.sp) }, modifier = Modifier.testTag("town-all-channels"))
-    }
+private fun ChannelChips(chips: List<TownChip>, on: String?, onPick: (String?) -> Unit, onAll: () -> Unit) = ChipsLine(Modifier.testTag("town-chips")) {
+    PlaceChip("All", on == null, "town-chip-all") { onPick(null) }
+    for (x in chips) key(x.id) { PlaceChip(x.label, on == x.id, "town-chip-" + x.id, news = x.news) { onPick(x.id) } }
+    PlaceChip("All channels ›", false, "town-all-channels", onClick = onAll)
 }
 
 /** The messages, newest at the bottom; older ones come as one scrolls up. A tap opens the thread, a hold the message's menu. */
@@ -210,7 +188,8 @@ private fun MixedFeed(accounts: List<OpenAccount>, list: LazyListState, only: St
             val older = rows.getOrNull(i + 1)
             Column(Modifier.fillMaxWidth()) {
                 if (older == null || s.a.world.dayOf(older.x.m.at) != s.a.world.dayOf(s.x.m.at)) DaySeparator(ChatFormat.day(s.a.world, s.x.m.at, s.a.session.now()))
-                InAccount(s.a, mixed) { SaidRow(s, chat(s)) }
+                else if (older != null) Hairline()
+                InAccount(s.a, mixed) { SaidRow(s, chat(s), mixed) }
             }
         }
     }
@@ -218,15 +197,15 @@ private fun MixedFeed(accounts: List<OpenAccount>, list: LazyListState, only: St
 }
 
 @Composable
-private fun SaidRow(s: Said, chat: ChatState) {
+private fun SaidRow(s: Said, chat: ChatState, mixed: Boolean) {
     val g = s.x.channel
     val m = s.x.m
     val open = { s.a.nav.go(Routes.thread(g.id, m.id)) }
     MessageRow(
         g.id, m, true, chat, modifier = Modifier.testTag("town-said"), announcement = s.a.world.isAnnouncement(m, g), thread = s.a.world.threadsOf(g.id)[m.id],
-        onToggleThread = open, onOpenThread = open, tag = null to channelWord(g),
+        onToggleThread = open, onOpenThread = open, where = listOfNotNull(s.a.community.takeIf { mixed }, channelWord(g)).joinToString(" · "),
     )
-    RowCommunity(Modifier.padding(start = 62.dp, bottom = 6.dp))
+    Spacer(Modifier.height(8.dp))
 }
 
 /** A message's menu and what it leads to, as in its channel; editing happens there. */

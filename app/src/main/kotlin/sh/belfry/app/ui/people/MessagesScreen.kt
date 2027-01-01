@@ -75,7 +75,7 @@ import sh.belfry.core.model.isAgent
  * on the corner. Never an envelope as the face.
  */
 @Composable
-internal fun ConvFace(conv: String, dms: DmSnapshot, world: World, size: Dp = 44.dp) {
+internal fun ConvFace(conv: String, dms: DmSnapshot, world: World, size: Dp = 40.dp) {
     if (dms.isMail(conv)) {
         MailFaceView(dms.mailAddress(conv), dms.convName(conv, world), size = size)
     } else if (dms.isOutside(conv)) {
@@ -292,11 +292,11 @@ internal fun QuietAgentRow(agent: String, world: World, onClick: () -> Unit) {
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp).testTag("messages-quiet-agent"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Avatar(world.face(agent), size = 44.dp)
+        Avatar(world.face(agent), size = 40.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(world.displayName(agent), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(world.displayName(agent), fontSize = 16.sp, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 Spacer(Modifier.width(6.dp))
                 AgentChip()
             }
@@ -321,13 +321,13 @@ internal fun NotesRow(row: sh.belfry.core.dm.MessagesRow, dms: DmSnapshot, world
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp).testTag("notes-row"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(44.dp).clip(CircleShape).background(c.text), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(c.text), contentAlignment = Alignment.Center) {
             androidx.compose.material3.Icon(BelfryIcons.Note, contentDescription = null, tint = c.bg, modifier = Modifier.size(22.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(sh.belfry.core.model.Notes.TITLE, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(sh.belfry.core.model.Notes.TITLE, fontSize = 16.sp, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 Spacer(Modifier.width(6.dp))
                 androidx.compose.material3.Icon(BelfryIcons.Pin, contentDescription = sh.belfry.core.model.Notes.PINNED, tint = c.muted, modifier = Modifier.size(14.dp).testTag("notes-pin"))
             }
@@ -371,7 +371,7 @@ internal fun ThreadRow(t: DmThread, dms: DmSnapshot, world: World, now: Long, ty
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, fontSize = 16.sp, fontWeight = if (t.unread > 0) FontWeight.Bold else FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(title, fontSize = 16.sp, fontWeight = if (t.unread > 0) FontWeight.Bold else FontWeight.Normal, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 // a conversation with an agent carries the Agent chip (board messages/filter-all)
                 if (agent != null) { Spacer(Modifier.width(6.dp)); AgentChip() }
             }
@@ -387,11 +387,11 @@ internal fun ThreadRow(t: DmThread, dms: DmSnapshot, world: World, now: Long, ty
                 val words = if (oneToOne) sh.belfry.core.typing.Typing.LIST_WORD else sh.belfry.core.typing.Typing.firstName(world.displayName(writer)) + " is writing…"
                 Text(words, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = sh.belfry.app.ui.kit.leadColor(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("dm-row-typing"))
             } else {
-                Text(found ?: preview, fontSize = 14.sp, color = if (t.unread > 0) c.text else c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(found ?: preview, fontSize = 14.sp, lineHeight = 18.sp, color = c.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             sh.belfry.app.ui.panes.RowCommunity()
         }
-        sh.belfry.app.ui.kit.TimeAndCount(ChatFormat.short(world, t.last.at, now), t.unread, Modifier.align(Alignment.Top), color = c.orange, onColor = c.bg)
+        sh.belfry.app.ui.kit.TimeAndCount(ChatFormat.short(world, t.last.at, now), t.unread, Modifier.align(Alignment.Top), color = c.accent, onColor = c.onAccent)
     }
 }
 

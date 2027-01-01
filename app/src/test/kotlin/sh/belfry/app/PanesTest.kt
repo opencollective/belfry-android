@@ -151,7 +151,7 @@ class PanesTest : TwoCommunities() {
     @Test
     fun everyPlaceShowsBoth() {
         show(Place.HOME)
-        for (p in listOf("place-home", "place-calendar", "place-groups", "place-messages", "messages-contacts", "place-town")) {
+        for (p in listOf("place-home", "place-calendar", "place-groups", "place-messages", "place-town")) {
             compose.onNodeWithTag(p).performClick()
             compose.waitForIdle()
             compose.onNodeWithText(PanesText.ALL).assertExists()
@@ -185,7 +185,7 @@ class PanesTest : TwoCommunities() {
         assertEquals(session.dms.value.threads.count { it.unread > 0 } + other.dms.value.threads.count { it.unread > 0 }, tabNumber("messages"))
     }
 
-    /** UI-119: a to-do's circle on the first line of its title, however long the row; the count at the row's right edge. */
+    /** UI-119: a to-do's circle on the first line of its title, however long the row */
     @Test
     fun circlesOnTheFirstLineAndCountsAtTheEdge() {
         show(Place.HOME)
@@ -196,41 +196,6 @@ class PanesTest : TwoCommunities() {
         val px = compose.density.density
         assertTrue("three lines: ${row.height / px}", row.height / px > 60)
         assertTrue("the circle's box starts with the row, not in its middle", (tick.top - row.top) / px < 4)
-        compose.onNodeWithTag("place-messages").performClick()
-        compose.waitForIdle()
-        compose.onNodeWithTag("messages-contacts").performClick()
-        compose.waitForIdle()
-        val line = compose.onAllNodesWithTag("requests-pending").onFirst().fetchSemanticsNode().boundsInRoot
-        val count = compose.onAllNodesWithTag("requests-count", useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
-        assertTrue("nothing after the count", (line.right - count.right) / px <= 17)
-    }
-
-    /** UI-111: the next to-do is typed in its row; under it stands where it goes, before anything is sent. */
-    @Test
-    fun aToDoIsTypedInItsRow() {
-        show(Place.HOME)
-        val before = other.dms.value.personalTodos.size
-        compose.onNodeWithTag("today-list").performScrollToNode(hasTestTag("today-new-todo"))
-        compose.onNodeWithTag("today-new-todo").performClick()
-        compose.waitForIdle()
-        compose.onNodeWithTag("today-todo-where").assert(hasText("Just me", substring = true) and hasText(HILLTOP, substring = true))
-        compose.onNodeWithTag("today-todo-field").performTextInput("Water the beds")
-        compose.onNodeWithTag("today-todo-field").performImeAction()
-        compose.waitUntil(10_000) { other.dms.value.personalTodos.size == before + 1 }
-        compose.waitForIdle()
-        compose.onNodeWithTag("today-todo-field").assertExists() // the next one can follow
-        assertEquals("only there", 0, session.dms.value.personalTodos.count { it.title == "Water the beds" })
-        // somewhere else: the other community
-        compose.onNodeWithTag("today-todo-where").performClick()
-        compose.onNodeWithTag("todo-in-" + session.accountId).performClick()
-        compose.onNodeWithTag("todo-place-pick").performClick()
-        compose.onNodeWithTag("todo-place-justme").performClick()
-        compose.waitForIdle()
-        compose.onNodeWithTag("today-todo-where").assert(hasText(RIVERSIDE, substring = true))
-        compose.onNodeWithTag("today-todo-field").performTextInput("Oil the gate")
-        compose.onNodeWithTag("today-todo-add").performClick()
-        compose.waitUntil(10_000) { session.dms.value.personalTodos.any { it.title == "Oil the gate" } }
-        assertTrue(other.dms.value.personalTodos.none { it.title == "Oil the gate" })
     }
 
     /** UI-130: three of my to-dos of both communities, all of them one tap further, and an open one is claimed where it stands. */
@@ -335,11 +300,10 @@ class PanesTest : TwoCommunities() {
         assertTrue(went.last().first in listOf(session.accountId, other.accountId))
     }
 
-    /** From one community straight to another: what I typed for the first is never in the second's field, in Town (both have a Town square) and in Contacts. */
+    /** From one community straight to another: what I typed for the first is never in the second's field, in Town (both have a Town square). */
     @Test
     fun nothingTypedInOneIsInTheOther() {
         choices[Place.TOWN] = session.accountId
-        choices[Place.CONTACTS] = session.accountId
         show(Place.TOWN)
         fun fields(text: String) = compose.onAllNodes(androidx.compose.ui.test.hasSetTextAction() and hasText(text)).fetchSemanticsNodes().size
         compose.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).onFirst().performTextInput("only for Riverside")
@@ -348,15 +312,6 @@ class PanesTest : TwoCommunities() {
         compose.runOnIdle { choices[Place.TOWN] = other.accountId }
         compose.waitForIdle()
         assertEquals(0, fields("only for Riverside"))
-        compose.onNodeWithTag("place-messages").performClick()
-        compose.waitForIdle()
-        compose.onNodeWithTag("messages-contacts").performClick()
-        compose.waitForIdle()
-        compose.onNode(androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasAnyAncestor(hasTestTag("members-search"))).performTextInput("zzz")
-        compose.waitForIdle()
-        compose.runOnIdle { choices[Place.CONTACTS] = other.accountId }
-        compose.waitForIdle()
-        assertEquals(0, fields("zzz"))
     }
 
     /** Xavier, 2026-12-26: a group opens its chat at once. */
@@ -368,7 +323,7 @@ class PanesTest : TwoCommunities() {
         assertEquals("<channel:${sh.belfry.core.engine.Demo.POD_CLOSED}>", went.last().second)
     }
 
-    /** Xavier, 29 Dec 2026: "Messages then groups at the bottom."; Contacts opens from Messages and leads back there. */
+    /** Xavier, 29 Dec 2026: "Messages then groups at the bottom."; people are no place (UI-131). */
     @Test
     fun messagesThenGroupsInTheBar() {
         show()
@@ -376,12 +331,6 @@ class PanesTest : TwoCommunities() {
         assertEquals(bar.sorted(), bar)
         compose.onAllNodesWithTag("place-contacts").assertCountEquals(0)
         compose.onAllNodesWithTag("chip-groups").assertCountEquals(0)
-        compose.onNodeWithTag("messages-contacts").performClick()
-        compose.waitForIdle()
-        compose.onNodeWithTag("contacts").assertExists()
-        compose.onNodeWithContentDescription("Back").performClick()
-        compose.waitForIdle()
-        compose.onNodeWithTag("messages-place").assertExists()
     }
 
     /** Xavier, 29 Dec 2026: the channels in a row at the top; a name stands once, and shows every community's messages in it. */
@@ -392,13 +341,13 @@ class PanesTest : TwoCommunities() {
         compose.onAllNodesWithTag("town-chip-$garden").assertCountEquals(1)
         compose.onNodeWithTag("town-chip-$garden").performScrollTo().performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Message $garden").assertExists()
+        compose.onNodeWithTag("town-write").assertExists()
         assertTrue(compose.onAllNodesWithTag("town-said").fetchSemanticsNodes().isNotEmpty())
-        compose.onAllNodes(hasTestTag("town-said") and androidx.compose.ui.test.hasAnyDescendant(hasText("Town square"))).assertCountEquals(0)
+        compose.onAllNodes(hasTestTag("town-said") and androidx.compose.ui.test.hasAnyDescendant(hasText("Town square", substring = true))).assertCountEquals(0)
         // Town tapped again: everything
         compose.onNodeWithTag("place-town").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Message a Town square").assertExists()
+        compose.onNodeWithTag("town-chip-all").assert(androidx.compose.ui.test.isSelected())
     }
 
     /** Under a name the field writes only where that channel is: one community at once, several ask which, a guest's not at all. */

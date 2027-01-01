@@ -138,7 +138,10 @@ fun ChannelMenu(groupId: String, now: Long, modifier: Modifier = Modifier) {
         }
         // a channel's people are its followers (SPEC 19.78); a group's its members
         val asking = if (g.isPod && world.runs(g)) world.groupRequestsFor(g).size else 0
-        MenuRow(BelfryIcons.Users, sh.belfry.core.model.Followers.title(g, otherwise = "Members"), if (asking > 0) "$asking asking to join" else count(n.members), "pd-members") { place(ChannelPlaceKey.MEMBERS) }
+        MenuRow(BelfryIcons.Users, sh.belfry.core.model.Followers.title(g, otherwise = "Members"), if (asking > 0) "$asking asking to join" else count(n.members), "pd-members") {
+            // UI-131: everyone of the community is in its Town square
+            if (groupId == "general" && !guest) go(Routes.MEMBERS) else place(ChannelPlaceKey.MEMBERS)
+        }
         MenuRow(Icons.Outlined.History, "Activity log", tag = "pd-log") { place(ChannelPlaceKey.LOG) }
         // every member (Navigation v2, nav2/channel-pin): Pin for me and Notify me of everything; who runs it also the rest
         if (!outside && (world.runs(g) || !guest)) MenuRow(Icons.Outlined.Settings, "Settings", tag = "pd-settings") { place(ChannelPlaceKey.SETTINGS) }

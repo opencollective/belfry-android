@@ -80,6 +80,12 @@ object MoreIcons {
         )
         b.build()
     }
+    /** The five places, as the web draws them (its ui/icons.tsx). */
+    val Home by lazy { icon("home", "M4 11 12 4l8 7v9h-5v-6H9v6H4z") }
+    val Calendar by lazy { icon("calendar", "M5.5 5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z", "M3.5 10h17M8 3v4M16 3v4") }
+    val Messages by lazy { icon("messages", "M4 5h16v11H9l-5 4z") }
+    val Hexagon by lazy { icon("hexagon", "M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z") }
+    val Town by lazy { icon("town", "M9 21V8l3-4 3 4v13M4 21v-7l5-3M20 21v-7l-5-3M3 21h18M11 12h2M11 16h2") }
     /** A to-do: a ticked box. */
     val Todo by lazy { icon("todo", "M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z", "M8.5 12.5l2.5 2.5 4.5-5.5") }
     /** A receipt with a torn lower edge, the currency's sign in it (EXP-5): €, $ and £; else two lines. */

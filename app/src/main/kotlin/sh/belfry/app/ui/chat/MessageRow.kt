@@ -112,6 +112,8 @@ fun MessageRow(
     todo: Task? = null,
     /** A small tag after the name (an e-mail thread's "team only"), with its icon. */
     tag: Pair<androidx.compose.ui.graphics.vector.ImageVector?, String>? = null,
+    /** In a feed of several places (Town): where it was said, on a line of its own; the time then stands at the right, a reaction is one tap away. */
+    where: String? = null,
 ) {
     val c = Belfry.colors
     val world = LocalWorld.current
@@ -156,7 +158,7 @@ fun MessageRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         author, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false).clickable(enabled = m.hasProfile(), role = Role.Button) { nav.go(Routes.profile(m.author)) },
+                        modifier = Modifier.weight(1f, fill = where != null).clickable(enabled = m.hasProfile(), role = Role.Button) { nav.go(Routes.profile(m.author)) },
                     )
                     if (tag != null) {
                         Spacer(Modifier.width(6.dp))
@@ -170,6 +172,7 @@ fun MessageRow(
                         Text("edited", fontSize = 12.sp, color = c.faint, maxLines = 1)
                     }
                 }
+                if (where != null) Text(sh.belfry.app.ui.kit.shownLine(where), fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 3.dp).testTag("msg-where"))
             }
             if (announcement) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp, bottom = 2.dp)) {
@@ -222,7 +225,7 @@ fun MessageRow(
             if (m.special == Special.None) sh.belfry.app.ui.kit.AuthorFoldButton(m.id, m.text)
             val reactions = remember(world, groupId, m.id) { world.reactionsOf(groupId, m.id) }
             // no to-do mark here any more (web 2026-11-12): the ⏳ / ☑️ reactions say it
-            if (reactions.isNotEmpty()) Reactions(groupId, m, reactions, chat)
+            if (reactions.isNotEmpty() || (where != null && pending == null)) Reactions(groupId, m, reactions, chat)
             if (thread != null && thread.count > 0 && onToggleThread != null) {
                 ThreadLine(groupId, m.id, thread, onToggleThread)
             }

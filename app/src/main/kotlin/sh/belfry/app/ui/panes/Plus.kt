@@ -304,7 +304,7 @@ private fun Line(content: @Composable RowScope.() -> Unit) =
 
 /** A round button of the card: the arrow that sends, a picture to add. */
 @Composable
-private fun Round(icon: ImageVector, label: String, tag: String, enabled: Boolean, filled: Boolean, busy: Boolean = false, onClick: () -> Unit) {
+internal fun PlusRound(icon: ImageVector, label: String, tag: String, enabled: Boolean, filled: Boolean, busy: Boolean = false, onClick: () -> Unit) {
     val c = Belfry.colors
     Box(
         Modifier.size(48.dp).clip(CircleShape).background(if (!filled) Color.Transparent else if (enabled || busy) c.accent else soft()).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
@@ -328,7 +328,7 @@ private fun Wide(label: String, tag: String, filled: Boolean, enabled: Boolean =
 
 /** The foot of the card: × where the plus turned into it, then what can be done. */
 @Composable
-private fun Foot(onClose: () -> Unit, content: @Composable RowScope.() -> Unit) {
+internal fun PlusFoot(onClose: () -> Unit, content: @Composable RowScope.() -> Unit) {
     val turn = remember { Animatable(0f) }
     LaunchedEffect(Unit) { turn.animateTo(45f, tween(220)) }
     Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -630,7 +630,7 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
                         colors = SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent, inactiveTrackColor = c.surface2, activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
                     )
                     TextButton(onClick = { ask = Ask.NONE; lastDay = null; dialog = Dialogs.LAST_DAY }, modifier = Modifier.align(Alignment.CenterHorizontally).testTag("plus-long-end")) {
-                        Text(if (days) "Set the last day instead" else "Set the end date and time instead", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text)
+                        Text(if (days) "Set the last day instead" else "Set the end date and time instead", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
                     }
                 }
                 else -> Unit
@@ -645,7 +645,7 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
                             .background(tint(k, c.isDark)).clickable(role = Role.Button) { taken(k) }.heightIn(min = 48.dp + UNDER).padding(start = 16.dp, end = 16.dp, bottom = UNDER).testTag("plus-kind-" + k.key),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Text(k.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.text)
+                        Text(k.title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.text)
                         Text(shownLine(placeOf(k)), fontSize = 15.sp, color = c.text.copy(alpha = .74f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -660,7 +660,7 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
                                 Modifier.heightIn(min = 48.dp).clickable(enabled = !busy.busy && kindsBelow.isNotEmpty(), role = Role.Button, onClickLabel = "Change what to make") { toggle(Ask.KIND) }.semantics { stateDescription = if (ask == Ask.KIND) "Open" else "Closed" }.testTag("plus-kind"),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(d.kind.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.text)
+                                Text(d.kind.title, textDecoration = if (ask == Ask.KIND) androidx.compose.ui.text.style.TextDecoration.Underline else null, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.text)
                                 Icon(BelfryIcons.ChevronDown, contentDescription = null, tint = c.text, modifier = Modifier.padding(start = 3.dp, end = 6.dp).size(16.dp).rotate(if (ask == Ask.KIND) 180f else 0f))
                             }
                             FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.Center) {
@@ -669,7 +669,7 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
                                     d.kind == PlusKind.TODO -> { if (due != null) Say("due", 15); Pill(due?.let { PlusText.day(it, today) } ?: "no due date", "plus-due", ask == Ask.DUE, hint = due == null, at = At.TITLE) { if (due == null) dialog = Dialogs.DAY else toggle(Ask.DUE) } }
                                     d.kind == PlusKind.EXPENSE -> if (purse != null) { Say("in", 15); Pill(purse.name, "plus-purse", ask == Ask.PURSE, face = mark(purse.a), at = At.TITLE) { if (purses.size > 1) toggle(Ask.PURSE) } }
                                     !byUrl && f == null -> {
-                                        Pill(PlusText.day(whenIs.day, today).replaceFirstChar { it.uppercase() }, "plus-day", at = At.TITLE) { ask = Ask.NONE; dialog = Dialogs.DAY }
+                                        Pill(PlusText.day(whenIs.day, today).replaceFirstChar { it.uppercase() }, "plus-day", dialog == Dialogs.DAY, at = At.TITLE) { ask = Ask.NONE; dialog = Dialogs.DAY }
                                         Pill(whenIs.time?.let { PlusText.time(it) } ?: "All day", "plus-time", ask == Ask.TIME, at = At.TITLE) { toggle(Ask.TIME) }
                                         Pill(if (whenIs.several) "until " + PlusText.day(whenIs.last!!, today) else if (whenIs.time == null) "1 day" else PlusText.length(whenIs.mins), "plus-long", ask == Ask.LONG, at = At.TITLE) { toggle(Ask.LONG) }
                                     }
@@ -685,7 +685,7 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
                                     var type by remember(p.id) { mutableStateOf(Expenses.Type.EXPENSE) }
                                     QuickExpense(p, state.expense, type, onType = { type = it }, onClose = ::close, onDone = { done(purse.a, Routes.expenses(purse.id), "Expense recorded.") }, title = typed, bare = true)
                                 }
-                            } else Foot(::close) {}
+                            } else PlusFoot(::close) {}
                             // an event starts with its web address
                             byUrl -> {
                                 BelfryTextField(
@@ -700,7 +700,7 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
                                         Text(placeOf(PlusKind.EVENT), fontSize = 14.sp, color = c.muted)
                                     }
                                 }
-                                Foot(::close) { Round(BelfryIcons.ArrowUp, "Next", "plus-next", url.isNotEmpty() && !reading.busy, filled = true, busy = reading.busy) { read() } }
+                                PlusFoot(::close) { PlusRound(BelfryIcons.ArrowUp, "Next", "plus-next", url.isNotEmpty() && !reading.busy, filled = true, busy = reading.busy) { read() } }
                             }
                             else -> {
                                 if (f != null) {
@@ -738,9 +738,10 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
                                 }
                                 var wrong = error != null
                                 val means = when {
-                                    !timed -> if (d.kind == PlusKind.TODO && doers.size > 1) "One to-do for each of them." else if (d.kind == PlusKind.TODO && d.who == "me") "Only you see it." else null
+                                    !timed -> if (d.kind == PlusKind.TODO && doers.size > 1) "One to-do for each of them." else null
                                     apart -> null
-                                    d.any && d.meeting -> "Every member of ${com.community} can come, and read its chat."
+                                    d.any && d.meeting -> "Every member of ${com.community} can come, and read its chat. Its card goes in the town square."
+                                    d.any && f == null && d.sees != Visibility.LINK -> "Its card goes in the town square."
                                     !d.any && homes.isNotEmpty() && (d.meeting || d.sees == Visibility.MEMBERS) -> "Every member of ${homes[0].community} can see it in the calendar."
                                     else -> null
                                 }
@@ -750,7 +751,7 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (a in homes) Pill(a.community, "plus-pick", face = mark(a)) { set(d.copy(guests = d.guests.filter { it.startsWith(a.id + " ") })) } }
                                 }
                                 (note ?: means)?.let { Text(it, fontSize = 14.sp, lineHeight = 20.sp, color = if (wrong) c.danger else c.muted, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }.testTag("plus-note")) }
-                                if (f != null) Foot(::close) {
+                                if (f != null) PlusFoot(::close) {
                                     Wide("Edit details", "plus-edit", filled = false, enabled = !busy.busy) { byHand(f) }
                                     Wide("Add", "plus-add", filled = true, enabled = homes.size == 1, busy = busy.busy) { busy.run(failed) { send(f) } }
                                 } else {
@@ -766,11 +767,11 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
                                         if (loading.busy) Spinner()
                                     }
                                     Words(d.text, d.kind.asks, !busy.busy) { t -> error = null; set(d.copy(text = if (d.kind == PlusKind.MESSAGE) t else t.replace('\n', ' ').take(600))) }
-                                    Foot(::close) {
-                                        if (mayFiles) Round(if (onePicture) MoreIcons.Camera else MoreIcons.Clip, if (onePicture) "Add a picture" else "Attach photos or files", "plus-attach", !busy.busy, filled = false) {
+                                    PlusFoot(::close) {
+                                        if (mayFiles) PlusRound(if (onePicture) MoreIcons.Camera else MoreIcons.Clip, if (onePicture) "Add a picture" else "Attach photos or files", "plus-attach", !busy.busy, filled = false) {
                                             if (onePicture) picture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) else anyFile.launch(arrayOf("*/*"))
                                         }
-                                        Round(BelfryIcons.ArrowUp, when { d.kind == PlusKind.MESSAGE -> "Send"; d.meeting && !d.any -> "Invite them"; else -> "Add it" }, "plus-send", ready, filled = true, busy = busy.busy) { busy.run(failed) { send(null) } }
+                                        PlusRound(BelfryIcons.ArrowUp, when { d.kind == PlusKind.MESSAGE -> "Send"; d.meeting && !d.any -> "Invite them"; else -> "Add it" }, "plus-send", ready, filled = true, busy = busy.busy) { busy.run(failed) { send(null) } }
                                     }
                                 }
                             }
@@ -787,14 +788,14 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
                     Ask.DUE -> Line { Pill("Another day", "plus-due-day", at = At.CHOICE) { ask = Ask.NONE; dialog = Dialogs.DAY }; Pill("No due date", "plus-due-none", at = At.CHOICE) { set(d.copy(due = null)); ask = Ask.NONE } }
                     Ask.TO -> Line {
                         for (p in (talked + contacts).distinctBy { it.key }.take(6)) Pill(p.first, "plus-pick", p.key == d.to, true, face(p)) { set(d.copy(to = p.key)); ask = Ask.NONE }
-                        Pill("Somebody else", "plus-somebody", at = At.CHOICE) { dialog = Dialogs.PEOPLE }
+                        Pill("Somebody else ›", "plus-somebody", at = At.CHOICE) { dialog = Dialogs.PEOPLE }
                     }
                     Ask.PURSE -> Line { for (p in purses) Pill(p.name, "plus-pick", p.key == purse?.key, true, mark(p.a)) { set(d.copy(purse = p.key)); ask = Ask.NONE } }
                     Ask.WHO -> Line {
                         Pill("Me", "plus-me", d.who == "me", true) { set(d.copy(who = "me", doers = emptyList())); ask = Ask.NONE }
                         Pill("Anybody", "plus-any", d.who == "any", true) { set(d.copy(who = "any", doers = emptyList())); ask = if (makers.size > 1) Ask.SPOT else Ask.NONE }
                         for (p in (doers + near).distinctBy { it.key }) Pill(p.first, "plus-pick", p.key in d.doers, true, face(p)) { val l = toggled(d.doers, p.key); set(d.copy(who = if (l.isEmpty()) "me" else "people", doers = l)) }
-                        Pill("Somebody else", "plus-somebody", at = At.CHOICE) { dialog = Dialogs.PEOPLE }
+                        Pill("Somebody else ›", "plus-somebody", at = At.CHOICE) { dialog = Dialogs.PEOPLE }
                     }
                     Ask.SPOT -> Line { for (s in spots) Pill(spotName(s, single, makers), "plus-pick", s.key == spot?.key, true, mark(s.a)) { set(d.copy(spot = s.key)); ask = Ask.NONE } }
                     Ask.COM -> Line { for (a in makers) Pill(a.community, "plus-pick", a === com, true, mark(a)) { set(d.copy(com = a.id)); ask = Ask.NONE } }
@@ -802,7 +803,7 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
                         fun any(on: Boolean, l: List<String>) = set((if (d.meeting) d.copy(anyMeeting = on) else d.copy(anyEvent = on)).copy(guests = l))
                         Pill("Anybody", "plus-any", d.any, true) { any(true, emptyList()); ask = Ask.NONE }
                         for (p in (guests + near).distinctBy { it.key }) Pill(p.first, "plus-pick", !d.any && p.key in d.guests, true, face(p)) { any(false, toggled(if (d.any) emptyList() else d.guests, p.key)) }
-                        Pill("Somebody else", "plus-somebody", at = At.CHOICE) { dialog = Dialogs.PEOPLE }
+                        Pill("Somebody else ›", "plus-somebody", at = At.CHOICE) { dialog = Dialogs.PEOPLE }
                     }
                     Ask.WHERE -> Line {
                         fun online(on: Boolean) = if (d.meeting) d.copy(onlineMeeting = on) else d.copy(onlineEvent = on)
@@ -854,7 +855,7 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
 private fun Back(d: PlusDraft, set: (PlusDraft) -> Unit, flip: () -> Unit, close: () -> Unit) {
     val c = Belfry.colors
     Row(Modifier.fillMaxWidth().background(tint(d.kind, c.isDark)).heightIn(min = 52.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Event settings", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.text, modifier = Modifier.weight(1f))
+        Text("Event settings", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.text, modifier = Modifier.weight(1f))
         IconAction(MoreIcons.Flip, "Back to the event", flip, Modifier.testTag("plus-flip-back"))
     }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
@@ -874,7 +875,7 @@ private fun Back(d: PlusDraft, set: (PlusDraft) -> Unit, flip: () -> Unit, close
             }
         }
     }
-    Foot(close) { Wide("Done", "plus-settings-done", filled = true, onClick = flip) }
+    PlusFoot(close) { Wide("Done", "plus-settings-done", filled = true, onClick = flip) }
 }
 
 /** The town square goes by its community's name; another place says its own, with the community when there are several. */

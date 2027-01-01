@@ -1,5 +1,7 @@
 package sh.belfry.app.ui.panes
 
+import androidx.compose.foundation.layout.heightIn
+import sh.belfry.app.ui.places.TimeEventRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -32,13 +34,11 @@ import androidx.compose.ui.unit.sp
 import sh.belfry.app.ui.info.TodoListRow
 import sh.belfry.app.ui.kit.BelfryIcons
 import sh.belfry.app.ui.nav.Routes
-import sh.belfry.app.ui.places.EventRow
 import sh.belfry.app.ui.places.GroupRow
 import sh.belfry.app.ui.places.NavRow
 import sh.belfry.app.ui.places.PersonalTodoRow
 import sh.belfry.app.ui.places.PlaceCard
 import sh.belfry.app.ui.places.PlaceSection
-import sh.belfry.app.ui.places.RowDivider
 import sh.belfry.app.ui.shell.MentionRow
 import sh.belfry.app.ui.shell.PlaceCounts
 import sh.belfry.app.ui.shell.mentionsOfMe
@@ -54,21 +54,21 @@ import sh.belfry.core.read.Unread
 /** To-dos on Today (UI-130). */
 private const val FEW = 3
 
-/** Row by row in one card; nothing at all without rows. */
+/** Row by row under its heading; nothing at all without rows. */
 private fun androidx.compose.foundation.lazy.LazyListScope.part(id: String, title: String?, rows: List<@Composable () -> Unit>) {
     if (rows.isEmpty()) return
     item(key = "<$id>") {
         if (title != null) PlaceSection(title) else Spacer(Modifier.height(8.dp))
-        PlaceCard(Modifier.testTag("today-$id")) { rows.forEachIndexed { i, r -> if (i > 0) RowDivider(); r() } }
+        PlaceCard(Modifier.testTag("today-$id")) { for ((i, r) in rows.withIndex()) key(i) { r() } }
     }
 }
 
 /**
- * Today (docs/panes.md): what waits for me, my to-dos, what is on, what is new for me; of every community at once, or of the one
- * chosen. A part with nothing in it isn't there.
+ * Today (docs/panes.md): what waits for me, my to-dos, what is on, what is new for me, what was done; of every community at once, or of
+ * the one chosen. A part with nothing in it isn't there; the round plus writes a new to-do.
  */
 @Composable
-fun TodayPlace(chosen: Chosen, counts: Map<String, PlaceCounts>, header: @Composable () -> Unit, last: String? = null, onUsed: (String) -> Unit = {}, doing: (Doing) -> Unit) {
+fun TodayPlace(chosen: Chosen, counts: Map<String, PlaceCounts>, header: @Composable () -> Unit, doing: (Doing) -> Unit) {
     val c = Belfry.colors
     val mixed = chosen.mixed
     // the whole list of to-dos, over Today: "" = not open, else the chip it opens on
@@ -78,7 +78,6 @@ fun TodayPlace(chosen: Chosen, counts: Map<String, PlaceCounts>, header: @Compos
     val todos = ArrayList<Pair<Long, @Composable () -> Unit>>()
     val open = ArrayList<Pair<Long, @Composable () -> Unit>>()
     val today = ArrayList<Pair<Long, @Composable () -> Unit>>()
-    val next = ArrayList<Pair<Long, @Composable () -> Unit>>()
     val new = ArrayList<Pair<Long, @Composable () -> Unit>>()
     var mentions = false
     for (a in chosen.shown) key(a.id) {
@@ -100,7 +99,7 @@ fun TodayPlace(chosen: Chosen, counts: Map<String, PlaceCounts>, header: @Compos
             for (r in mine) todos.add(w.mineSince(r.task) to row { TodoListRow(r.group, r.task, sub = w.group(r.group)?.word, on = c.bg) })
             for (r in free) open.add(r.task.at to row { TodoListRow(r.group, r.task, sub = w.group(r.group)?.word, claim = true, on = c.bg) })
         }
-        for (e in w.comingUp(now)) (if (!w.dayOf(e.start).isAfter(w.dayOf(now))) today else next).add(e.start to row { EventRow(w, e, now) { a.nav.go(Routes.event(e.coord)) } })
+        for (e in w.comingUp(now)) if (!w.dayOf(e.start).isAfter(w.dayOf(now))) today.add(e.start to row { TimeEventRow(w, e, now) { a.nav.go(Routes.event(e.coord)) } })
         val named = remember(w) { w.mentionsOfMe(99) }
         if (named.isNotEmpty()) mentions = true
         for (m in named) if (Unread.mentionIsNew(read, m, now)) new.add(m.createdAt to row { MentionRow(m) })
@@ -114,29 +113,19 @@ fun TodayPlace(chosen: Chosen, counts: Map<String, PlaceCounts>, header: @Compos
     Column(Modifier.fillMaxSize().background(c.bg).testTag("today")) {
         header()
         LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("today-list")) {
-            item(key = "<date>") {
-                val any = chosen.shown.firstOrNull()
-                if (any != null) Text(
-                    sh.belfry.core.model.TodayHeader.date(any.session.now(), any.world.ctx.zone), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = c.text,
-                    modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 20.dp, bottom = 4.dp).testTag("today-date"),
-                )
-            }
             part("waiting", "Waiting for you", waiting)
             val mine = todos.sortedByDescending { it.first }.map { it.second }
             val free = open.sortedByDescending { it.first }.map { it.second }
-            val members = chosen.shown.filter { !it.guest }
-            if (members.isNotEmpty()) part("todos", "Your to-dos", buildList<@Composable () -> Unit> {
-                add { NewTodoRow(members, last, onUsed) }
-                addAll(mine.take(FEW))
-                if (mine.size > FEW || (mine.isNotEmpty() && free.isNotEmpty())) add { MoreHere("Show more", "today-more") { list = TODOS_MINE } }
-            })
+            part("todos", "Your to-dos", mine.take(FEW) + if (mine.size > FEW || (mine.isNotEmpty() && free.isNotEmpty())) listOf({ MoreHere("Show more", "today-more") { list = TODOS_MINE } }) else emptyList())
             // none on me: what I could take
             if (mine.isEmpty()) part("open-todos", "Open to-dos", free.take(FEW) + if (free.size > FEW) listOf({ MoreHere("Show more", "today-more") { list = TODOS_OPEN } }) else emptyList())
-            if (today.isNotEmpty()) part("on-today", "On today", today.sortedBy { it.first }.map { it.second })
-            else part("next", "Next", next.sortedBy { it.first }.take(1).map { it.second })
+            part("on-today", "On today", today.sortedBy { it.first }.map { it.second })
             part("new", "New for you", new.sortedByDescending { it.first }.map { it.second })
-            if (mentions) part("mentions", null, listOf<@Composable () -> Unit>({ NavRow(Icons.Outlined.AlternateEmail, "All mentions", null, { doing(Doing("Mentions") { it.nav.go(Routes.MENTIONS) }) }, modifier = Modifier.testTag("today-all-mentions")) }))
+            if (mentions && !mixed) part("mentions", null, listOf<@Composable () -> Unit>({ NavRow(Icons.Outlined.AlternateEmail, "All mentions", null, { doing(Doing("Mentions") { it.nav.go(Routes.MENTIONS) }) }, modifier = Modifier.testTag("today-all-mentions")) }))
             part("latest", Latest.TITLE, latest.map { (a, x) -> { InAccount(a, mixed) { LatestActRow(x) } } })
+            if (waiting.isEmpty() && mine.isEmpty() && free.isEmpty() && today.isEmpty() && new.isEmpty() && latest.isEmpty()) item(key = "<none>") {
+                Text("Nothing is waiting for you.", fontSize = 16.sp, color = c.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 48.dp).testTag("today-none"))
+            }
             item(key = "<end>") { Spacer(Modifier.height(88.dp)) }
         }
     }
@@ -144,7 +133,9 @@ fun TodayPlace(chosen: Chosen, counts: Map<String, PlaceCounts>, header: @Compos
 
 @Composable
 private fun MoreHere(words: String, tag: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp).testTag(tag)) {
-        Text(words, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Belfry.colors.text)
+    val c = Belfry.colors
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 50.dp).padding(horizontal = 16.dp).testTag(tag), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Text(words, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = c.muted, modifier = Modifier.weight(1f))
+        androidx.compose.material3.Icon(BelfryIcons.Chevron, contentDescription = null, tint = c.faint, modifier = Modifier.size(18.dp))
     }
 }

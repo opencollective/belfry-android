@@ -1,5 +1,6 @@
 package sh.belfry.app
 
+import sh.belfry.core.engine.setExpenses
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -26,12 +27,13 @@ class PanesShotsTest : TwoCommunities() {
     }
 
     @Test fun today() = place("panes-today", Place.HOME)
-    @Test fun todayTyping() = place("panes-today-typing", Place.HOME) {
-        compose.onNodeWithTag("today-list").performScrollToNode(hasTestTag("today-new-todo"))
-        compose.onNodeWithTag("today-new-todo").performClick()
-        compose.waitForIdle()
-        compose.onNodeWithTag("today-todo-field").performTextInput("Bring the long hose back from the hall")
+    private fun tapOn(tag: String) { compose.onNodeWithTag(tag).performClick(); compose.waitForIdle() }
+    @Test fun plusExpense() {
+        kotlinx.coroutines.runBlocking { session.setExpenses(sh.belfry.core.engine.Demo.POD_OPEN, "everyone", "eur") }
+        repeat(20) { settle(); Thread.sleep(25) }
+        place("panes-plus-expense", Place.HOME) { tapOn("plus"); tapOn("plus-kind"); tapOn("plus-kind-expense"); compose.onNodeWithTag("quick-amount").performTextInput("42"); compose.waitForIdle() }
     }
+    @Test fun plusEvent() = place("panes-plus-event", Place.CALENDAR) { tapOn("plus"); tapOn("plus-by-hand") }
     @Test fun todayLatest() = place("panes-today-latest", Place.HOME) {
         compose.waitUntil(20_000) {
             compose.waitForIdle()
@@ -60,7 +62,7 @@ class PanesShotsTest : TwoCommunities() {
     @Test fun eventMenu() = shot("panes-event-menu", { compose.onNodeWithTag("event-more").performClick() }) { InDemo { sh.belfry.app.ui.cards.EventScreen(going().coord) } }
     @Test fun event() = shot("panes-event") { InDemo { sh.belfry.app.ui.cards.EventScreen(going().coord) } }
     @Test fun writing() = shot("panes-writing", { compose.onNodeWithTag("composer-field").performTextInput("Who brings the long ladder on Saturday?") }) { InDemo { sh.belfry.app.ui.chat.ChannelScreen(sh.belfry.core.engine.Demo.GARDEN, onBack = {}) } }
-    @Test fun contacts() = place("panes-contacts", Place.CONTACTS)
+    @Test fun members() = shot("panes-members") { InDemo { sh.belfry.app.ui.people.MembersScreen() } }
     @Test fun messages() = place("panes-messages", Place.MESSAGES)
     @Test fun messagesOne() = place("panes-messages-one", Place.MESSAGES, one = true)
     @Test fun messagesSearch() = place("panes-messages-search", Place.MESSAGES) {

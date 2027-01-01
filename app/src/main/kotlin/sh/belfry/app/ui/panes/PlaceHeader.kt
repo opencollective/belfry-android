@@ -85,7 +85,7 @@ fun PlaceHeader(name: String, chosen: Chosen, onChoose: (String?) -> Unit, news:
                     Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClickLabel = PanesText.CHOOSE) { open = true }
                         .padding(horizontal = 8.dp, vertical = 4.dp).testTag("place-header"),
                 ) {
-                    Text(name, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(name, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     // the caret's middle at half a capital's height above the line the letters stand on: in the middle whatever the
                     // phone's font and text size (Xavier, 2026-12-27)
                     val half = with(androidx.compose.ui.platform.LocalDensity.current) { (14.sp.toPx() * 0.355f).toInt() }

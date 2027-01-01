@@ -1,5 +1,7 @@
 package sh.belfry.app.ui.panes
 
+import androidx.compose.ui.text.font.FontWeight
+import sh.belfry.app.ui.kit.MoreIcons
 import sh.belfry.app.ui.people.ConflictDot
 import sh.belfry.core.model.conflicts
 import sh.belfry.core.model.guestLine
@@ -105,36 +107,35 @@ class PlaceChoices(private val context: Context?) {
     }
 }
 
-/** The places on this window, in the bar's order (Xavier, 29 Dec 2026: "Messages then groups at the bottom."); on a phone Contacts opens from Messages. A guest everywhere has three. */
-internal fun placesFor(guest: Boolean, wide: Boolean): List<ShellState.Place> =
+/** The places on this window, in the bar's order (Xavier, 29 Dec 2026: "Messages then groups at the bottom."). A guest everywhere has three. People are
+ * no place (UI-131): everyone of a community is in its Town square, ⌄, Members. */
+internal fun placesFor(guest: Boolean): List<ShellState.Place> =
     listOfNotNull(
-        ShellState.Place.HOME, ShellState.Place.CALENDAR, ShellState.Place.CONTACTS.takeIf { wide && !guest }, ShellState.Place.MESSAGES.takeIf { !guest },
+        ShellState.Place.HOME, ShellState.Place.CALENDAR, ShellState.Place.MESSAGES.takeIf { !guest },
         ShellState.Place.GROUPS.takeIf { !guest }, ShellState.Place.TOWN,
     )
 
 private fun title(p: ShellState.Place) = when (p) {
     ShellState.Place.HOME -> PlaceNames.TODAY
     ShellState.Place.CALENDAR -> PlaceNames.CALENDAR
-    ShellState.Place.CONTACTS -> "Contacts"
     ShellState.Place.MESSAGES -> PlaceNames.MESSAGES
     ShellState.Place.GROUPS -> PlaceNames.GROUPS
     ShellState.Place.TOWN -> PlaceNames.TOWN_PLACE
 }
 
-private fun icons(p: ShellState.Place): Pair<ImageVector, ImageVector> = when (p) {
-    ShellState.Place.HOME -> Icons.Outlined.WbSunny to Icons.Filled.WbSunny
-    ShellState.Place.CALENDAR -> Icons.Outlined.CalendarMonth to Icons.Filled.CalendarMonth
-    ShellState.Place.CONTACTS -> Icons.Outlined.PeopleOutline to Icons.Filled.People
-    ShellState.Place.MESSAGES -> Icons.Outlined.ChatBubbleOutline to Icons.Filled.ChatBubble
-    ShellState.Place.GROUPS -> Icons.Outlined.Groups to Icons.Filled.Groups
-    ShellState.Place.TOWN -> Icons.Outlined.AccountBalance to Icons.Filled.AccountBalance
+/** The same five signs as the web's bar; the chosen one is told by Material's pill and by its bold word. */
+private fun icon(p: ShellState.Place): ImageVector = when (p) {
+    ShellState.Place.HOME -> MoreIcons.Home
+    ShellState.Place.CALENDAR -> MoreIcons.Calendar
+    ShellState.Place.MESSAGES -> MoreIcons.Messages
+    ShellState.Place.GROUPS -> MoreIcons.Hexagon
+    ShellState.Place.TOWN -> MoreIcons.Town
 }
 
 /** What is new in a place, per community: the tab's number, and the numbers in the list of communities. */
 private fun newsOf(p: ShellState.Place, c: PlaceCounts): Int = when (p) {
     ShellState.Place.HOME -> c.requests + c.toAgree + c.todosOnMe + c.mentions
     ShellState.Place.CALENDAR -> c.invitedNew
-    ShellState.Place.CONTACTS -> c.requests
     ShellState.Place.MESSAGES -> c.dmConvs
     ShellState.Place.GROUPS -> c.groups
     ShellState.Place.TOWN -> c.town
@@ -161,16 +162,11 @@ fun PanesScreen(shell: ShellState, choices: PlaceChoices = LocalContext.current.
     val wide = navColumnStays()
     val kept = androidx.compose.runtime.saveable.rememberSaveableStateHolder() // each place comes back as it was left
     val guest = all.all { it.guest }
-    val places = placesFor(guest, wide)
-    // Contacts of a phone: over Messages, whose tab stays lit; ‹ leads back there
-    val over = shell.place == ShellState.Place.CONTACTS && !wide && !guest
-    val place = shell.place.takeIf { it in places || over } ?: ShellState.Place.HOME
-    val lit = if (over) ShellState.Place.MESSAGES else place
-    val toMessages: (() -> Unit)? = if (over) ({ shell.place = ShellState.Place.MESSAGES }) else null
-    androidx.activity.compose.BackHandler(enabled = over) { toMessages?.invoke() }
+    val places = placesFor(guest)
+    val place = shell.place.takeIf { it in places } ?: ShellState.Place.HOME
     // the place's own tab tapped again: Town goes to its newest message
     val go: (ShellState.Place) -> Unit = { if (it == shell.place) shell.again++; shell.place = it }
-    fun whoHas(p: ShellState.Place) = if (p == ShellState.Place.CONTACTS || p == ShellState.Place.MESSAGES || p == ShellState.Place.GROUPS) all.filter { !it.guest } else all
+    fun whoHas(p: ShellState.Place) = if (p == ShellState.Place.MESSAGES || p == ShellState.Place.GROUPS) all.filter { !it.guest } else all
     fun chosen(p: ShellState.Place) = Chosen(whoHas(p), choices[p])
     fun news(p: ShellState.Place) = whoHas(p).associate { a -> a.id to (counts[a.id]?.let { newsOf(p, it) } ?: 0) }
     val badges = places.associateWith { p -> news(p).values.sum() }
@@ -181,16 +177,16 @@ fun PanesScreen(shell: ShellState, choices: PlaceChoices = LocalContext.current.
     }
     sh.belfry.app.update.UnderUpdateBar {
         androidx.compose.runtime.CompositionLocalProvider(LocalShell provides shell) {
-            val body: @Composable (Modifier) -> Unit = { m -> Box(m) { kept.SaveableStateProvider(place.name) { Body(plus, place, chosen(place), choices, news(place), counts, shell.again, toMessages, if (wide) null else ({ shell.place = ShellState.Place.CONTACTS })) }; PlusOf(plus, place, chosen(place)) } }
+            val body: @Composable (Modifier) -> Unit = { m -> Box(m) { kept.SaveableStateProvider(place.name) { Body(plus, place, chosen(place), choices, news(place), counts, shell.again) }; PlusOf(plus, place, chosen(place)) } }
             if (wide) Row(Modifier.fillMaxSize().background(c.bg)) {
-                PlacesRail(places, lit, badges, holds, tab, go)
+                PlacesRail(places, place, badges, holds, tab, go)
                 Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
                 body(Modifier.weight(1f).fillMaxHeight())
             } else {
                 val keyboard = WindowInsets.ime.getBottom(LocalDensity.current) > 0
                 Column(Modifier.fillMaxSize().background(c.bg)) {
                     body(Modifier.weight(1f).then(if (!keyboard) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier))
-                    if (!keyboard) PlacesBar(places, lit, badges, holds, tab, go)
+                    if (!keyboard) PlacesBar(places, place, badges, holds, tab, go)
                 }
             }
         }
@@ -198,7 +194,7 @@ fun PanesScreen(shell: ShellState, choices: PlaceChoices = LocalContext.current.
 }
 
 @Composable
-private fun Body(plus: PlusState, place: ShellState.Place, chosen: Chosen, choices: PlaceChoices, news: Map<String, Int>, counts: Map<String, PlaceCounts>, again: Int, onBack: (() -> Unit)?, onContacts: (() -> Unit)?) {
+private fun Body(plus: PlusState, place: ShellState.Place, chosen: Chosen, choices: PlaceChoices, news: Map<String, Int>, counts: Map<String, PlaceCounts>, again: Int) {
     // what is written new goes to the place's one community, or asks which; a guest of one can't start anything there
     val doing = rememberDoing(chosen.shown.filter { !it.guest }, choices.last) { choices.last = it }
     val anyMember = chosen.shown.any { !it.guest }
@@ -206,7 +202,7 @@ private fun Body(plus: PlusState, place: ShellState.Place, chosen: Chosen, choic
     // a guest sees in Town how long they are in (0.30.0 had lost it); of several communities only in the one chosen
     val guest = if (place == ShellState.Place.TOWN) chosen.one?.let { it.world.guestLine(it.session.now()) } else null
     val header: @Composable (String?, @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) -> Unit = { alone, actions ->
-        PlaceHeader(title(place), chosen, { choices[place] = it }, news, alone = guest ?: alone, note = guest, navigation = onBack?.let { b -> { BackButton(b) } }, actions = {
+        PlaceHeader(title(place), chosen, { choices[place] = it }, news, alone = guest ?: alone, note = guest, actions = {
             OfflineWord(chosen)
             actions()
             // my face in every place: Me, in the community this place shows
@@ -222,26 +218,20 @@ private fun Body(plus: PlusState, place: ShellState.Place, chosen: Chosen, choic
             header(chosen.one?.community) {
                 if (anyMember) IconAction(BelfryIcons.Search, "Search", { doing(Doing("Search") { it.nav.go(Routes.search()) }) }, modifier = Modifier.testTag("today-search"))
             }
-        }, last = choices.last, onUsed = { choices.last = it }, doing = doing)
-        ShellState.Place.CALENDAR -> CalendarAllPlace(chosen, news, onAdd = if (anyMember) ({ day -> plus.start(PlusKind.EVENT, day, sure = true, now = clockOf(chosen)) }) else null, onDay = { day, sure -> plus.onDay = day to sure }) { header(chosen.one?.community) {} }
-        ShellState.Place.CONTACTS -> ContactsPlace(chosen) { alone, actions ->
-            header(alone) { if (actions != null) actions() else IconAction(BelfryIcons.Plus, "Invite someone", { doing(Doing("Invite someone") { choices[place] = it.id }) }, Modifier.testTag("contacts-invite")) }
-        }
-        ShellState.Place.MESSAGES -> MessagesPlace(chosen, header = { alone ->
-            header(alone) {
-                // a phone's way to Contacts (Xavier, 31 Dec 2026); who asks to join stands in Today (UI-131)
-                if (onContacts != null) IconAction(BelfryIcons.Users, "Contacts", onContacts, Modifier.testTag("messages-contacts"))
-            }
-        })
+        }, doing = doing)
+        ShellState.Place.CALENDAR -> CalendarAllPlace(chosen, news, onAdd = if (anyMember) ({ kind, day -> plus.start(kind, day, sure = true, now = clockOf(chosen)) }) else null, onDay = { day, sure -> plus.onDay = day to sure }) { header(chosen.one?.community) {} }
+        ShellState.Place.MESSAGES -> MessagesPlace(chosen, header = { alone -> header(alone) {} })
         ShellState.Place.GROUPS -> GroupsAllPlace(chosen) {
             header(chosen.one?.community) { IconAction(BelfryIcons.Plus, "New group", { doing(Doing("New group") { it.nav.go(Routes.createPod("general")) }) }, Modifier.testTag("groups-new")) }
         }
-        ShellState.Place.TOWN -> TownPlace(chosen, { d -> doing(d) }, again) { channel ->
+        ShellState.Place.TOWN -> TownPlace(chosen, { d -> doing(d) }, again) { channel, write ->
             header(chosen.one?.community) {
                 // a channel chosen: its own screen has its menu, its people, its bell
                 val a = chosen.one
                 if (a != null && channel != null) IconAction(BelfryIcons.More, "Open the channel", { a.nav.openChannel(channel) }, Modifier.testTag("town-open-channel"))
-                else if (anyMember) IconAction(BelfryIcons.Search, "Search", { doing(Doing("Search") { it.nav.go(Routes.search()) }) }, Modifier.testTag("town-search"))
+                // several towns: a message belongs to one, so the + asks which; search is on Today
+                else if (write != null) IconAction(BelfryIcons.Plus, "New message", write, Modifier.testTag("town-write"))
+                else if (a != null && anyMember) IconAction(BelfryIcons.Search, "Search", { doing(Doing("Search") { it.nav.go(Routes.search()) }) }, Modifier.testTag("town-search"))
             }
         }
     }
@@ -313,12 +303,11 @@ private fun Modifier.said(p: ShellState.Place, badge: Int): Modifier = if (badge
 
 /** A number, not a dot, wherever something can be counted; Calendar and Town only say that there is something (a filled shape: e-ink). */
 @Composable
-private fun PlaceIcon(p: ShellState.Place, on: Boolean, badge: Int) {
-    val (plain, filled) = icons(p)
+private fun PlaceIcon(p: ShellState.Place, badge: Int) {
     BadgedBox(badge = {
-        if (badge > 0 && (p == ShellState.Place.CALENDAR || p == ShellState.Place.TOWN)) Badge(containerColor = Belfry.colors.badge, modifier = Modifier.testTag("place-dot-" + p.name.lowercase()))
-        else if (badge > 0) Badge(modifier = Modifier.offset(x = 8.dp, y = (-2).dp), containerColor = Belfry.colors.badge, contentColor = Belfry.colors.onBadge) { Text(if (badge > 99) "99+" else badge.toString()) }
-    }) { Icon(if (on) filled else plain, contentDescription = null) }
+        if (badge > 0 && (p == ShellState.Place.CALENDAR || p == ShellState.Place.TOWN)) Badge(containerColor = Belfry.colors.accent, modifier = Modifier.testTag("place-dot-" + p.name.lowercase()))
+        else if (badge > 0) Badge(modifier = Modifier.offset(x = 8.dp, y = (-2).dp), containerColor = Belfry.colors.accent, contentColor = Belfry.colors.onAccent) { Text(if (badge > 99) "99+" else badge.toString()) }
+    }) { Icon(icon(p), contentDescription = null, modifier = Modifier.size(24.dp)) }
 }
 
 @Composable
@@ -327,12 +316,12 @@ private fun PlacesBar(
     menu: @Composable (ShellState.Place) -> Unit, go: (ShellState.Place) -> Unit,
 ) {
     val c = Belfry.colors
-    val colors = NavigationBarItemDefaults.colors(selectedIconColor = c.text, selectedTextColor = c.text, indicatorColor = c.surface2, unselectedIconColor = c.muted, unselectedTextColor = c.muted)
+    val colors = NavigationBarItemDefaults.colors(selectedIconColor = c.text, selectedTextColor = c.text, indicatorColor = c.surface2, unselectedIconColor = c.text, unselectedTextColor = c.text)
     NavigationBar(containerColor = c.bg, contentColor = c.text, tonalElevation = 0.dp, modifier = Modifier.testTag("places-bar")) {
         // (on a narrow phone a word may use the room beside it: never cut)
         for (p in places) NavigationBarItem(
-            selected = on == p, onClick = { go(p) }, colors = colors, label = { Text(title(p), maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Visible) },
-            icon = { Box { PlaceIcon(p, on == p, badges[p] ?: 0); menu(p) } },
+            selected = on == p, onClick = { go(p) }, colors = colors, label = { Text(title(p), fontWeight = if (on == p) FontWeight.Bold else FontWeight.Normal, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Visible) },
+            icon = { Box { PlaceIcon(p, badges[p] ?: 0); menu(p) } },
             modifier = Modifier.testTag("place-" + p.name.lowercase()).said(p, badges[p] ?: 0).held(holds(p)),
         )
     }
@@ -344,11 +333,11 @@ private fun PlacesRail(
     menu: @Composable (ShellState.Place) -> Unit, go: (ShellState.Place) -> Unit,
 ) {
     val c = Belfry.colors
-    val colors = NavigationRailItemDefaults.colors(selectedIconColor = c.text, selectedTextColor = c.text, indicatorColor = c.surface2, unselectedIconColor = c.muted, unselectedTextColor = c.muted)
+    val colors = NavigationRailItemDefaults.colors(selectedIconColor = c.text, selectedTextColor = c.text, indicatorColor = c.surface2, unselectedIconColor = c.text, unselectedTextColor = c.text)
     NavigationRail(containerColor = c.bg, contentColor = c.text, modifier = Modifier.testTag("places-rail")) {
         for (p in places) NavigationRailItem(
-            selected = on == p, onClick = { go(p) }, colors = colors, label = { Text(title(p), maxLines = 1) },
-            icon = { Box { PlaceIcon(p, on == p, badges[p] ?: 0); menu(p) } },
+            selected = on == p, onClick = { go(p) }, colors = colors, label = { Text(title(p), fontWeight = if (on == p) FontWeight.Bold else FontWeight.Normal, maxLines = 1) },
+            icon = { Box { PlaceIcon(p, badges[p] ?: 0); menu(p) } },
             modifier = Modifier.testTag("place-" + p.name.lowercase()).said(p, badges[p] ?: 0).held(holds(p)),
         )
     }

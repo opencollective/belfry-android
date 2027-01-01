@@ -30,7 +30,6 @@ import sh.belfry.app.ui.kit.TopBar
 import sh.belfry.app.ui.kit.rememberNow
 import sh.belfry.app.ui.places.PersonalTodoRow
 import sh.belfry.app.ui.places.PlaceSection
-import sh.belfry.app.ui.places.RowDivider
 import sh.belfry.app.ui.theme.Belfry
 import sh.belfry.core.model.DoneToday
 import sh.belfry.core.model.mineSince
@@ -70,7 +69,7 @@ fun TodosList(accounts: List<OpenAccount>, mixed: Boolean, start: String? = null
         TopBar("To-dos", navigation = { BackButton { onBack() } })
         Chips(listOf(TODOS_MINE to "Yours", TODOS_OPEN to "Open"), tab) { tab = it }
         LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("todos-$tab")) {
-            fun rows(list: List<TodoEntry>) = items(list.sortedByDescending { it.at }, key = { it.key }) { e -> Column(Modifier.fillMaxWidth()) { e.draw(); RowDivider() } }
+            fun rows(list: List<TodoEntry>) = items(list.sortedByDescending { it.at }, key = { it.key }) { e -> e.draw() }
             fun none(words: String) = item(key = "<none>") { Text(words, fontSize = 15.sp, color = c.muted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) }
             if (tab == TODOS_OPEN) { if (open.isEmpty()) none("No open to-dos just now.") else rows(open) }
             else {

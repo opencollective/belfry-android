@@ -1,5 +1,7 @@
 package sh.belfry.app.ui.expenses
 
+import sh.belfry.app.ui.panes.PlusRound
+import sh.belfry.app.ui.panes.PlusFoot
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.DisposableEffect
 import androidx.activity.compose.BackHandler
@@ -205,18 +207,19 @@ fun QuickExpense(
         }
     }
     val shape = RoundedCornerShape(24.dp)
-    Column(modifier.fillMaxWidth().then(if (bare) Modifier else Modifier.background(c.bg)).padding(horizontal = if (bare) 4.dp else 8.dp, vertical = if (bare) 4.dp else 8.dp)) {
+    val side = if (bare) 16.dp else 4.dp
+    Column(modifier.fillMaxWidth().then(if (bare) Modifier else Modifier.background(c.bg)).padding(horizontal = if (bare) 0.dp else 8.dp, vertical = if (bare) 0.dp else 8.dp)) {
         error?.let { Text(it, fontSize = 14.sp, color = c.danger, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }) }
-        Column(Modifier.fillMaxWidth().then(if (bare) Modifier else Modifier.clip(shape).border(1.dp, c.text, shape)).heightIn(max = 460.dp).verticalScroll(rememberScrollState()).padding(8.dp).testTag("quick-expense")) {
+        Column(Modifier.fillMaxWidth().then(if (bare) Modifier else Modifier.clip(shape).border(1.dp, c.text, shape)).heightIn(max = 460.dp).verticalScroll(rememberScrollState()).padding(if (bare) 0.dp else 8.dp).testTag("quick-expense")) {
             if (photos.isNotEmpty()) Thumbs(photos, Modifier.padding(start = 4.dp, bottom = 4.dp))
-            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.Center) {
-                Who(p.who(f.payer), open == "payer", "quick-payer", (if (income) "Received by " else "Paid by ") + p.who(f.payer) + ": change") { toggle("payer") }
+            FlowRow(Modifier.fillMaxWidth().padding(start = side, end = side, top = if (bare) 8.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.Center) {
+                Who(p.who(f.payer), open == "payer", "quick-payer", (if (income) "Received by " else "Paid by ") + p.who(f.payer) + ": change", bare) { toggle("payer") }
                 Word(if (income) "received" else "paid")
-                AmountInput(f.amount, { f = f.copy(amount = it) }, unit, 20.sp, field = Modifier.focusRequester(amountFocus).testTag("quick-amount"), enabled = !busy.busy)
+                AmountInput(f.amount, { f = f.copy(amount = it) }, unit, 20.sp, if (bare) Modifier.clip(CircleShape).background(c.surface).padding(horizontal = 12.dp) else Modifier, field = Modifier.focusRequester(amountFocus).testTag("quick-amount"), enabled = !busy.busy)
                 Word(if (f.transfer) "to" else "for")
-                Who(whom, open == "whom" || (asks && work.amount != null), "quick-whom", (if (f.transfer) "To " else "For ") + whom + ": change") { toggle("whom") }
+                Who(whom, open == "whom" || (asks && work.amount != null), "quick-whom", (if (f.transfer) "To " else "For ") + whom + ": change", bare) { toggle("whom") }
             }
-            if (hint != null || each != null) Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (hint != null || each != null) Row(Modifier.padding(horizontal = side), verticalAlignment = Alignment.CenterVertically) {
                 Text(hint ?: each!!, fontSize = 14.sp, color = c.muted, modifier = Modifier.weight(1f, fill = false).testTag("quick-each"))
                 if (!f.transfer && work.amount != null && !asks) Row(
                     Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClickLabel = "Change how it is split") { toggle("split") }.heightIn(min = 44.dp).padding(horizontal = 8.dp).testTag("quick-split"),
@@ -228,18 +231,23 @@ fun QuickExpense(
                 }
             }
             when (open) {
-                "payer" -> PeopleLine(p, listOf(f.payer), { k -> f = f.copy(payer = k, to = if (f.to == k) "" else f.to); open = "" }, Modifier.padding(vertical = 6.dp), one = true, leftToo = f.transfer)
-                "whom" -> if (f.transfer) PeopleLine(p, listOf(f.to), { f = f.copy(to = it); open = "" }, Modifier.padding(vertical = 6.dp), one = true, without = f.payer, leftToo = true)
-                else PeopleLine(p, f.people, { f = f.toggled(it) }, Modifier.padding(vertical = 6.dp), onAll = if (p.large || everyone) null else ({ f = f.copy(people = faces) }))
+                "payer" -> PeopleLine(p, listOf(f.payer), { k -> f = f.copy(payer = k, to = if (f.to == k) "" else f.to); open = "" }, Modifier.padding(horizontal = if (bare) 12.dp else 0.dp, vertical = 6.dp), one = true, leftToo = f.transfer)
+                "whom" -> if (f.transfer) PeopleLine(p, listOf(f.to), { f = f.copy(to = it); open = "" }, Modifier.padding(horizontal = if (bare) 12.dp else 0.dp, vertical = 6.dp), one = true, without = f.payer, leftToo = true)
+                else PeopleLine(p, f.people, { f = f.toggled(it) }, Modifier.padding(horizontal = if (bare) 12.dp else 0.dp, vertical = 6.dp), onAll = if (p.large || everyone) null else ({ f = f.copy(people = faces) }))
                 "split" -> if (!f.transfer) SplitRows(p, f, unit) { f = it }
             }
             BasicTextField(
                 f.title, { if (it.length <= TITLE) f = f.copy(title = it) }, enabled = !busy.busy, maxLines = 4, cursorBrush = SolidColor(c.text),
                 textStyle = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, color = c.text), keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 10.dp).testTag("quick-title").semantics { contentDescription = "Title" },
-                decorationBox = { inner -> Box { if (f.title.isEmpty()) Text(if (f.transfer) "What for (optional)" else "What was it for?", fontSize = 16.sp, color = c.faint); inner() } },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = if (bare) 16.dp else 6.dp, vertical = 10.dp).testTag("quick-title").semantics { contentDescription = "Title" },
+                decorationBox = { inner -> Box { if (f.title.isEmpty()) Text(if (f.transfer) "What for (optional)" else "What was it for?", fontSize = 16.sp, color = if (bare) c.muted else c.faint); inner() } },
             )
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val ok = work.ok && !asks && !busy.busy
+            // the card says what it is and where in its title; its foot is the card's own
+            if (bare) PlusFoot(onClose) {
+                PlusRound(MoreIcons.Camera, "Add a photo of the receipt", "quick-photo", !busy.busy && photos.size < PHOTOS_MAX, filled = false, onClick = pick)
+                PlusRound(BelfryIcons.ArrowUp, "Record it", "quick-send", ok, filled = true, busy = busy.busy, onClick = send)
+            } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Round(BelfryIcons.Close, "Close", onClick = onClose)
                 Box(Modifier.weight(1f)) {
                     var types by remember { mutableStateOf(false) }
@@ -256,7 +264,6 @@ fun QuickExpense(
                     }
                 }
                 Round(MoreIcons.Camera, "Add a photo of the receipt", on = !busy.busy && photos.size < PHOTOS_MAX, onClick = pick)
-                val ok = work.ok && !asks && !busy.busy
                 Box(
                     Modifier.size(40.dp).clip(CircleShape).background(if (ok) c.accent else c.surface2).clickable(enabled = ok, role = Role.Button, onClick = send).testTag("quick-send").semantics { contentDescription = "Record it" },
                     contentAlignment = Alignment.Center,
@@ -270,11 +277,11 @@ fun QuickExpense(
 private fun Word(t: String) = Box(Modifier.heightIn(min = 44.dp), contentAlignment = Alignment.Center) { Text(t, fontSize = 16.sp, color = Belfry.colors.text) }
 
 @Composable
-private fun Who(name: String, on: Boolean, tag: String, label: String, onClick: () -> Unit) {
+private fun Who(name: String, on: Boolean, tag: String, label: String, soft: Boolean = false, onClick: () -> Unit) {
     val c = Belfry.colors
     Box(Modifier.heightIn(min = 44.dp).clickable(role = Role.Button, onClick = onClick).testTag(tag).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         Text(name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (on) c.onAccent else c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.clip(CircleShape).background(if (on) c.accent else c.surface2).padding(horizontal = 12.dp, vertical = 6.dp))
+            modifier = Modifier.clip(CircleShape).background(if (on) c.accent else if (soft) c.surface else c.surface2).padding(horizontal = 12.dp, vertical = 6.dp))
     }
 }
 

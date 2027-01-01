@@ -50,7 +50,7 @@ class TownFeedTest : TwoCommunities() {
     @Test
     fun severalTownsSayTheirCommunityAndWritingAsksWhich() {
         show(one = false)
-        compose.onAllNodesWithTag("row-community", useUnmergedTree = true).onFirst().assertExists()
+        compose.onAllNodesWithTag("msg-where", useUnmergedTree = true).onFirst().assertExists()
         compose.onAllNodesWithTag("composer-box").assertCountEquals(0)
         compose.onNodeWithTag("town-write").performClick()
         compose.onNodeWithTag("in-community-" + other.accountId).performClick()
