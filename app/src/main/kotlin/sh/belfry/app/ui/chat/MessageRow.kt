@@ -225,7 +225,7 @@ fun MessageRow(
             if (m.special == Special.None) sh.belfry.app.ui.kit.AuthorFoldButton(m.id, m.text)
             val reactions = remember(world, groupId, m.id) { world.reactionsOf(groupId, m.id) }
             // no to-do mark here any more (web 2026-11-12): the ⏳ / ☑️ reactions say it
-            if (reactions.isNotEmpty() || (where != null && pending == null)) Reactions(groupId, m, reactions, chat)
+            if (reactions.isNotEmpty() || (where != null && pending == null)) Reactions(groupId, m, reactions, chat, always = where != null)
             if (thread != null && thread.count > 0 && onToggleThread != null) {
                 ThreadLine(groupId, m.id, thread, onToggleThread)
             }
@@ -258,13 +258,13 @@ fun MessageRow(
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
-private fun Reactions(groupId: String, m: Message, reactions: List<Reaction>, chat: ChatState) {
+private fun Reactions(groupId: String, m: Message, reactions: List<Reaction>, chat: ChatState, always: Boolean = false) {
     val session = LocalSession.current
     ReactionChips(
         reactions, chipTag = "reaction-chip",
         onToggle = { r -> session.toggleReaction(groupId, m.id, m.pubkey, r.emoji, m.ev.kind) },
         onAdd = { if (session.reading) session.askToJoin() else chat.menu(m, emojiOnly = true) },
-        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp), always = always,
     )
 }
 

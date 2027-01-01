@@ -306,7 +306,7 @@ private fun Modifier.said(p: ShellState.Place, badge: Int): Modifier = if (badge
 private fun PlaceIcon(p: ShellState.Place, badge: Int) {
     BadgedBox(badge = {
         if (badge > 0 && (p == ShellState.Place.CALENDAR || p == ShellState.Place.TOWN)) Badge(containerColor = Belfry.colors.accent, modifier = Modifier.testTag("place-dot-" + p.name.lowercase()))
-        else if (badge > 0) Badge(modifier = Modifier.offset(x = 8.dp, y = (-2).dp), containerColor = Belfry.colors.accent, contentColor = Belfry.colors.onAccent) { Text(if (badge > 99) "99+" else badge.toString()) }
+        else if (badge > 0) Badge(modifier = Modifier.offset(x = 11.dp, y = (-4).dp), containerColor = Belfry.colors.accent, contentColor = Belfry.colors.onAccent) { Text(if (badge > 99) "99+" else badge.toString()) }
     }) { Icon(icon(p), contentDescription = null, modifier = Modifier.size(24.dp)) }
 }
 

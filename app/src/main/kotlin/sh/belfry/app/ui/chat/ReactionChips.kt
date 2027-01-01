@@ -45,6 +45,8 @@ import sh.belfry.core.model.WhoReacted
 @Composable
 internal fun ReactionChips(
     reactions: List<Reaction>, chipTag: String, onToggle: suspend (Reaction) -> Unit, onAdd: (() -> Unit)?, modifier: Modifier = Modifier,
+    /** The button that adds one stands also where nobody reacted yet (Town). */
+    always: Boolean = false,
 ) {
     val c = Belfry.colors
     var held by remember { mutableStateOf<String?>(null) }
@@ -72,7 +74,7 @@ internal fun ReactionChips(
                 Text(r.who.size.toString(), fontSize = 13.sp, fontWeight = if (mine) FontWeight.SemiBold else FontWeight.Normal, color = c.text)
             }
         }
-        if (reactions.isNotEmpty() && onAdd != null) {
+        if ((always || reactions.isNotEmpty()) && onAdd != null) {
             val shape = RoundedCornerShape(99.dp)
             Box(
                 Modifier.clip(shape).border(1.dp, c.line, shape).clickable(role = Role.Button, onClickLabel = "Add a reaction", onClick = onAdd).padding(horizontal = 8.dp, vertical = 4.dp),

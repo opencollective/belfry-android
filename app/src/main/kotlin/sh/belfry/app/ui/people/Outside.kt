@@ -289,7 +289,7 @@ internal fun MessageRequestsRow(list: List<DmThread>) {
             Text(Outside.requestsRow(first, list.size, communityName()), fontSize = 14.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(10.dp))
-        CountBadge(list.size, color = c.orange, onColor = c.bg)
+        CountBadge(list.size)
     }
 }
 

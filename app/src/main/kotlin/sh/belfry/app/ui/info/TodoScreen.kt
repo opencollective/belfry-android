@@ -134,7 +134,7 @@ fun TodoTick(groupId: String, t: Task, size: androidx.compose.ui.unit.Dp = 24.dp
         Box(
             // done: filled green AND a check mark (e-ink: the mark carries it, not the colour)
             Modifier.size(size).clip(CircleShape).background(if (t.done) DONE_GREEN else c.bg)
-                .border(1.5.dp, if (t.done) DONE_GREEN else if (working) Color.Transparent else if (t.assignee != null) c.orange else c.faint, CircleShape),
+                .border(1.5.dp, if (t.done) DONE_GREEN else if (working) Color.Transparent else if (t.assignee != null) c.accent else c.faint, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             if (check.busy) Spinner(size = 12.dp)

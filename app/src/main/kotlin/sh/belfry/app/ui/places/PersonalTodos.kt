@@ -68,7 +68,7 @@ fun PersonalTodoTick(t: PersonalTodo) {
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(24.dp).clip(CircleShape).background(if (t.done) DONE else c.bg).border(1.5.dp, if (t.done) DONE else c.orange, CircleShape),
+            Modifier.size(24.dp).clip(CircleShape).background(if (t.done) DONE else c.bg).border(1.5.dp, if (t.done) DONE else c.accent, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             if (check.busy) Spinner(size = 12.dp)

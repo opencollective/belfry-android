@@ -131,8 +131,8 @@ fun CountBadge(
     modifier: Modifier = Modifier,
     small: Boolean = false,
     max: String = "99",
-    color: Color = Belfry.colors.badge,
-    onColor: Color = Belfry.colors.onBadge,
+    color: Color = Belfry.colors.accent,
+    onColor: Color = Belfry.colors.onAccent,
 ) {
     val min = if (small) 16.dp else 22.dp
     Box(
@@ -161,7 +161,7 @@ fun CountBadge(
  * new, and how many are new BELOW it, never beside it. Give it `Modifier.align(Alignment.Top)`, so the times stand on the names' line.
  */
 @Composable
-fun TimeAndCount(time: String?, count: Int, modifier: Modifier = Modifier, color: Color = Belfry.colors.badge, onColor: Color = Belfry.colors.onBadge) {
+fun TimeAndCount(time: String?, count: Int, modifier: Modifier = Modifier, color: Color = Belfry.colors.accent, onColor: Color = Belfry.colors.onAccent) {
     Column(modifier.padding(start = 10.dp, top = 3.dp), horizontalAlignment = Alignment.End) {
         Text(time.orEmpty(), fontSize = 12.sp, lineHeight = 16.sp, color = Belfry.colors.muted, maxLines = 1, softWrap = false)
         if (count > 0) CountBadge(count, Modifier.padding(top = 3.dp).testTag("row-count"), color = color, onColor = onColor)
