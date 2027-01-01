@@ -1,5 +1,6 @@
 package sh.belfry.core.engine
 
+import sh.belfry.core.model.cardTown
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -413,11 +414,19 @@ class EventsService internal constructor(private val s: Session) {
     // ---- making and changing ------------------------------------------------------------------------
 
     /** A new event (its group, the NIP-52 event, a ticket when it takes applications). Returns its link. */
-    suspend fun create(n: EventForm): String {
+    suspend fun create(n: EventForm, /** Made from no channel: its card goes in the town square (EV-125). */ town: Boolean = false): String {
         val d = EventLinks.newD(s.now())
-        s.send(EventActions.create(n, d, s.me, s.community.groupsRelay, s.community.mainRelay))
+        val made = EventActions.create(n, d, s.me, s.community.groupsRelay, s.community.mainRelay)
+        s.send(made + if (town) listOfNotNull(townCard(n, made, d)) else emptyList())
         if (n.slug.isNotEmpty()) try { claimSlug(d, n.slug) } catch (e: ActionException) { return d }
         return n.slug.ifEmpty { d }
+    }
+
+    /** The card of event D (MADE: what makes it): an ordinary message with its address and its `a`, sent once the relay has the event. */
+    private fun townCard(n: EventForm, made: List<sh.belfry.core.model.Draft>, d: String): sh.belfry.core.model.Draft? {
+        val g = world.cardTown(n.closed || n.applicationPrompt != null, n.visibility) ?: return null
+        val coord = (made.firstOrNull { it.kind == 31922 || it.kind == 31923 } ?: return null).let { "${it.kind}:${s.me}:$d" }
+        return sh.belfry.core.model.Draft(sh.belfry.core.outbox.Target.GROUPS, 9, EventLinks.url(s.community.domain, d), listOf(listOf("h", g.id), listOf("a", coord, s.community.mainRelay)), needs = coord)
     }
 
     /**
@@ -429,7 +438,8 @@ class EventsService internal constructor(private val s: Session) {
         if (who != null && who.isEmpty()) throw ActionException("people", "Choose who it is with.")
         val extra = (if (meeting) listOf(listOf("t", "meeting"), listOf("channel", channel)) else emptyList()) + who.orEmpty().map { listOf("p", it, "", "invited") }
         val form = n.copy(closed = who != null, visibility = if (meeting) sh.belfry.core.model.Visibility.MEMBERS else n.visibility)
-        s.send(EventActions.create(form, d, s.me, s.community.groupsRelay, s.community.mainRelay, extra = extra) +
+        val made = EventActions.create(form, d, s.me, s.community.groupsRelay, s.community.mainRelay, extra = extra)
+        s.send(made + listOfNotNull(townCard(form, made, d)) +
             who.orEmpty().map { sh.belfry.core.model.Draft(sh.belfry.core.outbox.Target.GROUPS, 9000, tags = listOf(listOf("h", "ev-$d"), listOf("p", it, "member"))) })
         return d
     }

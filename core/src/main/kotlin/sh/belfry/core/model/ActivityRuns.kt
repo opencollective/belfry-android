@@ -37,6 +37,19 @@ object ActivityRuns {
         return out
     }
 
+    /** ROWS in groups: [from] or more in a row that are [same] stay together, every other one alone (Town's lines). */
+    fun <T> groups(rows: List<T>, from: Int = FOLD_FROM, same: (T, T) -> Boolean): List<List<T>> {
+        val out = ArrayList<List<T>>()
+        var i = 0
+        while (i < rows.size) {
+            var j = i + 1
+            while (j < rows.size && same(rows[i], rows[j])) j++
+            if (j - i >= from) out.add(rows.subList(i, j)) else for (k in i until j) out.add(listOf(rows[k]))
+            i = j
+        }
+        return out
+    }
+
     private fun isJoin(i: FeedItem): Boolean = i is FeedItem.Join || i is FeedItem.BelfryJoined
 
     private fun sameRun(a: FeedItem, b: FeedItem): Boolean =
@@ -102,6 +115,7 @@ object ActivityRuns {
             // to whom does not split a run: people and everybody alike
             Previews.GAVE -> "gave $n to-dos to others"
             Previews.DONE -> "marked $n to-dos done"
+            Previews.COMMENTED -> "commented $n times on to-dos"
             "set up an event", "set up a meeting" -> "set up $n $noun"
             "opened a proposal" -> "opened $n proposals"
             "voted" -> "voted on $n proposals"

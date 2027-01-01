@@ -30,6 +30,8 @@ data class ActivityPreview(
     val signer: String = "",
     /** A "gave" line: who it was given to, a key or [Actions.EVERYBODY]. */
     val to: String? = null,
+    /** A comment's first words (CH-139); empty: only a picture. */
+    val said: String = "",
 )
 
 /** A channel's previews, compared by value ([World.feedKey]: the feed redraws only when one changes). */
@@ -40,6 +42,15 @@ object Previews {
     const val TOOK = "took"
     const val GAVE = "gave"
     const val DONE = "marked done"
+    /** A comment on a to-do (2103; CH-139, Xavier 31 Dec 2026). */
+    const val COMMENTED = "commented on a to-do"
+    private val SPACES = Regex("\\s+")
+
+    /** A comment's first words: one line, 120 characters at most, cut between two words. */
+    fun firstWords(text: String): String = SPACES.replace(text, " ").trim().let { t -> if (t.length <= 120) t else t.take(120).replace(Regex("\\s+\\S*$"), "") + "…" }
+
+    /** What stands after a line's item: nothing, or ": " and what was said. */
+    fun after(p: ActivityPreview): String = if (p.said.isEmpty()) "" else ": " + p.said
 
     /**
      * The line a to-do step makes in the channel (vectors/activity.json, the lead's one rule for the three apps), or null:
@@ -62,6 +73,7 @@ object Previews {
         TOOK -> Words("took ", "")
         GAVE -> Words("gave ", if (to != null) " to $to" else "")
         DONE -> Words("marked ", " done")
+        COMMENTED -> Words("commented on ", "")
         else -> Words("$verb: ", "")
     }
 
@@ -108,6 +120,10 @@ private fun World.readPreviews(groupId: String): List<ActivityPreview> {
             val to = if (verb == Previews.GAVE) s.to ?: Actions.EVERYBODY else null
             out.add(ActivityPreview("pv:${t.id}:$i", PreviewKind.TODO, s.who, verb, t.id, activityTitle(t.title), s.at, s.id, s.kind, s.who, to))
         }
+        for (x in t.comments) {
+            val files = Imeta.media(taskEventsOf(groupId).firstOrNull { it.id == x.id }?.tags.orEmpty())
+            out.add(ActivityPreview("pv:c:${x.id}", PreviewKind.TODO, x.author, Previews.COMMENTED, t.id, activityTitle(t.title), x.at, x.id, 2103, x.author, said = commentWords(Imeta.textWithout(x.text, files))))
+        }
     }
     // events and proposals announced here by a card: the card itself, then the RSVPs and votes
     for (m in messages(groupId)) {
@@ -142,6 +158,11 @@ private fun World.readPreviews(groupId: String): List<ActivityPreview> {
         for ((pk, ev) in latest) out.add(ActivityPreview("pv:vote:${ev.id}", PreviewKind.PROPOSAL, pk, "voted", p.groupId, activityTitle(p.title), ev.createdAt, ev.id, ev.kind, ev.pubkey))
     }
     return out.sortedWith(compareBy<ActivityPreview> { it.at }.thenBy { it.key })
+}
+
+/** A comment's words in a line: people and channels by name, no marks. */
+private fun World.commentWords(text: String): String = text.trim().let { t ->
+    if (t.isEmpty()) "" else Previews.firstWords(shownLine(sh.belfry.core.markdown.Markdown.plain(References.plain(t, ctx.domain, { "@…" }) { plainName(it) }, person = ::knownName)))
 }
 
 /** Does the item of [p] wait for me: a to-do on me, an event I haven't answered, a vote I haven't cast. */

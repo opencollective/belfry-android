@@ -100,4 +100,47 @@ class TownFeedTest : TwoCommunities() {
         compose.onAllNodesWithTag("drawer-row-general").onFirst().performClick()
         assertEquals("<channel:general>", went.last().second)
     }
+
+    /** UI-134: search is here, not on Today; of several communities it asks which. */
+    @Test
+    fun allChannelsSearches() {
+        compose.setContent { BelfryTheme { InBoth { AllChannelsScreen() } } }
+        compose.waitForIdle()
+        compose.onNodeWithTag("all-channels-search").performClick()
+        compose.onNodeWithTag("in-community-" + other.accountId).performClick()
+        compose.waitForIdle()
+        assertEquals(other.accountId to sh.belfry.app.ui.nav.Routes.search(), went.last())
+    }
+
+    private fun aToDo(title: String): String = kotlinx.coroutines.runBlocking {
+        session.send(sh.belfry.core.model.Actions.addTask(Demo.GENERAL, title)); settle(); world.tasks(Demo.GENERAL).first { it.title == title }.id
+    }
+
+    /** CH-139: what was done about a to-do stands between the messages, opens the to-do, and is never unread. */
+    @Test
+    fun aToDoHasItsLines() {
+        val id = aToDo("Fix the shed door")
+        kotlinx.coroutines.runBlocking { session.commentTask(Demo.GENERAL, id, "With which paint?"); session.send(sh.belfry.core.model.Actions.taskAction(Demo.GENERAL, id, "done")) }
+        settle()
+        val before = sh.belfry.core.read.Unread.channel(world, session.readState.value, Demo.GENERAL, session.now())
+        show(one = false)
+        fun line(words: String) = compose.onNode(hasTestTag("town-done") and androidx.compose.ui.test.hasText(words, substring = true))
+        line("You commented on Fix the shed door: With which paint?").assertExists()
+        line("You marked Fix the shed door done").performClick()
+        assertEquals(session.accountId to sh.belfry.app.ui.nav.Routes.todo(Demo.GENERAL, id), went.last())
+        assertTrue("never unread", sh.belfry.core.read.Unread.channel(world, session.readState.value, Demo.GENERAL, session.now()) <= before)
+    }
+
+    @Test
+    fun fourInARowAreOneLine() {
+        val id = aToDo("Paint the bench")
+        kotlinx.coroutines.runBlocking { for (i in 1..4) session.commentTask(Demo.GENERAL, id, "Note $i") }
+        settle()
+        show(one = true)
+        compose.onNodeWithText("You commented 4 times on to-dos", substring = true).assertExists()
+        compose.onAllNodesWithTag("town-run-item").assertCountEquals(0)
+        compose.onNode(hasTestTag("town-run-line") and androidx.compose.ui.test.hasText("You commented 4 times on to-dos", substring = true)).performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithTag("town-run-item").assertCountEquals(4)
+    }
 }

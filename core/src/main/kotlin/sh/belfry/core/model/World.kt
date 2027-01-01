@@ -1666,7 +1666,7 @@ class World(events: List<Event>, outbox: List<OutboxItem> = emptyList(), val ctx
                     if (t.moved == null) TodoMove.to(e.tags)?.let { (place, id) -> t.moved = Moved(e.pubkey, e.createdAt, place, id) }
                     continue
                 }
-                if (e.kind == 2103 && e.id !in deleted) t.comments.add(TaskComment(e.pubkey, e.content.sliceUnits(2000), e.createdAt))
+                if (e.kind == 2103 && e.id !in deleted) t.comments.add(TaskComment(e.pubkey, e.content.sliceUnits(2000), e.createdAt, e.id))
                 // what the mover carried over (["moved","1"]) counts below, and makes no line
                 e.t("action")?.let { a -> if (!TodoMove.carried(e.tags) && a in setOf("claim", "working", "idle", "done", "undone", "assign", "unassign")) t.history.add(TaskStep(e.createdAt, e.pubkey, a, e.id, e.kind, e.t("p")?.takeIf { sh.belfry.core.crypto.Hex.isKey(it) && (a == "assign" || a == "unassign") }, e.t("each") == "1")) }
                 // CH-118 (vectors/todo-everybody.json): `assign` with ["each","1"] and no p = everybody's; each person's own

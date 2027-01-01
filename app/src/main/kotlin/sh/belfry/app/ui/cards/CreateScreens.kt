@@ -1,5 +1,6 @@
 package sh.belfry.app.ui.cards
 
+import sh.belfry.core.model.cardTown
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -519,7 +520,7 @@ fun CreateEventScreen(channel: String, openPicker: String? = null, showErrors: B
                             session.events.edit(old, n)
                             nav.back()
                         } else {
-                            val made = session.events.create(n)
+                            val made = session.events.create(n, town = where == null)
                             draft.clear()
                             nav.back()
                             if (where != null) EventHandoff.hand(channel, EventLinks.url(world.ctx.domain, made))
@@ -533,7 +534,7 @@ fun CreateEventScreen(channel: String, openPicker: String? = null, showErrors: B
             )
             Muted(
                 if (old != null) "Everyone who RSVPed sees the change."
-                else "It gets its own chat, photos and to-dos." + if (where != null) " Its URL goes in #${where.name}’s message box, ready to send." else " Send its URL in a channel to show it there.",
+                else "It gets its own chat, photos and to-dos." + if (where != null) " Its URL goes in #${where.name}’s message box, ready to send." else if (world.cardTown(byApplication, visibility) != null) " Its card goes in the town square." else " Send its URL in a channel to show it there.",
             )
         }
     }

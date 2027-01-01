@@ -161,11 +161,11 @@ fun ActivityPreviewRow(groupId: String, p: ActivityPreview, now: Long, memory: P
                     append(" ")
                     val to = Previews.receiver(p, world.me, world::firstName)
                     // open: the card names the item (a meeting keeps its name, its card is small)
-                    if (!open || p.kind == PreviewKind.MEETING) Previews.words(p.verb, to).let { append(it.before + p.title + it.after) }
-                    else append(Previews.shortWords(p.verb, to))
+                    if (!open || p.kind == PreviewKind.MEETING) Previews.words(p.verb, to).let { append(it.before + p.title + it.after + Previews.after(p)) }
+                    else append(Previews.shortWords(p.verb, to) + Previews.after(p))
                 },
                 // a second line where words follow the title: who got it must not be cut off
-                fontSize = 14.sp, color = c.muted, maxLines = if (p.verb == Previews.GAVE || p.verb == Previews.DONE) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                fontSize = 14.sp, color = c.muted, maxLines = if (p.verb == Previews.COMMENTED) 5 else if (p.verb == Previews.GAVE || p.verb == Previews.DONE) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(8.dp))
             Text(ChatFormat.time(world, p.at), fontSize = 12.sp, color = c.faint, maxLines = 1)

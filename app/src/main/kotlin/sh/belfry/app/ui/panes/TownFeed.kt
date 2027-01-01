@@ -1,5 +1,15 @@
 package sh.belfry.app.ui.panes
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.material3.Icon
+import sh.belfry.app.ui.kit.BelfryIcons
+import sh.belfry.app.ui.chat.firstName
+import sh.belfry.core.model.Previews
+import sh.belfry.core.model.ActivityRuns
+import sh.belfry.core.model.townDone
+import sh.belfry.core.model.TownDone
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
 import sh.belfry.app.ui.kit.Hairline
@@ -75,11 +85,27 @@ import sh.belfry.core.read.Unread
 
 private const val PAGE = 40
 private const val LOOK_MS = 250L
+/** At most so many lines about to-dos. */
+private const val LINES = 100
 
 internal fun channelWord(g: Group): String = g.word
 
 /** One message of the mixed feed and whose community it is from. */
-private class Said(val a: OpenAccount, val x: TownSaid) { val key = a.id + "/" + x.m.id }
+private sealed interface TownRow { val a: OpenAccount; val at: Long; val key: String }
+private class Said(override val a: OpenAccount, val x: TownSaid) : TownRow { override val key = a.id + "/" + x.m.id; override val at get() = x.m.at }
+
+/** What was done about a to-do there (CH-139), or four and more alike in a row. Never unread: [ReadWhatShows] doesn't know them. */
+private class Done(override val a: OpenAccount, val l: List<TownDone>) : TownRow { override val key = a.id + "/" + l[0].p.key; override val at get() = l[0].p.at }
+
+/** [said], oldest first, with the lines of the same time between them. */
+private fun withDone(accounts: List<OpenAccount>, said: List<Said>, many: Int, only: String?): List<TownRow> {
+    val since = if (said.size < many) 0L else said.first().at
+    val lines = accounts.flatMap { a -> a.world.townDone(a.world.townFeedChannels().filter { only == null || channelWord(it) == only }, LINES, since).map { Done(a, listOf(it)) } }
+        .sortedWith(compareBy<Done> { it.at }.thenBy { it.key }).takeLast(LINES)
+    return ActivityRuns.groups((said + lines).sortedWith(compareBy<TownRow> { it.at }.thenBy { it.key })) { x, y ->
+        x is Done && y is Done && x.a === y.a && x.l[0].channel.id == y.l[0].channel.id && ActivityRuns.similar(x.l[0].p, y.l[0].p) && x.a.world.dayOf(x.at) == y.a.world.dayOf(y.at)
+    }.map { g -> if (g.size == 1) g[0] else Done(g[0].a, g.flatMap { (it as Done).l }) }
+}
 
 /**
  * Town (docs/panes.md): what is said in every channel of the town as one conversation, the newest at the bottom. One community:
@@ -173,27 +199,28 @@ private fun MixedFeed(accounts: List<OpenAccount>, list: LazyListState, only: St
     val said = remember(accounts.map { it.world }, many, only) {
         accounts.flatMap { a -> a.world.townFeed(a.world.townFeedChannels().filter { only == null || channelWord(it) == only }, many).map { Said(a, it) } }.sortedWith(compareBy<Said> { it.x.m.at }.thenBy { it.key }).takeLast(many)
     }
-    val rows = said.asReversed()
+    val rows = remember(said) { withDone(accounts, said, many, only).asReversed() }
+    val posts = said.asReversed()
     val chats = remember { HashMap<String, ChatState>() }
     fun chat(s: Said) = chats.getOrPut(s.a.id + "/" + s.x.channel.id) { ChatState(s.x.channel.id) }
     val nearOldest by remember(list) { derivedStateOf { (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= list.layoutInfo.totalItemsCount - 10 } }
-    LaunchedEffect(nearOldest, rows.size) { if (nearOldest && rows.size >= many) many += PAGE }
-    ReadWhatShows(accounts, rows, list, covered = { chats.values.any { it.acting != null || it.deleting != null || it.deletingOthers != null || it.newTodo || it.viewer != null } })
+    LaunchedEffect(nearOldest, posts.size) { if (nearOldest && posts.size >= many) many += PAGE }
+    ReadWhatShows(accounts, posts, list, covered = { chats.values.any { it.acting != null || it.deleting != null || it.deletingOthers != null || it.newTodo || it.viewer != null } })
     // the system is told when Town can be read ("Fully drawn"), as Android measures a start
     androidx.activity.compose.ReportDrawnWhen { rows.isNotEmpty() }
     if (rows.isEmpty()) { EmptyState("Nothing said here yet."); return }
     LazyColumn(Modifier.fillMaxSize().testTag("town-feed"), state = list, reverseLayout = true, contentPadding = PaddingValues(vertical = 8.dp)) {
-        items(rows.size, key = { rows[it].key }, contentType = { "said" }) { i ->
+        items(rows.size, key = { rows[it].key }, contentType = { if (rows[it] is Said) "said" else "done" }) { i ->
             val s = rows[i]
             val older = rows.getOrNull(i + 1)
             Column(Modifier.fillMaxWidth()) {
-                if (older == null || s.a.world.dayOf(older.x.m.at) != s.a.world.dayOf(s.x.m.at)) DaySeparator(ChatFormat.day(s.a.world, s.x.m.at, s.a.session.now()))
-                else if (older != null) Hairline()
-                InAccount(s.a, mixed) { SaidRow(s, chat(s), mixed) }
+                if (older == null || s.a.world.dayOf(older.at) != s.a.world.dayOf(s.at)) DaySeparator(ChatFormat.day(s.a.world, s.at, s.a.session.now()))
+                else if (older != null && (s is Said || older is Said)) Hairline()
+                InAccount(s.a, mixed) { if (s is Said) SaidRow(s, chat(s), mixed) else if (s is Done) DoneRow(s, mixed) }
             }
         }
     }
-    for (s in rows.distinctBy { it.a.id + "/" + it.x.channel.id }) key(s.a.id, s.x.channel.id) { InAccount(s.a) { TownSheets(s.a, chat(s)) } }
+    for (s in posts.distinctBy { it.a.id + "/" + it.x.channel.id }) key(s.a.id, s.x.channel.id) { InAccount(s.a) { TownSheets(s.a, chat(s)) } }
 }
 
 @Composable
@@ -206,6 +233,56 @@ private fun SaidRow(s: Said, chat: ChatState, mixed: Boolean) {
         onToggleThread = open, onOpenThread = open, where = listOfNotNull(s.a.community.takeIf { mixed }, channelWord(g)).joinToString(" · "),
     )
     Spacer(Modifier.height(8.dp))
+}
+
+/** What was done about a to-do, and where; a tap opens it. Four and more alike: one line that opens (CH-85). */
+@Composable
+private fun DoneRow(s: Done, mixed: Boolean) {
+    val c = Belfry.colors
+    val w = s.a.world
+    val p = s.l[0].p
+    val where = listOfNotNull(s.a.community.takeIf { mixed }, channelWord(s.l[0].channel)).joinToString(" · ")
+    var open by rememberSaveable(s.key) { mutableStateOf(false) }
+    fun to(x: TownDone) = s.a.nav.go(Routes.todo(x.channel.id, x.p.ref))
+    @Composable
+    fun Line(tag: String, said: String?, at: Long, label: String, lead: (@Composable () -> Unit)?, onClick: () -> Unit, words: androidx.compose.ui.text.AnnotatedString) =
+        Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = label, onClick = onClick).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp).testTag(tag)) {
+            // in one column with the faces
+            Box(Modifier.width(36.dp).padding(top = 1.dp), contentAlignment = Alignment.TopEnd) { lead?.invoke() }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(words, fontSize = 15.sp, lineHeight = 20.sp, color = c.muted)
+                if (said != null) Text(said, fontSize = 13.sp, color = c.muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(ChatFormat.time(w, at), fontSize = 12.sp, color = c.faint, maxLines = 1)
+        }
+    val strong = androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.SemiBold, color = c.text)
+    val plain = androidx.compose.ui.text.SpanStyle(color = c.text)
+    if (s.l.size == 1) {
+        val (before, after) = Previews.words(p.verb, Previews.receiver(p, w.me, w::firstName))
+        Line("town-done", where, p.at, "Open the to-do", { DoneSign(p.verb == Previews.DONE) }, { to(s.l[0]) }, buildAnnotatedString {
+            withStyle(strong) { append(w.firstName(p.who)) }; append(" $before"); withStyle(plain) { append(p.title) }; append(after + Previews.after(p))
+        })
+        return
+    }
+    Column(Modifier.testTag("town-run")) {
+        Line("town-run-line", where, p.at, if (open) "Fold these lines" else "Show the lines", {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (open) BelfryIcons.ChevronDown else BelfryIcons.Chevron, contentDescription = null, tint = c.text, modifier = Modifier.size(16.dp))
+                DoneSign(p.verb == Previews.DONE)
+            }
+        }, { open = !open }, buildAnnotatedString { withStyle(strong) { append(w.firstName(p.who)) }; append(" " + ActivityRuns.phrase(s.l.map { it.p }, mine = p.who == w.me)) })
+        if (open) for (x in s.l) Line("town-run-item", null, x.p.at, "Open the to-do", null, { to(x) }, buildAnnotatedString { withStyle(plain) { append(x.p.title) }; append(Previews.after(x.p)) })
+    }
+}
+
+/** A ring, or the tick of one that was done. */
+@Composable
+private fun DoneSign(done: Boolean) {
+    val c = Belfry.colors
+    if (done) Box(Modifier.size(18.dp).clip(CircleShape).background(sh.belfry.app.ui.info.DONE_GREEN), contentAlignment = Alignment.Center) { Icon(BelfryIcons.Check, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(12.dp)) }
+    else Box(Modifier.size(18.dp).border(1.5.dp, c.muted, CircleShape))
 }
 
 /** A message's menu and what it leads to, as in its channel; editing happens there. */

@@ -50,6 +50,7 @@ class ActivityVectorsTest {
             val tags = (if (kind == 2100) emptyList() else listOf(listOf("e", made.id))) +
                 listOfNotNull(c.s("action")?.let { listOf("action", it) }, c.s("p")?.let { listOf("p", it) }, if (each) listOf("each", "1") else null) + list
             val step = event(2, lina, kind, tags, if (kind == 2100) "Another" else "")
+            if (kind == 2103) { assertEquals(listOf(Previews.COMMENTED), lines(listOf(made, step)).filter { it.who == lina }.map { it.verb }); continue } // replaced by activity-comments.json (CH-139)
             val got = lines(listOf(made, step)).filter { it.who == lina }
             assertEquals(listOfNotNull(c.s("expect")?.let(verbs::getValue)), got.map { it.verb }, "$c")
             // to whom: the person named, else everybody

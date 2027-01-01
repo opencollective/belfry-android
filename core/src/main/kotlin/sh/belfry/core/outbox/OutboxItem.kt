@@ -111,7 +111,12 @@ data class OutboxItem(
     val authors: List<String> = emptyList(),
     /** The person said that theirs goes over what somebody else saved meanwhile. */
     val anyway: Boolean = false,
+    /** An event of mine (its coordinate) that must be on its relay first: this one waits for it, and goes with it when it is discarded (an event's card). */
+    val needs: String? = null,
 ) {
+    /** An event of the calendar: its coordinate, by ME. */
+    fun coord(me: String): String? = if (kind != 31922 && kind != 31923) null else tags.firstOrNull { it.size >= 2 && it[0] == "d" }?.let { "$kind:$me:${it[1]}" }
+
     /**
      * Accept / Decline on a request to join, queued (UI-71): a belfry request, an agent's, or a group's (that one shows
      * meanwhile as its 9000 / 9001). A refused one shows nothing: the request is back.
@@ -165,6 +170,7 @@ data class OutboxItem(
         if (fills.isNotEmpty()) put("fills", buildJsonArray { fills.forEach { add(JsonPrimitive(it)) } })
         if (authors.isNotEmpty()) put("authors", buildJsonArray { authors.forEach { add(JsonPrimitive(it)) } })
         if (anyway) put("anyway", JsonPrimitive(true))
+        if (needs != null) put("needs", JsonPrimitive(needs))
     }
 
     companion object {
@@ -193,6 +199,7 @@ data class OutboxItem(
             fills = o["fills"].arr()?.mapNotNull { (it as? JsonPrimitive)?.content } ?: emptyList(),
             authors = o["authors"].arr()?.mapNotNull { (it as? JsonPrimitive)?.content } ?: emptyList(),
             anyway = (o["anyway"] as? JsonPrimitive)?.content == "true",
+            needs = o.s("needs"),
         )
     }
 }

@@ -22,6 +22,8 @@ data class Draft(
     val base: String? = null, val fills: List<String> = emptyList(), val authors: List<String> = emptyList(),
     /** Dated no earlier than this: it changes something of that date. */
     val notBefore: Long = 0,
+    /** It goes only once this event of mine (its coordinate) is on its relay, and goes away with it when that one is discarded (EV-125). */
+    val needs: String? = null,
 ) {
     fun template(createdAt: Long = 0): EventTemplate = EventTemplate(kind, content, tags, createdAt)
 }

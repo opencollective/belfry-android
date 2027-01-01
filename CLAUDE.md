@@ -1099,13 +1099,19 @@ minSdk 26, JDK 17.
 - **The look is the web's** (Xavier, 1 Jan 2027: "Only differences should be using native components when possible."): app.openbelfry.org is the reference for what
   stands where, sizes, icons and words; compare pictures side by side (the web's: ~/agents/belfry/site/.shots/chat/multi*.png). Lists lie flat on the page
   (`PlaceCard`: no frame, no lines), headings 14 sp grey, bold only for unread, `PlaceChip` / `ChipsLine`, badges in the accent. Ours on purpose: NavigationBar, the
-  plus at the bottom right, system pickers, search on Today; the calendar of several communities shows its tabs only while there is an invitation.
+  plus at the bottom right, system pickers; the calendar of several communities shows its tabs only while there is an invitation.
 - **The bar** (`placesFor(guest)`): Today · Calendar · Messages · Groups · Town. People are no place (UI-131): everyone is in the Town square's ⌄ › Members (`Routes.MEMBERS`). The own tab tapped again = `ShellState.again` (Town: everything, at its newest message).
 - **Two panes** from 840 dp (`BESIDE_DP`, AppNav.kt): the lists left (`LISTS_DP`), what they open beside them (`ShellState.beside`), `NothingOpen` until then.
 - **The first screen** (`ui/signin/`): `Globe.kt` is a port of the web's globe.ts; `FindStep`'s Continue comes only once a community has answered, and
   `knownLink` takes only links the app knows (a community's plain address is no invitation).
 - **Town** (`ui/panes/TownFeed.kt`): one conversation of all channels. Of several communities the chips are NAMES, one for a name whoever has it, only where
   something was said (`chipsOf`); several communities: no field, the + on top asks which (under a name only where I may write). "All channels ›" shows every community on show.
+- **Lines about to-dos** (CH-139, vectors/activity-comments.json = the web's file as is): a comment (2103) has a line too, `Previews.COMMENTED` with `ActivityPreview.said` (its first
+  words). Town shows the to-do lines of its channels between the messages (`World.townDone`, `DoneRow`; never a group's or a private channel's), folded from four; a tap opens the
+  to-do; never unread: `ReadWhatShows` and the counts know only messages.
+- **An open event's card in the town square** (EV-125): made from no channel, `EventsService.create(town = true)` / `make` add a kind 9 with the event's address and `a` (`World.cardTown` says
+  where, null: nowhere). `Draft.needs` / `OutboxItem.needs` = the event's coordinate: the card waits until the event is out and goes with it when that is discarded. The form says it only when `cardTown` does.
+- Search (UI-134): not on Today; in Town › All channels.
 - **What is replaced whole** (SPEC 19.107, the web's rebase.ts, vectors/save.json): a clash is never merged: nothing is saved and the person is asked. A
   rare case more is refused with its reason, never built for (the lead, 29 Dec 2026).
   What the person sees (the web's ui/Conflict.tsx): `core/model/Conflict.kt` (`World.conflicts(h)`, `conflictOf`, every word), `ui/people/Conflict.kt`

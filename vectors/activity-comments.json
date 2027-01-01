@@ -1,0 +1,809 @@
+{
+ "about": "CH-139 (31 Dec 2026): lines for comments (2103) on a channel's to-dos, beside activity.json, whose todo_lines case 'kind 2103: no line' this replaces. For each case: the events, the lines of the channel's own feed (oldest first), whether the same lines show in the town square, and how they read folded (CH-85) where given. A line is never unread. A reaction on a comment's line: k = 2103.",
+ "names": {
+  "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": "Ana",
+  "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2": "Ben"
+ },
+ "cases": [
+  {
+   "name": "a comment has a line, before the to-do is marked done",
+   "channel": "website",
+   "events": [
+    {
+     "id": "cc67eea93cb5b49437c9f3c0d3d0039b15ddf5893c1ceab0abc8e768cc9f0335",
+     "pubkey": "9999999999999999999999999999999999999999999999999999999999999999",
+     "kind": 39000,
+     "created_at": 1798700000,
+     "tags": [
+      [
+       "d",
+       "website"
+      ],
+      [
+       "name",
+       "Website"
+      ]
+     ],
+     "content": ""
+    },
+    {
+     "id": "58d7aa5a65a74c26acd075ce98e0c8a2bda438ef93f15cb3ec127be9cef6bdfc",
+     "pubkey": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "kind": 2100,
+     "created_at": 1798700010,
+     "tags": [
+      [
+       "t",
+       "9c292e2eec124601"
+      ],
+      [
+       "h",
+       "website"
+      ]
+     ],
+     "content": "Fix the shed door"
+    },
+    {
+     "id": "23ace747a22feb75fe5f930b964b33c79308d4773bb7dcea046145c2372a71ce",
+     "pubkey": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+     "kind": 2103,
+     "created_at": 1798700020,
+     "tags": [
+      [
+       "e",
+       "58d7aa5a65a74c26acd075ce98e0c8a2bda438ef93f15cb3ec127be9cef6bdfc"
+      ],
+      [
+       "t",
+       "9c292e2eec124601"
+      ],
+      [
+       "h",
+       "website"
+      ]
+     ],
+     "content": "With which paint?"
+    },
+    {
+     "id": "aed49b66a6568bb61a4053874199c2e5c1259d9cf1711585eea6dbd71cb42c5a",
+     "pubkey": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+     "kind": 2101,
+     "created_at": 1798700030,
+     "tags": [
+      [
+       "e",
+       "58d7aa5a65a74c26acd075ce98e0c8a2bda438ef93f15cb3ec127be9cef6bdfc"
+      ],
+      [
+       "action",
+       "done"
+      ],
+      [
+       "t",
+       "9c292e2eec124601"
+      ],
+      [
+       "h",
+       "website"
+      ]
+     ],
+     "content": ""
+    }
+   ],
+   "feed": [
+    "Ana made a to-do: Fix the shed door",
+    "Ben commented on Fix the shed door: With which paint?",
+    "Ben marked Fix the shed door done"
+   ],
+   "town": true
+  },
+  {
+   "name": "a long comment: its first words, 120 characters at most, cut between two words, then …; its lines are one",
+   "channel": "website",
+   "events": [
+    {
+     "id": "cc67eea93cb5b49437c9f3c0d3d0039b15ddf5893c1ceab0abc8e768cc9f0335",
+     "pubkey": "9999999999999999999999999999999999999999999999999999999999999999",
+     "kind": 39000,
+     "created_at": 1798700000,
+     "tags": [
+      [
+       "d",
+       "website"
+      ],
+      [
+       "name",
+       "Website"
+      ]
+     ],
+     "content": ""
+    },
+    {
+     "id": "58d7aa5a65a74c26acd075ce98e0c8a2bda438ef93f15cb3ec127be9cef6bdfc",
+     "pubkey": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "kind": 2100,
+     "created_at": 1798700010,
+     "tags": [
+      [
+       "t",
+       "9c292e2eec124601"
+      ],
+      [
+       "h",
+       "website"
+      ]
+     ],
+     "content": "Fix the shed door"
+    },
+    {
+     "id": "968f47e36c4d1572151892bfaa65784b8234a772df02d1898c9b4399054443a5",
+     "pubkey": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+     "kind": 2103,
+     "created_at": 1798700020,
+     "tags": [
+      [
+       "e",
+       "58d7aa5a65a74c26acd075ce98e0c8a2bda438ef93f15cb3ec127be9cef6bdfc"
+      ],
+      [
+       "t",
+       "9c292e2eec124601"
+      ],
+      [
+       "h",
+       "website"
+      ]
+     ],
+     "content": "Which paint do we use on the door,\nthe green one that is left from the fence or something new that also goes with the bench, tell me"
+    }
+   ],
+   "feed": [
+    "Ana made a to-do: Fix the shed door",
+    "Ben commented on Fix the shed door: Which paint do we use on the door, the green one that is left from the fence or something new that also goes with the…"
+   ],
+   "town": true
+  },
+  {
+   "name": "a comment with only a picture: no words, no colon",
+   "channel": "website",
+   "events": [
+    {
+     "id": "cc67eea93cb5b49437c9f3c0d3d0039b15ddf5893c1ceab0abc8e768cc9f0335",
+     "pubkey": "9999999999999999999999999999999999999999999999999999999999999999",
+     "kind": 39000,
+     "created_at": 1798700000,
+     "tags": [
+      [
+       "d",
+       "website"
+      ],
+      [
+       "name",
+       "Website"
+      ]
+     ],
+     "content": ""
+    },
+    {
+     "id": "58d7aa5a65a74c26acd075ce98e0c8a2bda438ef93f15cb3ec127be9cef6bdfc",
+     "pubkey": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "kind": 2100,
+     "created_at": 1798700010,
+     "tags": [
+      [
+       "t",
+       "9c292e2eec124601"
+      ],
+      [
+       "h",
+       "website"
+      ]
+     ],
+     "content": "Fix the shed door"
+    },
+    {
+     "id": "14f761c7c99673f19084c4730f2ba44d9d131a1556b921f504958ed655d9ffa7",
+     "pubkey": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+     "kind": 2103,
+     "created_at": 1798700020,
+     "tags": [
+      [
+       "e",
+       "58d7aa5a65a74c26acd075ce98e0c8a2bda438ef93f15cb3ec127be9cef6bdfc"
+      ],
+      [
+       "imeta",
+       "url https://files.example.org/x.jpg",
+       "m image/jpeg"
+      ],
+      [
+       "t",
+       "9c292e2eec124601"
+      ],
+      [
+       "h",
+       "website"
+      ]
+     ],
+     "content": "https://files.example.org/x.jpg"
+    }
+   ],
+   "feed": [
+    "Ana made a to-do: Fix the shed door",
+    "Ben commented on Fix the shed door"
+   ],
+   "town": true
+  },
+  {
+   "name": "a comment taken back by its author: no line",
+   "channel": "website",
+   "events": [
+    {
+     "id": "cc67eea93cb5b49437c9f3c0d3d0039b15ddf5893c1ceab0abc8e768cc9f0335",
+     "pubkey": "9999999999999999999999999999999999999999999999999999999999999999",
+     "kind": 39000,
+     "created_at": 1798700000,
+     "tags": [
+      [
+       "d",
+       "website"
+      ],
+      [
+       "name",
+       "Website"
+      ]
+     ],
+     "content": ""
+    },
+    {
+     "id": "58d7aa5a65a74c26acd075ce98e0c8a2bda438ef93f15cb3ec127be9cef6bdfc",
+     "pubkey": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "kind": 2100,
+     "created_at": 1798700010,
+     "tags": [
+      [
+       "t",
+       "9c292e2eec124601"
+      ],
+      [
+       "h",
+       "website"
+      ]
+     ],
+     "content": "Fix the shed door"
+    },
+    {
+     "id": "23ace747a22feb75fe5f930b964b33c79308d4773bb7dcea046145c2372a71ce",
+     "pubkey": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+     "kind": 2103,
+     "created_at": 1798700020,
+     "tags": [
+      [
+       "e",
+       "58d7aa5a65a74c26acd075ce98e0c8a2bda438ef93f15cb3ec127be9cef6bdfc"
+      ],
+      [
+       "t",
+       "9c292e2eec124601"
+      ],
+      [
+       "h",
+       "website"
+      ]
+     ],
+     "content": "With which paint?"
+    },
+    {
+     "id": "9560076445652eaa9c064e487d35b10e23c752d342c4962af5767106f9415b49",
+     "pubkey": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+     "kind": 5,
+     "created_at": 1798700030,
+     "tags": [
+      [
+       "e",
+       "23ace747a22feb75fe5f930b964b33c79308d4773bb7dcea046145c2372a71ce"
+      ]
+     ],
+     "content": ""
+    }
+   ],
+   "feed": [
+    "Ana made a to-do: Fix the shed door"
+   ],
+   "town": true
+  },
+  {
+   "name": "a comment removed by a steward (9005): no line",
+   "channel": "website",
+   "events": [
+    {
+     "id": "cc67eea93cb5b49437c9f3c0d3d0039b15ddf5893c1ceab0abc8e768cc9f0335",
+     "pubkey": "9999999999999999999999999999999999999999999999999999999999999999",
+     "kind": 39000,
+     "created_at": 1798700000,
+     "tags": [
+      [
+       "d",
+       "website"
+      ],
+      [
+       "name",
+       "Website"
+      ]
+     ],
+     "content": ""
+    },
+    {
+     "id": "58d7aa5a65a74c26acd075ce98e0c8a2bda438ef93f15cb3ec127be9cef6bdfc",
+     "pubkey": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "kind": 2100,
+     "created_at": 1798700010,
+     "tags": [
+      [
+       "t",
+       "9c292e2eec124601"
+      ],
+      [
+       "h",
+       "website"
+      ]
+     ],
+     "content": "Fix the shed door"
+    },
+    {
+     "id": "23ace747a22feb75fe5f930b964b33c79308d4773bb7dcea046145c2372a71ce",
+     "pubkey": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+     "kind": 2103,
+     "created_at": 1798700020,
+     "tags": [
+      [
+       "e",
+       "58d7aa5a65a74c26acd075ce98e0c8a2bda438ef93f15cb3ec127be9cef6bdfc"
+      ],
+      [
+       "t",
+       "9c292e2eec124601"
+      ],
+      [
+       "h",
+       "website"
+      ]
+     ],
+     "content": "With which paint?"
+    },
+    {
+     "id": "4c1d8834e63f5a572e5e02608706504b77adfe68ca35ef500ec7ff59441db694",
+     "pubkey": "9999999999999999999999999999999999999999999999999999999999999999",
+     "kind": 9005,
+     "created_at": 1798700030,
+     "tags": [
+      [
+       "h",
+       "website"
+      ],
+      [
+       "e",
+       "23ace747a22feb75fe5f930b964b33c79308d4773bb7dcea046145c2372a71ce"
+      ]
+     ],
+     "content": ""
+    }
+   ],
+   "feed": [
+    "Ana made a to-do: Fix the shed door"
+   ],
+   "town": true
+  },
+  {
+   "name": "a deletion of somebody else's comment by a member counts for nothing",
+   "channel": "website",
+   "events": [
+    {
+     "id": "cc67eea93cb5b49437c9f3c0d3d0039b15ddf5893c1ceab0abc8e768cc9f0335",
+     "pubkey": "9999999999999999999999999999999999999999999999999999999999999999",
+     "kind": 39000,
+     "created_at": 1798700000,
+     "tags": [
+      [
+       "d",
+       "website"
+      ],
+      [
+       "name",
+       "Website"
+      ]
+     ],
+     "content": ""
+    },
+    {
+     "id": "58d7aa5a65a74c26acd075ce98e0c8a2bda438ef93f15cb3ec127be9cef6bdfc",
+     "pubkey": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "kind": 2100,
+     "created_at": 1798700010,
+     "tags": [
+      [
+       "t",
+       "9c292e2eec124601"
+      ],
+      [
+       "h",
+       "website"
+      ]
+     ],
+     "content": "Fix the shed door"
+    },
+    {
+     "id": "23ace747a22feb75fe5f930b964b33c79308d4773bb7dcea046145c2372a71ce",
+     "pubkey": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+     "kind": 2103,
+     "created_at": 1798700020,
+     "tags": [
+      [
+       "e",
+       "58d7aa5a65a74c26acd075ce98e0c8a2bda438ef93f15cb3ec127be9cef6bdfc"
+      ],
+      [
+       "t",
+       "9c292e2eec124601"
+      ],
+      [
+       "h",
+       "website"
+      ]
+     ],
+     "content": "With which paint?"
+    },
+    {
+     "id": "7da7ed662555fb2da45298253243ff5b12624bb24fe722fd874151f745f154ce",
+     "pubkey": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "kind": 5,
+     "created_at": 1798700030,
+     "tags": [
+      [
+       "e",
+       "23ace747a22feb75fe5f930b964b33c79308d4773bb7dcea046145c2372a71ce"
+      ]
+     ],
+     "content": ""
+    }
+   ],
+   "feed": [
+    "Ana made a to-do: Fix the shed door",
+    "Ben commented on Fix the shed door: With which paint?"
+   ],
+   "town": true
+  },
+  {
+   "name": "a deleted to-do: no line of it at all, nor of its comments",
+   "channel": "website",
+   "events": [
+    {
+     "id": "cc67eea93cb5b49437c9f3c0d3d0039b15ddf5893c1ceab0abc8e768cc9f0335",
+     "pubkey": "9999999999999999999999999999999999999999999999999999999999999999",
+     "kind": 39000,
+     "created_at": 1798700000,
+     "tags": [
+      [
+       "d",
+       "website"
+      ],
+      [
+       "name",
+       "Website"
+      ]
+     ],
+     "content": ""
+    },
+    {
+     "id": "58d7aa5a65a74c26acd075ce98e0c8a2bda438ef93f15cb3ec127be9cef6bdfc",
+     "pubkey": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "kind": 2100,
+     "created_at": 1798700010,
+     "tags": [
+      [
+       "t",
+       "9c292e2eec124601"
+      ],
+      [
+       "h",
+       "website"
+      ]
+     ],
+     "content": "Fix the shed door"
+    },
+    {
+     "id": "23ace747a22feb75fe5f930b964b33c79308d4773bb7dcea046145c2372a71ce",
+     "pubkey": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+     "kind": 2103,
+     "created_at": 1798700020,
+     "tags": [
+      [
+       "e",
+       "58d7aa5a65a74c26acd075ce98e0c8a2bda438ef93f15cb3ec127be9cef6bdfc"
+      ],
+      [
+       "t",
+       "9c292e2eec124601"
+      ],
+      [
+       "h",
+       "website"
+      ]
+     ],
+     "content": "With which paint?"
+    },
+    {
+     "id": "c444301ffb5bcf1d9d1ee018164ed10ba18cf44300f451645e8bbf4823bc8bfe",
+     "pubkey": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "kind": 2101,
+     "created_at": 1798700030,
+     "tags": [
+      [
+       "e",
+       "58d7aa5a65a74c26acd075ce98e0c8a2bda438ef93f15cb3ec127be9cef6bdfc"
+      ],
+      [
+       "action",
+       "delete"
+      ],
+      [
+       "t",
+       "9c292e2eec124601"
+      ],
+      [
+       "h",
+       "website"
+      ]
+     ],
+     "content": ""
+    }
+   ],
+   "feed": [],
+   "town": true
+  },
+  {
+   "name": "a private group: in its own feed, never in the town square",
+   "channel": "pod-quiet",
+   "events": [
+    {
+     "id": "f14bfcb379a95463bece53728225fa1a9a21f00a7c97af7ea040b3ac9afa389a",
+     "pubkey": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "kind": 9007,
+     "created_at": 1798700000,
+     "tags": [
+      [
+       "h",
+       "pod-quiet"
+      ]
+     ],
+     "content": ""
+    },
+    {
+     "id": "9bb6df769f137123d6de023d334cd7916f3cd10f10ad999729a0f26f8d914a0d",
+     "pubkey": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "kind": 9002,
+     "created_at": 1798700001,
+     "tags": [
+      [
+       "h",
+       "pod-quiet"
+      ],
+      [
+       "name",
+       "Quiet group"
+      ],
+      [
+       "pod",
+       "1"
+      ],
+      [
+       "closed"
+      ],
+      [
+       "private"
+      ]
+     ],
+     "content": ""
+    },
+    {
+     "id": "26df85388c428aa428b73a0bd62a070c432e561a374c46e8e86c9463c3c2fb92",
+     "pubkey": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+     "kind": 2100,
+     "created_at": 1798700010,
+     "tags": [
+      [
+       "t",
+       "2be3c14811d4b4ec"
+      ],
+      [
+       "h",
+       "pod-quiet"
+      ]
+     ],
+     "content": "Secret errand"
+    },
+    {
+     "id": "f6fde9f71bd4eb91e63fbc45eb5f0e9b970133eba983c9e188ecc02fd2cfaa5a",
+     "pubkey": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "kind": 2103,
+     "created_at": 1798700020,
+     "tags": [
+      [
+       "e",
+       "26df85388c428aa428b73a0bd62a070c432e561a374c46e8e86c9463c3c2fb92"
+      ],
+      [
+       "t",
+       "2be3c14811d4b4ec"
+      ],
+      [
+       "h",
+       "pod-quiet"
+      ]
+     ],
+     "content": "Hush"
+    }
+   ],
+   "feed": [
+    "Ben made a to-do: Secret errand",
+    "Ana commented on Secret errand: Hush"
+   ],
+   "town": false
+  },
+  {
+   "name": "four comments in a row by one person fold, also on several to-dos",
+   "channel": "website",
+   "events": [
+    {
+     "id": "cc67eea93cb5b49437c9f3c0d3d0039b15ddf5893c1ceab0abc8e768cc9f0335",
+     "pubkey": "9999999999999999999999999999999999999999999999999999999999999999",
+     "kind": 39000,
+     "created_at": 1798700000,
+     "tags": [
+      [
+       "d",
+       "website"
+      ],
+      [
+       "name",
+       "Website"
+      ]
+     ],
+     "content": ""
+    },
+    {
+     "id": "58d7aa5a65a74c26acd075ce98e0c8a2bda438ef93f15cb3ec127be9cef6bdfc",
+     "pubkey": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "kind": 2100,
+     "created_at": 1798700010,
+     "tags": [
+      [
+       "t",
+       "9c292e2eec124601"
+      ],
+      [
+       "h",
+       "website"
+      ]
+     ],
+     "content": "Fix the shed door"
+    },
+    {
+     "id": "b5a357b65f6d953319d789f827a41a008f3bba5eb45b7a1be9b86e283c2a96d8",
+     "pubkey": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "kind": 2100,
+     "created_at": 1798700011,
+     "tags": [
+      [
+       "t",
+       "9c292e2eec124601"
+      ],
+      [
+       "h",
+       "website"
+      ]
+     ],
+     "content": "Paint the bench"
+    },
+    {
+     "id": "76d3615c13f4f2d49efeccb4bf0374f0157c3daa195837b3535649fa8dba0e2d",
+     "pubkey": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+     "kind": 2103,
+     "created_at": 1798700021,
+     "tags": [
+      [
+       "e",
+       "58d7aa5a65a74c26acd075ce98e0c8a2bda438ef93f15cb3ec127be9cef6bdfc"
+      ],
+      [
+       "t",
+       "9c292e2eec124601"
+      ],
+      [
+       "h",
+       "website"
+      ]
+     ],
+     "content": "Note 1"
+    },
+    {
+     "id": "9f474190a082b0cebd6432ea6cd97f46dfcd3bc184c026b58be5de2bc753b7d2",
+     "pubkey": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+     "kind": 2103,
+     "created_at": 1798700022,
+     "tags": [
+      [
+       "e",
+       "b5a357b65f6d953319d789f827a41a008f3bba5eb45b7a1be9b86e283c2a96d8"
+      ],
+      [
+       "t",
+       "9c292e2eec124601"
+      ],
+      [
+       "h",
+       "website"
+      ]
+     ],
+     "content": "Note 2"
+    },
+    {
+     "id": "479d74356142c28f446545e1463fe26509f4bbc1cef47c87935c182802210c32",
+     "pubkey": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+     "kind": 2103,
+     "created_at": 1798700023,
+     "tags": [
+      [
+       "e",
+       "58d7aa5a65a74c26acd075ce98e0c8a2bda438ef93f15cb3ec127be9cef6bdfc"
+      ],
+      [
+       "t",
+       "9c292e2eec124601"
+      ],
+      [
+       "h",
+       "website"
+      ]
+     ],
+     "content": "Note 3"
+    },
+    {
+     "id": "0dc02b0ea5264ce8fa5fd4d699345dad59390274f1acc9f31bb11aa55537e36b",
+     "pubkey": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+     "kind": 2103,
+     "created_at": 1798700024,
+     "tags": [
+      [
+       "e",
+       "b5a357b65f6d953319d789f827a41a008f3bba5eb45b7a1be9b86e283c2a96d8"
+      ],
+      [
+       "t",
+       "9c292e2eec124601"
+      ],
+      [
+       "h",
+       "website"
+      ]
+     ],
+     "content": "Note 4"
+    }
+   ],
+   "feed": [
+    "Ana made a to-do: Fix the shed door",
+    "Ana made a to-do: Paint the bench",
+    "Ben commented on Fix the shed door: Note 1",
+    "Ben commented on Paint the bench: Note 2",
+    "Ben commented on Fix the shed door: Note 3",
+    "Ben commented on Paint the bench: Note 4"
+   ],
+   "town": true,
+   "folded": [
+    "Ana made a to-do: Fix the shed door",
+    "Ana made a to-do: Paint the bench",
+    "Ben commented 4 times on to-dos"
+   ]
+  }
+ ]
+}

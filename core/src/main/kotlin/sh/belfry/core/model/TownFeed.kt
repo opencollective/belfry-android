@@ -24,6 +24,24 @@ fun World.townFeed(channels: List<Group>, limit: Int): List<TownSaid> {
     return if (out.size <= limit) out else out.subList(out.size - limit, out.size).toList()
 }
 
+/** What was done about a to-do of CHANNEL: a line in Town, never unread (CH-139). */
+data class TownDone(val channel: Group, val p: ActivityPreview)
+
+/** The newest [limit] of them in [channels], none older than [since], oldest first. Never those only a channel's own people can read. */
+fun World.townDone(channels: List<Group>, limit: Int, since: Long): List<TownDone> =
+    channels.filter { !it.isPrivate && !it.isPod }.flatMap { g -> previews(g.id).list.filter { it.kind == PreviewKind.TODO && it.at >= since }.takeLast(limit).map { TownDone(g, it) } }
+        .sortedWith(compareBy<TownDone> { it.p.at }.thenBy { it.p.key }).takeLast(limit)
+
+/**
+ * Where the card of an event made from no channel goes (EV-125): its community's town square. Null: nowhere. Never one that is closed or by
+ * application, nor a hidden one; nor a place I can't write in.
+ */
+fun World.cardTown(closed: Boolean, visibility: Visibility): Group? {
+    if (closed || visibility == Visibility.LINK || amGuest) return null
+    val g = group("general")?.takeIf { !isLocked(it.id) } ?: townChannels().firstOrNull { !isLocked(it.id) } ?: return null
+    return g.takeIf { !it.isPrivate && (!it.closed || me in it.members || runs(it)) }
+}
+
 /** Where a message under "All" goes: the Town square; for who isn't in it, their own channel there (its name is then said). Null: no field. */
 fun World.townWriteIn(channels: List<Group>): Group? {
     fun mayWrite(g: Group) = !isLocked(g.id) && !readOnlyClosed(g) && (!amGuest || me in g.members)

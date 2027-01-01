@@ -1,5 +1,6 @@
 package sh.belfry.app.ui.panes
 
+import sh.belfry.core.model.cardTown
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -740,8 +741,8 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
                                 val means = when {
                                     !timed -> if (d.kind == PlusKind.TODO && doers.size > 1) "One to-do for each of them." else null
                                     apart -> null
-                                    d.any && d.meeting -> "Every member of ${com.community} can come, and read its chat. Its card goes in the town square."
-                                    d.any && f == null && d.sees != Visibility.LINK -> "Its card goes in the town square."
+                                    d.any && d.meeting -> "Every member of ${com.community} can come, and read its chat." + if (com.world.cardTown(false, Visibility.MEMBERS) != null) " Its card goes in the town square." else ""
+                                    d.any && com.world.cardTown(false, d.sees) != null -> "Its card goes in the town square."
                                     !d.any && homes.isNotEmpty() && (d.meeting || d.sees == Visibility.MEMBERS) -> "Every member of ${homes[0].community} can see it in the calendar."
                                     else -> null
                                 }

@@ -103,12 +103,12 @@ class PanesTest : TwoCommunities() {
 
     @Test
     fun whatBelongsToOneCommunityAsksWhichFirst() {
-        show(Place.HOME)
-        compose.onNodeWithTag("today-search").performClick()
-        compose.onNodeWithText("Search in which community?").assertExists()
+        show(Place.GROUPS)
+        compose.onNodeWithTag("groups-new").performClick()
+        compose.onNodeWithText("New group in which community?").assertExists()
         compose.onNodeWithTag("in-community-" + other.accountId).performClick()
         compose.waitForIdle()
-        assertEquals(other.accountId to Routes.search(), went.last())
+        assertEquals(other.accountId to Routes.createPod("general"), went.last())
         assertEquals("offered first next time", other.accountId, choices.last)
     }
 
@@ -124,11 +124,11 @@ class PanesTest : TwoCommunities() {
 
     @Test
     fun oneChosenIsNotAskedAgain() {
-        choices[Place.HOME] = other.accountId
-        show(Place.HOME)
-        compose.onNodeWithTag("today-search").performClick()
+        choices[Place.GROUPS] = other.accountId
+        show(Place.GROUPS)
+        compose.onNodeWithTag("groups-new").performClick()
         compose.onAllNodesWithTag("which-community").assertCountEquals(0)
-        assertEquals(other.accountId to Routes.search(), went.last())
+        assertEquals(other.accountId to Routes.createPod("general"), went.last())
     }
 
     @Test

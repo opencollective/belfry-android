@@ -215,9 +215,7 @@ private fun Body(plus: PlusState, place: ShellState.Place, chosen: Chosen, choic
     }
     when (place) {
         ShellState.Place.HOME -> TodayPlace(chosen, counts, header = {
-            header(chosen.one?.community) {
-                if (anyMember) IconAction(BelfryIcons.Search, "Search", { doing(Doing("Search") { it.nav.go(Routes.search()) }) }, modifier = Modifier.testTag("today-search"))
-            }
+            header(chosen.one?.community) {}
         }, doing = doing)
         ShellState.Place.CALENDAR -> CalendarAllPlace(chosen, news, onAdd = if (anyMember) ({ kind, day -> plus.start(kind, day, sure = true, now = clockOf(chosen)) }) else null, onDay = { day, sure -> plus.onDay = day to sure }) { header(chosen.one?.community) {} }
         ShellState.Place.MESSAGES -> MessagesPlace(chosen, header = { alone -> header(alone) {} })
@@ -229,7 +227,7 @@ private fun Body(plus: PlusState, place: ShellState.Place, chosen: Chosen, choic
                 // a channel chosen: its own screen has its menu, its people, its bell
                 val a = chosen.one
                 if (a != null && channel != null) IconAction(BelfryIcons.More, "Open the channel", { a.nav.openChannel(channel) }, Modifier.testTag("town-open-channel"))
-                // several towns: a message belongs to one, so the + asks which; search is on Today
+                // several towns: a message belongs to one, so the + asks which; search is in All channels
                 else if (write != null) IconAction(BelfryIcons.Plus, "New message", write, Modifier.testTag("town-write"))
                 else if (a != null && anyMember) IconAction(BelfryIcons.Search, "Search", { doing(Doing("Search") { it.nav.go(Routes.search()) }) }, Modifier.testTag("town-search"))
             }

@@ -243,8 +243,8 @@ private fun RunLine(groupId: String, l: ActivityPreview, lines: ActivityLinesSta
             val who = if (task?.everybody == true) "everybody" else task?.assignee?.let { if (it == world.me) "you" else world.firstName(it) }
             Text(
                 buildAnnotatedString {
-                    append(l.title)
-                    if (who != null) withStyle(SpanStyle(color = c.muted, fontSize = 13.sp)) { append("  for $who") }
+                    append(l.title + Previews.after(l))
+                    if (who != null && l.verb != Previews.COMMENTED) withStyle(SpanStyle(color = c.muted, fontSize = 13.sp)) { append("  for $who") }
                 },
                 fontSize = 14.sp, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
@@ -290,7 +290,7 @@ private fun HeldLine(world: World, l: ActivityPreview) {
                 val words = Previews.words(l.verb, Previews.receiver(l, world.me, world::firstName))
                 append(" " + words.before)
                 withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(l.title) }
-                append(words.after)
+                append(words.after + Previews.after(l))
             },
             fontSize = 14.sp, color = c.muted, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
         )

@@ -117,7 +117,7 @@ import androidx.compose.ui.draw.drawBehind
 // deleted. A row swiped to the right gives it to someone (CH-112, TodoSwipeRow). Words: core TodoAssign.
 
 /** The tick of a done to-do (canvas one-shape/todo-done): the same green on both themes. */
-private val DONE_GREEN = Color(0xFF2E9E5B)
+internal val DONE_GREEN = Color(0xFF2E9E5B)
 
 /** The round box that ticks a to-do off, or opens it again (locks while it is being sent). */
 @Composable

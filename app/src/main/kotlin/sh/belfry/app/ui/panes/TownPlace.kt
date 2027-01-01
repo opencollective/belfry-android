@@ -47,8 +47,13 @@ fun AllChannelsScreen() {
     val all = rememberOpenAccounts()
     val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val chosen = Chosen(all, androidx.compose.runtime.remember { PlaceChoices(context)[sh.belfry.app.ui.shell.ShellState.Place.TOWN] })
+    // search (UI-134: not on Today): of one community, asked when there are several
+    val members = chosen.shown.filter { !it.guest }
+    val doing = rememberDoing(members, null) {}
     Column(Modifier.fillMaxSize().background(Belfry.colors.bg).testTag("all-channels")) {
-        sh.belfry.app.ui.kit.TopBar("All channels", subtitle = chosen.one?.community ?: PanesText.ALL, navigation = { sh.belfry.app.ui.kit.BackButton { nav.back() } })
+        sh.belfry.app.ui.kit.TopBar("All channels", subtitle = chosen.one?.community ?: PanesText.ALL, navigation = { sh.belfry.app.ui.kit.BackButton { nav.back() } }, actions = {
+            if (members.isNotEmpty()) sh.belfry.app.ui.kit.IconAction(BelfryIcons.Search, "Search", { doing(Doing("Search") { it.nav.go(Routes.search()) }) }, Modifier.testTag("all-channels-search"))
+        })
         ChannelsList(chosen)
     }
 }

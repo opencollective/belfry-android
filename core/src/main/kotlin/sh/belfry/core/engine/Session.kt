@@ -2816,7 +2816,7 @@ class Session(
                 val new = OutboxItem(
                     localId = newLocalId(), target = d.target, kind = d.kind, content = d.content,
                     tags = d.tags + listOf(Actions.CLIENT_TAG), createdAt = lastCreatedAt, attachments = atts,
-                    base = d.base, fills = d.fills, authors = d.authors,
+                    base = d.base, fills = d.fills, authors = d.authors, needs = d.needs,
                 )
                 // one of mine that was refused still shows: what is changed on top of it is one change with it
                 val was = if (new.base == null) null else store.outbox().firstOrNull { it.status == OutboxStatus.FAILED && it.base != null && it.signed == null && Rebase.same(it, new) }
@@ -2856,7 +2856,13 @@ class Session(
         // under the enqueue lock, like the flush's write-back: a pass in flight never brings it back. If that send goes
         // through anyway, the log says sent (what really happened), not cancelled.
         val item = enqueueLock.withLock {
-            store.outbox().firstOrNull { it.localId == localId }?.also { store.dropOutbox(localId) }
+            val box = store.outbox()
+            box.firstOrNull { it.localId == localId }?.also { x ->
+                store.dropOutbox(localId)
+                // an event's card goes with it, unless an earlier version of it is out or still waits
+                val coord = x.coord(me)
+                if (coord != null && !isOut(coord) && box.none { it.localId != localId && it.coord(me) == coord }) for (o in box) if (o.needs == coord) { store.dropOutbox(o.localId); trace.forget(o.localId) }
+            }
         } ?: return@withContext
         syncLog.cancelled(item, clock())
         trace.forget(item.dm ?: item.localId)
@@ -2989,7 +2995,15 @@ class Session(
                     store.dropOutbox(o.localId)
                     syncLog.dropped(o, sh.belfry.core.outbox.SyncWords.TOO_OLD, clock())
                 }
-                val queued = store.outbox().filter { !held(it) && it.target !in stalledTargets }
+                // what waits for an event of mine: until that one is out; neither waiting nor out, it was taken back, and this goes too
+                // (the outbox is read before the log: an event is in the log before it leaves the outbox)
+                val box = store.outbox()
+                val events = box.mapNotNull { it.coord(me) }.toSet()
+                for (o in box) if (o.needs != null && o.needs !in events && !isOut(o.needs)) {
+                    enqueueLock.withLock { store.dropOutbox(o.localId) }
+                    syncLog.cancelled(o, clock()); trace.forget(o.localId)
+                }
+                val queued = store.outbox().filter { !held(it) && it.target !in stalledTargets && (it.needs == null || it.needs !in events) }
                 if (queued.none { it.status == OutboxStatus.QUEUED }) break
                 if (!localOnly && !_status.value.online) break
                 val before = queued.associateBy { it.localId }
@@ -3047,6 +3061,8 @@ class Session(
                 val receiptOnly = result.sent.all { it.item.isReceipt } && result.failed.all { it.isReceipt } && result.dropped.all { it.isReceipt } && result.items.all { before[it.localId] == it }
                 if (receiptOnly) countOutbox() else rebuild()
                 if (result.sent.isNotEmpty()) retryStep = 0
+                // an event is out: its card's turn
+                if (result.sent.any { it.item.coord(me) != null } && store.outbox().any { o -> o.needs != null && result.sent.any { it.item.coord(me) == o.needs } }) again = true
                 if (result.stalled.isNotEmpty()) {
                     stalledTargets.addAll(result.stalled)
                     retrySoon()
@@ -3073,6 +3089,9 @@ class Session(
     }
 
     /** The demo keeps one seeded item "waiting for connection" so that state can be seen. */
+    /** My event COORD is in the log. */
+    private fun isOut(coord: String): Boolean = coord.split(':', limit = 3).let { (k, who, d) -> synchronized(logLock) { log.any { it.kind == k.toInt() && it.pubkey == who && it.tag("d") == d } } }
+
     private fun held(item: OutboxItem): Boolean = localOnly && item.tags.any { it.size >= 2 && it[0] == "demo" && it[1] == "hold" }
 
     private fun sent(item: OutboxItem, event: Event?) {
