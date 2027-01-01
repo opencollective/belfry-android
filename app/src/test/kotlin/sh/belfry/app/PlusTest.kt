@@ -28,6 +28,7 @@ import sh.belfry.app.ui.shell.ShellState.Place
 import sh.belfry.app.ui.theme.BelfryTheme
 import sh.belfry.core.model.EventDetails
 import sh.belfry.core.model.PlusDraft
+import sh.belfry.core.engine.setExpenses
 import sh.belfry.core.model.myTodos
 
 /** The round plus (Xavier, 31 Dec 2026; the web's docs/panes.md): one input for a message, a to-do, an expense, an event or a meeting. */
@@ -277,7 +278,11 @@ class PlusTest : TwoCommunities() {
     @Test fun shotLength() = screenShot("plus-length", act = { open(); tap("plus-by-hand"); tap("plus-long") }) { screen(Place.CALENDAR)() }
     @Test fun shotWhere() = screenShot("plus-where", act = { open(); tap("plus-by-hand"); tap("plus-where") }) { screen(Place.CALENDAR)() }
     @Test fun shotEventKinds() = screenShot("plus-event-kinds", act = { open(); tap("plus-by-hand"); tap("plus-kind") }) { screen(Place.CALENDAR)() }
-    @Test fun shotExpense() = screenShot("plus-expense", act = { open(); kind("expense") }) { screen(Place.HOME)() }
+    @Test fun shotExpense() {
+        kotlinx.coroutines.runBlocking { session.setExpenses(sh.belfry.core.engine.Demo.POD_OPEN, "everyone", "eur") }
+        repeat(20) { settle(); Thread.sleep(25) }
+        screenShot("plus-expense", act = { open(); kind("expense") }) { screen(Place.HOME)() }
+    }
     @Test fun shotButton() = shot("plus-today") { screen(Place.HOME)() }
     @Test fun shotTodo() = screenShot("plus-todo", act = { open(); type("plus-text", "Order the seed potatoes"); tap("plus-who") }) { screen(Place.HOME)() }
     @Test fun shotMessage() = screenShot("plus-message", act = { open() }) { screen(Place.MESSAGES)() }
