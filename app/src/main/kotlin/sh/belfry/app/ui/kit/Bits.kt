@@ -121,6 +121,18 @@ fun IconAction(
     }
 }
 
+/** Never narrower than tall. Its own width by intrinsics too: asked through Modifier.layout that would be the height's "no limit". */
+private object NeverNarrow : androidx.compose.ui.layout.LayoutModifier {
+    override fun androidx.compose.ui.layout.MeasureScope.measure(measurable: androidx.compose.ui.layout.Measurable, constraints: androidx.compose.ui.unit.Constraints): androidx.compose.ui.layout.MeasureResult {
+        val p = measurable.measure(constraints)
+        val w = maxOf(p.width, p.height)
+        return layout(w, p.height) { p.place((w - p.width) / 2, 0) }
+    }
+    private fun wide(m: androidx.compose.ui.layout.IntrinsicMeasurable, height: Int) = maxOf(m.maxIntrinsicWidth(height), m.maxIntrinsicHeight(androidx.compose.ui.unit.Constraints.Infinity))
+    override fun androidx.compose.ui.layout.IntrinsicMeasureScope.minIntrinsicWidth(measurable: androidx.compose.ui.layout.IntrinsicMeasurable, height: Int) = wide(measurable, height)
+    override fun androidx.compose.ui.layout.IntrinsicMeasureScope.maxIntrinsicWidth(measurable: androidx.compose.ui.layout.IntrinsicMeasurable, height: Int) = wide(measurable, height)
+}
+
 /**
  * A count in a circle (unread…). It grows with the text: a circle for one digit at any font
  * size (never narrower than it is tall), a pill for more. Never give it a fixed size.
@@ -139,11 +151,7 @@ fun CountBadge(
         modifier
             .clip(CircleShape)
             .background(color)
-            .layout { measurable, constraints ->
-                val p = measurable.measure(constraints)
-                val w = maxOf(p.width, p.height)
-                layout(w, p.height) { p.place((w - p.width) / 2, 0) }
-            }
+            .then(NeverNarrow)
             .defaultMinSize(minWidth = min, minHeight = min)
             .padding(horizontal = if (small) 4.dp else 6.dp),
         contentAlignment = Alignment.Center,

@@ -268,11 +268,20 @@ private fun tint(k: PlusKind, dark: Boolean): Color = Color(when (k) {
     PlusKind.EVENT -> if (dark) 0xFF4A2620 else 0xFFFCDCD6
     PlusKind.MEETING -> if (dark) 0xFF32254F else 0xFFE6DCFA
 })
+/** The same behind the card in the dark, where the title's own colour would hardly be seen in so few pixels; light: no other. */
+private fun edgeTint(k: PlusKind, dark: Boolean): Color = if (!dark) tint(k, false) else Color(when (k) {
+    PlusKind.MESSAGE -> 0xFF4A80C8
+    PlusKind.TODO -> 0xFF459A5E
+    PlusKind.EXPENSE -> 0xFFB98D2B
+    PlusKind.EVENT -> 0xFFC96655
+    PlusKind.MEETING -> 0xFF8A68CF
+})
+private val TOP = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
 private val CARD = RoundedCornerShape(26.dp)
 /** How much of a card lies under the next one. */
 private val UNDER = 26.dp
 /** What is seen of each kind behind the card: its colour, until they are spread (UI-137). */
-private val EDGE = 7.dp
+private val EDGE = 6.dp
 /** The line of choices under the card; its room is kept, so that the card stays where it is. */
 private val LINE = 64.dp
 @Composable private fun floor() = if (Belfry.colors.isDark) Color(0xFF1C1C21) else Color(0xFFE4E5EA)
@@ -576,20 +585,10 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
         else -> words.isNotEmpty() && homes.size == 1 && !badLink
     }
 
-    val kindsBelow = kinds.filter { it != d.kind }
-    /** What stands on another card: where it goes; what has a day, that day. */
-    fun placeOf(k: PlusKind): String {
-        fun at(w: PlusWhen) = PlusText.day(w.day, today).replaceFirstChar { it.uppercase() } + (w.time?.let { " at " + PlusText.time(it) } ?: "")
-        return when (k) {
-            PlusKind.MESSAGE -> d.to?.let(::of)?.let { "to ${it.first}" } ?: ""
-            PlusKind.TODO -> due?.let { "due " + PlusText.day(it, today) } ?: ""
-            PlusKind.EXPENSE -> purse?.let { "in ${it.name}" } ?: ""
-            // one starts with its address: no day yet (EV-128)
-            PlusKind.EVENT -> if (d.byHand) at(eventWhen(d, now)) else ""
-            PlusKind.MEETING -> at(meetingWhen(d, now))
-        }
-    }
-    fun taken(k: PlusKind) { error = null; found = null; set(d.copy(kind = k)); ask = if (k == PlusKind.MESSAGE && d.to == null) Ask.TO else Ask.NONE }
+    // the cards behind, from the top; the one picked changes places with the one in front
+    var deck by remember { mutableStateOf(PlusKind.entries.filter { it != d.kind }) }
+    val kindsBelow = (deck + kinds).distinct().filter { it in kinds && it != d.kind }
+    fun taken(k: PlusKind) { deck = kindsBelow.map { if (it == k) d.kind else it }; error = null; found = null; set(d.copy(kind = k)); ask = if (k == PlusKind.MESSAGE && d.to == null) Ask.TO else Ask.NONE }
     val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val f = found
 
@@ -637,22 +636,19 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
             Column(verticalArrangement = Arrangement.spacedBy(-UNDER)) {
                 // ---- the other kinds, behind it: a few pixels of colour each; spread, each says what it is
                 val spread = ask == Ask.KIND
-                for ((i, k) in kindsBelow.withIndex()) key(k) {
-                    val high by androidx.compose.animation.core.animateDpAsState(if (spread) 48.dp else EDGE, tween(220))
-                    val side by androidx.compose.animation.core.animateDpAsState(if (spread) 8.dp else 8.dp + 5.dp * (kindsBelow.size - i), tween(220))
+                for (k in kindsBelow) key(k) {
+                    val high by androidx.compose.animation.core.animateDpAsState(if (spread) 48.dp else EDGE, tween(280))
+                    val fill by androidx.compose.animation.animateColorAsState(if (spread) tint(k, c.isDark) else edgeTint(k, c.isDark), tween(280))
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = side).shadow(if (spread) 6.dp else 2.dp, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(tint(k, c.isDark))
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp).shadow(3.dp, TOP).background(fill).then(if (c.isDark) Modifier.border(1.dp, Color.White.copy(alpha = .16f), TOP) else Modifier)
                             .then(
                                 if (spread) Modifier.clickable(role = Role.Button) { taken(k) }.testTag("plus-kind-" + k.key)
                                 // (for the finger only: TalkBack has the title for it)
                                 else Modifier.pointerInput(settings, busy.busy) { detectTapGestures { if (!settings && !busy.busy) toggle(Ask.KIND) } }.testTag("plus-edge-" + k.key),
                             ).height(high + UNDER).padding(start = 16.dp, end = 16.dp, bottom = UNDER),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (spread) {
-                            Text(k.title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.text, maxLines = 1)
-                            Text(shownLine(placeOf(k)), fontSize = 15.sp, color = c.text.copy(alpha = .74f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
+                        if (spread) Text(k.title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.text, maxLines = 1)
                     }
                 }
                 Column(
@@ -698,12 +694,12 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
                             }
                             // an event starts with its web address
                             byUrl -> {
-                                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 14.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     BelfryTextField(
-                                        d.url, { set(d.copy(url = it.take(2000))); error = null }, Modifier.weight(1f).testTag("plus-url"), label = "Paste the address of an event", placeholder = "https://", enabled = !reading.busy,
+                                        d.url, { set(d.copy(url = it.take(2000))); error = null }, Modifier.weight(1f).testTag("plus-url"), placeholder = "Paste the event’s web address", enabled = !reading.busy,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
                                     )
-                                    PlusRound(BelfryIcons.ArrowUp, "Next", "plus-next", url.isNotEmpty() && !reading.busy, filled = true, busy = reading.busy) { read() }
+                                    PlusRound(BelfryIcons.ArrowRight, "Next", "plus-next", url.isNotEmpty() && !reading.busy, filled = true, busy = reading.busy) { read() }
                                 }
                                 if (reading.busy) Text("Reading the page…", fontSize = 15.sp, color = c.muted, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite })
                                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp).testTag("plus-or"), verticalAlignment = Alignment.CenterVertically) {
@@ -711,7 +707,11 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
                                     Text("or", fontSize = 15.sp, color = c.muted, modifier = Modifier.padding(horizontal = 12.dp))
                                     Box(Modifier.weight(1f).height(1.dp).background(c.line))
                                 }
-                                Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp).heightIn(min = 52.dp).clip(CircleShape).background(soft()).clickable(role = Role.Button) { error = null; set(d.copy(byHand = true)) }.testTag("plus-by-hand"), contentAlignment = Alignment.Center) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(soft()).clickable(role = Role.Button) { error = null; set(d.copy(byHand = true)) }.testTag("plus-by-hand"),
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+                                ) {
+                                    Icon(BelfryIcons.Plus, contentDescription = null, tint = c.text, modifier = Modifier.padding(end = 8.dp).size(20.dp))
                                     Text("Create a new event", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.text)
                                 }
                             }
@@ -801,7 +801,10 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
             // ---- what the word tapped can be
             val line = !settings && ask in setOf(Ask.DUE, Ask.TO, Ask.PURSE, Ask.WHO, Ask.SPOT, Ask.COM, Ask.WITH, Ask.WHERE)
             Spacer(Modifier.size(8.dp))
-            Box(Modifier.fillMaxWidth().background(if (line) floor() else Color.Transparent).then(if (line) Modifier else Modifier.pointerInput(Unit) { detectTapGestures { close() } }.testTag("plus-outside")).navigationBarsPadding().heightIn(min = if (line || !typing) LINE else 0.dp)) {
+            Box(Modifier.fillMaxWidth().background(if (line) floor() else Color.Transparent).then(
+                // outside the card too; for TalkBack the one Close there is
+                if (line) Modifier else Modifier.clickable(interactionSource = null, indication = null, role = Role.Button) { close() }.semantics { contentDescription = "Close, what is typed is kept" }.testTag("plus-outside"),
+            ).navigationBarsPadding().heightIn(min = if (line || !typing) LINE else 0.dp)) {
                 fun toggled(l: List<String>, k: String) = if (k in l) l - k else l + k
                 if (line) key(ask) { when (ask) {
                     Ask.DUE -> Line { Pill("Another day", "plus-due-day", at = At.CHOICE) { ask = Ask.NONE; dialog = Dialogs.DAY }; Pill("No due date", "plus-due-none", at = At.CHOICE) { set(d.copy(due = null)); ask = Ask.NONE } }

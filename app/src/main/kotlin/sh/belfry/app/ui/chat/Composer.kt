@@ -337,7 +337,7 @@ fun Composer(
     val nothing = v.text.isBlank() && state.photos.isEmpty() && state.files.isEmpty() && state.loadingPhotos == 0
     val mic = onRecord != null && nothing && !busy.busy
     // a second tap on Send falls on the microphone that took its place: not meant
-    var sentAt by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    var sentAt by remember { androidx.compose.runtime.mutableLongStateOf(-10_000L) }
 
     Column(modifier.fillMaxWidth()) {
         if (query != null && candidates.isNotEmpty()) {
@@ -593,7 +593,7 @@ fun ComposerInput(
                         }
                     },
                 ) {
-                    if (state.fieldState.text.isEmpty()) Text(placeholder, fontSize = 16.sp, color = c.faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (state.fieldState.text.isEmpty()) Text(placeholder, fontSize = 16.sp, lineHeight = 22.sp, color = c.faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     inner()
                 }
             },

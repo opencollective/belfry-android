@@ -104,6 +104,14 @@ class EventPageTest : DemoShots() {
         compose.onNodeWithTag("event-tab-chat").assert(isSelected())
     }
 
+    /** EV-129: the four fit side by side with somebody asking; each label is one line. */
+    @Test fun theTabsFit() {
+        open(repair)
+        assertTrue(has("event-tab-asking"))
+        val tabs = compose.onNodeWithTag("event-tabs").fetchSemanticsNode().boundsInRoot
+        for (t in listOf("updates", "people", "chat", "photos")) compose.onNodeWithTag("event-tab-$t").fetchSemanticsNode().let { n -> assertTrue(t, n.size.width > 0 && n.boundsInRoot.right <= tabs.right + 1f && n.boundsInRoot.width >= n.size.width - 1f) }
+    }
+
     /** What is half-written in the chat never stands in Updates, where it would go out as an announcement. */
     @Test fun theChatsDraftNeverStandsInUpdates() {
         open(repair)
