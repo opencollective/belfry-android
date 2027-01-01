@@ -241,7 +241,6 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
         val ps = EncPacks.packs(secret, me, card.device, list)
         ps.forEachIndexed { i, p -> ports.enqueueSigned(p); progress(i + 1, ps.size) }
         answer(card, AnswerWord.SHARED)
-        notices += EncDeviceText.shared(card.name)
         refresh()
     }
 
@@ -433,10 +432,10 @@ class Enc3Devices(private val enc3: Enc3, private val ports: Enc3DevicePorts, pr
             val askMap = EncDevice.asks(asks.values, me, c)
             val counted = EncDevice.answers(answers.values, me, c, askMap.values)
             val here = answeredHere()
-            // a card shown here answered on another device: one line says so
+            // a card shown here answered on another device: one line says so when that one removed it; shared needs no word (ENC-120)
             for (d in shown.toList()) {
                 val a = counted[d] ?: continue
-                if (a.by != device.pubkey && d !in here) notices += EncDeviceText.answeredElsewhere(nameOf(a.by), nameOf(d), a.answer)
+                if (a.by != device.pubkey && d !in here && a.answer == AnswerWord.REMOVED) notices += EncDeviceText.answeredElsewhere(nameOf(a.by), nameOf(d), a.answer)
                 shown.remove(d)
             }
             cards = EncDevice.cards(c, device.pubkey, firstN, askMap, here.keys + counted.keys)

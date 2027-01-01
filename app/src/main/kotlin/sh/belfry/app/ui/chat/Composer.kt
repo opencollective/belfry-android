@@ -224,7 +224,7 @@ fun Composer(
     limit: sh.belfry.core.model.TextLimit? = null,
     /** The channel or group what is written here goes to, when the website may show it: "Public on …" while writing (PRIV-54). */
     publicIn: String? = null,
-    /** The microphone beside Send, while nothing is typed (UI-101); also with a picture attached, which stays here (Xavier, 29 Dec 2026). */
+    /** A voice message: the one button at the right is the microphone while there is nothing to send (UI-138). Null: it is Send alone. */
     onRecord: (() -> Unit)? = null,
 ) {
     val c = Belfry.colors
@@ -333,6 +333,12 @@ fun Composer(
     if (aboutPublic && publicIn != null && address != null) PublicSheet(publicIn, address) { aboutPublic = false }
     val canSend = (v.text.isNotBlank() || state.photos.isNotEmpty() || state.files.isNotEmpty()) && state.loadingPhotos == 0 && overLimit == null
 
+    // UI-138: a message's button is never off. A to-do or a comment ([limit]) keeps a Send that waits for words
+    val nothing = v.text.isBlank() && state.photos.isEmpty() && state.files.isEmpty() && state.loadingPhotos == 0
+    val mic = onRecord != null && nothing && !busy.busy
+    // a second tap on Send falls on the microphone that took its place: not meant
+    var sentAt by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+
     Column(modifier.fillMaxWidth()) {
         if (query != null && candidates.isNotEmpty()) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(c.surface)) {
@@ -388,8 +394,7 @@ fun Composer(
         }
         state.error?.let { Text(it, fontSize = 13.sp, color = c.danger, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) }
         if (focused && address != null) PublicLine(address) { aboutPublic = true }
-        // UI-100: one tall rounded box with everything in it; its buttons stand beside a line of text, and under it once it is written in
-        val tall = focused || v.text.isNotEmpty() || state.photos.isNotEmpty() || state.files.isNotEmpty() || state.loadingPhotos > 0
+        // UI-100: one rounded box with everything in it. Its buttons stand beside the text, at the foot of it: nothing moves while one writes (UI-138)
         val shape = RoundedCornerShape(28.dp)
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
@@ -427,25 +432,25 @@ fun Composer(
             val markRanges = remember(v.text, pickLabels) {
                 if (pickLabels.isEmpty()) emptyList() else PickMarks.marks(v.text, pickLabels)
             }
-            ComposerPlaces(
-                tall,
-                field = {
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ComposerInput(
-                        state, placeholder, Modifier.fillMaxWidth(),
+                        state, placeholder, Modifier.weight(1f),
                         fieldModifier = Modifier.focusRequester(focusRequester).onFocusChanged { focused = it.isFocused }.contentReceiver(receiveContent),
                         marks = markRanges, bare = true,
                     )
-                },
-                send = {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (photos && !busy.busy) RoundAction(if (files) MoreIcons.Clip else BelfryIcons.Image, if (files) "Attach photos or files" else "Add photos") {
+                    if (photos) RoundAction(if (files) MoreIcons.Clip else BelfryIcons.Image, if (files) "Attach photos or files" else "Add photos", enabled = !busy.busy) {
                         if (files) anyPicker.launch(arrayOf("*/*")) else picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     }
-                    if (onRecord != null && v.text.isBlank() && !busy.busy) RoundAction(MoreIcons.Mic, "Record a voice message", onRecord)
-                    Box(Modifier.size(40.dp).clip(CircleShape).background(if (canSend || busy.busy) (tint ?: c.accent) else c.surface2), contentAlignment = Alignment.Center) {
+                    val lit = limit == null || canSend || busy.busy
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(if (lit) (tint ?: c.accent) else c.surface2), contentAlignment = Alignment.Center) {
                         BusyIconButton(
-                            BelfryIcons.ArrowUp, "Send",
-                            onClick = {
+                            if (mic) MoreIcons.Mic else BelfryIcons.ArrowUp, if (mic) "Record a voice message" else "Send",
+                            onClick = act@{
+                                if (mic) { if (android.os.SystemClock.uptimeMillis() - sentAt > 700) onRecord?.invoke(); return@act }
+                                if (!canSend) {
+                                    if (state.loadingPhotos > 0) state.error = "Still reading what you attached. Try again in a moment." else runCatching { focusRequester.requestFocus() }
+                                    return@act
+                                }
                                 val text = state.outgoing(state.value.text.trim())
                                 val all = state.photos.map { it.attachment } + state.files
                                 if (text.isNotEmpty() || all.isNotEmpty()) {
@@ -454,19 +459,18 @@ fun Composer(
                                     typingPlace?.let { typingSession.typingSent(it) }
                                     // (an edit sent: the channel's own unsent text may be back in the box already, and stays)
                                     if (state.value.text.isEmpty() || state.value.text.contains(typed)) state.clear()
+                                    sentAt = android.os.SystemClock.uptimeMillis()
                                 }
                             },
                             modifier = Modifier.testTag("composer-send"),
-                            enabled = canSend,
-                            tint = if (canSend || busy.busy) (onTint ?: c.onAccent) else c.muted,
+                            enabled = limit == null || canSend,
+                            tint = if (lit) (onTint ?: c.onAccent) else c.muted,
                             busy = busy,
                             // the text, photos and picks stay in the box (cleared only after onSend returned)
                             onError = { state.error = (it as? ActionException)?.message ?: "Not saved on this phone. Try again." },
                         )
                     }
-                    }
-                },
-            )
+            }
         }
         if (limit != null) {
             val count = limit.counter(v.text)
@@ -485,37 +489,10 @@ fun Composer(
 
 /** A button in the box: a round grey one. */
 @Composable
-private fun RoundAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+private fun RoundAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
     val c = Belfry.colors
-    Box(Modifier.size(40.dp).clip(CircleShape).background(c.surface2).clickable(role = Role.Button, onClickLabel = label, onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(40.dp).clip(CircleShape).background(c.surface2).clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(icon, contentDescription = label, tint = c.text, modifier = Modifier.size(22.dp))
-    }
-}
-
-/**
- * Where the box's two parts stand: on one line, or, [tall], the text across and the buttons under it. One
- * layout for both, so the field stays the same one (its focus, caret and keyboard) when it grows.
- */
-@Composable
-private fun ComposerPlaces(tall: Boolean, field: @Composable () -> Unit, send: @Composable () -> Unit) {
-    androidx.compose.ui.layout.Layout(content = { Box { field() }; Box { send() } }) { parts, box ->
-        val loose = box.copy(minWidth = 0, minHeight = 0)
-        val s = parts[1].measure(loose)
-        val w = box.maxWidth
-        val fieldW = if (tall) w else (w - s.width - 4.dp.roundToPx()).coerceAtLeast(0)
-        val f = parts[0].measure(loose.copy(minWidth = fieldW, maxWidth = fieldW))
-        if (tall) {
-            layout(w, f.height + s.height) {
-                f.placeRelative(0, 0)
-                s.placeRelative(w - s.width, f.height)
-            }
-        } else {
-            val h = maxOf(f.height, s.height)
-            layout(w, h) {
-                f.placeRelative(0, (h - f.height) / 2)
-                s.placeRelative(w - s.width, (h - s.height) / 2)
-            }
-        }
     }
 }
 

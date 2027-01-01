@@ -181,35 +181,40 @@ internal fun EventOnNow(until: String?, action: String?, onAction: () -> Unit) {
 }
 
 /**
- * Updates · Attendees (24) · Chat · Photos. The number stands under its word. ASKING: who asks to come, for a host, as a count on
- * the tab (Xavier, 18 Dec: here, not a button on the event). At a large font they keep their width and slide sideways: no word breaks.
+ * Updates · Attendees (24) · Chat · Photos, each on one line (EV-129). ASKING: who asks to come, for a host, as a count on the tab
+ * (Xavier, 18 Dec: here, not a button on the event). What is left of the width is shared; when they don't fit (a large number, a large
+ * font) each keeps its own width and the line slides sideways.
  */
 @Composable
 internal fun EventTabs(e: CalEvent, going: Int, asking: Int, on: EventPage.Tab, onPick: (EventPage.Tab) -> Unit) {
     val c = Belfry.colors
-    val wide = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f
-    Row(
-        Modifier.fillMaxWidth().then(if (wide) Modifier.horizontalScroll(rememberScrollState()) else Modifier).height(androidx.compose.foundation.layout.IntrinsicSize.Min).testTag("event-tabs"),
-        verticalAlignment = Alignment.Top,
-    ) {
-        for (t in EventPage.Tab.entries) {
-            val chosen = t == on
-            val n = if (t == EventPage.Tab.PEOPLE) asking else 0
-            Column(
-                (if (wide) Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max) else Modifier.weight(1f)).fillMaxHeight().heightIn(min = 48.dp).clickable(role = Role.Tab) { onPick(t) }
-                    .semantics { selected = chosen; if (n > 0) stateDescription = "$n asking to come" }.testTag("event-tab-" + t.name.lowercase()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Row(Modifier.weight(1f).padding(horizontal = if (wide) 16.dp else 2.dp, vertical = 12.dp), verticalAlignment = Alignment.Top) {
-                    Text(
-                        EventPage.label(t, e.meeting, going), fontSize = 15.sp, lineHeight = 20.sp, textAlign = TextAlign.Center, fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal,
-                        color = if (chosen) c.text else c.muted, softWrap = false,
-                    )
-                    if (n > 0) { GapW(2); sh.belfry.app.ui.kit.CountBadge(n, Modifier.testTag("event-tab-asking"), small = true) }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().testTag("event-tabs")) {
+        val room = constraints.maxWidth
+        androidx.compose.ui.layout.Layout(modifier = Modifier.horizontalScroll(rememberScrollState()), content = {
+            for (t in EventPage.Tab.entries) {
+                val chosen = t == on
+                val n = if (t == EventPage.Tab.PEOPLE) asking else 0
+                Column(
+                    Modifier.clickable(role = Role.Tab) { onPick(t) }.semantics { selected = chosen; if (n > 0) stateDescription = "$n asking to come" }.testTag("event-tab-" + t.name.lowercase()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Row(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            EventPage.label(t, e.meeting, going), fontSize = 15.sp, lineHeight = 20.sp, fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal,
+                            color = if (chosen) c.text else c.muted, maxLines = 1, softWrap = false,
+                        )
+                        if (n > 0) { GapW(4); sh.belfry.app.ui.kit.CountBadge(n, Modifier.testTag("event-tab-asking"), small = true) }
+                    }
+                    // the line is as wide as its tab
+                    androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(2.dp).background(if (chosen) c.text else c.bg))
                 }
-                // the line is as wide as its tab
-                androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(2.dp).background(if (chosen) c.text else c.bg))
             }
+        }) { tabs, _ ->
+            val own = tabs.map { it.maxIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity) }
+            val more = (room - own.sum()).coerceAtLeast(0) / tabs.size
+            val high = maxOf(48.dp.roundToPx(), tabs.maxOf { it.minIntrinsicHeight(androidx.compose.ui.unit.Constraints.Infinity) })
+            val placed = tabs.mapIndexed { i, t -> t.measure(androidx.compose.ui.unit.Constraints.fixed(own[i] + more, high)) }
+            layout(placed.sumOf { it.width }, high) { var x = 0; for (p in placed) { p.placeRelative(x, 0); x += p.width } }
         }
     }
     Hairline()

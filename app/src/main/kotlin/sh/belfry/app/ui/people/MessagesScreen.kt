@@ -230,8 +230,6 @@ internal fun MessagesNotices(requests: Boolean = true) {
         val unsent = dms.unsentCount + status.unsent
         if (going > 0) Enc3CountLine(sh.belfry.core.enc.EncDeviceText.resending(going), "enc3-resending", BelfryIcons.Info)
         if (unsent > 0) Enc3CountLine(sh.belfry.core.enc.EncDeviceText.unsent(unsent), "enc3-unsent", BelfryIcons.Info)
-        // §25: what earlier versions had hidden is back, said once; one person: a tap opens their conversation
-        MessagesBack()
         // part 5: the warnings, the card of each device added to my list, the lines said once (on top, until answered)
         if (dev.on) Enc3DeviceCards()
         // format 3 (SPEC 19.83, §9): messages whose key isn't here yet, or that have no copy for this device (part 5 adds Ask)
@@ -301,7 +299,6 @@ internal fun QuietAgentRow(agent: String, world: World, onClick: () -> Unit) {
                 AgentChip()
             }
             Text("No messages yet", fontSize = 14.sp, color = c.muted, maxLines = 1)
-            sh.belfry.app.ui.panes.RowCommunity()
         }
     }
 }
@@ -338,7 +335,6 @@ internal fun NotesRow(row: sh.belfry.core.dm.MessagesRow, dms: DmSnapshot, world
                 }
                 Text(if (locked) sh.belfry.core.model.SealedText.LOCKED_HERE else preview, fontSize = 14.sp, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            sh.belfry.app.ui.panes.RowCommunity()
         }
         if (last != null) sh.belfry.app.ui.kit.TimeAndCount(ChatFormat.short(world, last.at, now), 0, Modifier.align(Alignment.Top))
     }
@@ -389,24 +385,7 @@ internal fun ThreadRow(t: DmThread, dms: DmSnapshot, world: World, now: Long, ty
             } else {
                 Text(found ?: preview, fontSize = 14.sp, lineHeight = 18.sp, color = c.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            sh.belfry.app.ui.panes.RowCommunity()
         }
         sh.belfry.app.ui.kit.TimeAndCount(ChatFormat.short(world, t.last.at, now), t.unread, Modifier.align(Alignment.Top), color = c.accent, onColor = c.onAccent)
     }
-}
-
-/** "2 private messages that this app had hidden by mistake are back: Lina Moreau." A tap: read; with one conversation it opens. */
-@Composable
-internal fun MessagesBack() {
-    val session = LocalSession.current
-    val world = LocalWorld.current
-    val nav = LocalNav.current
-    val back = LocalDms.current.back
-    if (back.isEmpty()) return
-    val convs = back.map { it.conv }.distinct()
-    androidx.compose.foundation.layout.Box(
-        Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = if (convs.size == 1) "Open the conversation" else "Hide this") {
-            session.backSaid(); convs.singleOrNull()?.let { nav.go(Routes.conversation(it)) }
-        },
-    ) { Enc3CountLine(sh.belfry.core.enc.EncText.back(back.size, back.map { world.displayName(it.from) }), "dm-back", BelfryIcons.Info) }
 }

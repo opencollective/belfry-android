@@ -198,7 +198,7 @@ class Enc3DevicesTest {
         assertEquals(tablet.pubkey, lap.d.state.value.cards.single().device)
         lap.d.offer(listOf(EncPacks.answer(sk(phone), alice.pubkey, AnswerTo.Device(tablet.pubkey), AnswerWord.SHARED)))
         assertTrue(lap.d.state.value.cards.isEmpty())
-        assertTrue(lap.d.state.value.notices.single().contains("shared earlier messages with"), "card-answered: said once")
+        assertTrue(lap.d.state.value.notices.isEmpty(), "ENC-120: shared elsewhere, nothing more to OK here")
     }
 
     /** ENC-111 (Xavier, 2026-12-25): a device that came and went while this one was away is not worth a card. */

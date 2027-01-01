@@ -237,6 +237,23 @@ internal fun ProfileActiveIn(pubkey: String, all: List<ActiveIn>) {
     }
 }
 
+/**
+ * MSG-118: the communities we are both in, here and nowhere in Messages. Of my own accounts on this device only, found by the same
+ * key: nobody is asked, and somebody who has another key in another community isn't known to be the same person.
+ */
+@Composable
+internal fun ProfileCommunities(pubkey: String) {
+    val all = sh.belfry.app.ui.panes.rememberOpenAccounts()
+    val here = LocalSession.current.accountId
+    if (all.size < 2) return
+    val shared = all.filter { it.id == here || it.world.group("general")?.members?.contains(pubkey) == true }
+    SectionTitle(if (shared.size > 1) "Communities" else "Community")
+    for (a in shared) Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("profile-community"), verticalAlignment = Alignment.CenterVertically) {
+        sh.belfry.app.ui.panes.CommunityMark(a, 24.dp)
+        Text(a.community, fontSize = 16.sp, color = Belfry.colors.text, modifier = Modifier.padding(start = 12.dp))
+    }
+}
+
 /** View all under Recent activity: everything, newest first, by day (Today · Yesterday · Earlier). */
 @Composable
 fun ProfileActivityScreen(pubkey: String) {

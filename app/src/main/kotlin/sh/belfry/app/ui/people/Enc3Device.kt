@@ -156,6 +156,7 @@ private fun AddedCard(card: DeviceCard) {
     val share = rememberBusy()
     var progress by remember(card.device) { mutableStateOf<Pair<Int, Int>?>(null) }
     var error by remember(card.device) { mutableStateOf<String?>(null) }
+    var failed by remember(card.device) { mutableStateOf(false) }
     var removing by remember(card.device) { mutableStateOf(false) }
     Block(BelfryIcons.Shield, EncDeviceText.cardTitle(card.name, card.at, session.now(), world.ctx.zone, rememberH24()), "enc3-card") {
         if (share.busy) {
@@ -163,14 +164,15 @@ private fun AddedCard(card: DeviceCard) {
             Text(EncDeviceText.sharing(p?.first ?: 0, p?.second ?: 0), fontSize = 14.sp, lineHeight = 19.sp, color = Belfry.colors.text,
                 modifier = Modifier.padding(top = 2.dp).testTag("enc3-sharing").semantics { liveRegion = LiveRegionMode.Polite })
         } else Said(if (card.known) EncDeviceText.CARD_TEXT else EncDeviceText.CARD_UNKNOWN)
-        error?.let { Text(it, fontSize = 14.sp, color = Belfry.colors.text, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp).testTag("enc3-card-error")) }
+        error?.let { Text(it, fontSize = 14.sp, color = Belfry.colors.text, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp).testTag("enc3-card-error").semantics { liveRegion = LiveRegionMode.Polite }) }
         Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (card.known) BusyButton(
-                if (share.busy) EncDeviceText.SHARING else EncDeviceText.SHARE,
+                if (share.busy) EncDeviceText.SHARING else if (failed) EncDeviceText.TRY_AGAIN else EncDeviceText.SHARE,
                 onClick = {
-                    error = null
+                    error = null; failed = false
                     try { session.enc3Share(card) { d, t -> progress = d to t } }
-                    catch (e: Exception) { error = e.shown(EncDeviceText.FAILED) }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (e: Exception) { failed = true; error = EncDeviceText.SHARE_FAILED }
                     finally { progress = null }
                 },
                 busy = share, modifier = Modifier.fillMaxWidth().testTag("enc3-share"),

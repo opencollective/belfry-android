@@ -13,10 +13,10 @@ object EventPage {
 
     fun menuLabel(open: Boolean): String = if (open) "Close the event menu" else "Open the event menu"
 
-    /** "Attendees\n(24)": the number under its word. A meeting has People. */
+    /** "Attendees (24)", on one line (EV-129). A meeting has People. */
     fun label(t: Tab, meeting: Boolean, going: Int): String = when (t) {
         Tab.UPDATES -> "Updates"
-        Tab.PEOPLE -> (if (meeting) "People" else "Attendees") + if (going > 0) "\n($going)" else ""
+        Tab.PEOPLE -> (if (meeting) "People" else "Attendees") + if (going > 0) " ($going)" else ""
         Tab.CHAT -> "Chat"
         Tab.PHOTOS -> "Photos"
     }

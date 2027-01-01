@@ -1,6 +1,8 @@
 package sh.belfry.app
 
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -29,26 +31,27 @@ class ComposerBoxTest : DemoShots() {
         assertTrue("public", world.isPublicChannel(world.group(Demo.HELLO)))
     }
 
-    @Test fun theBoxGrowsUnderTheTextAndKeepsTheFocus() {
+    private fun button(label: String) = compose.onNodeWithTag("composer-send").assert(androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasContentDescription(label)) or androidx.compose.ui.test.hasContentDescription(label)).assertIsEnabled()
+
+    /** UI-138: one button at the right, in one place and of one size; the field keeps its width and its focus. */
+    @Test fun theMicrophoneBecomesSendAndNothingMoves() {
         compose.setContent { BelfryTheme { InDemo { ChannelScreen(Demo.GARDEN, onBack = {}) } } }
         compose.waitForIdle()
-        val idle = box("composer-box")
-        val send = box("composer-send")
-        assertTrue("one line: Send beside the text", send.top < box("composer-field").bottom)
-        assertTrue("inside the box", send.right <= idle.right && send.bottom <= idle.bottom)
+        val idle = box("composer-box"); val at = box("composer-send"); val field = box("composer-field")
+        button("Record a voice message")
         compose.onNodeWithTag("composer-field").performClick()
         compose.waitForIdle()
-        compose.onNodeWithTag("composer-field").assertIsFocused()
-        assertTrue("written in: Send under the text", box("composer-send").top >= box("composer-field").bottom - 1f)
-        assertTrue("taller", box("composer-box").height > idle.height)
+        assertEquals(at, box("composer-send")); assertEquals(field, box("composer-field")); assertEquals(idle, box("composer-box"))
         compose.onNodeWithTag("composer-field").performTextInput("The hose is back")
         compose.waitForIdle()
+        button("Send")
         compose.onNodeWithTag("composer-field").assertIsFocused()
+        assertEquals(at, box("composer-send")); assertEquals(field, box("composer-field"))
         assertEquals("members only: no line", 0, count("public-line"))
     }
 
-    /** Xavier, 29 Dec 2026: with an image attached a voice message can still be recorded; it goes away only for text. */
-    @Test fun theMicrophoneStaysWithAnImageAttached() {
+    /** With something attached it is Send (replaces 29 Dec 2026's microphone beside a picture). */
+    @Test fun anAttachmentMakesItSend() {
         val composer = sh.belfry.app.ui.chat.ComposerState()
         compose.setContent { BelfryTheme { InDemo { ChannelScreen(Demo.GARDEN, composer = composer) } } }
         compose.runOnIdle {
@@ -56,12 +59,24 @@ class ComposerBoxTest : DemoShots() {
             composer.photos.add(sh.belfry.app.ui.chat.PickedPhoto(NewAttachment("a.jpg", "image/jpeg", ByteArray(4), 4, 4), b.asImageBitmap()))
         }
         compose.waitForIdle()
-        val mic = androidx.compose.ui.test.hasContentDescription("Record a voice message")
-        compose.onNode(mic).assertExists()
-        compose.onNode(mic).performClick()
+        button("Send")
+        compose.runOnIdle { composer.photos.clear() }
         compose.waitForIdle()
-        assertEquals("the image stays", 1, composer.photos.size)
+        button("Record a voice message")
+        compose.onNodeWithTag("composer-send").performClick()
+        compose.waitForIdle()
         compose.onAllNodes(androidx.compose.ui.test.hasText("Audio recording")).fetchSemanticsNodes().let { assertTrue("the recorder opens", it.isNotEmpty()) }
+    }
+
+    /** Where no voice message can go it is Send alone, never off: with nothing written it puts the cursor in the field. */
+    @Test fun whereNoVoiceCanGoItIsSend() {
+        var sent = 0
+        compose.setContent { BelfryTheme { InDemo { sh.belfry.app.ui.chat.Composer(sh.belfry.app.ui.chat.rememberComposerState("x"), "Reply by e-mail", onSend = { _, _, _, _ -> sent++ }) } } }
+        button("Send")
+        compose.onNodeWithTag("composer-send").performClick()
+        compose.waitForIdle()
+        assertEquals(0, sent)
+        compose.onNodeWithTag("composer-field").assertIsFocused()
     }
 
     @Test fun aPublicChannelSaysSoWhileWriting() {

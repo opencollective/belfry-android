@@ -528,7 +528,8 @@ class Session(
             demoShares++
             for (i in 1..3) { kotlinx.coroutines.delay(150); progress(i, 3) }
             val st = demoEnc3.value
-            demoEnc3.value = st.copy(cards = st.cards.filter { it.device != card.device }, notices = st.notices + sh.belfry.core.enc.EncDeviceText.shared(card.name))
+            demoShareFails?.let { throw it }
+            demoEnc3.value = st.copy(cards = st.cards.filter { it.device != card.device })
             return
         }
         withContext(Dispatchers.Default) {
@@ -553,6 +554,7 @@ class Session(
     // ---- format 3, part 6 (SPEC 19.86): Me › Devices, my agent's access, the reader card ------------------------
 
     /** Demo records for the behaviour tests: who was revoked (by this device), and each access call (agent, reads). */
+    @Volatile var demoShareFails: Exception? = null
     val demoRevoked: MutableList<String> = java.util.Collections.synchronizedList(ArrayList())
     val demoAgentReads: MutableList<Pair<String, Boolean>> = java.util.Collections.synchronizedList(ArrayList())
 

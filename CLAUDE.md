@@ -1111,6 +1111,11 @@ minSdk 26, JDK 17.
   to-do; never unread: `ReadWhatShows` and the counts know only messages.
 - **An open event's card in the town square** (EV-125): made from no channel, `EventsService.create(town = true)` / `make` add a kind 9 with the event's address and `a` (`World.cardTown` says
   where, null: nowhere). `Draft.needs` / `OutboxItem.needs` = the event's coordinate: the card waits until the event is out (until then it shows nowhere: the event itself says "Not sent") and goes with it when that is discarded. The form says it only when `cardTown` does.
+- **Xavier, 1 Jan 2027** (this overrides what older lines here say): one button at the right of a message's field, in one place and never off: the microphone while there is
+  nothing to send, else Send (UI-138; `Composer` without a `limit`, the plus' Message card; tag `composer-send` / `plus-send` for both). The buttons stand beside the text, never under it.
+  The round plus has no cross: outside, a swipe down and Back close it; the other kinds are `EDGE`-high strips of colour behind the card, spread by a tap on them or anywhere on the
+  title (UI-137). An event is added by an address "or" new, no day at that step (EV-128). Event tabs on one line (EV-129). Messages never says a community, a person's profile does
+  (`ProfileCommunities`, MSG-118). After Share earlier messages nothing asks for an OK; a failure is said on the card (ENC-120). Pictures: `January1ShotsTest`.
 - Search (UI-134): not on Today; in Town › All channels.
 - **What is replaced whole** (SPEC 19.107, the web's rebase.ts, vectors/save.json): a clash is never merged: nothing is saved and the person is asked. A
   rare case more is refused with its reason, never built for (the lead, 29 Dec 2026).

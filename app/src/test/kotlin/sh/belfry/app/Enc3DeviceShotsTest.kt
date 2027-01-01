@@ -100,19 +100,9 @@ class Enc3DeviceShotsTest : DemoShots() {
         demoScreenShot("enc3-card-remove", act = { compose.onNodeWithTag("enc3-remove").performClick() }) { MessagesScreen() }
     }
 
-    @Test fun cardShared() {
-        state(base.copy(notices = listOf("Earlier messages shared with Chrome on Android")))
-        demoShot("enc3-card-shared") { MessagesScreen() }
-    }
-
     @Test fun cardRemoved() {
         state(base.copy(notices = listOf("Chrome on Android was removed.")))
         demoShot("enc3-card-removed") { MessagesScreen() }
-    }
-
-    @Test fun cardAnswered() {
-        state(base.copy(notices = listOf("Safari on Mac shared earlier messages with Chrome on Android")))
-        demoShot("enc3-card-answered") { MessagesScreen() }
     }
 
     @Config(qualifiers = "w1280dp-h800dp-land-240dpi")

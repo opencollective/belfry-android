@@ -16,7 +16,7 @@ class EventPageTest {
 
     @Test fun words() {
         assertEquals("Repair café", EventPage.shortTitle("Repair café · Mill festival 2027"))
-        assertEquals("Attendees\n(24)", EventPage.label(EventPage.Tab.PEOPLE, false, 24))
+        assertEquals("Attendees (24)", EventPage.label(EventPage.Tab.PEOPLE, false, 24))
         assertEquals("People", EventPage.label(EventPage.Tab.PEOPLE, true, 0))
         assertEquals("Hosted by Ana and Ben · 24 going", EventPage.hostedBy("Ana and Ben", 24, 0))
         assertEquals("On now, until 17:00", EventPage.onNow("17:00"))

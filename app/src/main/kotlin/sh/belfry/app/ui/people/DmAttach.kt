@@ -141,7 +141,7 @@ internal fun DmPlusSheet(onClose: () -> Unit, onRecord: () -> Unit, onTodo: (() 
 
 /** The channel's recorder for a direct message (or DM thread when [root] is set): Stop sends it (no "where" step). */
 @Composable
-internal fun DmRecorderSheet(conv: String, root: String? = null, onClose: () -> Unit) {
+internal fun DmRecorderSheet(conv: String, root: String? = null, onSent: (() -> Unit)? = null, onClose: () -> Unit) {
     val context = LocalContext.current
     val session = LocalSession.current
     val rec by Recorder.state.collectAsState()
@@ -180,7 +180,7 @@ internal fun DmRecorderSheet(conv: String, root: String? = null, onClose: () -> 
                     sending = true
                     try {
                         Recorder.postToDm(context, session, m, conv, root = root)
-                        onClose()
+                        (onSent ?: onClose)()
                     } catch (e: RecException) {
                         error = e.notice.text
                     } catch (e: sh.belfry.core.engine.ActionException) {

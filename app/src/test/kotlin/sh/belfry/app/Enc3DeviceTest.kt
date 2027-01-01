@@ -47,10 +47,25 @@ class Enc3DeviceTest : DemoShots() {
         compose.onNodeWithTag("enc3-share").performClick()
         compose.onNodeWithTag("enc3-share").performClick() // disabled while it works
         compose.onNodeWithTag("enc3-remove").performClick() // so is Remove
-        waitForText(EncDeviceText.shared("Chrome on Android"))
+        compose.waitUntil(10_000) { compose.mainClock.advanceTimeBy(100); compose.onAllNodesWithTag("enc3-card").fetchSemanticsNodes().isEmpty() }
+        assertEquals("ENC-120: nothing more to OK", 0, compose.onAllNodesWithTag("enc3-notice").fetchSemanticsNodes().size)
         assertEquals(1, session.demoShares)
         assertEquals(0, session.demoRemovals)
         assertTrue(compose.onAllNodesWithTag("enc3-card").fetchSemanticsNodes().isEmpty())
+    }
+
+    /** ENC-120: said on the same card, and tried again there. */
+    @Test fun aFailedShareIsTriedAgainOnTheCard() {
+        session.demoEnc3Device(base.copy(cards = listOf(card)))
+        session.demoShareFails = IllegalStateException("no connection")
+        show { Enc3DeviceCards() }
+        compose.onNodeWithTag("enc3-share").performClick()
+        waitForText(EncDeviceText.SHARE_FAILED)
+        waitForText(EncDeviceText.TRY_AGAIN)
+        session.demoShareFails = null
+        compose.onNodeWithTag("enc3-share").performClick()
+        compose.waitUntil(10_000) { compose.mainClock.advanceTimeBy(100); compose.onAllNodesWithTag("enc3-card").fetchSemanticsNodes().isEmpty() }
+        assertEquals(2, session.demoShares)
     }
 
     @Test fun removeAsksFirst() {

@@ -54,7 +54,7 @@ class PanesTest : TwoCommunities() {
     fun everythingFirstThenTheOneChosenFromTheTitle() {
         show()
         compose.onNodeWithText(PanesText.ALL).assertExists()
-        assertTrue("rows say their community", rows() > 0)
+        assertEquals("MSG-118: no row of Messages says its community", 0, rows())
         compose.onNodeWithText(PanesText.ALL).performClick()
         compose.onNodeWithTag("community-all").assertIsSelected()
         pick(other.accountId)
@@ -84,9 +84,10 @@ class PanesTest : TwoCommunities() {
     @Test
     fun aRowOpensInItsOwnCommunity() {
         show()
-        compose.onNodeWithTag("messages-list").performScrollToNode(hasTestTag("conv-row") and hasText(HILLTOP, substring = true))
-        compose.onAllNodes(hasTestTag("conv-row") and hasText(HILLTOP, substring = true)).onFirst().performClick()
-        assertEquals(other.accountId, went.last().first)
+        // (both communities are the same demo: each conversation is there twice)
+        val n = compose.onAllNodesWithTag("conv-row").fetchSemanticsNodes().size
+        for (i in 0 until n) compose.onAllNodesWithTag("conv-row")[i].performClick()
+        assertEquals(setOf(session.accountId, other.accountId), went.map { it.first }.toSet())
     }
 
     /** The round plus in Messages: who is picked says the community, it never asks for one first. */

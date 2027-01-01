@@ -191,6 +191,7 @@ fun ProfileScreen(pubkey: String, startEditing: Boolean = false, group: String? 
         if (owner == null) AgentsSection(pubkey, mine)
         ProfileRecent(pubkey, mine, recent)
         ProfileActiveIn(pubkey, active)
+        if (!mine) ProfileCommunities(pubkey)
         // opened from a channel's, group's or event's people: the role there (SPEC 19.29)
         if (group != null) InGroupSection(pubkey, group)
         if (about.isNotEmpty()) {

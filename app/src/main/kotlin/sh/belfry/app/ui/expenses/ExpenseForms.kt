@@ -244,7 +244,7 @@ fun QuickExpense(
             )
             val ok = work.ok && !asks && !busy.busy
             // the card says what it is and where in its title; its foot is the card's own
-            if (bare) PlusFoot(onClose) {
+            if (bare) PlusFoot {
                 PlusRound(MoreIcons.Camera, "Add a photo of the receipt", "quick-photo", !busy.busy && photos.size < PHOTOS_MAX, filled = false, onClick = pick)
                 PlusRound(BelfryIcons.ArrowUp, "Record it", "quick-send", ok, filled = true, busy = busy.busy, onClick = send)
             } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

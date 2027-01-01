@@ -266,7 +266,9 @@ object EncDeviceText {
     fun cardTitle(name: String?, at: Long, now: Long, zone: ZoneId, h24: Boolean = true): String = "${name ?: NEW_DEVICE} was added · ${time(at, now, zone, h24)}"
     fun sharing(done: Int, total: Int): String = if (total > 0) "Sharing earlier messages… $done of $total" else "Sharing earlier messages…"
     fun removeTitle(name: String?): String = "Remove ${name ?: "this device"}?"
-    fun shared(name: String?): String = "Earlier messages shared with ${name ?: "your new device"}"
+    /** On the same card, with Try again (ENC-120). */
+    const val SHARE_FAILED = "The earlier messages weren’t shared."
+    const val TRY_AGAIN = "Try again"
     fun removed(name: String?): String = "${name ?: "The device"} was removed."
     fun answeredElsewhere(by: String?, name: String?, word: AnswerWord): String = when (word) {
         AnswerWord.SHARED -> "${by ?: "Another of your devices"} shared earlier messages with ${name ?: "your new device"}"

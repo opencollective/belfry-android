@@ -16,7 +16,10 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -110,8 +113,12 @@ class PlusTest : TwoCommunities() {
     @Test fun aMessage() {
         show(Place.MESSAGES, both = false)
         open()
+        // one button, never off (UI-138): the microphone, then Send
+        compose.onNodeWithTag("plus-send").assertIsEnabled().assert(androidx.compose.ui.test.hasContentDescription("Record a voice message"))
         type("plus-text", "Are you there tonight?")
-        compose.onNodeWithTag("plus-send").assertIsNotEnabled()
+        compose.onNodeWithTag("plus-send").assertIsEnabled().assert(androidx.compose.ui.test.hasContentDescription("Send"))
+        tap("plus-send")
+        assertTrue(shows("Choose who it is for."))
         pick()
         tap("plus-send")
         compose.waitUntil(10_000) { session.dms.value.threads.any { t -> t.last.text == "Are you there tonight?" } }
@@ -269,8 +276,33 @@ class PlusTest : TwoCommunities() {
         assertTrue(has("plus-line"))
         androidx.test.espresso.Espresso.pressBack(); compose.waitForIdle()
         assertTrue(!has("plus-line") && has("plus-sheet"))
-        tap("plus-close")
+        compose.onNodeWithTag("plus-outside").performClick(); compose.waitForIdle()
         assertFalse(has("plus-sheet"))
+    }
+
+    /** UI-137: the other kinds are edges behind the card; the title bar, beside its words too, or an edge spreads them. */
+    @Test fun theTitleAndTheEdgesSpreadTheKinds() {
+        show(Place.HOME, both = false)
+        open()
+        assertTrue(has("plus-edge-event") && !has("plus-kind-event") && !has("plus-close"))
+        compose.onNodeWithTag("plus-title").performTouchInput { click(androidx.compose.ui.geometry.Offset(width - 12f, height / 2f)) }; compose.waitForIdle()
+        assertTrue(has("plus-kind-event") && has("plus-kind-message"))
+        compose.onNodeWithTag("plus-title").performTouchInput { click(androidx.compose.ui.geometry.Offset(width - 12f, height / 2f)) }; compose.waitForIdle()
+        assertFalse(has("plus-kind-event"))
+        compose.onNodeWithTag("plus-edge-message").performTouchInput { click(androidx.compose.ui.geometry.Offset(width / 2f, 4f)) }; compose.waitForIdle()
+        compose.onNodeWithTag("plus-kind-event").performClick(); compose.waitForIdle()
+        // EV-128: an address, or a new one; no day yet
+        assertTrue(has("plus-url") && has("plus-or") && has("plus-by-hand") && !has("plus-day") && !shows("19:00"))
+    }
+
+    @Test fun aSwipeDownClosesItAndKeepsTheWords() {
+        show(Place.HOME, both = false)
+        open(); type("plus-text", "Half a thought")
+        compose.onNodeWithTag("plus-title").performTouchInput { swipe(center, center.copy(y = center.y + 1_500f), 200) }
+        compose.waitUntil(10_000) { compose.waitForIdle(); !has("plus-sheet") }
+        assertTrue(has("plus-waits"))
+        open()
+        assertTrue(shows("Half a thought"))
     }
 
     // ---- pictures
