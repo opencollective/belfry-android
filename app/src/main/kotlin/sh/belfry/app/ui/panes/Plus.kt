@@ -80,7 +80,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.expanded
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -658,7 +657,7 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
                         // ---- what it is, and when
                         Row(Modifier.fillMaxWidth().background(tint(d.kind, c.isDark)).heightIn(min = 52.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Row(
-                                Modifier.heightIn(min = 48.dp).clickable(enabled = !busy.busy && kindsBelow.isNotEmpty(), role = Role.Button, onClickLabel = "Change what to make") { toggle(Ask.KIND) }.semantics { expanded = ask == Ask.KIND }.testTag("plus-kind"),
+                                Modifier.heightIn(min = 48.dp).clickable(enabled = !busy.busy && kindsBelow.isNotEmpty(), role = Role.Button, onClickLabel = "Change what to make") { toggle(Ask.KIND) }.semantics { stateDescription = if (ask == Ask.KIND) "Open" else "Closed" }.testTag("plus-kind"),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(d.kind.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.text)
