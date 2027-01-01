@@ -16,15 +16,17 @@ class TownCardTest : PrivateGroupSessions() {
     private fun form(sees: Visibility = Visibility.MEMBERS, closed: Boolean = false) =
         EventForm(title = "Garden day", start = t0 + 90_000, startDate = "2030-05-04", tz = "UTC", visibility = sees, closed = closed)
     private suspend fun here(): Session {
+        val square = listOf(relayKey.signNow(EventTemplate(39000, "", listOf(listOf("d", "general"), listOf("name", "general"), listOf("public"), listOf("open")), t0)),
+            relayKey.signNow(EventTemplate(39002, "", listOf(listOf("d", "general"), listOf("p", account.pubkey), listOf("p", bob.pubkey)), t0)))
+        g.stored.addAll(square); store.addEvents(square)
         val s = started(private = false)
-        s.arrivedForTests(listOf(relayKey.signNow(EventTemplate(39000, "", listOf(listOf("d", "general"), listOf("name", "general")), t0))))
-        s.settle()
+        until("the town square is known") { s.world.value.group("general") != null }
         return s
     }
 
     @Test fun afterTheEventAndOnce() = runBlocking<Unit> {
         val s = here()
-        m.refuseEvent = { if (it.kind == 31923) "error: busy just now" else null }
+        m.refuseEvent = { if (it.kind == 31923) "rate-limited: slow down" else null }
         val d = s.events.create(form(), town = true)
         delay(3_000)
         assertEquals(0, cards().size, "the relay hasn't the event")

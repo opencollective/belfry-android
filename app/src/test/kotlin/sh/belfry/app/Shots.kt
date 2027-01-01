@@ -63,12 +63,18 @@ abstract class Shots {
         compose.waitForIdle()
     }
 
+    /** Written outside composition, so applied at once, as in [set]: left pending, Compose never reports idle. */
+    private fun goDark() {
+        dark = true
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+    }
+
     /** [act]: taps and the like before the pictures (the light one and the dark one show the same state). */
     fun shot(name: String, act: (() -> Unit)? = null, content: @Composable () -> Unit) {
         set(content)
         if (act != null) { act(); compose.waitForIdle() }
         compose.onRoot().captureRoboImage("$DIR/$name.png")
-        dark = true
+        goDark()
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("$DIR/$name-dark.png")
     }
@@ -78,7 +84,7 @@ abstract class Shots {
         set(content)
         if (act != null) { act(); compose.waitForIdle() }
         captureScreenRoboImage("$DIR/$name.png")
-        dark = true
+        goDark()
         compose.waitForIdle()
         captureScreenRoboImage("$DIR/$name-dark.png")
     }

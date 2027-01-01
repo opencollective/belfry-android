@@ -113,7 +113,10 @@ class TownFeedTest : TwoCommunities() {
     }
 
     private fun aToDo(title: String): String = kotlinx.coroutines.runBlocking {
-        session.send(sh.belfry.core.model.Actions.addTask(Demo.GENERAL, title)); settle(); world.tasks(Demo.GENERAL).first { it.title == title }.id
+        session.send(sh.belfry.core.model.Actions.addTask(Demo.GENERAL, title))
+        // once it is out: its own id, no longer the outbox's
+        compose.waitUntil(10_000) { settle(); world.tasks(Demo.GENERAL).any { it.title == title && !it.pending && !it.id.startsWith("local-") } }
+        world.tasks(Demo.GENERAL).first { it.title == title }.id
     }
 
     /** CH-139: what was done about a to-do stands between the messages, opens the to-do, and is never unread. */
@@ -121,7 +124,7 @@ class TownFeedTest : TwoCommunities() {
     fun aToDoHasItsLines() {
         val id = aToDo("Fix the shed door")
         kotlinx.coroutines.runBlocking { session.commentTask(Demo.GENERAL, id, "With which paint?"); session.send(sh.belfry.core.model.Actions.taskAction(Demo.GENERAL, id, "done")) }
-        settle()
+        compose.waitUntil(10_000) { settle(); world.tasks(Demo.GENERAL).first { it.id == id }.let { it.done && it.comments.size == 1 } }
         val before = sh.belfry.core.read.Unread.channel(world, session.readState.value, Demo.GENERAL, session.now())
         show(one = false)
         fun line(words: String) = compose.onNode(hasTestTag("town-done") and androidx.compose.ui.test.hasText(words, substring = true))
@@ -135,7 +138,7 @@ class TownFeedTest : TwoCommunities() {
     fun fourInARowAreOneLine() {
         val id = aToDo("Paint the bench")
         kotlinx.coroutines.runBlocking { for (i in 1..4) session.commentTask(Demo.GENERAL, id, "Note $i") }
-        settle()
+        compose.waitUntil(10_000) { settle(); world.tasks(Demo.GENERAL).first { it.id == id }.comments.size == 4 }
         show(one = true)
         compose.onNodeWithText("You commented 4 times on to-dos", substring = true).assertExists()
         compose.onAllNodesWithTag("town-run-item").assertCountEquals(0)
