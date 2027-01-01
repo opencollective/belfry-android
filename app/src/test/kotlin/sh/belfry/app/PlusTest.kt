@@ -246,7 +246,38 @@ class PlusTest : TwoCommunities() {
         assertEquals(null, kept(session))
     }
 
+    /** The card turns over for an event's settings; Back turns it again, and only then closes it. */
+    @Test fun theCardTurnsOver() {
+        show(Place.CALENDAR, both = false)
+        open(); tap("plus-by-hand"); type("plus-text", "Garden day")
+        tap("plus-settings")
+        assertTrue(has("plus-back") && !has("plus-text"))
+        type("plus-desc", "Bring gloves"); tap("plus-sees-public")
+        androidx.test.espresso.Espresso.pressBack(); compose.waitForIdle()
+        assertTrue(has("plus-front"))
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("plus-text"))).assert(hasText("Garden day"))
+        tap("plus-send")
+        compose.waitUntil(10_000) { world.calendar.any { it.title == "Garden day" } }
+        assertEquals(sh.belfry.core.model.Visibility.PUBLIC, world.calendar.first { it.title == "Garden day" }.visibility)
+    }
+
+    /** What a word can be closes before the card does. */
+    @Test fun backClosesTheChoicesFirst() {
+        show(Place.HOME, both = false)
+        open(); tap("plus-who")
+        assertTrue(has("plus-line"))
+        androidx.test.espresso.Espresso.pressBack(); compose.waitForIdle()
+        assertTrue(!has("plus-line") && has("plus-sheet"))
+        tap("plus-close")
+        assertFalse(has("plus-sheet"))
+    }
+
     // ---- pictures
+    @Test fun shotSettings() = screenShot("plus-settings", act = { open(); tap("plus-by-hand"); tap("plus-settings") }) { screen(Place.CALENDAR)() }
+    @Test fun shotLength() = screenShot("plus-length", act = { open(); tap("plus-by-hand"); tap("plus-long") }) { screen(Place.CALENDAR)() }
+    @Test fun shotWhere() = screenShot("plus-where", act = { open(); tap("plus-by-hand"); tap("plus-where") }) { screen(Place.CALENDAR)() }
+    @Test fun shotEventKinds() = screenShot("plus-event-kinds", act = { open(); tap("plus-by-hand"); tap("plus-kind") }) { screen(Place.CALENDAR)() }
+    @Test fun shotExpense() = screenShot("plus-expense", act = { open(); kind("expense") }) { screen(Place.HOME)() }
     @Test fun shotButton() = shot("plus-today") { screen(Place.HOME)() }
     @Test fun shotTodo() = screenShot("plus-todo", act = { open(); type("plus-text", "Order the seed potatoes"); tap("plus-who") }) { screen(Place.HOME)() }
     @Test fun shotMessage() = screenShot("plus-message", act = { open() }) { screen(Place.MESSAGES)() }

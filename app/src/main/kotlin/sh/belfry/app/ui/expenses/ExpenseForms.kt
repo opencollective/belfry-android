@@ -148,6 +148,8 @@ fun QuickExpense(
     p: ExpensePlace, input: ExpenseInput, type: Expenses.Type, onType: (Expenses.Type) -> Unit, onClose: () -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier,
     /** What was typed as a message goes along as [title]; "Message" in the chip takes it back. */
     title: String = "", onMessage: ((String) -> Unit)? = null,
+    /** Inside a card that has its own frame (the round plus). */
+    bare: Boolean = false,
 ) {
     val c = Belfry.colors
     val world = LocalWorld.current
@@ -203,9 +205,9 @@ fun QuickExpense(
         }
     }
     val shape = RoundedCornerShape(24.dp)
-    Column(modifier.fillMaxWidth().background(c.bg).padding(horizontal = 8.dp, vertical = 8.dp)) {
+    Column(modifier.fillMaxWidth().then(if (bare) Modifier else Modifier.background(c.bg)).padding(horizontal = if (bare) 4.dp else 8.dp, vertical = if (bare) 4.dp else 8.dp)) {
         error?.let { Text(it, fontSize = 14.sp, color = c.danger, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }) }
-        Column(Modifier.fillMaxWidth().clip(shape).border(1.dp, c.text, shape).heightIn(max = 460.dp).verticalScroll(rememberScrollState()).padding(8.dp).testTag("quick-expense")) {
+        Column(Modifier.fillMaxWidth().then(if (bare) Modifier else Modifier.clip(shape).border(1.dp, c.text, shape)).heightIn(max = 460.dp).verticalScroll(rememberScrollState()).padding(8.dp).testTag("quick-expense")) {
             if (photos.isNotEmpty()) Thumbs(photos, Modifier.padding(start = 4.dp, bottom = 4.dp))
             FlowRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.Center) {
                 Who(p.who(f.payer), open == "payer", "quick-payer", (if (income) "Received by " else "Paid by ") + p.who(f.payer) + ": change") { toggle("payer") }

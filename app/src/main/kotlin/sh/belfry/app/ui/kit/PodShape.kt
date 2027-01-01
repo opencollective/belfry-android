@@ -72,6 +72,14 @@ object MoreIcons {
         return b.build()
     }
 
+    /** A card that turns over: its front, and its back on the other side of the axis (the web's Plus.tsx). */
+    val Flip: ImageVector by lazy {
+        val b = ImageVector.Builder(name = "flip", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+        for ((d, full) in listOf("M8.5 5H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3.5z" to true, "M12 2.5v19" to false, "M15.5 5h.8M19.2 5a2 2 0 0 1 1.8 2v.5M21 11v2M21 16.5v.5a2 2 0 0 1-1.8 2M16.3 19h-.8" to false)) b.addPath(
+            pathData = addPathNodes(d), fill = if (full) SolidColor(Color.Black) else null, stroke = SolidColor(Color.Black), strokeLineWidth = 1.9f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
+        )
+        b.build()
+    }
     /** A to-do: a ticked box. */
     val Todo by lazy { icon("todo", "M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z", "M8.5 12.5l2.5 2.5 4.5-5.5") }
     /** A receipt with a torn lower edge, the currency's sign in it (EXP-5): €, $ and £; else two lines. */

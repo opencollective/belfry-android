@@ -823,7 +823,9 @@ minSdk 26, JDK 17.
 - The round plus (`ui/panes/Plus.kt`, core `model/Plus.kt`; the web's src/multi/Plus.tsx): Today (a to-do), Calendar (an event, on the day on show), Messages
   (a message); not in Groups and Town. `PlusState` holds it; `KeepPlus` keeps the draft in the storage of the account it goes to and moves it, no copy stays (a logout
   wipes it). Sent again as it was it makes one thing (`PlusDraft.again`, `madeTask`, the event's fixed id), changed it is a new one. One event is in one community;
-  people of several get a to-do each. Native on purpose: bottom right, a menu for the kinds, the system's date and time pickers. Tests `PlusTest`, `PlusDraftTest`.
+  people of several get a to-do each. It looks as the web's (Xavier, 1 Jan 2027): a see-through
+  `ModalBottomSheet` with one card, its title in the kind's colour (`tint`), the other kinds spread above it, the choices on one line under it, and an event's settings on
+  its back (`flip`, `MoreIcons.Flip`, never a gear). Native on purpose: bottom right, the system's date and time pickers, a Slider for the length. Tests `PlusTest`, `PlusDraftTest`.
 - UI-100 (Xavier, 2026-12-22, channels/composer-*): the Composer is ONE tall rounded box (`composer-box`): pictures and link preview inside, ＋ and
   Send beside a line of text, under it once written in (`ComposerPlaces`: one layout, so the field never loses its focus). No hairline above.
 - PRIV-54 (channels/public-line*): `Composer(publicIn = group)` says "Public on <address> ⓘ" while the field has the focus, where the website shows

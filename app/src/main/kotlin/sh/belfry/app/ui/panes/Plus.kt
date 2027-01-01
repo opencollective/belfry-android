@@ -1,9 +1,12 @@
 package sh.belfry.app.ui.panes
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,54 +14,78 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.Groups
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.expanded
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -67,7 +94,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import sh.belfry.app.ui.cards.PickDate
 import sh.belfry.app.ui.cards.PickTime
 import sh.belfry.app.ui.chat.Photos
@@ -77,10 +109,7 @@ import sh.belfry.app.ui.expenses.QuickExpense
 import sh.belfry.app.ui.expenses.expensePlace
 import sh.belfry.app.ui.info.addChannelTodo
 import sh.belfry.app.ui.kit.BelfryIcons
-import sh.belfry.app.ui.kit.BelfrySheet
 import sh.belfry.app.ui.kit.BelfryTextField
-import sh.belfry.app.ui.kit.BusyButton
-import sh.belfry.app.ui.kit.ButtonKind
 import sh.belfry.app.ui.kit.IconAction
 import sh.belfry.app.ui.kit.MoreIcons
 import sh.belfry.app.ui.kit.Spinner
@@ -100,8 +129,6 @@ import sh.belfry.core.model.ConvTodos
 import sh.belfry.core.model.EventDetails
 import sh.belfry.core.model.Expenses
 import sh.belfry.core.model.Group
-import sh.belfry.core.model.fold
-import sh.belfry.core.model.isGuest
 import sh.belfry.core.model.NewMessage
 import sh.belfry.core.model.NewMessage.Pick
 import sh.belfry.core.model.Notes
@@ -113,13 +140,11 @@ import sh.belfry.core.model.TodoLimit
 import sh.belfry.core.model.Visibility
 import sh.belfry.core.model.allPods
 import sh.belfry.core.model.expensePlace
+import sh.belfry.core.model.fold
+import sh.belfry.core.model.isGuest
 import sh.belfry.core.model.isLocked
 import sh.belfry.core.model.madeTask
 import sh.belfry.core.model.townChannels
-import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.LocalTime
 
 /** Something was made: said for a few seconds, with where it is. */
 internal class PlusMade(val account: String, val route: String, val words: String)
@@ -232,36 +257,107 @@ internal fun PlusSaid(state: PlusState, all: List<OpenAccount>, modifier: Modifi
     }
 }
 
-private fun icon(k: PlusKind): ImageVector = when (k) {
-    PlusKind.MESSAGE -> Icons.Outlined.ChatBubbleOutline
-    PlusKind.TODO -> MoreIcons.Todo
-    PlusKind.EXPENSE -> MoreIcons.receipt("eur")
-    PlusKind.EVENT -> Icons.Outlined.CalendarMonth
-    PlusKind.MEETING -> Icons.Outlined.Groups
-}
+/** Each kind's own colour, behind its title (the web's multi.css .t-…): told by its name too, for who sees no colour. */
+private fun tint(k: PlusKind, dark: Boolean): Color = Color(when (k) {
+    PlusKind.MESSAGE -> if (dark) 0xFF17304F else 0xFFD9E7FC
+    PlusKind.TODO -> if (dark) 0xFF173A22 else 0xFFD5EFDB
+    PlusKind.EXPENSE -> if (dark) 0xFF453410 else 0xFFFBE7B8
+    PlusKind.EVENT -> if (dark) 0xFF4A2620 else 0xFFFCDCD6
+    PlusKind.MEETING -> if (dark) 0xFF32254F else 0xFFE6DCFA
+})
+private val CARD = RoundedCornerShape(26.dp)
+/** How much of a card lies under the next one. */
+private val UNDER = 26.dp
+/** The line of choices under the card; its room is kept, so that the card stays where it is. */
+private val LINE = 64.dp
+@Composable private fun floor() = if (Belfry.colors.isDark) Color(0xFF1C1C21) else Color(0xFFE4E5EA)
+@Composable private fun edge() = if (Belfry.colors.isDark) Color(0xFF8B8B94) else Color(0xFF85858D)
+@Composable private fun paper() = if (Belfry.colors.isDark) Color(0xFF141417) else Belfry.colors.bg
+@Composable private fun soft() = if (Belfry.colors.isDark) Color(0xFF26262B) else Belfry.colors.surface
 
-/** A word of the sentence, or one of its choices: filled when it is on. */
+/** Where a word stands: in the title, in the sentence, or among the choices. */
+private enum class At(val size: Int, val side: Int, val high: Int) { TITLE(15, 10, 36), SENTENCE(17, 12, 36), CHOICE(17, 16, 44) }
+
+/** A word of the sentence, or one of its choices: filled when it is on, only a ring while nothing is chosen ([hint]). */
 @Composable
-private fun Pill(label: String, tag: String, on: Boolean = false, choice: Boolean = false, face: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+private fun Pill(label: String, tag: String, on: Boolean = false, choice: Boolean = false, face: (@Composable () -> Unit)? = null, hint: Boolean = false, at: At = if (choice) At.CHOICE else At.SENTENCE, enabled: Boolean = true, onClick: () -> Unit) {
     val c = Belfry.colors
-    Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).semantics { if (choice) selected = on }.testTag(tag), contentAlignment = Alignment.Center) {
+    val fill = when { on -> c.accent; hint -> Color.Transparent; at == At.SENTENCE -> soft(); else -> paper() }
+    Box(Modifier.heightIn(min = 48.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { if (choice) selected = on }.testTag(tag), contentAlignment = Alignment.Center) {
         Row(
-            Modifier.clip(CircleShape).background(if (on) c.accent else c.surface2).padding(start = if (face == null) 13.dp else 6.dp, end = 13.dp, top = 6.dp, bottom = 6.dp),
+            Modifier.heightIn(min = at.high.dp).clip(CircleShape).background(fill).then(if (hint && !on) Modifier.border(1.5.dp, edge(), CircleShape) else Modifier)
+                .padding(start = if (face == null) at.side.dp else 7.dp, end = at.side.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (face != null) { face(); Spacer(Modifier.width(6.dp)) }
-            Text(shownLine(label), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (on) c.onAccent else c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(shownLine(label), fontSize = at.size.sp, fontWeight = if (hint && !on) FontWeight.Medium else FontWeight.SemiBold, color = if (on) c.onAccent else c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 @Composable
-private fun Say(t: String) = Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) { Text(t, fontSize = 16.sp, color = Belfry.colors.text) }
+private fun Say(t: String, size: Int = 17) = Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) { Text(t, fontSize = size.sp, color = Belfry.colors.text) }
 
-/** What one can choose from: one line that slides sideways. */
+/** What one can choose from: one line that slides sideways, under the card. */
 @Composable
 private fun Line(content: @Composable RowScope.() -> Unit) =
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("plus-line"), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+    Row(Modifier.fillMaxWidth().heightIn(min = LINE).horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp).testTag("plus-line"), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+
+/** A round button of the card: the arrow that sends, a picture to add. */
+@Composable
+private fun Round(icon: ImageVector, label: String, tag: String, enabled: Boolean, filled: Boolean, busy: Boolean = false, onClick: () -> Unit) {
+    val c = Belfry.colors
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).background(if (!filled) Color.Transparent else if (enabled || busy) c.accent else soft()).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label; if (busy) stateDescription = "Working" }.testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) { if (busy) Spinner(size = 20.dp, color = if (filled) c.onAccent else c.muted) else Icon(icon, contentDescription = null, tint = if (!enabled) c.muted else if (filled) c.onAccent else c.text, modifier = Modifier.size(24.dp)) }
+}
+
+/** A word to tap at the foot of the card: "Done", "Add", "Edit details". */
+@Composable
+private fun Wide(label: String, tag: String, filled: Boolean, enabled: Boolean = true, busy: Boolean = false, onClick: () -> Unit) {
+    val c = Belfry.colors
+    Row(
+        Modifier.heightIn(min = 48.dp).clip(CircleShape).background(if (filled) c.accent else soft()).clickable(enabled = enabled && !busy, role = Role.Button, onClick = onClick).padding(horizontal = 20.dp).testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (busy) { Spinner(size = 16.dp, color = if (filled) c.onAccent else c.muted); Spacer(Modifier.width(8.dp)) }
+        Text(label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = (if (filled) c.onAccent else c.text).copy(alpha = if (enabled) 1f else .5f))
+    }
+}
+
+/** The foot of the card: × where the plus turned into it, then what can be done. */
+@Composable
+private fun Foot(onClose: () -> Unit, content: @Composable RowScope.() -> Unit) {
+    val turn = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { turn.animateTo(45f, tween(220)) }
+    Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.size(56.dp).clip(CircleShape).background(soft()).clickable(role = Role.Button, onClick = onClose).semantics { contentDescription = "Close, what is typed is kept" }.testTag("plus-close"), contentAlignment = Alignment.Center) {
+            Icon(BelfryIcons.Plus, contentDescription = null, tint = Belfry.colors.text, modifier = Modifier.size(28.dp).rotate(turn.value))
+        }
+        Spacer(Modifier.weight(1f))
+        content()
+    }
+}
+
+/** A white box of its own above the card: the hour, the length. */
+@Composable
+private fun Above(tag: String, content: @Composable ColumnScope.() -> Unit) =
+    Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp).shadow(10.dp, RoundedCornerShape(22.dp)).background(paper()).padding(14.dp).testTag(tag), content = content)
+
+/** The words themselves, without a frame: they are the card. */
+@Composable
+private fun Words(value: String, asks: String, enabled: Boolean, onValue: (String) -> Unit) {
+    val c = Belfry.colors
+    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("plus-text")) {
+        BasicTextField(
+            value, onValue, Modifier.fillMaxWidth(), enabled = enabled, maxLines = 6, cursorBrush = SolidColor(c.text), textStyle = TextStyle(fontSize = 17.sp, lineHeight = 23.sp, color = c.text),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            decorationBox = { inner -> Box(Modifier.defaultMinSize(minHeight = 48.dp).padding(vertical = 12.dp)) { if (value.isEmpty()) Text(asks, fontSize = 17.sp, lineHeight = 23.sp, color = c.muted); inner() } },
+        )
+    }
+}
 
 /** What a word opens. */
 private enum class Ask { NONE, KIND, TO, WHO, SPOT, COM, PURSE, DUE, TIME, LONG, WITH, WHERE }
@@ -274,10 +370,11 @@ private class Purse(val a: OpenAccount, val id: String, val name: String) { val 
 private fun town(a: OpenAccount): Group? = a.world.group("general")?.takeIf { !a.world.isLocked(it.id) } ?: a.world.townChannels().firstOrNull { !a.world.isLocked(it.id) }
 
 /**
- * The input of the round plus: on top what it is and when; under it a sentence of words to tap, what each can be on one line; then
- * the words themselves. [shown]: the communities it can go to; one: it isn't named.
+ * The input of the round plus, a card over the place it was opened in (the web's Plus.tsx): its title in the kind's colour says what it
+ * is and when; then a sentence of words to tap, what each can be on one line under the card; then the words themselves. A tap on the kind
+ * spreads the others above it like a deck; an event's card turns over for its settings. [shown]: the communities it can go to; one: it isn't named.
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
     val makers = shown.filter { !it.guest }
@@ -302,6 +399,16 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
     val reading = rememberBusy()
     fun toggle(a: Ask) { error = null; ask = if (ask == a) Ask.NONE else a }
     fun close() { if (!busy.busy) state.open = false }
+    val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+    // the card turning over: away from its one side, then in on its other
+    val turn = remember { Animatable(0f) }
+    fun flip() {
+        if (turn.isRunning) return
+        ask = Ask.NONE; focus.clearFocus()
+        val way = if (settings) -1f else 1f
+        scope.launch { turn.animateTo(90f * way, tween(150)); settings = !settings; turn.snapTo(-90f * way); turn.animateTo(0f, tween(200)) }
+    }
 
     // ---- who there is
     val lists = makers.map { a -> a to listsOf(a) }
@@ -472,209 +579,246 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
         else -> words.isNotEmpty() && homes.size == 1 && !badLink
     }
 
-    BelfrySheet(onDismiss = ::close, modifier = Modifier.testTag("plus-sheet")) {
-        // ---- what it is, and when
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.Center) {
-            Box {
-                Row(
-                    Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).clickable(enabled = !busy.busy, role = Role.Button, onClickLabel = "Change what to make") { ask = Ask.KIND }.padding(end = 6.dp).testTag("plus-kind"),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(icon(d.kind), contentDescription = null, tint = c.text, modifier = Modifier.size(22.dp))
-                    Text(d.kind.title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = c.text, modifier = Modifier.padding(start = 8.dp, end = 4.dp))
-                    Icon(BelfryIcons.ChevronDown, contentDescription = null, tint = c.text, modifier = Modifier.size(18.dp))
+    val kindsBelow = kinds.filter { it != d.kind }
+    /** What stands on another card: where it goes; what has a day, that day. */
+    fun placeOf(k: PlusKind): String {
+        fun at(w: PlusWhen) = PlusText.day(w.day, today).replaceFirstChar { it.uppercase() } + (w.time?.let { " at " + PlusText.time(it) } ?: "")
+        return when (k) {
+            PlusKind.MESSAGE -> d.to?.let(::of)?.let { "to ${it.first}" } ?: ""
+            PlusKind.TODO -> due?.let { "due " + PlusText.day(it, today) } ?: ""
+            PlusKind.EXPENSE -> purse?.let { "in ${it.name}" } ?: ""
+            PlusKind.EVENT -> at(eventWhen(d, now))
+            PlusKind.MEETING -> at(meetingWhen(d, now))
+        }
+    }
+    fun taken(k: PlusKind) { error = null; found = null; set(d.copy(kind = k)); ask = if (k == PlusKind.MESSAGE && d.to == null) Ask.TO else Ask.NONE }
+    val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val f = found
+
+    // Material's own sheet, see-through: the card, its deck and the line of choices are what is seen of it
+    ModalBottomSheet(
+        onDismissRequest = ::close, modifier = Modifier.testTag("plus-sheet"), sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), shape = androidx.compose.ui.graphics.RectangleShape,
+        containerColor = Color.Transparent, contentColor = c.text, tonalElevation = 0.dp, scrimColor = Color.Black.copy(alpha = if (c.isDark) .5f else .28f), dragHandle = null,
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) }, properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
+    ) {
+        // back: what is open first, then the card's front, then the card
+        BackHandler { if (ask != Ask.NONE) ask = Ask.NONE else if (settings) flip() else close() }
+        Column(Modifier.fillMaxWidth().statusBarsPadding().verticalScroll(rememberScrollState(), reverseScrolling = true)) {
+            when (ask) {
+                Ask.TIME -> Above("plus-times") {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        @Composable fun T(label: String, tag: String, on: Boolean, go: () -> Unit) = Box(Modifier.clip(CircleShape)) { Pill(label, tag, on, true, at = At.SENTENCE, onClick = go) }
+                        if (!d.meeting) T("All day", "plus-all-day", whenIs.time == null) { setWhen(whenIs.copy(time = null, last = null)); ask = Ask.NONE }
+                        for (t in PlusText.HOURS) T(PlusText.time(t), "plus-at-${t.hour}", t == whenIs.time) { setWhen(whenIs.copy(time = t)); ask = Ask.NONE }
+                        T("Another…", "plus-at-other", false) { ask = Ask.NONE; dialog = Dialogs.TIME }
+                    }
                 }
-                DropdownMenu(ask == Ask.KIND, onDismissRequest = { ask = Ask.NONE }, containerColor = c.bg, border = androidx.compose.foundation.BorderStroke(1.dp, c.text)) {
-                    for (k in kinds) DropdownMenuItem(
-                        text = { Text(k.title, fontSize = 17.sp, fontWeight = if (k == d.kind) FontWeight.SemiBold else FontWeight.Normal, color = c.text) },
-                        leadingIcon = { Icon(icon(k), contentDescription = null, tint = c.text, modifier = Modifier.size(22.dp)) },
-                        onClick = { error = null; found = null; settings = false; set(d.copy(kind = k)); ask = if (k == PlusKind.MESSAGE && d.to == null) Ask.TO else Ask.NONE },
-                        modifier = Modifier.testTag("plus-kind-" + k.key),
+                Ask.LONG -> Above("plus-length") {
+                    // a bar the finger moves along: minutes, or days when it is all day
+                    val steps = PlusText.LENGTHS.filter { !d.meeting || it <= 480 }
+                    val days = whenIs.time == null
+                    val end = if (days) (whenIs.last ?: whenIs.day) else whenIs.end.toLocalDate()
+                    val n = if (days) java.time.temporal.ChronoUnit.DAYS.between(whenIs.day, end).toInt() else steps.indexOfLast { it <= whenIs.mins }.coerceAtLeast(0)
+                    val most = if (days) 13 else steps.size - 1
+                    val long = if (whenIs.several && !days) "until " + PlusText.day(whenIs.last!!, today) else if (days) (if (n == 0) "1 day" else "${n + 1} days") else PlusText.length(whenIs.mins)
+                    Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.Bottom) {
+                        Text(long, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, color = c.text)
+                        if (days || !whenIs.several) Text("until " + (if (days || end != whenIs.day) PlusText.day(end, today) + (if (days) "" else " ") else "") + (if (days) "" else PlusText.time(whenIs.end.toLocalTime())), fontSize = 17.sp, lineHeight = 26.sp, color = c.muted, modifier = Modifier.padding(start = 10.dp))
+                    }
+                    Slider(
+                        n.coerceIn(0, most).toFloat(), { x -> val i = Math.round(x); if (days) setWhen(whenIs.copy(last = whenIs.day.plusDays(i.toLong()).takeIf { i > 0 })) else setWhen(whenIs.copy(mins = steps[i], last = null)) },
+                        Modifier.fillMaxWidth().semantics { contentDescription = "How long"; stateDescription = long }.testTag("plus-bar"), valueRange = 0f..most.toFloat(), steps = most - 1,
+                        colors = SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent, inactiveTrackColor = c.surface2, activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
                     )
-                }
-            }
-            when {
-                d.kind == PlusKind.MESSAGE -> { Say("to"); d.to?.let(::of).let { p -> Pill(p?.first ?: "whom?", "plus-to", ask == Ask.TO, face = p?.let(::face)) { toggle(Ask.TO) } } }
-                d.kind == PlusKind.TODO -> { if (due != null) Say("due"); Pill(due?.let { PlusText.day(it, today) } ?: "no due date", "plus-due", ask == Ask.DUE) { if (due == null) dialog = Dialogs.DAY else toggle(Ask.DUE) } }
-                d.kind == PlusKind.EXPENSE -> if (purse != null) { Say("in"); Pill(purse.name, "plus-purse", ask == Ask.PURSE, face = mark(purse.a)) { if (purses.size > 1) toggle(Ask.PURSE) } }
-                !byUrl && found == null -> {
-                    Pill(PlusText.day(whenIs.day, today).replaceFirstChar { it.uppercase() }, "plus-day") { dialog = Dialogs.DAY }
-                    Pill(whenIs.time?.let { PlusText.time(it) } ?: "All day", "plus-time", ask == Ask.TIME) { toggle(Ask.TIME) }
-                    Pill(if (whenIs.several) "until " + PlusText.day(whenIs.last!!, today) else if (whenIs.time == null) "1 day" else PlusText.length(whenIs.mins), "plus-long", ask == Ask.LONG) { toggle(Ask.LONG) }
-                    if (d.kind == PlusKind.EVENT) IconAction(BelfryIcons.Settings, "Event settings", { settings = !settings; ask = Ask.NONE }, Modifier.testTag("plus-settings"))
-                }
-            }
-        }
-        when (ask) {
-            Ask.DUE -> Line { Pill("Another day", "plus-due-day") { ask = Ask.NONE; dialog = Dialogs.DAY }; Pill("No due date", "plus-due-none") { set(d.copy(due = null)); ask = Ask.NONE } }
-            Ask.TIME -> Line {
-                if (!d.meeting) Pill("All day", "plus-all-day", whenIs.time == null, true) { setWhen(whenIs.copy(time = null, last = null)); ask = Ask.NONE }
-                for (t in PlusText.HOURS) Pill(PlusText.time(t), "plus-at-${t.hour}", t == whenIs.time, true) { setWhen(whenIs.copy(time = t)); ask = Ask.NONE }
-                Pill("Another…", "plus-at-other") { ask = Ask.NONE; dialog = Dialogs.TIME }
-            }
-            Ask.LONG -> Line {
-                if (whenIs.time != null) for (n in PlusText.LENGTHS) if (!d.meeting || n <= 480) Pill(PlusText.length(n), "plus-long-$n", !whenIs.several && n == whenIs.mins, true) { setWhen(whenIs.copy(mins = n, last = null)); ask = Ask.NONE }
-                Pill(if (whenIs.time == null) "Set the last day" else "Set the end", "plus-long-end") { ask = Ask.NONE; lastDay = null; dialog = Dialogs.LAST_DAY }
-            }
-            Ask.TO -> Line {
-                for (p in (talked + contacts).distinctBy { it.key }.take(6)) Pill(p.first, "plus-pick", p.key == d.to, true, face(p)) { set(d.copy(to = p.key)); ask = Ask.NONE }
-                Pill("Somebody else", "plus-somebody") { dialog = Dialogs.PEOPLE }
-            }
-            Ask.PURSE -> Line { for (p in purses) Pill(p.name, "plus-pick", p.key == purse?.key, true, mark(p.a)) { set(d.copy(purse = p.key)); ask = Ask.NONE } }
-            else -> Unit
-        }
-
-        if (d.kind == PlusKind.EXPENSE) {
-            // the same input as in a conversation, for the place chosen
-            if (purse != null) InAccount(purse.a) {
-                expensePlace(purse.id)?.let { p ->
-                    val typed = remember(p.id) { d.text }
-                    var type by remember(p.id) { mutableStateOf(Expenses.Type.EXPENSE) }
-                    QuickExpense(p, state.expense, type, onType = { type = it }, onClose = ::close, onDone = { done(purse.a, Routes.expenses(purse.id), "Expense recorded.") }, title = typed)
-                }
-            }
-            return@BelfrySheet
-        }
-        if (settings && d.kind == PlusKind.EVENT) {
-            BelfryTextField(d.desc, { set(d.copy(desc = it.take(5000))) }, Modifier.fillMaxWidth().testTag("plus-desc"), label = "Description", placeholder = "What should people know?", singleLine = false, minLines = 3, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
-            Spacer(Modifier.size(10.dp))
-            BelfryTextField(d.url, { set(d.copy(url = it.take(2000))) }, Modifier.fillMaxWidth(), label = "Web page", placeholder = "https://", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false))
-            Text("Who sees it", fontSize = 13.sp, color = c.muted, modifier = Modifier.padding(top = 12.dp))
-            Line { for (v in Visibility.entries) Pill(v.label, "plus-sees-" + v.key, v == d.sees, true) { set(d.copy(sees = v)) } }
-            Text(d.sees.hint, fontSize = 14.sp, color = c.muted, modifier = Modifier.padding(bottom = 12.dp))
-            BusyButton("Done", { settings = false }, modifier = Modifier.fillMaxWidth().testTag("plus-settings-done"))
-            return@BelfrySheet
-        }
-
-        // ---- an event starts with its web address
-        if (byUrl) {
-            BelfryTextField(
-                d.url, { set(d.copy(url = it.take(2000))); error = null }, Modifier.fillMaxWidth().testTag("plus-url"), placeholder = "Paste the event’s web address", enabled = !reading.busy,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
-            )
-            if (reading.busy) Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) { Spinner(size = 16.dp); Text("Reading the page…", fontSize = 15.sp, color = c.muted, modifier = Modifier.padding(start = 10.dp)) }
-            Spacer(Modifier.size(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BusyButton("Create a new event", { set(d.copy(byHand = true)) }, kind = ButtonKind.Ghost, icon = BelfryIcons.Plus, modifier = Modifier.weight(1f).testTag("plus-by-hand"))
-                BusyButton("Next", { read() }, enabled = url.isNotEmpty() && !reading.busy, modifier = Modifier.testTag("plus-next"))
-            }
-            return@BelfrySheet
-        }
-        val f = found
-        if (f != null) {
-            val w = PlusWhen.of(f.start!!, f.end, f.allDay, zone)
-            Column(Modifier.fillMaxWidth().border(1.dp, c.line, RoundedCornerShape(14.dp)).padding(14.dp).testTag("plus-found")) {
-                f.image?.let { InAccount(com) { sh.belfry.app.ui.cards.EventCover(it, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) }; Spacer(Modifier.size(10.dp)) }
-                Text(shownLine(f.title), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.text)
-                Text(
-                    PlusText.day(w.day, today).replaceFirstChar { it.uppercase() } + (if (w.time == null) (if (w.several) " – " + PlusText.day(w.last!!, today) else " · All day")
-                        else " · ${PlusText.time(w.time!!)} – " + (if (w.several) PlusText.day(w.last!!, today) + " " else "") + PlusText.time(w.end.toLocalTime())),
-                    fontSize = 15.sp, color = c.text, modifier = Modifier.padding(top = 4.dp),
-                )
-                if (f.place.isNotEmpty()) Text(shownLine(f.place), fontSize = 15.sp, color = c.text)
-                if (f.description.isNotEmpty()) Text(shownLine(f.description), fontSize = 14.sp, lineHeight = 19.sp, color = c.muted, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-                Text("From ${EventDetails.hostOf(f.url)}", fontSize = 13.sp, color = c.muted, modifier = Modifier.padding(top = 6.dp))
-            }
-        }
-
-        // ---- the sentence
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.Center) {
-            fun some(l: List<Pick>) = if (l.size < 3) NewMessage.and(l.map { it.first }) else "${l.size} people"
-            when {
-                d.kind == PlusKind.TODO -> {
-                    Say("For")
-                    Pill(when (d.who) { "me" -> "me"; "any" -> "anybody"; else -> if (doers.isEmpty()) "whom?" else some(doers) }, "plus-who", ask == Ask.WHO, face = doers.singleOrNull()?.takeIf { d.who == "people" }?.let(::face)) { toggle(Ask.WHO) }
-                    if (d.who == "any" && spots.size > 1) { Say("in"); Pill(spot?.let { spotName(it, single, makers) } ?: "which community?", "plus-spot", ask == Ask.SPOT, face = spot?.let { mark(it.a) }) { toggle(Ask.SPOT) } }
-                    if (d.who == "people" && !single && doers.isNotEmpty()) Say("in " + NewMessage.and(doers.map { it.community }.distinct()))
-                }
-                timed -> {
-                    Say("With")
-                    Pill(if (d.any) "anybody" else if (guests.isEmpty()) "whom?" else some(guests), "plus-with", ask == Ask.WITH, face = guests.singleOrNull()?.takeIf { !d.any }?.let(::face)) { toggle(Ask.WITH) }
-                    if (!single && homes.isNotEmpty()) { Say("in"); if (d.any) Pill(com.community, "plus-com", ask == Ask.COM, face = mark(com)) { toggle(Ask.COM) } else Say(NewMessage.and(homes.map { it.community })) }
-                    if (f == null) { if (!d.online) Say("at"); Pill(if (d.online) "online" else d.place.trim().ifEmpty { "where?" }, "plus-where", ask == Ask.WHERE) { toggle(Ask.WHERE) } }
+                    TextButton(onClick = { ask = Ask.NONE; lastDay = null; dialog = Dialogs.LAST_DAY }, modifier = Modifier.align(Alignment.CenterHorizontally).testTag("plus-long-end")) {
+                        Text(if (days) "Set the last day instead" else "Set the end date and time instead", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text)
+                    }
                 }
                 else -> Unit
             }
-        }
-        fun toggled(l: List<String>, k: String) = if (k in l) l - k else l + k
-        when (ask) {
-            Ask.WHO -> Line {
-                Pill("Me", "plus-me", d.who == "me", true) { set(d.copy(who = "me", doers = emptyList())); ask = Ask.NONE }
-                Pill("Anybody", "plus-any", d.who == "any", true) { set(d.copy(who = "any", doers = emptyList())); ask = if (makers.size > 1) Ask.SPOT else Ask.NONE }
-                for (p in (doers + near).distinctBy { it.key }) Pill(p.first, "plus-pick", p.key in d.doers, true, face(p)) { val l = toggled(d.doers, p.key); set(d.copy(who = if (l.isEmpty()) "me" else "people", doers = l)) }
-                Pill("Somebody else", "plus-somebody") { dialog = Dialogs.PEOPLE }
-            }
-            Ask.SPOT -> Line { for (s in spots) Pill(spotName(s, single, makers), "plus-pick", s.key == spot?.key, true, mark(s.a)) { set(d.copy(spot = s.key)); ask = Ask.NONE } }
-            Ask.COM -> Line { for (a in makers) Pill(a.community, "plus-pick", a === com, true, mark(a)) { set(d.copy(com = a.id)); ask = Ask.NONE } }
-            Ask.WITH -> Line {
-                fun any(on: Boolean, l: List<String>) = set((if (d.meeting) d.copy(anyMeeting = on) else d.copy(anyEvent = on)).copy(guests = l))
-                Pill("Anybody", "plus-any", d.any, true) { any(true, emptyList()); ask = Ask.NONE }
-                for (p in (guests + near).distinctBy { it.key }) Pill(p.first, "plus-pick", !d.any && p.key in d.guests, true, face(p)) { any(false, toggled(if (d.any) emptyList() else d.guests, p.key)) }
-                Pill("Somebody else", "plus-somebody") { dialog = Dialogs.PEOPLE }
-            }
-            Ask.WHERE -> {
-                fun online(on: Boolean) = if (d.meeting) d.copy(onlineMeeting = on) else d.copy(onlineEvent = on)
-                Line {
-                    Pill("Online", "plus-online", d.online, true) { set(online(true)) }
-                    for (p in homes.flatMap { it.world.eventPlaces("") }.distinct().filter { it != "Online" }.take(8)) Pill(p, "plus-place", !d.online && d.place == p, true) { set(online(false).copy(place = p)); ask = Ask.NONE }
+            Column(verticalArrangement = Arrangement.spacedBy(-UNDER)) {
+                // ---- the other kinds, spread above it
+                if (ask == Ask.KIND) for ((i, k) in kindsBelow.withIndex()) key(k) {
+                    val up = remember { Animatable(1f) }
+                    LaunchedEffect(Unit) { up.animateTo(0f, tween(260)) }
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp).graphicsLayer { translationY = up.value * (kindsBelow.size - i) * 48.dp.toPx() }.shadow(6.dp, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+                            .background(tint(k, c.isDark)).clickable(role = Role.Button) { taken(k) }.heightIn(min = 48.dp + UNDER).padding(start = 16.dp, end = 16.dp, bottom = UNDER).testTag("plus-kind-" + k.key),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(k.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.text)
+                        Text(shownLine(placeOf(k)), fontSize = 15.sp, color = c.text.copy(alpha = .74f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
-                if (d.online) BelfryTextField(
-                    d.link, { set(d.copy(link = it.take(2000))) }, Modifier.fillMaxWidth().testTag("plus-link"), placeholder = if (d.meeting) "Your own link (or one is made)" else "Link of the meeting",
-                    error = if (badLink) "That isn’t an address." else null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
-                )
-                Spacer(Modifier.size(8.dp))
-                BelfryTextField(if (d.online) "" else d.place, { set(online(false).copy(place = it.take(300))) }, Modifier.fillMaxWidth().testTag("plus-place-field"), placeholder = "Another place", keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
-                Spacer(Modifier.size(8.dp))
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp).graphicsLayer { rotationY = turn.value; cameraDistance = 14f * density }.shadow(12.dp, CARD).background(paper())
+                        .then(if (c.isDark) Modifier.border(1.dp, Color(0xFF2C2C33), CARD) else Modifier).testTag(if (settings) "plus-back" else "plus-front"),
+                ) {
+                    if (settings) Back(d, ::set, ::flip, ::close) else {
+                        // ---- what it is, and when
+                        Row(Modifier.fillMaxWidth().background(tint(d.kind, c.isDark)).heightIn(min = 52.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                Modifier.heightIn(min = 48.dp).clickable(enabled = !busy.busy && kindsBelow.isNotEmpty(), role = Role.Button, onClickLabel = "Change what to make") { toggle(Ask.KIND) }.semantics { expanded = ask == Ask.KIND }.testTag("plus-kind"),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(d.kind.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.text)
+                                Icon(BelfryIcons.ChevronDown, contentDescription = null, tint = c.text, modifier = Modifier.padding(start = 3.dp, end = 6.dp).size(16.dp).rotate(if (ask == Ask.KIND) 180f else 0f))
+                            }
+                            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.Center) {
+                                when {
+                                    d.kind == PlusKind.MESSAGE -> { Say("to", 15); d.to?.let(::of).let { p -> Pill(p?.first ?: "whom?", "plus-to", ask == Ask.TO, face = p?.let(::face), hint = p == null, at = At.TITLE) { toggle(Ask.TO) } } }
+                                    d.kind == PlusKind.TODO -> { if (due != null) Say("due", 15); Pill(due?.let { PlusText.day(it, today) } ?: "no due date", "plus-due", ask == Ask.DUE, hint = due == null, at = At.TITLE) { if (due == null) dialog = Dialogs.DAY else toggle(Ask.DUE) } }
+                                    d.kind == PlusKind.EXPENSE -> if (purse != null) { Say("in", 15); Pill(purse.name, "plus-purse", ask == Ask.PURSE, face = mark(purse.a), at = At.TITLE) { if (purses.size > 1) toggle(Ask.PURSE) } }
+                                    !byUrl && f == null -> {
+                                        Pill(PlusText.day(whenIs.day, today).replaceFirstChar { it.uppercase() }, "plus-day", at = At.TITLE) { ask = Ask.NONE; dialog = Dialogs.DAY }
+                                        Pill(whenIs.time?.let { PlusText.time(it) } ?: "All day", "plus-time", ask == Ask.TIME, at = At.TITLE) { toggle(Ask.TIME) }
+                                        Pill(if (whenIs.several) "until " + PlusText.day(whenIs.last!!, today) else if (whenIs.time == null) "1 day" else PlusText.length(whenIs.mins), "plus-long", ask == Ask.LONG, at = At.TITLE) { toggle(Ask.LONG) }
+                                    }
+                                }
+                            }
+                            if (d.kind == PlusKind.EVENT && !byUrl && f == null) IconAction(MoreIcons.Flip, "Event settings", ::flip, Modifier.testTag("plus-settings"), enabled = !busy.busy)
+                        }
+                        when {
+                            // the same input as in a conversation, for the place chosen
+                            d.kind == PlusKind.EXPENSE -> if (purse != null) InAccount(purse.a) {
+                                expensePlace(purse.id)?.let { p ->
+                                    val typed = remember(p.id) { d.text }
+                                    var type by remember(p.id) { mutableStateOf(Expenses.Type.EXPENSE) }
+                                    QuickExpense(p, state.expense, type, onType = { type = it }, onClose = ::close, onDone = { done(purse.a, Routes.expenses(purse.id), "Expense recorded.") }, title = typed, bare = true)
+                                }
+                            } else Foot(::close) {}
+                            // an event starts with its web address
+                            byUrl -> {
+                                BelfryTextField(
+                                    d.url, { set(d.copy(url = it.take(2000))); error = null }, Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp).testTag("plus-url"), placeholder = "Paste the event’s web address", enabled = !reading.busy,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+                                )
+                                if (reading.busy) Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) { Spinner(size = 16.dp); Text("Reading the page…", fontSize = 16.sp, color = c.muted, modifier = Modifier.padding(start = 10.dp)) }
+                                Row(Modifier.fillMaxWidth().padding(top = 4.dp).clickable(role = Role.Button) { error = null; set(d.copy(byHand = true)) }.heightIn(min = 56.dp).padding(horizontal = 16.dp).testTag("plus-by-hand"), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(BelfryIcons.Plus, contentDescription = null, tint = c.text, modifier = Modifier.size(20.dp))
+                                    Column(Modifier.padding(start = 10.dp)) {
+                                        Text("Create a new event", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.text)
+                                        Text(placeOf(PlusKind.EVENT), fontSize = 14.sp, color = c.muted)
+                                    }
+                                }
+                                Foot(::close) { Round(BelfryIcons.ArrowUp, "Next", "plus-next", url.isNotEmpty() && !reading.busy, filled = true, busy = reading.busy) { read() } }
+                            }
+                            else -> {
+                                if (f != null) {
+                                val w = PlusWhen.of(f.start!!, f.end, f.allDay, zone)
+                                Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).testTag("plus-found")) {
+                                    f.image?.let { InAccount(com) { sh.belfry.app.ui.cards.EventCover(it, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp))) }; Spacer(Modifier.size(10.dp)) }
+                                    Text(shownLine(f.title), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.text)
+                                    Text(
+                                        PlusText.day(w.day, today).replaceFirstChar { it.uppercase() } + (if (w.time == null) (if (w.several) " – " + PlusText.day(w.last!!, today) else " · All day")
+                                            else " · ${PlusText.time(w.time!!)} – " + (if (w.several) PlusText.day(w.last!!, today) + " " else "") + PlusText.time(w.end.toLocalTime())),
+                                        fontSize = 15.sp, color = c.text, modifier = Modifier.padding(top = 4.dp),
+                                    )
+                                    if (f.place.isNotEmpty()) Text(shownLine(f.place), fontSize = 15.sp, color = c.text)
+                                    if (f.description.isNotEmpty()) Text(shownLine(f.description), fontSize = 14.sp, lineHeight = 19.sp, color = c.muted, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                                    Text("From ${EventDetails.hostOf(f.url)}", fontSize = 13.sp, color = c.muted, modifier = Modifier.padding(top = 6.dp))
+                                }
+                                }
+                                FlowRow(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.Center) {
+                                    fun some(l: List<Pick>) = if (l.size < 3) NewMessage.and(l.map { it.first }) else "${l.size} people"
+                                    when {
+                                        d.kind == PlusKind.TODO -> {
+                                            Say("For")
+                                            Pill(when (d.who) { "me" -> "me"; "any" -> "anybody"; else -> if (doers.isEmpty()) "whom?" else some(doers) }, "plus-who", ask == Ask.WHO, hint = d.who == "people" && doers.isEmpty(), face = doers.singleOrNull()?.takeIf { d.who == "people" }?.let(::face)) { toggle(Ask.WHO) }
+                                            if (d.who == "any" && spots.size > 1) { Say("in"); Pill(spot?.let { spotName(it, single, makers) } ?: "which community?", "plus-spot", ask == Ask.SPOT, hint = spot == null, face = spot?.let { mark(it.a) }) { toggle(Ask.SPOT) } }
+                                            if (d.who == "people" && !single && doers.isNotEmpty()) Say("in " + NewMessage.and(doers.map { it.community }.distinct()))
+                                        }
+                                        timed -> {
+                                            Say("With")
+                                            Pill(if (d.any) "anybody" else if (guests.isEmpty()) "whom?" else some(guests), "plus-with", ask == Ask.WITH, hint = !d.any && guests.isEmpty(), face = guests.singleOrNull()?.takeIf { !d.any }?.let(::face)) { toggle(Ask.WITH) }
+                                            if (!single && homes.isNotEmpty()) { Say("in"); if (d.any) Pill(com.community, "plus-com", ask == Ask.COM, face = mark(com)) { toggle(Ask.COM) } else Say(NewMessage.and(homes.map { it.community })) }
+                                            if (f == null) { if (!d.online) Say("at"); Pill(if (d.online) "online" else d.place.trim().ifEmpty { "where?" }, "plus-where", ask == Ask.WHERE, hint = !d.online && d.place.isBlank()) { toggle(Ask.WHERE) } }
+                                        }
+                                        else -> Unit
+                                    }
+                                }
+                                var wrong = error != null
+                                val means = when {
+                                    !timed -> if (d.kind == PlusKind.TODO && doers.size > 1) "One to-do for each of them." else if (d.kind == PlusKind.TODO && d.who == "me") "Only you see it." else null
+                                    apart -> null
+                                    d.any && d.meeting -> "Every member of ${com.community} can come, and read its chat."
+                                    !d.any && homes.isNotEmpty() && (d.meeting || d.sees == Visibility.MEMBERS) -> "Every member of ${homes[0].community} can see it in the calendar."
+                                    else -> null
+                                }
+                                val note = error ?: (if (d.kind == PlusKind.TODO) TodoLimit.error(words) else null)?.also { wrong = true } ?: (if (badLink) "That isn’t an address." else null)?.also { wrong = true } ?: unread?.takeIf { d.kind == PlusKind.EVENT }?.let { "Nothing could be read from $it. Fill it in here; the address stays with the event." }
+                                if (apart) Column(Modifier.padding(horizontal = 16.dp).testTag("plus-apart")) {
+                                    Text(homes.joinToString(", ") { a -> guests.filter { it.account == a.id }.let { l -> "${NewMessage.and(l.map { it.first })} ${if (l.size > 1) "are" else "is"} in ${a.community}" } } + ". One ${d.kind.title.lowercase()} can’t be in several communities yet. Make it in:", fontSize = 14.sp, lineHeight = 20.sp, color = c.text)
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (a in homes) Pill(a.community, "plus-pick", face = mark(a)) { set(d.copy(guests = d.guests.filter { it.startsWith(a.id + " ") })) } }
+                                }
+                                (note ?: means)?.let { Text(it, fontSize = 14.sp, lineHeight = 20.sp, color = if (wrong) c.danger else c.muted, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }.testTag("plus-note")) }
+                                if (f != null) Foot(::close) {
+                                    Wide("Edit details", "plus-edit", filled = false, enabled = !busy.busy) { byHand(f) }
+                                    Wide("Add", "plus-add", filled = true, enabled = homes.size == 1, busy = busy.busy) { busy.run(failed) { send(f) } }
+                                } else {
+                                    if (mayFiles && (state.photos.isNotEmpty() || state.files.isNotEmpty() || loading.busy)) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        for (p in state.photos.toList()) Box(Modifier.size(72.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = "Remove this picture") { state.photos.remove(p) }) {
+                                            androidx.compose.foundation.Image(p.thumb, contentDescription = "Picture, tap to remove it", contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                            Icon(BelfryIcons.Close, contentDescription = null, tint = c.onAccent, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(20.dp).clip(CircleShape).background(c.accent).padding(4.dp))
+                                        }
+                                        if (!onePicture) for (x in state.files.toList()) Row(Modifier.clip(RoundedCornerShape(12.dp)).background(soft()).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Text(shownLine(x.name), fontSize = 14.sp, color = c.text, maxLines = 1)
+                                            IconAction(BelfryIcons.Close, "Remove ${x.name}", { state.files.remove(x) })
+                                        }
+                                        if (loading.busy) Spinner()
+                                    }
+                                    Words(d.text, d.kind.asks, !busy.busy) { t -> error = null; set(d.copy(text = if (d.kind == PlusKind.MESSAGE) t else t.replace('\n', ' ').take(600))) }
+                                    Foot(::close) {
+                                        if (mayFiles) Round(if (onePicture) MoreIcons.Camera else MoreIcons.Clip, if (onePicture) "Add a picture" else "Attach photos or files", "plus-attach", !busy.busy, filled = false) {
+                                            if (onePicture) picture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) else anyFile.launch(arrayOf("*/*"))
+                                        }
+                                        Round(BelfryIcons.ArrowUp, when { d.kind == PlusKind.MESSAGE -> "Send"; d.meeting && !d.any -> "Invite them"; else -> "Add it" }, "plus-send", ready, filled = true, busy = busy.busy) { busy.run(failed) { send(null) } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
-            else -> Unit
-        }
-
-        // ---- what it means, or what is wrong
-        val means = when {
-            !timed -> if (d.kind == PlusKind.TODO && doers.size > 1) "One to-do for each of them." else if (d.kind == PlusKind.TODO && d.who == "me") "Only you see it." else null
-            apart -> null
-            d.any && d.meeting -> "Every member of ${com.community} can come, and read its chat."
-            !d.any && homes.isNotEmpty() && (d.meeting || d.sees == Visibility.MEMBERS) -> "Every member of ${homes[0].community} can see it in the calendar."
-            else -> null
-        }
-        val note = error ?: unread?.takeIf { d.kind == PlusKind.EVENT }?.let { "Nothing could be read from $it. Fill it in here; the address stays with the event." }
-        if (apart) Column(Modifier.testTag("plus-apart")) {
-            Text(homes.joinToString(", ") { a -> guests.filter { it.account == a.id }.let { l -> "${NewMessage.and(l.map { it.first })} ${if (l.size > 1) "are" else "is"} in ${a.community}" } } + ". One ${d.kind.title.lowercase()} can’t be in several communities yet. Make it in:", fontSize = 14.sp, lineHeight = 20.sp, color = c.text)
-            Line { for (a in homes) Pill(a.community, "plus-pick", face = mark(a)) { set(d.copy(guests = d.guests.filter { it.startsWith(a.id + " ") })) } }
-        }
-        (note ?: means)?.let { Text(it, fontSize = 14.sp, lineHeight = 20.sp, color = if (error != null) c.danger else c.muted, modifier = Modifier.padding(vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }.testTag("plus-note")) }
-
-        if (f != null) {
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BusyButton("Edit details", { byHand(f) }, kind = ButtonKind.Ghost, enabled = !busy.busy, modifier = Modifier.weight(1f).testTag("plus-edit"))
-                BusyButton("Add", { send(f) }, busy = busy, onError = failed, enabled = homes.size == 1, modifier = Modifier.weight(1f).testTag("plus-add"))
+            // ---- what the word tapped can be
+            val line = !settings && ask in setOf(Ask.DUE, Ask.TO, Ask.PURSE, Ask.WHO, Ask.SPOT, Ask.COM, Ask.WITH, Ask.WHERE)
+            Spacer(Modifier.size(8.dp))
+            Box(Modifier.fillMaxWidth().background(if (line) floor() else Color.Transparent).navigationBarsPadding().heightIn(min = if (line || !typing) LINE else 0.dp)) {
+                fun toggled(l: List<String>, k: String) = if (k in l) l - k else l + k
+                if (line) key(ask) { when (ask) {
+                    Ask.DUE -> Line { Pill("Another day", "plus-due-day", at = At.CHOICE) { ask = Ask.NONE; dialog = Dialogs.DAY }; Pill("No due date", "plus-due-none", at = At.CHOICE) { set(d.copy(due = null)); ask = Ask.NONE } }
+                    Ask.TO -> Line {
+                        for (p in (talked + contacts).distinctBy { it.key }.take(6)) Pill(p.first, "plus-pick", p.key == d.to, true, face(p)) { set(d.copy(to = p.key)); ask = Ask.NONE }
+                        Pill("Somebody else", "plus-somebody", at = At.CHOICE) { dialog = Dialogs.PEOPLE }
+                    }
+                    Ask.PURSE -> Line { for (p in purses) Pill(p.name, "plus-pick", p.key == purse?.key, true, mark(p.a)) { set(d.copy(purse = p.key)); ask = Ask.NONE } }
+                    Ask.WHO -> Line {
+                        Pill("Me", "plus-me", d.who == "me", true) { set(d.copy(who = "me", doers = emptyList())); ask = Ask.NONE }
+                        Pill("Anybody", "plus-any", d.who == "any", true) { set(d.copy(who = "any", doers = emptyList())); ask = if (makers.size > 1) Ask.SPOT else Ask.NONE }
+                        for (p in (doers + near).distinctBy { it.key }) Pill(p.first, "plus-pick", p.key in d.doers, true, face(p)) { val l = toggled(d.doers, p.key); set(d.copy(who = if (l.isEmpty()) "me" else "people", doers = l)) }
+                        Pill("Somebody else", "plus-somebody", at = At.CHOICE) { dialog = Dialogs.PEOPLE }
+                    }
+                    Ask.SPOT -> Line { for (s in spots) Pill(spotName(s, single, makers), "plus-pick", s.key == spot?.key, true, mark(s.a)) { set(d.copy(spot = s.key)); ask = Ask.NONE } }
+                    Ask.COM -> Line { for (a in makers) Pill(a.community, "plus-pick", a === com, true, mark(a)) { set(d.copy(com = a.id)); ask = Ask.NONE } }
+                    Ask.WITH -> Line {
+                        fun any(on: Boolean, l: List<String>) = set((if (d.meeting) d.copy(anyMeeting = on) else d.copy(anyEvent = on)).copy(guests = l))
+                        Pill("Anybody", "plus-any", d.any, true) { any(true, emptyList()); ask = Ask.NONE }
+                        for (p in (guests + near).distinctBy { it.key }) Pill(p.first, "plus-pick", !d.any && p.key in d.guests, true, face(p)) { any(false, toggled(if (d.any) emptyList() else d.guests, p.key)) }
+                        Pill("Somebody else", "plus-somebody", at = At.CHOICE) { dialog = Dialogs.PEOPLE }
+                    }
+                    Ask.WHERE -> Line {
+                        fun online(on: Boolean) = if (d.meeting) d.copy(onlineMeeting = on) else d.copy(onlineEvent = on)
+                        val before = homes.flatMap { it.world.eventPlaces("") }.distinct().filter { it != "Online" }.take(8)
+                        Pill("Online", "plus-online", d.online, true) { set(online(true)) }
+                        if (d.online) Box(Modifier.width(250.dp)) { BelfryTextField(
+                            d.link, { set(d.copy(link = it.take(2000))) }, Modifier.testTag("plus-link"), placeholder = if (d.meeting) "Your own link (or one is made)" else "Link of the meeting",
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+                        ) }
+                        for (p in before) Pill(p, "plus-place", !d.online && d.place == p, true) { set(online(false).copy(place = p)); ask = Ask.NONE }
+                        Box(Modifier.width(230.dp)) { BelfryTextField(if (d.online || d.place in before) "" else d.place, { set(online(false).copy(place = it.take(300))) }, Modifier.testTag("plus-place-field"), placeholder = "Another place", keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)) }
+                    }
+                    else -> Unit
+                } }
             }
-            return@BelfrySheet
-        }
-        // ---- the words, the files, Send
-        if (mayFiles && (state.photos.isNotEmpty() || state.files.isNotEmpty() || loading.busy)) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            for (p in state.photos.toList()) Box(Modifier.size(72.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = "Remove this picture") { state.photos.remove(p) }) {
-                androidx.compose.foundation.Image(p.thumb, contentDescription = "Picture, tap to remove it", contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                Icon(BelfryIcons.Close, contentDescription = null, tint = c.onAccent, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(20.dp).clip(CircleShape).background(c.accent).padding(4.dp))
-            }
-            if (!onePicture) for (x in state.files.toList()) Row(Modifier.clip(RoundedCornerShape(12.dp)).background(c.surface2).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(shownLine(x.name), fontSize = 14.sp, color = c.text, maxLines = 1)
-                IconAction(BelfryIcons.Close, "Remove ${x.name}", { state.files.remove(x) })
-            }
-            if (loading.busy) Spinner()
-        }
-        BelfryTextField(
-            d.text, { t -> error = null; set(d.copy(text = if (d.kind == PlusKind.MESSAGE) t else t.replace('\n', ' ').take(600))) }, Modifier.fillMaxWidth().testTag("plus-text"), placeholder = d.kind.asks, enabled = !busy.busy,
-            singleLine = false, maxLines = 6, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), error = if (d.kind == PlusKind.TODO) TodoLimit.error(words) else null,
-        )
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (mayFiles) IconAction(if (onePicture) MoreIcons.Camera else MoreIcons.Clip, if (onePicture) "Add a picture" else "Attach photos or files", {
-                if (onePicture) picture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) else anyFile.launch(arrayOf("*/*"))
-            }, Modifier.testTag("plus-attach"))
-            Spacer(Modifier.weight(1f))
-            BusyButton(
-                when { d.kind == PlusKind.MESSAGE -> "Send"; d.meeting && !d.any -> "Invite"; else -> "Add" }, { send(null) }, busy = busy, onError = failed, enabled = ready, icon = BelfryIcons.ArrowUp, modifier = Modifier.testTag("plus-send"),
-            )
         }
     }
 
@@ -704,6 +848,34 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
             })
         }
     }
+}
+
+/** The back of an event's card: a plain form, Done turns it over again. */
+@Composable
+private fun Back(d: PlusDraft, set: (PlusDraft) -> Unit, flip: () -> Unit, close: () -> Unit) {
+    val c = Belfry.colors
+    Row(Modifier.fillMaxWidth().background(tint(d.kind, c.isDark)).heightIn(min = 52.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Event settings", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.text, modifier = Modifier.weight(1f))
+        IconAction(MoreIcons.Flip, "Back to the event", flip, Modifier.testTag("plus-flip-back"))
+    }
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+        BelfryTextField(d.desc, { set(d.copy(desc = it.take(5000))) }, Modifier.testTag("plus-desc"), label = "Description", placeholder = "What should people know?", singleLine = false, minLines = 3, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
+        Spacer(Modifier.size(14.dp))
+        BelfryTextField(d.url, { set(d.copy(url = it.take(2000))) }, label = "Web page", placeholder = "https://", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false))
+        Text("Who sees it", fontSize = 13.sp, color = c.muted, modifier = Modifier.padding(top = 14.dp))
+        Column(Modifier.selectableGroup()) {
+            for (v in listOf(Visibility.MEMBERS, Visibility.PUBLIC, Visibility.LINK)) Row(
+                Modifier.fillMaxWidth().selectable(v == d.sees, role = Role.RadioButton) { set(d.copy(sees = v)) }.heightIn(min = 54.dp).testTag("plus-sees-" + v.key), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(v == d.sees, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = c.accent, unselectedColor = edge()))
+                Column(Modifier.padding(start = 12.dp)) {
+                    Text(v.label, fontSize = 17.sp, fontWeight = FontWeight.Medium, color = c.text)
+                    Text(v.hint, fontSize = 14.sp, color = c.muted)
+                }
+            }
+        }
+    }
+    Foot(close) { Wide("Done", "plus-settings-done", filled = true, onClick = flip) }
 }
 
 /** The town square goes by its community's name; another place says its own, with the community when there are several. */
