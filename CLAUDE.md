@@ -1096,13 +1096,16 @@ minSdk 26, JDK 17.
   conversation's (`ConvMenu`) and its screens (`Routes.convPlace`: todos, photos, files, settings). No "Invite people" there: it is the ＋ on Members.
 - **New message** is of every community (`ui/panes/NewMessage.kt`, rules `core/model/NewMessage.kt`): who is picked says which. An address is asked of ONE
   community only, the one it names when that is mine, else the one I write from (PRIV-56). Several people of one community = a group there.
-- **The bar** (`placesFor(guest, wide)`): Today · Calendar · Messages · Groups · Town; a wide window's menu has Contacts too, as the web (a phone opens it from
-  Messages). The own tab tapped again = `ShellState.again` (Town: everything, at its newest message).
+- **The look is the web's** (Xavier, 1 Jan 2027: "Only differences should be using native components when possible."): app.openbelfry.org is the reference for what
+  stands where, sizes, icons and words; compare pictures side by side (the web's: ~/agents/belfry/site/.shots/chat/multi*.png). Lists lie flat on the page
+  (`PlaceCard`: no frame, no lines), headings 14 sp grey, bold only for unread, `PlaceChip` / `ChipsLine`, badges in the accent. Ours on purpose: NavigationBar, the
+  plus at the bottom right, system pickers, search on Today; the calendar of several communities shows its tabs only while there is an invitation.
+- **The bar** (`placesFor(guest)`): Today · Calendar · Messages · Groups · Town. People are no place (UI-131): everyone is in the Town square's ⌄ › Members (`Routes.MEMBERS`). The own tab tapped again = `ShellState.again` (Town: everything, at its newest message).
 - **Two panes** from 840 dp (`BESIDE_DP`, AppNav.kt): the lists left (`LISTS_DP`), what they open beside them (`ShellState.beside`), `NothingOpen` until then.
 - **The first screen** (`ui/signin/`): `Globe.kt` is a port of the web's globe.ts; `FindStep`'s Continue comes only once a community has answered, and
   `knownLink` takes only links the app knows (a community's plain address is no invitation).
 - **Town** (`ui/panes/TownFeed.kt`): one conversation of all channels. Of several communities the chips are NAMES, one for a name whoever has it, only where
-  something was said (`chipsOf`); under a name the field stands only where I may write there. "All channels ›" shows every community on show.
+  something was said (`chipsOf`); several communities: no field, the + on top asks which (under a name only where I may write). "All channels ›" shows every community on show.
 - **What is replaced whole** (SPEC 19.107, the web's rebase.ts, vectors/save.json): a clash is never merged: nothing is saved and the person is asked. A
   rare case more is refused with its reason, never built for (the lead, 29 Dec 2026).
   What the person sees (the web's ui/Conflict.tsx): `core/model/Conflict.kt` (`World.conflicts(h)`, `conflictOf`, every word), `ui/people/Conflict.kt`
