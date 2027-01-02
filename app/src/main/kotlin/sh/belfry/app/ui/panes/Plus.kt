@@ -1,5 +1,7 @@
 package sh.belfry.app.ui.panes
 
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.runtime.withFrameMillis
 import sh.belfry.core.model.cardTown
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -317,6 +319,11 @@ private fun Say(t: String, size: Int = 17) = Box(Modifier.heightIn(min = 48.dp),
 private fun Line(content: @Composable RowScope.() -> Unit) =
     Row(Modifier.fillMaxWidth().heightIn(min = LINE).horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp).testTag("plus-line"), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = content)
 
+/** How long the card takes no tap after it opened, in ms. */
+private const val EARLY = 500L
+
+private fun Modifier.noTaps() = pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } } }
+
 /** A round button of the card: the arrow that sends, a picture to add. */
 @Composable
 internal fun PlusRound(icon: ImageVector, label: String, tag: String, enabled: Boolean, filled: Boolean, busy: Boolean = false, onClick: () -> Unit) {
@@ -601,7 +608,10 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
     ) {
         // back: what is open first, then the card's front, then the card
         BackHandler { if (ask != Ask.NONE) ask = Ask.NONE else if (settings) flip() else close() }
-        Column(Modifier.fillMaxWidth().statusBarsPadding().verticalScroll(rememberScrollState(), reverseScrolling = true)) {
+        // the card's button opens under the round plus: a second quick tap there must not send or add what was kept
+        var early by remember { mutableStateOf(true) }
+        LaunchedEffect(Unit) { val from = withFrameMillis { it }; while (withFrameMillis { it } - from < EARLY) Unit; early = false }
+        Column(Modifier.fillMaxWidth().then(if (early) Modifier.noTaps() else Modifier).statusBarsPadding().verticalScroll(rememberScrollState(), reverseScrolling = true)) {
             when (ask) {
                 Ask.TIME -> Above("plus-times") {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

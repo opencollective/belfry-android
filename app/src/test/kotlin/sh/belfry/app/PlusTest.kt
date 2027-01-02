@@ -71,6 +71,24 @@ class PlusTest : TwoCommunities() {
         assertTrue(shows("To-do added."))
     }
 
+    /** The card's button opens under the plus: a second quick tap leaves what was kept there alone. */
+    @Test fun aSecondQuickTapSendsNothing() {
+        show(Place.HOME, both = false)
+        open(); type("plus-text", "Half a thought")
+        compose.onNodeWithTag("plus-outside").performClick(); compose.waitForIdle()
+        assertFalse(has("plus-sheet"))
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("plus").performClick()
+        compose.mainClock.advanceTimeBy(400)
+        compose.onNodeWithTag("plus-send").assertIsEnabled().performClick()
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertTrue("still open", has("plus-sheet"))
+        assertEquals(0, session.dms.value.personalTodos.count { it.title == "Half a thought" })
+        tap("plus-send")
+        compose.waitUntil(10_000) { session.dms.value.personalTodos.count { it.title == "Half a thought" } == 1 }
+    }
+
     /** One of its own in each community: each made in its town square, on that person. */
     @Test fun aToDoForPeopleOfTwoCommunities() {
         show(Place.HOME)
