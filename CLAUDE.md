@@ -1116,6 +1116,11 @@ minSdk 26, JDK 17.
   The round plus has no cross: outside, a swipe down and Back close it; the other kinds are `EDGE`-high strips of colour behind the card, spread by a tap on them or anywhere on the
   title (UI-137). An event is added by an address "or" new, no day at that step (EV-128). Event tabs on one line (EV-129). Messages never says a community, a person's profile does
   (`ProfileCommunities`, MSG-118). After Share earlier messages nothing asks for an OK; a failure is said on the card (ENC-120). Pictures: `January1ShotsTest`.
+- **The plus' cards, 2 Jan 2027** (UI-141…143): the hour opens the picker at once; "All day" is on the back of an event's card. Turning: the others go behind it first (`away`), then it
+  turns; back they come last. The cursor is in the first field by `Hands.write` alone, never by a field of its own; while a card's field goes, an unseen one (`keeper`) has the cursor, so the
+  keyboard stays; the line under the card keeps its room with the keyboard too. Tests `PlusTest`, frames `PlusCardsShotsTest` (by hand).
+- Known limit: two sends at the same moment in one conversation, while the phone's key storage refuses, can leave one message nobody can read (`Enc3.encryptPeople`; the cure needs both: `unsaved`
+  set where the key is held, and `storeReady()` asked again after the key is picked).
 - Search (UI-134): not on Today; in Town › All channels.
 - **What is replaced whole** (SPEC 19.107, the web's rebase.ts, vectors/save.json): a clash is never merged: nothing is saved and the person is asked. A
   rare case more is refused with its reason, never built for (the lead, 29 Dec 2026).
