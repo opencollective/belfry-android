@@ -60,7 +60,9 @@ class PlusCardsShotsTest : TwoCommunities() {
         film("turn-1", "plus-flip-back", 40)
     }
     @Test fun hour() {
-        show(Place.CALENDAR); tap("plus-by-hand"); tap("plus-time")
+        show(Place.CALENDAR); tap("plus-by-hand"); tap("plus-settings")
+        captureScreenRoboImage("${Shots.DIR}/event-back.png")
+        tap("plus-settings-done"); tap("plus-time")
         captureScreenRoboImage("${Shots.DIR}/hour-event.png")
     }
 }

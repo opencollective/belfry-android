@@ -325,17 +325,16 @@ class PlusTest : TwoCommunities() {
         assertTrue(shows("Half a thought"))
     }
 
-    /** UI-141: the system's picker at once; an event can be the whole day there. */
+    /** UI-141: the system's picker at once; the whole day is on the event's back, and an hour ends it. */
     @Test fun theHourOpensThePicker() {
         show(Place.CALENDAR, both = false)
-        open(); tap("plus-by-hand"); tap("plus-time")
-        compose.onNodeWithTag("pick-all-day").performClick(); compose.waitForIdle()
+        open(); tap("plus-by-hand"); tap("plus-settings"); tap("plus-all-day"); tap("plus-settings-done")
         compose.onNodeWithTag("plus-time").assert(hasText("All day"))
         tap("plus-time")
         compose.onNodeWithText("OK").performClick(); compose.waitForIdle()
         compose.onNodeWithTag("plus-time").assert(hasText("10:00"))
         kind("meeting"); tap("plus-time")
-        assertTrue(shows("OK") && !has("pick-all-day"))
+        assertTrue(shows("OK"))
     }
 
     private fun cursorIn(tag: String) = compose.onNode(hasSetTextAction() and (hasTestTag(tag) or hasAnyAncestor(hasTestTag(tag)))).assertIsFocused()

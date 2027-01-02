@@ -42,6 +42,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -56,6 +57,8 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -664,10 +667,10 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
         // no room for the names of all kinds above the keyboard: it goes while they are spread
         val scroll = rememberScrollState()
         val ime = WindowInsets.ime
-        val density = LocalDensity.current
+        val px = LocalDensity.current
         var put by remember { mutableStateOf(false) }
         LaunchedEffect(ask == Ask.KIND) {
-            if (ask == Ask.KIND) { snapshotFlow { scroll.maxValue in 1 until Int.MAX_VALUE && ime.getBottom(density) > 0 }.first { it }; put = true; hands.keyboard?.hide() }
+            if (ask == Ask.KIND) { snapshotFlow { scroll.maxValue in 1 until Int.MAX_VALUE && ime.getBottom(px) > 0 }.first { it }; put = true; hands.keyboard?.hide() }
             else if (put) { put = false; hands.keyboard?.show() }
         }
         Column(Modifier.fillMaxWidth().then(if (early) Modifier.noTaps() else Modifier).statusBarsPadding().verticalScroll(scroll, reverseScrolling = true)) {
@@ -718,7 +721,7 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
                     Modifier.fillMaxWidth().padding(horizontal = 8.dp).graphicsLayer { rotationY = turn.value; cameraDistance = 14f * density }.shadow(12.dp, CARD).background(paper())
                         .then(if (c.isDark) Modifier.border(1.dp, Color(0xFF2C2C33), CARD) else Modifier).testTag(if (settings) "plus-back" else "plus-front"),
                 ) {
-                    if (settings) Back(d, ::set, ::flip) else {
+                    if (settings) Back(d, whenIs.time == null, { all -> setWhen(whenIs.copy(time = if (all) null else PlusText.hourOn(whenIs.day, LocalTime.of(19, 0), now), last = null)) }, ::set, ::flip) else {
                         // ---- what it is, and when
                         Row(
                             // anywhere on the title, beside its words
@@ -921,7 +924,7 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
     when (dialog) {
         Dialogs.NONE -> Unit
         Dialogs.DAY -> PickDate(if (d.kind == PlusKind.TODO) due ?: today else whenIs.day, { dialog = Dialogs.NONE }) { dialog = Dialogs.NONE; dayIs(it) }
-        Dialogs.TIME -> PickTime(whenIs.time ?: LocalTime.of(10, 0), { dialog = Dialogs.NONE }, if (d.meeting) null else ({ setWhen(whenIs.copy(time = null, last = null)) })) { dialog = Dialogs.NONE; setWhen(whenIs.copy(time = it)) }
+        Dialogs.TIME -> PickTime(whenIs.time ?: LocalTime.of(10, 0), { dialog = Dialogs.NONE }) { dialog = Dialogs.NONE; setWhen(whenIs.copy(time = it)) }
         Dialogs.LAST_DAY -> PickDate(whenIs.end.toLocalDate(), { dialog = Dialogs.NONE }) { x ->
             if (whenIs.time == null) { dialog = Dialogs.NONE; whenIs.until(x.atStartOfDay())?.let(::setWhen) ?: run { error = PlusText.BEFORE } } else { lastDay = x; dialog = Dialogs.LAST_TIME }
         }
@@ -943,13 +946,18 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
 
 /** The back of an event's card: a plain form, Done turns it over again. */
 @Composable
-private fun Back(d: PlusDraft, set: (PlusDraft) -> Unit, flip: () -> Unit) {
+private fun Back(d: PlusDraft, allDay: Boolean, onAllDay: (Boolean) -> Unit, set: (PlusDraft) -> Unit, flip: () -> Unit) {
     val c = Belfry.colors
     Row(Modifier.fillMaxWidth().background(tint(d.kind, c.isDark)).heightIn(min = 52.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Event settings", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.text, modifier = Modifier.weight(1f))
         IconAction(MoreIcons.Flip, "Back to the event", flip, Modifier.testTag("plus-flip-back"))
     }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+        Row(Modifier.fillMaxWidth().toggleable(allDay, role = Role.Switch, onValueChange = onAllDay).heightIn(min = 48.dp).testTag("plus-all-day"), verticalAlignment = Alignment.CenterVertically) {
+            Text("All day", fontSize = 17.sp, fontWeight = FontWeight.Medium, color = c.text, modifier = Modifier.weight(1f))
+            Switch(allDay, onCheckedChange = null, colors = SwitchDefaults.colors(checkedThumbColor = c.onAccent, checkedTrackColor = c.accent, uncheckedBorderColor = edge(), uncheckedThumbColor = edge()))
+        }
+        Spacer(Modifier.size(10.dp))
         BelfryTextField(d.desc, { set(d.copy(desc = it.take(5000))) }, Modifier.testTag("plus-desc"), label = "Description", placeholder = "What should people know?", singleLine = false, minLines = 3, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
         Spacer(Modifier.size(14.dp))
         BelfryTextField(d.url, { set(d.copy(url = it.take(2000))) }, label = "Web page", placeholder = "https://", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false))
