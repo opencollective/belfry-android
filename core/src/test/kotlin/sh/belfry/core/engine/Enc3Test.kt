@@ -360,6 +360,33 @@ class Enc3Test {
         assertTrue(next.mayBeClear("g:town"))
     }
 
+    /** A write under way isn't kept yet: [Enc3.storeReady] answers once it is on the phone, and says no when it was refused. */
+    @Test fun storeReadyWaitsForTheWriteUnderWay() {
+        for (refused in listOf(false, true)) {
+            val flaky = FlakyVault()
+            val begun = java.util.concurrent.CountDownLatch(1)
+            val goOn = java.util.concurrent.CountDownLatch(1)
+            val vault = object : Vault by flaky {
+                override fun setChecked(name: String, value: String): Boolean { begun.countDown(); goOn.await(); return flaky.setChecked(name, value) }
+            }
+            val p = Fake()
+            val e = runtime(p, EncKeyStore(vault, EncKeyStore.V_KEYS, account))
+            e.noteEncrypted("g:pod", 7)
+            val writer = kotlin.concurrent.thread { p.runLater() }
+            assertTrue(begun.await(10, java.util.concurrent.TimeUnit.SECONDS), "the write has begun")
+            var said: Boolean? = null
+            var there = false
+            val asks = kotlin.concurrent.thread { said = e.storeReady(); there = flaky.raw(EncKeyStore.V_KEYS)?.contains("g:pod") == true }
+            asks.join(300)
+            assertTrue(asks.isAlive, "no answer before the write is done")
+            flaky.refusesWrites = refused
+            goOn.countDown()
+            writer.join(10_000); asks.join(10_000)
+            assertEquals(!refused, said)
+            assertEquals(!refused, there)
+        }
+    }
+
     // ---- the checks before a send ----------------------------------------------------------------------
 
     @Test fun peopleReady() = runBlocking {

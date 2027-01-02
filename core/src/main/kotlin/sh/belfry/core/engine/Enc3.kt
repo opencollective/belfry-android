@@ -490,8 +490,11 @@ class Enc3(
         if (saveAsked.compareAndSet(false, true)) ports.later { saveAsked.set(false); if (unsaved) persist() }
     }
 
-    /** Before anything is encrypted: all that is held here is kept on the phone (tried again now when it wasn't). */
-    fun storeReady(): Boolean = keyStore == null || (storeRead && !unsaved) || persist()
+    /**
+     * Before anything is encrypted: all that is held here is kept on the phone (tried again now when it wasn't). A write that is under
+     * way is waited for: [unsaved] is off from the moment its copy was taken, before it is on the phone, and it can still be refused.
+     */
+    fun storeReady(): Boolean = keyStore == null || synchronized(saving) { (storeRead && !unsaved) || persist() }
 
     /**
      * CONV may be written in clear as far as this phone's memory goes: always, unless the record was started over; then only once
