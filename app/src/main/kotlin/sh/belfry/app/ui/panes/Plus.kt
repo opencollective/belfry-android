@@ -641,7 +641,7 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
     var deck by remember { mutableStateOf(PlusKind.entries.filter { it != d.kind }) }
     val kindsBelow = (deck + kinds).distinct().filter { it in kinds && it != d.kind }
     // (the same field for all but an expense and an event's address)
-    fun fieldOf(k: PlusKind) = if (k == PlusKind.EXPENSE) "amount" else if (k == PlusKind.EVENT && !d.byHand) "address" else "words"
+    fun fieldOf(k: PlusKind) = if (k == PlusKind.EXPENSE) "for" else if (k == PlusKind.EVENT && !d.byHand) "address" else "words"
     fun taken(k: PlusKind) { hands.write(hold = found != null || fieldOf(k) != fieldOf(d.kind)); deck = kindsBelow.map { if (it == k) d.kind else it }; error = null; found = null; set(d.copy(kind = k)); ask = if (k == PlusKind.MESSAGE && d.to == null) Ask.TO else Ask.NONE }
     val f = found
 

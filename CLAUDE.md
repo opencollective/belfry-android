@@ -1118,7 +1118,8 @@ minSdk 26, JDK 17.
   (`ProfileCommunities`, MSG-118). After Share earlier messages nothing asks for an OK; a failure is said on the card (ENC-120). Pictures: `January1ShotsTest`.
 - **The plus' cards, 2 Jan 2027** (UI-141…143): the hour opens the picker at once; "All day" is on the back of an event's card. Turning: the others go behind it first (`away`), then it
   turns; back they come last. The cursor is in the first field by `Hands.write` alone, never by a field of its own; while a card's field goes, an unseen one (`keeper`) has the cursor, so the
-  keyboard stays; the line under the card keeps its room with the keyboard too. Tests `PlusTest`, frames `PlusCardsShotsTest` (by hand).
+  keyboard stays; the line under the card keeps its room (64 dp) with the keyboard too, until the names stand inside the card (UI-139): then it goes. An expense: the cursor in
+  "What was it for?", not the amount (a number keyboard has another height). No real keyboard runs in the tests: that it stays up is only seen on a phone. Tests `PlusTest`, frames `PlusCardsShotsTest` (by hand).
 - Known limit: two sends at the same moment in one conversation, while the phone's key storage refuses, can leave one message nobody can read (`Enc3.encryptPeople`; the cure needs both: `unsaved`
   set where the key is held, and `storeReady()` asked again after the key is picked).
 - Search (UI-134): not on Today; in Town › All channels.

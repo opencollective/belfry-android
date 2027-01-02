@@ -360,7 +360,7 @@ class PlusTest : TwoCommunities() {
         cursorIn("plus-text")
         assertEquals(1, writing)
         val foot = bounds("plus-front").bottom
-        for ((k, field) in listOf("event" to "plus-url", "expense" to "quick-amount", "message" to "plus-text", "meeting" to "plus-text", "event" to "plus-url", "todo" to "plus-text")) {
+        for ((k, field) in listOf("event" to "plus-url", "expense" to "quick-title", "message" to "plus-text", "meeting" to "plus-text", "event" to "plus-url", "todo" to "plus-text")) {
             tap("plus-kind")
             compose.mainClock.autoAdvance = false
             compose.onNodeWithTag("plus-kind-$k").performClick()

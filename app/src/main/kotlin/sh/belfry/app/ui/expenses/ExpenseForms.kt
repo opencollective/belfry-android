@@ -152,7 +152,7 @@ fun QuickExpense(
     title: String = "", onMessage: ((String) -> Unit)? = null,
     /** Inside a card that has its own frame (the round plus). */
     bare: Boolean = false,
-    /** …and that puts the cursor in the amount itself. */
+    /** …and that puts the cursor itself, in what it was for: the amount's keyboard has another height (UI-143). */
     focus: FocusRequester? = null,
 ) {
     val c = Belfry.colors
@@ -175,7 +175,7 @@ fun QuickExpense(
     val pick = receiptPicker(photos, PHOTOS_MAX) { error = it }
     val busy = rememberBusy()
     DisposableEffect(busy.busy) { input.sending = busy.busy; onDispose { input.sending = false } }
-    val amountFocus = focus ?: remember { FocusRequester() }
+    val amountFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (focus == null) runCatching { amountFocus.requestFocus() } }
     BackHandler { if (open.isNotEmpty()) open = "" else onClose() }
 
@@ -241,7 +241,7 @@ fun QuickExpense(
             BasicTextField(
                 f.title, { if (it.length <= TITLE) f = f.copy(title = it) }, enabled = !busy.busy, maxLines = 4, cursorBrush = SolidColor(c.text),
                 textStyle = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, color = c.text), keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = if (bare) 16.dp else 6.dp, vertical = 10.dp).testTag("quick-title").semantics { contentDescription = "Title" },
+                modifier = Modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier).padding(horizontal = if (bare) 16.dp else 6.dp, vertical = 10.dp).testTag("quick-title").semantics { contentDescription = "Title" },
                 decorationBox = { inner -> Box { if (f.title.isEmpty()) Text(if (f.transfer) "What for (optional)" else "What was it for?", fontSize = 16.sp, color = if (bare) c.muted else c.faint); inner() } },
             )
             val ok = work.ok && !asks && !busy.busy
