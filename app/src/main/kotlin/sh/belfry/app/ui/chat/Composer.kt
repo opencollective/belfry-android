@@ -545,6 +545,13 @@ fun EditingBar(onCancel: () -> Unit) {
     }
 }
 
+/** What is written and the grey words before it: one line box, whole lines, so the field keeps its height at the first letter (UI-138). */
+internal val WRITING = TextStyle(
+    fontSize = 16.sp, lineHeight = 22.sp,
+    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+    lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.None),
+)
+
 /**
  * The Composer's own text input (UI-84): the one field every message-like text is typed in. The Composer draws it with
  * its picker, photos and Send; the e-mail sheets, whose form has its own Send, draw it alone with [KeepComposerDraft].
@@ -575,7 +582,7 @@ fun ComposerInput(
         BasicTextField(
             state = state.fieldState,
             modifier = Modifier.fillMaxWidth().then(fieldModifier).testTag("composer-field"),
-            textStyle = TextStyle(color = c.text, fontSize = 16.sp, lineHeight = 22.sp),
+            textStyle = WRITING.copy(color = c.text),
             cursorBrush = SolidColor(c.text),
             lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = minLines, maxHeightInLines = maxLines),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -593,7 +600,7 @@ fun ComposerInput(
                         }
                     },
                 ) {
-                    if (state.fieldState.text.isEmpty()) Text(placeholder, fontSize = 16.sp, lineHeight = 22.sp, color = c.faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (state.fieldState.text.isEmpty()) Text(placeholder, style = WRITING, color = c.faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     inner()
                 }
             },

@@ -355,11 +355,12 @@ private fun Above(tag: String, content: @Composable ColumnScope.() -> Unit) =
 @Composable
 private fun Words(value: String, asks: String, enabled: Boolean, onValue: (String) -> Unit) {
     val c = Belfry.colors
+    val style = sh.belfry.app.ui.chat.WRITING.copy(fontSize = 17.sp, lineHeight = 23.sp)
     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("plus-text")) {
         BasicTextField(
-            value, onValue, Modifier.fillMaxWidth(), enabled = enabled, maxLines = 6, cursorBrush = SolidColor(c.text), textStyle = TextStyle(fontSize = 17.sp, lineHeight = 23.sp, color = c.text),
+            value, onValue, Modifier.fillMaxWidth(), enabled = enabled, maxLines = 6, cursorBrush = SolidColor(c.text), textStyle = style.copy(color = c.text),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            decorationBox = { inner -> Box(Modifier.defaultMinSize(minHeight = 48.dp).padding(vertical = 12.dp)) { if (value.isEmpty()) Text(asks, fontSize = 17.sp, lineHeight = 23.sp, color = c.muted); inner() } },
+            decorationBox = { inner -> Box(Modifier.defaultMinSize(minHeight = 48.dp).padding(vertical = 12.dp)) { if (value.isEmpty()) Text(asks, style = style, color = c.muted); inner() } },
         )
     }
 }
