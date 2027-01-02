@@ -56,7 +56,6 @@ object PlusText {
     private val SHORT = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
     private val FAR = DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.ENGLISH)
     val LENGTHS = listOf(15, 30, 45, 60, 90, 120, 180, 240, 300, 360, 480, 600, 720)
-    val HOURS = listOf(9, 10, 14, 18, 19, 20).map { LocalTime.of(it, 0) }
 
     /** "today", "tomorrow", "Sat 2 Jan"; more than 300 days away with its year. */
     fun day(d: LocalDate, today: LocalDate): String = when {

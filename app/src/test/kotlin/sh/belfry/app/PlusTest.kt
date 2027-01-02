@@ -5,6 +5,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.click
@@ -321,6 +323,83 @@ class PlusTest : TwoCommunities() {
         assertTrue(has("plus-waits"))
         open()
         assertTrue(shows("Half a thought"))
+    }
+
+    /** UI-141: the system's picker at once; an event can be the whole day there. */
+    @Test fun theHourOpensThePicker() {
+        show(Place.CALENDAR, both = false)
+        open(); tap("plus-by-hand"); tap("plus-time")
+        compose.onNodeWithTag("pick-all-day").performClick(); compose.waitForIdle()
+        compose.onNodeWithTag("plus-time").assert(hasText("All day"))
+        tap("plus-time")
+        compose.onNodeWithText("OK").performClick(); compose.waitForIdle()
+        compose.onNodeWithTag("plus-time").assert(hasText("10:00"))
+        kind("meeting"); tap("plus-time")
+        assertTrue(shows("OK") && !has("pick-all-day"))
+    }
+
+    private fun cursorIn(tag: String) = compose.onNode(hasSetTextAction() and (hasTestTag(tag) or hasAnyAncestor(hasTestTag(tag)))).assertIsFocused()
+    private fun bounds(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+
+    /** UI-143: the cursor is in each card's first field; on the way there is no moment without one, and the card's foot stays where it is. */
+    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+    @Test fun theKeyboardStaysWhileTheCardChanges() {
+        kotlinx.coroutines.runBlocking { session.setExpenses(sh.belfry.core.engine.Demo.POD_OPEN, "everyone", "eur") }
+        repeat(20) { settle(); Thread.sleep(25) }
+        started()
+        var writing = 0
+        val watch = object : androidx.compose.ui.platform.PlatformTextInputInterceptor {
+            override suspend fun interceptStartInputMethod(request: androidx.compose.ui.platform.PlatformTextInputMethodRequest, nextHandler: androidx.compose.ui.platform.PlatformTextInputSession): Nothing {
+                writing++
+                try { nextHandler.startInputMethod(request) } finally { writing-- }
+            }
+        }
+        val s = screen(Place.HOME, both = false)
+        compose.setContent { androidx.compose.ui.platform.InterceptPlatformTextInput(watch) { BelfryTheme { s() } } }
+        compose.waitForIdle()
+        open()
+        cursorIn("plus-text")
+        assertEquals(1, writing)
+        val foot = bounds("plus-front").bottom
+        for ((k, field) in listOf("event" to "plus-url", "expense" to "quick-amount", "message" to "plus-text", "meeting" to "plus-text", "event" to "plus-url", "todo" to "plus-text")) {
+            tap("plus-kind")
+            compose.mainClock.autoAdvance = false
+            compose.onNodeWithTag("plus-kind-$k").performClick()
+            repeat(30) {
+                compose.mainClock.advanceTimeByFrame()
+                assertEquals("$k, frame $it: the keyboard's field", 1, writing)
+                assertEquals("$k, frame $it: the card's foot", foot, bounds("plus-front").bottom, 1f)
+            }
+            compose.mainClock.autoAdvance = true
+            compose.waitForIdle()
+            cursorIn(field)
+        }
+        kind("event"); tap("plus-by-hand")
+        cursorIn("plus-text")
+    }
+
+    /** UI-142: the others are gone before the card turns, none beside its back, and they come back only after it has turned again. */
+    @Test fun theOthersGoBeforeItTurns() {
+        show(Place.CALENDAR, both = false)
+        open(); tap("plus-by-hand")
+        val wide = bounds("plus-front").width
+        fun edges() = has("plus-edge-todo") || has("plus-kind-todo")
+        fun turns(tag: String): List<Boolean> {
+            compose.mainClock.autoAdvance = false
+            compose.onNodeWithTag(tag).performClick()
+            val seen = (1..60).map {
+                compose.mainClock.advanceTimeByFrame()
+                edges().also { e -> if (e) { assertTrue("frame $it: front", has("plus-front")); assertEquals("frame $it: flat", wide, bounds("plus-front").width, 1f) } }
+            }
+            compose.mainClock.autoAdvance = true
+            compose.waitForIdle()
+            return seen
+        }
+        val there = turns("plus-settings")
+        assertTrue("they go, not at once", there.first() && !there.last() && has("plus-back"))
+        val back = turns("plus-flip-back")
+        assertTrue("they come back last", !back.first() && back.last() && has("plus-front"))
+        cursorIn("plus-text")
     }
 
     // ---- pictures

@@ -237,9 +237,10 @@ internal fun PickDate(initial: LocalDate, onDismiss: () -> Unit, onPick: (LocalD
     ) { DatePicker(state) }
 }
 
+/** [onAllDay]: where the whole day can be meant too. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PickTime(initial: LocalTime, onDismiss: () -> Unit, onPick: (LocalTime) -> Unit) {
+internal fun PickTime(initial: LocalTime, onDismiss: () -> Unit, onAllDay: (() -> Unit)? = null, onPick: (LocalTime) -> Unit) {
     val state = rememberTimePickerState(initialHour = initial.hour, initialMinute = initial.minute, is24Hour = true)
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -249,7 +250,10 @@ internal fun PickTime(initial: LocalTime, onDismiss: () -> Unit, onPick: (LocalT
                 onDismiss()
             }) { Text("OK") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = {
+            if (onAllDay != null) TextButton(onClick = { onAllDay(); onDismiss() }, modifier = Modifier.testTag("pick-all-day")) { Text("All day") }
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
         text = { TimePicker(state) },
     )
 }

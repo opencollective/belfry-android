@@ -62,18 +62,25 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -82,9 +89,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
@@ -104,6 +115,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import sh.belfry.app.ui.cards.PickDate
 import sh.belfry.app.ui.cards.PickTime
@@ -353,27 +365,46 @@ private fun Wide(label: String, tag: String, filled: Boolean, enabled: Boolean =
 internal fun PlusFoot(content: @Composable RowScope.() -> Unit) =
     Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End), content = content)
 
-/** A white box of its own above the card: the hour, the length. */
+/** A white box of its own above the card: the length. */
 @Composable
 private fun Above(tag: String, content: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp).shadow(10.dp, RoundedCornerShape(22.dp)).background(paper()).padding(14.dp).testTag(tag), content = content)
 
 /** The words themselves, without a frame: they are the card. */
 @Composable
-private fun Words(value: String, asks: String, enabled: Boolean, onValue: (String) -> Unit) {
+private fun Words(value: String, asks: String, enabled: Boolean, focus: FocusRequester, onValue: (String) -> Unit) {
     val c = Belfry.colors
     val style = sh.belfry.app.ui.chat.WRITING.copy(fontSize = 17.sp, lineHeight = 23.sp)
     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("plus-text")) {
         BasicTextField(
-            value, onValue, Modifier.fillMaxWidth(), enabled = enabled, maxLines = 6, cursorBrush = SolidColor(c.text), textStyle = style.copy(color = c.text),
+            value, onValue, Modifier.fillMaxWidth().focusRequester(focus), enabled = enabled, maxLines = 6, cursorBrush = SolidColor(c.text), textStyle = style.copy(color = c.text),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             decorationBox = { inner -> Box(Modifier.defaultMinSize(minHeight = 48.dp).padding(vertical = 12.dp)) { if (value.isEmpty()) Text(asks, style = style, color = c.muted); inner() } },
         )
     }
 }
 
+/**
+ * Where the cursor is while the card changes (UI-143). A field that goes takes the keyboard with it, and the next card's would bring it
+ * up again: [keeper], a field nobody sees, has the cursor in between, so that the keyboard stays and the card with it.
+ */
+@Stable
+private class Hands {
+    val first = FocusRequester()
+    val keeper = FocusRequester()
+    var holding by mutableStateOf(false)
+    /** One more: the cursor goes to the first field of the card as it is then. */
+    var asked by mutableIntStateOf(0)
+    // the sheet's own, its window is another than the screen's
+    var focus: FocusManager? = null
+    var keyboard: SoftwareKeyboardController? = null
+
+    /** HOLD: the field that has the cursor now goes away. */
+    fun write(hold: Boolean) { if (hold) { holding = true; runCatching { keeper.requestFocus() } }; asked++ }
+}
+
 /** What a word opens. */
-private enum class Ask { NONE, KIND, TO, WHO, SPOT, COM, PURSE, DUE, TIME, LONG, WITH, WHERE }
+private enum class Ask { NONE, KIND, TO, WHO, SPOT, COM, PURSE, DUE, LONG, WITH, WHERE }
 private enum class Dialogs { NONE, DAY, TIME, LAST_DAY, LAST_TIME, PEOPLE }
 
 /** Where a to-do for anybody can go in community A: its town square first; from Today its other places too. */
@@ -411,17 +442,26 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
     var lastDay by remember { mutableStateOf<LocalDate?>(null) }
     val busy = rememberBusy()
     val reading = rememberBusy()
-    fun toggle(a: Ask) { error = null; ask = if (ask == a) Ask.NONE else a }
     fun close() { if (!busy.busy) state.open = false }
     val scope = rememberCoroutineScope()
-    val focus = LocalFocusManager.current
-    // the card turning over: away from its one side, then in on its other
+    val hands = remember { Hands() }
+    // the card turning over (UI-142): the others go behind it first, then away from its one side and in on its other; back: they come last
     val turn = remember { Animatable(0f) }
+    val away = remember { Animatable(0f) }
+    val alone by remember { derivedStateOf { away.value == 1f } }
+    var turning by remember { mutableStateOf(false) }
+    fun toggle(a: Ask) { if (turning) return; error = null; ask = if (ask == a) Ask.NONE else a }
     fun flip() {
-        if (turn.isRunning) return
-        ask = Ask.NONE; focus.clearFocus()
+        if (turning) return
+        turning = true
+        ask = Ask.NONE; hands.focus?.clearFocus()
         val way = if (settings) -1f else 1f
-        scope.launch { turn.animateTo(90f * way, tween(150)); settings = !settings; turn.snapTo(-90f * way); turn.animateTo(0f, tween(200)) }
+        scope.launch {
+            if (!settings) away.animateTo(1f, tween(180))
+            turn.animateTo(90f * way, tween(150)); settings = !settings; turn.snapTo(-90f * way); turn.animateTo(0f, tween(200))
+            if (!settings) { hands.write(hold = false); away.animateTo(0f, tween(180)) }
+            turning = false
+        }
     }
 
     // ---- who there is
@@ -573,6 +613,7 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
     }
     val failed: (Throwable) -> Unit = { error = (it as? ActionException)?.message ?: "That didn’t work. Try again." }
     fun byHand(f: EventDetails.Found?) {
+        hands.write(hold = true)
         found = null
         set(d.copy(
             byHand = true, text = f?.title?.ifEmpty { null } ?: d.text, desc = f?.description?.ifEmpty { null } ?: d.desc, place = f?.place?.ifEmpty { null } ?: d.place,
@@ -596,8 +637,9 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
     // the cards behind, from the top; the one picked changes places with the one in front
     var deck by remember { mutableStateOf(PlusKind.entries.filter { it != d.kind }) }
     val kindsBelow = (deck + kinds).distinct().filter { it in kinds && it != d.kind }
-    fun taken(k: PlusKind) { deck = kindsBelow.map { if (it == k) d.kind else it }; error = null; found = null; set(d.copy(kind = k)); ask = if (k == PlusKind.MESSAGE && d.to == null) Ask.TO else Ask.NONE }
-    val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    // (the same field for all but an expense and an event's address)
+    fun fieldOf(k: PlusKind) = if (k == PlusKind.EXPENSE) "amount" else if (k == PlusKind.EVENT && !d.byHand) "address" else "words"
+    fun taken(k: PlusKind) { hands.write(hold = found != null || fieldOf(k) != fieldOf(d.kind)); deck = kindsBelow.map { if (it == k) d.kind else it }; error = null; found = null; set(d.copy(kind = k)); ask = if (k == PlusKind.MESSAGE && d.to == null) Ask.TO else Ask.NONE }
     val f = found
 
     // Material's own sheet, see-through: the card, its deck and the line of choices are what is seen of it
@@ -611,16 +653,25 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
         // the card's button opens under the round plus: a second quick tap there must not send or add what was kept
         var early by remember { mutableStateOf(true) }
         LaunchedEffect(Unit) { val from = withFrameMillis { it }; while (withFrameMillis { it } - from < EARLY) Unit; early = false }
-        Column(Modifier.fillMaxWidth().then(if (early) Modifier.noTaps() else Modifier).statusBarsPadding().verticalScroll(rememberScrollState(), reverseScrolling = true)) {
+        hands.focus = LocalFocusManager.current; hands.keyboard = LocalSoftwareKeyboardController.current
+        val window = LocalWindowInfo.current
+        // the cursor in the card's first field: put there by the app, no tap needed (the first time once the sheet's window takes the keyboard)
+        LaunchedEffect(hands.asked) {
+            if (hands.asked == 0) { val from = withFrameMillis { it }; while (!window.isWindowFocused && withFrameMillis { it } - from < EARLY) Unit }
+            if (runCatching { hands.first.requestFocus() }.isSuccess) hands.keyboard?.show() else hands.focus?.clearFocus()
+            hands.holding = false
+        }
+        // no room for the names of all kinds above the keyboard: it goes while they are spread
+        val scroll = rememberScrollState()
+        val ime = WindowInsets.ime
+        val density = LocalDensity.current
+        var put by remember { mutableStateOf(false) }
+        LaunchedEffect(ask == Ask.KIND) {
+            if (ask == Ask.KIND) { snapshotFlow { scroll.maxValue in 1 until Int.MAX_VALUE && ime.getBottom(density) > 0 }.first { it }; put = true; hands.keyboard?.hide() }
+            else if (put) { put = false; hands.keyboard?.show() }
+        }
+        Column(Modifier.fillMaxWidth().then(if (early) Modifier.noTaps() else Modifier).statusBarsPadding().verticalScroll(scroll, reverseScrolling = true)) {
             when (ask) {
-                Ask.TIME -> Above("plus-times") {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        @Composable fun T(label: String, tag: String, on: Boolean, go: () -> Unit) = Box(Modifier.clip(CircleShape)) { Pill(label, tag, on, true, at = At.SENTENCE, onClick = go) }
-                        if (!d.meeting) T("All day", "plus-all-day", whenIs.time == null) { setWhen(whenIs.copy(time = null, last = null)); ask = Ask.NONE }
-                        for (t in PlusText.HOURS) T(PlusText.time(t), "plus-at-${t.hour}", t == whenIs.time) { setWhen(whenIs.copy(time = t)); ask = Ask.NONE }
-                        T("Another…", "plus-at-other", false) { ask = Ask.NONE; dialog = Dialogs.TIME }
-                    }
-                }
                 Ask.LONG -> Above("plus-length") {
                     // a bar the finger moves along: minutes, or days when it is all day
                     val steps = PlusText.LENGTHS.filter { !d.meeting || it <= 480 }
@@ -647,21 +698,22 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
             Column(verticalArrangement = Arrangement.spacedBy(-UNDER)) {
                 // ---- the other kinds, behind it: a few pixels of colour each; spread, each says what it is
                 val spread = ask == Ask.KIND
-                for (k in kindsBelow) key(k) {
+                kindsBelow.forEachIndexed { i, k -> key(k) {
                     val high by androidx.compose.animation.core.animateDpAsState(if (spread) 48.dp else EDGE, tween(280))
                     val fill by androidx.compose.animation.animateColorAsState(if (spread) tint(k, c.isDark) else edgeTint(k, c.isDark), tween(280))
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 8.dp).shadow(3.dp, TOP).background(fill).then(if (c.isDark) Modifier.border(1.dp, Color.White.copy(alpha = .16f), TOP) else Modifier)
+                    // (its room stays, so that nothing moves)
+                    if (alone) Spacer(Modifier.height(high + UNDER)) else Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp).graphicsLayer { translationY = away.value * (kindsBelow.size - i) * high.toPx() }.shadow(3.dp, TOP).background(fill).then(if (c.isDark) Modifier.border(1.dp, Color.White.copy(alpha = .16f), TOP) else Modifier)
                             .then(
                                 if (spread) Modifier.clickable(role = Role.Button) { taken(k) }.testTag("plus-kind-" + k.key)
                                 // (for the finger only: TalkBack has the title for it)
-                                else Modifier.pointerInput(settings, busy.busy) { detectTapGestures { if (!settings && !busy.busy) toggle(Ask.KIND) } }.testTag("plus-edge-" + k.key),
+                                else Modifier.pointerInput(turning, busy.busy) { detectTapGestures { if (!turning && !busy.busy) toggle(Ask.KIND) } }.testTag("plus-edge-" + k.key),
                             ).height(high + UNDER).padding(start = 16.dp, end = 16.dp, bottom = UNDER),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (spread) Text(k.title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.text, maxLines = 1)
                     }
-                }
+                } }
                 Column(
                     Modifier.fillMaxWidth().padding(horizontal = 8.dp).graphicsLayer { rotationY = turn.value; cameraDistance = 14f * density }.shadow(12.dp, CARD).background(paper())
                         .then(if (c.isDark) Modifier.border(1.dp, Color(0xFF2C2C33), CARD) else Modifier).testTag(if (settings) "plus-back" else "plus-front"),
@@ -687,7 +739,7 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
                                     d.kind == PlusKind.EXPENSE -> if (purse != null) { Say("in", 15); Pill(purse.name, "plus-purse", ask == Ask.PURSE, face = mark(purse.a), at = At.TITLE) { if (purses.size > 1) toggle(Ask.PURSE) } }
                                     !byUrl && f == null -> {
                                         Pill(PlusText.day(whenIs.day, today).replaceFirstChar { it.uppercase() }, "plus-day", dialog == Dialogs.DAY, at = At.TITLE) { ask = Ask.NONE; dialog = Dialogs.DAY }
-                                        Pill(whenIs.time?.let { PlusText.time(it) } ?: "All day", "plus-time", ask == Ask.TIME, at = At.TITLE) { toggle(Ask.TIME) }
+                                        Pill(whenIs.time?.let { PlusText.time(it) } ?: "All day", "plus-time", dialog == Dialogs.TIME, at = At.TITLE) { ask = Ask.NONE; dialog = Dialogs.TIME }
                                         Pill(if (whenIs.several) "until " + PlusText.day(whenIs.last!!, today) else if (whenIs.time == null) "1 day" else PlusText.length(whenIs.mins), "plus-long", ask == Ask.LONG, at = At.TITLE) { toggle(Ask.LONG) }
                                     }
                                 }
@@ -700,14 +752,14 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
                                 expensePlace(purse.id)?.let { p ->
                                     val typed = remember(p.id) { d.text }
                                     var type by remember(p.id) { mutableStateOf(Expenses.Type.EXPENSE) }
-                                    QuickExpense(p, state.expense, type, onType = { type = it }, onClose = ::close, onDone = { done(purse.a, Routes.expenses(purse.id), "Expense recorded.") }, title = typed, bare = true)
+                                    QuickExpense(p, state.expense, type, onType = { type = it }, onClose = ::close, onDone = { done(purse.a, Routes.expenses(purse.id), "Expense recorded.") }, title = typed, bare = true, focus = hands.first)
                                 }
                             }
                             // an event starts with its web address
                             byUrl -> {
                                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     BelfryTextField(
-                                        d.url, { set(d.copy(url = it.take(2000))); error = null }, Modifier.weight(1f).testTag("plus-url"), placeholder = "Paste the event’s web address", enabled = !reading.busy,
+                                        d.url, { set(d.copy(url = it.take(2000))); error = null }, Modifier.weight(1f).focusRequester(hands.first).testTag("plus-url"), placeholder = "Paste the event’s web address", enabled = !reading.busy,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
                                     )
                                     PlusRound(BelfryIcons.ArrowRight, "Next", "plus-next", url.isNotEmpty() && !reading.busy, filled = true, busy = reading.busy) { read() }
@@ -719,7 +771,7 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
                                     Box(Modifier.weight(1f).height(1.dp).background(c.line))
                                 }
                                 Row(
-                                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(soft()).clickable(role = Role.Button) { error = null; set(d.copy(byHand = true)) }.testTag("plus-by-hand"),
+                                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(soft()).clickable(role = Role.Button) { hands.write(hold = true); error = null; set(d.copy(byHand = true)) }.testTag("plus-by-hand"),
                                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
                                 ) {
                                     Icon(BelfryIcons.Plus, contentDescription = null, tint = c.text, modifier = Modifier.padding(end = 8.dp).size(20.dp))
@@ -790,7 +842,7 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
                                         }
                                         if (loading.busy) Spinner()
                                     }
-                                    Words(d.text, d.kind.asks, !busy.busy) { t -> error = null; set(d.copy(text = if (d.kind == PlusKind.MESSAGE) t else t.replace('\n', ' ').take(600))) }
+                                    Words(d.text, d.kind.asks, !busy.busy, hands.first) { t -> error = null; set(d.copy(text = if (d.kind == PlusKind.MESSAGE) t else t.replace('\n', ' ').take(600))) }
                                     PlusFoot {
                                         if (mayFiles) PlusRound(if (onePicture) MoreIcons.Camera else MoreIcons.Clip, if (onePicture) "Add a picture" else "Attach photos or files", "plus-attach", !busy.busy, filled = false) {
                                             if (onePicture) picture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) else anyFile.launch(arrayOf("*/*"))
@@ -815,7 +867,8 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
             Box(Modifier.fillMaxWidth().background(if (line) floor() else Color.Transparent).then(
                 // outside the card too; for TalkBack the one Close there is
                 if (line) Modifier else Modifier.clickable(interactionSource = null, indication = null, role = Role.Button) { close() }.semantics { contentDescription = "Close, what is typed is kept" }.testTag("plus-outside"),
-            ).navigationBarsPadding().heightIn(min = if (line || !typing) LINE else 0.dp)) {
+            ).navigationBarsPadding().heightIn(min = LINE)) {
+                BasicTextField("", {}, Modifier.size(1.dp).focusRequester(hands.keeper).focusProperties { canFocus = hands.holding }.clearAndSetSemantics { }, cursorBrush = SolidColor(Color.Transparent))
                 fun toggled(l: List<String>, k: String) = if (k in l) l - k else l + k
                 if (line) key(ask) { when (ask) {
                     Ask.DUE -> Line { Pill("Another day", "plus-due-day", at = At.CHOICE) { ask = Ask.NONE; dialog = Dialogs.DAY }; Pill("No due date", "plus-due-none", at = At.CHOICE) { set(d.copy(due = null)); ask = Ask.NONE } }
@@ -868,7 +921,7 @@ internal fun PlusSheet(state: PlusState, shown: List<OpenAccount>) {
     when (dialog) {
         Dialogs.NONE -> Unit
         Dialogs.DAY -> PickDate(if (d.kind == PlusKind.TODO) due ?: today else whenIs.day, { dialog = Dialogs.NONE }) { dialog = Dialogs.NONE; dayIs(it) }
-        Dialogs.TIME -> PickTime(whenIs.time ?: LocalTime.of(10, 0), { dialog = Dialogs.NONE }) { dialog = Dialogs.NONE; setWhen(whenIs.copy(time = it)) }
+        Dialogs.TIME -> PickTime(whenIs.time ?: LocalTime.of(10, 0), { dialog = Dialogs.NONE }, if (d.meeting) null else ({ setWhen(whenIs.copy(time = null, last = null)) })) { dialog = Dialogs.NONE; setWhen(whenIs.copy(time = it)) }
         Dialogs.LAST_DAY -> PickDate(whenIs.end.toLocalDate(), { dialog = Dialogs.NONE }) { x ->
             if (whenIs.time == null) { dialog = Dialogs.NONE; whenIs.until(x.atStartOfDay())?.let(::setWhen) ?: run { error = PlusText.BEFORE } } else { lastDay = x; dialog = Dialogs.LAST_TIME }
         }

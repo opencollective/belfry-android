@@ -152,6 +152,8 @@ fun QuickExpense(
     title: String = "", onMessage: ((String) -> Unit)? = null,
     /** Inside a card that has its own frame (the round plus). */
     bare: Boolean = false,
+    /** …and that puts the cursor in the amount itself. */
+    focus: FocusRequester? = null,
 ) {
     val c = Belfry.colors
     val world = LocalWorld.current
@@ -173,8 +175,8 @@ fun QuickExpense(
     val pick = receiptPicker(photos, PHOTOS_MAX) { error = it }
     val busy = rememberBusy()
     DisposableEffect(busy.busy) { input.sending = busy.busy; onDispose { input.sending = false } }
-    val amountFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { amountFocus.requestFocus() } }
+    val amountFocus = focus ?: remember { FocusRequester() }
+    LaunchedEffect(Unit) { if (focus == null) runCatching { amountFocus.requestFocus() } }
     BackHandler { if (open.isNotEmpty()) open = "" else onClose() }
 
     val work = f.work(unit)
